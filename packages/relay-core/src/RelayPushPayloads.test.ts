@@ -317,7 +317,7 @@ describe("provider outcomes", () => {
     [413, "PayloadTooLarge", { status: "failed", reason: "payload_too_large" }],
     [403, "InvalidProviderToken", { status: "failed", reason: "auth" }],
     [429, "TooManyRequests", { status: "failed", reason: "rate_limited" }],
-    [503, "ServiceUnavailable", { status: "uncertain", reason: "harness_error" }],
+    [503, "ServiceUnavailable", { status: "uncertain", reason: "provider_error" }],
   ] as const)("maps APNs %i %s", (status, reason, expected) => {
     expect(classifyApnsResponse(status, reason)).toEqual(expected);
   });
@@ -328,11 +328,11 @@ describe("FCM outcomes", () => {
   it.each([
     [200, undefined, { status: "accepted" }],
     [404, "UNREGISTERED", { status: "failed", reason: "unregistered" }],
-    [404, "NOT_FOUND", { status: "failed", reason: "harness_error" }],
-    [400, "INVALID_ARGUMENT", { status: "failed", reason: "harness_error" }],
+    [404, "NOT_FOUND", { status: "failed", reason: "provider_error" }],
+    [400, "INVALID_ARGUMENT", { status: "failed", reason: "provider_error" }],
     [403, "SENDER_ID_MISMATCH", { status: "failed", reason: "auth" }],
     [429, "QUOTA_EXCEEDED", { status: "failed", reason: "rate_limited" }],
-    [503, "UNAVAILABLE", { status: "uncertain", reason: "harness_error" }],
+    [503, "UNAVAILABLE", { status: "uncertain", reason: "provider_error" }],
   ] as const)("maps FCM %i %s", (status, errorCode, expected) => {
     expect(classifyFcmResponse(status, errorCode)).toEqual(expected);
   });

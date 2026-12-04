@@ -100,7 +100,7 @@ export type OrchestratorMcpTargetOptions = typeof OrchestratorMcpTargetOptions.T
 export const OrchestratorMcpTarget = Schema.Struct({
   harnessInstanceId: Schema.optional(
     HarnessInstanceId.annotate({
-      description: "Provider instance id from `orchestrator_capabilities`.",
+      description: "Harness instance id from `orchestrator_capabilities`.",
     }),
   ),
   driverKind: Schema.optional(
@@ -112,13 +112,13 @@ export const OrchestratorMcpTarget = Schema.Struct({
   options: Schema.optional(
     OrchestratorMcpTargetOptions.annotate({
       description:
-        "Ids vary by provider; see `orchestrator_capabilities`. Given values override inherited. [] or {} clears.",
+        "Ids vary by harness; see `orchestrator_capabilities`. Given values override inherited. [] or {} clears.",
     }),
   ),
   environmentId: Schema.optional(
     EnvironmentId.annotate({
       description:
-        "Linked environment to run in. Provider and model default to yours; others come from `orchestrator_capabilities` with this `environmentId`.",
+        "Linked environment to run in. Harness and model default to yours; others come from `orchestrator_capabilities` with this `environmentId`.",
     }),
   ),
   projectId: Schema.optional(
@@ -213,7 +213,7 @@ const OrchestratorMcpRunningTaskNext = Schema.String;
 // Optional: linked environments on older versions omit it.
 const OrchestratorMcpExecutedModel = Schema.NullOr(Schema.String).annotate({
   description:
-    "Model the provider reported running, or null when unavailable. Can differ from the requested `model`.",
+    "Model the harness reported running, or null when unavailable. Can differ from the requested `model`.",
 });
 
 export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
@@ -229,7 +229,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   childNodeId: NodeId,
   status: OrchestratorMcpDelegatedTaskStatus.annotate({
     description:
-      "starting means the child's provider has not started its turn yet, so no work has begun.",
+      "starting means the child's harness has not started its turn yet, so no work has begun.",
   }),
   workState: Schema.Literals(["working", "waiting_for_children", "result_available"]),
   hasPendingChildRuns: Schema.Boolean,
@@ -386,7 +386,7 @@ export const OrchestratorMcpThreadPullRequest = Schema.Struct({
 });
 export type OrchestratorMcpThreadPullRequest = typeof OrchestratorMcpThreadPullRequest.Type;
 
-/** Background work still open on the thread, as its provider reported it. */
+/** Background work still open on the thread, as its harness reported it. */
 export const OrchestratorMcpThreadBackgroundTask = Schema.Struct({
   taskId: TrimmedNonEmptyString,
   kind: Schema.Literals(["subagent", "command", "monitor", "background_task"]),
@@ -560,7 +560,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   freshContext: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        "Start a new provider session without the thread's earlier context, like /clear. Never steers.",
+        "Start a new harness session without the thread's earlier context, like /clear. Never steers.",
     }),
   ),
   outputSchema: Schema.optional(

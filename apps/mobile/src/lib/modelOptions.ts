@@ -60,7 +60,7 @@ export type ModelOption = {
   readonly capabilities: ModelCapabilities | null;
   readonly selection: ModelSelection;
   readonly harnessUpdateRequired?: HarnessUpdateRequired;
-  readonly providerProviders?: XcodeServerConfig["harnesses"][number]["providers"];
+  readonly harnessProviders?: XcodeServerConfig["harnesses"][number]["providers"];
 };
 
 type HarnessUpdateRequired = Pick<
@@ -73,7 +73,7 @@ export type HarnessGroup = {
   readonly harnessLabel: string;
   readonly models: ReadonlyArray<ModelOption>;
   readonly updateRequired?: HarnessUpdateRequired;
-  readonly providers?: ModelOption["providerProviders"];
+  readonly providers?: ModelOption["harnessProviders"];
 };
 
 function harnessDisplayLabel(harness: {
@@ -435,7 +435,7 @@ export function buildModelOptions(
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
         ...(updateRequired ? { harnessUpdateRequired: updateRequired } : {}),
-        ...(harness.providers?.length ? { providerProviders: harness.providers } : {}),
+        ...(harness.providers?.length ? { harnessProviders: harness.providers } : {}),
         capabilities: model.capabilities,
         selection: normalizeSelectionOptions(
           {
@@ -521,7 +521,7 @@ export function groupByHarness(options: ReadonlyArray<ModelOption>): ReadonlyArr
       harnessLabel: string;
       models: ModelOption[];
       updateRequired: HarnessUpdateRequired | undefined;
-      providers: ModelOption["providerProviders"];
+      providers: ModelOption["harnessProviders"];
     }
   >();
   for (const option of options) {
@@ -529,13 +529,13 @@ export function groupByHarness(options: ReadonlyArray<ModelOption>): ReadonlyArr
     if (existing) {
       existing.models.push(option);
       existing.updateRequired ??= option.harnessUpdateRequired;
-      existing.providers ??= option.providerProviders;
+      existing.providers ??= option.harnessProviders;
     } else {
       groups.set(option.harnessKey, {
         harnessLabel: option.harnessLabel,
         models: [option],
         updateRequired: option.harnessUpdateRequired,
-        providers: option.providerProviders,
+        providers: option.harnessProviders,
       });
     }
   }

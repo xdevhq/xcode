@@ -1046,7 +1046,7 @@ it.effect("retries a failed redacted update until the provider accepts it", () =
         row(environmentA, "a1", "running", t),
         row(environmentB, "secret", "running", t),
       ]);
-      h.results.set("update-1", { status: "failed", reason: "harness_error" });
+      h.results.set("update-1", { status: "failed", reason: "provider_error" });
       yield* relay.setDeviceEntitlement(owner.credential, {
         version: 1,
         deviceId: phone.deviceId,

@@ -286,7 +286,7 @@ const make = Effect.gen(function* () {
       ) {
         return yield* new OrchestratorMcpFailure({
           code: "parent_not_active",
-          message: "Delegated tasks require an active run owned by this MCP provider session.",
+          message: "Delegated tasks require an active run owned by this MCP harness session.",
         });
       }
       const parentNodeId = parentRun.rootNodeId;

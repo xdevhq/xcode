@@ -980,7 +980,7 @@ export const layer: Layer.Layer<
                       parentItemId: null,
                       ordinal: input.run.ordinal * 100 + 98,
                       status: "completed" as const,
-                      title: "Stopped by the provider",
+                      title: "Stopped by the harness",
                       startedAt: completedAt,
                       completedAt,
                       updatedAt: completedAt,

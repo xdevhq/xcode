@@ -13,7 +13,8 @@ const ModelSelectionWire = Schema.Struct({
 });
 
 const ModelSelectionSource = Schema.Struct({
-  harness: Schema.optional(Schema.Unknown),
+  // Selections saved before instance ids name the harness here.
+  provider: Schema.optional(Schema.Unknown),
   instanceId: Schema.optional(Schema.Unknown),
   model: Schema.Unknown,
   // Keep decoding array or object forms; advertised MCP JSON Schema uses the object map.
@@ -28,8 +29,8 @@ export const ModelSelection = ModelSelectionSource.pipe(
         const instanceIdSource =
           raw.instanceId !== undefined
             ? raw.instanceId
-            : typeof raw.harness === "string"
-              ? raw.harness
+            : typeof raw.provider === "string"
+              ? raw.provider
               : undefined;
         const base: Record<string, unknown> = {
           instanceId: instanceIdSource,

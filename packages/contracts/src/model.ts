@@ -196,10 +196,11 @@ export const MODEL_SLUG_ALIASES_BY_HARNESS: Partial<
 };
 
 /**
- * The service a harness's own sign-in serves models from. Harnesses that only route to other
- * services (Pi, OMP, fx, ACP agents) have none and name a provider on every model instead.
+ * The service a harness's own sign-in serves models from. A harness missing here (Pi, OMP, fx)
+ * goes by its driver kind, which its default model reports as its provider.
  */
 const HARNESS_OWN_PROVIDERS: Partial<Record<HarnessDriverKind, string>> = {
+  [HarnessDriverKind.make("acpRegistry")]: "acp",
   [HarnessDriverKind.make("antigravity")]: "google",
   [CODEX_DRIVER_KIND]: "openai",
   [CLAUDE_DRIVER_KIND]: "anthropic",
@@ -210,18 +211,20 @@ const HARNESS_OWN_PROVIDERS: Partial<Record<HarnessDriverKind, string>> = {
   [OPENCODE_DRIVER_KIND]: "opencode",
 };
 
+const ownProvider = (driver: HarnessDriverKind): string => HARNESS_OWN_PROVIDERS[driver] ?? driver;
+
 /** A model's provider when its harness did not report one: a `provider/model` slug's prefix first. */
 export const modelProviderFor = (driver: HarnessDriverKind, slug: string): string => {
   const separator = slug.indexOf("/");
   if (separator > 0) return slug.slice(0, separator);
-  return HARNESS_OWN_PROVIDERS[driver] ?? driver;
+  return ownProvider(driver);
 };
 
 /** Whether the model runs on the harness's own service, as Claude on an Anthropic sign-in does. */
 export const harnessIsProvider = (
   driver: HarnessDriverKind,
   model: { readonly provider: string },
-): boolean => HARNESS_OWN_PROVIDERS[driver] === model.provider;
+): boolean => ownProvider(driver) === model.provider;
 
 /** The provider worth naming beside a model: none when it is the harness's own service. */
 export const modelProviderLabel = (

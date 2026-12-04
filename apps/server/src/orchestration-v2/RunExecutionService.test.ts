@@ -3175,7 +3175,7 @@ it.effect("does not overwrite Stop when ownership changes after the finalization
 );
 
 it.effect.each([
-  { harnessReason: undefined, requestReason: undefined, expected: "Stopped by the provider" },
+  { harnessReason: undefined, requestReason: undefined, expected: "Stopped by the harness" },
   {
     harnessReason: "preCompact hook (project): Save a checkpoint.",
     requestReason: undefined,

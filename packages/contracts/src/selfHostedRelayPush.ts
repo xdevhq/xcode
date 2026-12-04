@@ -74,7 +74,7 @@ export const SelfHostedRelayPushFailureReason = Schema.Literals([
   "payload_too_large",
   "auth",
   "rate_limited",
-  "harness_error",
+  "provider_error",
   "timeout",
 ]);
 export type SelfHostedRelayPushFailureReason = typeof SelfHostedRelayPushFailureReason.Type;

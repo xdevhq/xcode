@@ -215,7 +215,7 @@ export function assertLiveCaller({ caller, scope }: Caller) {
     : Effect.fail(
         new OrchestratorMcpFailure({
           code: "parent_not_active",
-          message: "The calling provider no longer owns an active thread run.",
+          message: "The calling harness no longer owns an active thread run.",
         }),
       );
 }

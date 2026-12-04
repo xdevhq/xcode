@@ -887,7 +887,7 @@ describe("settings mutation authorization", () => {
   );
 });
 
-it.effect("answering a secret request with a reference needs provider management", () =>
+it.effect("answering a secret request with a reference needs harness management", () =>
   Effect.gen(function* () {
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(

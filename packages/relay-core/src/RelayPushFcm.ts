@@ -107,16 +107,16 @@ export const make = Effect.fn("RelayPushFcm.make")(function* (
       ),
     ).pipe(Effect.timeout(STAGE_TIMEOUT), Effect.result);
     if (response._tag === "Failure") {
-      return fail(response.failure._tag === "TimeoutError" ? "timeout" : "harness_error");
+      return fail(response.failure._tag === "TimeoutError" ? "timeout" : "provider_error");
     }
     const { status } = response.success;
-    if (status !== 200) return fail(status >= 400 && status < 500 ? "auth" : "harness_error");
+    if (status !== 200) return fail(status >= 400 && status < 500 ? "auth" : "provider_error");
     const text = yield* response.success.text.pipe(
       Effect.timeout(STAGE_TIMEOUT),
       Effect.orElseSucceed(() => ""),
     );
     const body = Option.getOrUndefined(decodeAccessToken(text));
-    if (body === undefined) return fail("harness_error");
+    if (body === undefined) return fail("provider_error");
     cached = {
       token: body.access_token,
       expiresAtMs: now + (body.expires_in ?? ASSERTION_LIFETIME_SECONDS) * 1_000 - EXPIRY_MARGIN_MS,
@@ -140,7 +140,7 @@ export const make = Effect.fn("RelayPushFcm.make")(function* (
     if (response._tag === "Failure") {
       return {
         status: "uncertain",
-        reason: response.failure._tag === "TimeoutError" ? "timeout" : "harness_error",
+        reason: response.failure._tag === "TimeoutError" ? "timeout" : "provider_error",
       };
     }
     const { status } = response.success;

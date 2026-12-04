@@ -2340,20 +2340,20 @@ describe("OrchestratorMcpService provider resolution", () => {
           assert.isDefined(disabled);
           assert.isFalse(disabled!.canRunChildTask);
           assert.isFalse(disabled!.canRunCrossHarnessChildTask);
-          assert.deepEqual(disabled!.constraints, ["Provider instance is disabled."]);
+          assert.deepEqual(disabled!.constraints, ["Harness instance is disabled."]);
 
           const projectDisabled = byId.get(projectDisabledInstanceId);
           assert.isDefined(projectDisabled);
           assert.isFalse(projectDisabled!.canRunChildTask);
-          assert.deepEqual(projectDisabled!.constraints, ["Provider instance is disabled."]);
+          assert.deepEqual(projectDisabled!.constraints, ["Harness instance is disabled."]);
 
           const disabledWithoutAdapter = byId.get(disabledWithoutAdapterInstanceId);
           assert.isDefined(disabledWithoutAdapter);
           assert.isFalse(disabledWithoutAdapter!.canRunChildTask);
           assert.isFalse(disabledWithoutAdapter!.canRunCrossHarnessChildTask);
           assert.deepEqual(disabledWithoutAdapter!.constraints, [
-            "No V2 provider adapter is registered.",
-            "Provider instance is disabled.",
+            "No V2 harness adapter is registered.",
+            "Harness instance is disabled.",
           ]);
 
           const fork = byId.get(forkOnlyInstanceId);
@@ -2361,9 +2361,9 @@ describe("OrchestratorMcpService provider resolution", () => {
           assert.isFalse(fork!.canRunChildTask);
           assert.isFalse(fork!.canRunCrossHarnessChildTask);
           assert.deepEqual(fork!.constraints, [
-            "No V2 provider adapter is registered.",
+            "No V2 harness adapter is registered.",
             "Driver 'forkOnly' is not registered in this build.",
-            "Provider instance is disabled.",
+            "Harness instance is disabled.",
           ]);
         }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
       }),
@@ -3162,7 +3162,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           })
           .pipe(Effect.flip);
         assert.equal(byInstance.code, "harness_unavailable");
-        assert.isTrue(byInstance.message.includes("No V2 provider adapter is registered."));
+        assert.isTrue(byInstance.message.includes("No V2 harness adapter is registered."));
 
         const byDriver = yield* service
           .delegateTask(scope, {
@@ -3174,7 +3174,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           .pipe(Effect.flip);
         assert.equal(byDriver.code, "harness_unavailable");
         assert.isTrue(
-          byDriver.message.includes("No V2 provider adapter is registered for driver forkOnly."),
+          byDriver.message.includes("No V2 harness adapter is registered for driver forkOnly."),
         );
       }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(layerDependencies))));
     }),
@@ -3349,14 +3349,14 @@ describe("OrchestratorMcpService provider resolution", () => {
         assert.equal(prefixed.code, "model_unavailable");
         assert.equal(
           prefixed.message,
-          "Model anthropic/claude-opus-5-3 is not advertised by provider codex. " +
+          "Model anthropic/claude-opus-5-3 is not advertised by harness codex. " +
             "Did you mean claude-opus-5-3?",
         );
 
         const unmatched = yield* refuse("opus-5.5");
         assert.equal(
           unmatched.message,
-          "Model opus-5.5 is not advertised by provider codex. Advertised models: " +
+          "Model opus-5.5 is not advertised by harness codex. Advertised models: " +
             "claude-opus-5-1, claude-opus-5-2, claude-opus-5-3, claude-opus-5-4, claude-opus-5-5, " +
             "claude-opus-5-6, claude-opus-5-7, claude-opus-5-8 and 2 more; " +
             "orchestrator_capabilities with search finds them.",
@@ -4292,11 +4292,11 @@ describe("OrchestratorMcpService provider resolution", () => {
                 testCase.name === "explicit-disabled-without-adapter"
               ) {
                 const expectedMessage =
-                  `Provider ${codexInstanceId} cannot run a child task: ` +
+                  `Harness ${codexInstanceId} cannot run a child task: ` +
                   (testCase.name === "explicit-disabled-without-adapter"
-                    ? "No V2 provider adapter is registered. "
+                    ? "No V2 harness adapter is registered. "
                     : "") +
-                  "Provider instance is disabled.";
+                  "Harness instance is disabled.";
                 assert.equal(error.message, expectedMessage);
                 const threadError = yield* service
                   .createThreads(scope, {

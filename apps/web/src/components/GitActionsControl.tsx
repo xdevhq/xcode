@@ -258,7 +258,7 @@ const PUBLISH_PROVIDER_OPTIONS = sourceControlClients.definitions.map((definitio
   Icon: sourceControlIcon(definition),
 }));
 
-function publishHarnessOption(provider: SourceControlProviderKind) {
+function publishProviderOption(provider: SourceControlProviderKind) {
   return (
     PUBLISH_PROVIDER_OPTIONS.find((option) => option.value === provider) ??
     PUBLISH_PROVIDER_OPTIONS[0]!
@@ -539,13 +539,13 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   );
   const publishProviderReadiness = (provider: SourceControlProviderKind) =>
     publishReadinessByProvider.get(provider) ?? { ready: false, hint: null };
-  const offeredPublishHarnessOptions = PUBLISH_PROVIDER_OPTIONS.filter((option) =>
+  const offeredPublishProviderOptions = PUBLISH_PROVIDER_OPTIONS.filter((option) =>
     isSourceControlProviderOffered(props.offeredProviders, option.value),
   );
-  const hasReadyPublishProvider = offeredPublishHarnessOptions.some(
+  const hasReadyPublishProvider = offeredPublishProviderOptions.some(
     (option) => publishProviderReadiness(option.value).ready,
   );
-  const sortedPublishHarnessOptions = offeredPublishHarnessOptions.toSorted((left, right) => {
+  const sortedPublishProviderOptions = offeredPublishProviderOptions.toSorted((left, right) => {
     const leftReady = publishProviderReadiness(left.value).ready;
     const rightReady = publishProviderReadiness(right.value).ready;
     if (leftReady !== rightReady) {
@@ -553,7 +553,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     }
     return left.label.localeCompare(right.label);
   });
-  const firstReadyPublishProvider = sortedPublishHarnessOptions.find(
+  const firstReadyPublishProvider = sortedPublishProviderOptions.find(
     (option) => publishProviderReadiness(option.value).ready,
   )?.value;
   // The dialog stays mounted, so a host turned off after it was picked must not stay selected.
@@ -570,7 +570,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const publishAccount = publishAccountByProvider.get(publishProvider) ?? null;
   const publishRepositoryPrefill = publishAccount ? `${publishAccount}/` : "";
   const publishRepository = publishRepositoryOverride ?? publishRepositoryPrefill;
-  const currentPublishProvider = publishHarnessOption(publishProvider);
+  const currentPublishProvider = publishProviderOption(publishProvider);
   const publishHost = currentPublishProvider.definition.publishHost(
     Option.getOrNull(
       sourceControlDiscovery.data?.sourceControlProviders.find(
@@ -685,7 +685,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
               aria-labelledby="publish-provider-cards-label"
               className="grid grid-cols-2"
             >
-              {sortedPublishHarnessOptions.map((option) => {
+              {sortedPublishProviderOptions.map((option) => {
                 const readiness = publishProviderReadiness(option.value);
                 const isSelected = publishProvider === option.value && readiness.ready;
                 if (!readiness.ready) {

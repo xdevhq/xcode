@@ -11,7 +11,7 @@ const encodeModelSelection = Schema.encodeUnknownEffect(ModelSelection);
 it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () =>
   Effect.gen(function* () {
     const parsed = yield* decodeModelSelection({
-      harness: "codex",
+      provider: "codex",
       model: "gpt-5-codex",
       options: [{ id: "reasoningEffort", value: "high" }],
     });
@@ -24,7 +24,7 @@ it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () 
 it.effect("ModelSelection prefers explicit instanceId over legacy provider", () =>
   Effect.gen(function* () {
     const parsed = yield* decodeModelSelection({
-      harness: "codex",
+      provider: "codex",
       instanceId: "codex_personal",
       model: "gpt-5-codex",
     });
@@ -51,7 +51,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const parsed = yield* decodeModelSelection({
-        harness: "ollama",
+        provider: "ollama",
         model: "llama3:70b",
         options: [{ id: "temperature", value: "0.4" }],
       });
@@ -65,7 +65,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const decoded = yield* decodeModelSelection({
-        harness: "claudeAgent",
+        provider: "claudeAgent",
         model: "claude-opus-4-6",
         options: {
           effort: "max",

@@ -5886,7 +5886,7 @@ it.layer(layerTest)("delegated tasks across a server restart", (it) => {
               parentItemId: null,
               ordinal: 98,
               status: "completed",
-              title: "Stopped by the provider",
+              title: "Stopped by the harness",
               startedAt: now,
               completedAt: now,
               updatedAt: now,

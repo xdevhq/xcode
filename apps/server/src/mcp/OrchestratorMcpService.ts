@@ -452,8 +452,8 @@ export const requireAdvertisedModel = (harness: ServerHarness, model: string) =>
     failure(
       "model_unavailable",
       updateRequired === undefined
-        ? `Model ${model} is not advertised by provider ${harness.instanceId}. ${advertisedModelsHint(harness.models, model)}`
-        : `Model ${model} needs provider ${harness.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the provider's binary path at a newer install.`,
+        ? `Model ${model} is not advertised by harness ${harness.instanceId}. ${advertisedModelsHint(harness.models, model)}`
+        : `Model ${model} needs harness ${harness.instanceId} at ${withV(updateRequired.minVersion)} or newer, but the detected CLI is ${detectedVersion === null ? "an unknown version" : withV(detectedVersion)}. Ask the user to update it or point the harness's binary path at a newer install.`,
     ),
   );
 };
@@ -464,23 +464,23 @@ function harnessConstraints(
 ): ReadonlyArray<string> {
   const constraints: Array<string> = [];
   if (!supportsOrchestrationV2) {
-    constraints.push("No V2 provider adapter is registered.");
+    constraints.push("No V2 harness adapter is registered.");
   }
   if (harness === undefined) return constraints;
   if (!isHarnessAvailable(harness)) {
-    constraints.push(harness.unavailableReason ?? "Provider driver is unavailable.");
+    constraints.push(harness.unavailableReason ?? "Harness driver is unavailable.");
   }
   if (!harness.enabled) {
-    constraints.push("Provider instance is disabled.");
+    constraints.push("Harness instance is disabled.");
     // Disabled snapshots contain placeholders for installation, health, and auth.
     return constraints;
   }
-  if (!harness.installed) constraints.push("Provider executable is not installed.");
+  if (!harness.installed) constraints.push("Harness executable is not installed.");
   if (harness.status === "error" || harness.status === "disabled") {
-    constraints.push(harness.message ?? `Provider status is ${harness.status}.`);
+    constraints.push(harness.message ?? `Harness status is ${harness.status}.`);
   }
   if (harness.auth.status === "unauthenticated") {
-    constraints.push("Provider is not authenticated.");
+    constraints.push("Harness is not authenticated.");
   }
   return constraints;
 }
@@ -543,7 +543,7 @@ export const validateModelOptions = (
     ? Effect.fail(
         failure(
           "invalid_request",
-          `Model ${model} on provider ${harness.instanceId} rejected options: ${invalid.join(" ")}`,
+          `Model ${model} on harness ${harness.instanceId} rejected options: ${invalid.join(" ")}`,
         ),
       )
     : Effect.succeed(normalized);
@@ -1607,7 +1607,7 @@ const make = Effect.gen(function* () {
   ) => {
     const notActive = failure(
       "parent_not_active",
-      "The calling provider no longer owns an active thread run.",
+      "The calling harness no longer owns an active thread run.",
     );
     const activeRun = ThreadManagementService.latestActiveRun(parent);
     if (parent.thread.archivedAt === null && activeRun === undefined) {
@@ -1794,7 +1794,7 @@ const make = Effect.gen(function* () {
       if (candidates.length === 0) {
         return yield* failure(
           "harness_unavailable",
-          `No V2 provider adapter is registered for driver ${requestedDriver}.`,
+          `No V2 harness adapter is registered for driver ${requestedDriver}.`,
         );
       }
       const healthyCandidates = candidates.filter(
@@ -1823,7 +1823,7 @@ const make = Effect.gen(function* () {
         return yield* failure(
           "harness_unavailable",
           healthyCandidates.length === 0
-            ? `No available V2 provider instance for driver ${requestedDriver}.`
+            ? `No available V2 harness instance for driver ${requestedDriver}.`
             : `No instance of driver ${requestedDriver} is enabled for this project.`,
         );
       }
@@ -1834,13 +1834,13 @@ const make = Effect.gen(function* () {
     if (harness === undefined) {
       return yield* failure(
         "harness_unavailable",
-        `Provider instance ${instanceId} is not registered.`,
+        `Harness instance ${instanceId} is not registered.`,
       );
     }
     if (requestedDriver !== undefined && harness.driver !== requestedDriver) {
       return yield* failure(
         "invalid_request",
-        `Provider instance ${instanceId} uses driver ${harness.driver}, not ${requestedDriver}.`,
+        `Harness instance ${instanceId} uses driver ${harness.driver}, not ${requestedDriver}.`,
       );
     }
     const constraints = harnessConstraints(
@@ -1850,7 +1850,7 @@ const make = Effect.gen(function* () {
     if (constraints.length > 0) {
       return yield* failure(
         "harness_unavailable",
-        `Provider ${instanceId} cannot run a child task: ${constraints.join(" ")}`,
+        `Harness ${instanceId} cannot run a child task: ${constraints.join(" ")}`,
       );
     }
 
@@ -1867,7 +1867,7 @@ const make = Effect.gen(function* () {
     if (model === undefined) {
       return yield* failure(
         "model_unavailable",
-        `Provider ${instanceId} has no model available for inheritance.`,
+        `Harness ${instanceId} has no model available for inheritance.`,
       );
     }
     if (requestedModel !== undefined) yield* requireAdvertisedModel(harness, model);
@@ -2856,7 +2856,7 @@ const make = Effect.gen(function* () {
         ) {
           return yield* failure(
             "parent_not_active",
-            "Asking for a secret requires an active run owned by this MCP provider session.",
+            "Asking for a secret requires an active run owned by this MCP harness session.",
           );
         }
         if (
@@ -3177,7 +3177,7 @@ const make = Effect.gen(function* () {
       ) {
         return yield* failure(
           "parent_not_active",
-          "Delegated tasks require an active run owned by this MCP provider session.",
+          "Delegated tasks require an active run owned by this MCP harness session.",
         );
       }
       const harnesses = yield* loadHarnesses;
@@ -3583,7 +3583,7 @@ const make = Effect.gen(function* () {
         ) {
           return yield* failure(
             "parent_not_active",
-            "Thread creation requires an active run owned by this MCP provider session.",
+            "Thread creation requires an active run owned by this MCP harness session.",
           );
         }
         const parentNodeId = parentRun.rootNodeId;

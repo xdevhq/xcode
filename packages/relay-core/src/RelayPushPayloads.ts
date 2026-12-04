@@ -459,7 +459,7 @@ export function classifyApnsResponse(status: number, reason?: string): RelayPush
   }
   if (status === 403) return { status: "failed", reason: "auth" };
   if (status === 429) return { status: "failed", reason: "rate_limited" };
-  return { status: status >= 500 ? "uncertain" : "failed", reason: "harness_error" };
+  return { status: status >= 500 ? "uncertain" : "failed", reason: "provider_error" };
 }
 
 /** Maps an FCM v1 response (status plus `FcmError.errorCode`) to a delivery outcome. */
@@ -473,5 +473,5 @@ export function classifyFcmResponse(status: number, errorCode?: string): RelayPu
   if (status === 429 || errorCode === "QUOTA_EXCEEDED") {
     return { status: "failed", reason: "rate_limited" };
   }
-  return { status: status >= 500 ? "uncertain" : "failed", reason: "harness_error" };
+  return { status: status >= 500 ? "uncertain" : "failed", reason: "provider_error" };
 }

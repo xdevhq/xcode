@@ -91,7 +91,7 @@ const make = Effect.gen(function* () {
       revision: snapshot.desiredRevision,
       status,
       ...(status === "restart-required"
-        ? { reason: "Restart the provider session to load the current MCP catalog." }
+        ? { reason: "Restart the harness session to load the current MCP catalog." }
         : {}),
     });
   });

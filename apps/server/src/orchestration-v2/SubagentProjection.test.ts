@@ -544,7 +544,7 @@ it("reports a provider's stop reason with and without assistant progress", () =>
     parentItemId: null,
     ordinal: 98,
     status: "completed",
-    title: "Stopped by the provider",
+    title: "Stopped by the harness",
     startedAt: childCreatedAt,
     completedAt: childCreatedAt,
     updatedAt: childCreatedAt,

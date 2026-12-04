@@ -115,7 +115,7 @@ const Status = Schema.Struct({
   }),
 });
 /** A merge GitCafe accepted runs on afterwards: on GitHub for a synced pull request, or natively. */
-const MERGE_IN_FLIGHT = new Set(["harness-merge-pending", "native-operation-pending"]);
+const MERGE_IN_FLIGHT = new Set(["provider-merge-pending", "native-operation-pending"]);
 const Listed = Schema.Struct({
   items: Schema.Array(Schema.Struct({ id: TrimmedNonEmptyString })),
   next: Schema.NullOr(Schema.String),
@@ -763,7 +763,7 @@ export const make = Effect.gen(function* () {
     if (pull.mergeRoute === "unsupported")
       return yield* failure("merge", "This GitCafe pull request has no supported merge route.");
     const base = yield* repositoryPath("merge", input);
-    // Native merges fence on the current target commit; harness-routed merges supply the base.
+    // Native merges fence on the current target commit; provider-routed merges supply the base.
     const baseOid =
       pull.mergeRoute === "provider"
         ? pull.observedBaseOid

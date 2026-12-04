@@ -153,7 +153,7 @@ describe("mcpServers patches", () => {
     expect(next.mcpServers).toEqual({ supabase: switched });
   });
 
-  it("needs provider management to define a server, not to switch one for a project", () => {
+  it("needs harness management to define a server, not to switch one for a project", () => {
     expect(requiredScopesForServerSettingsPatch({ mcpServers: { linear } })).toEqual([
       AuthHarnessesManageScope,
     ]);

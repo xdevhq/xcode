@@ -9,8 +9,10 @@ const pi = HarnessDriverKind.make("pi");
 it("treats a model as the harness's own only on the harness's own service", () => {
   assert.isTrue(harnessIsProvider(claude, { provider: "anthropic" }));
   assert.isFalse(harnessIsProvider(claude, { provider: "bedrock" }));
-  // Pi has no service of its own, so every Pi model names another provider.
-  assert.isFalse(harnessIsProvider(pi, { provider: "pi" }));
+  // A harness that routes to other services owns only the default model it reports as itself.
+  assert.isTrue(harnessIsProvider(pi, { provider: "pi" }));
+  assert.isFalse(harnessIsProvider(pi, { provider: "openrouter" }));
+  assert.isTrue(harnessIsProvider(HarnessDriverKind.make("acpRegistry"), { provider: "acp" }));
   assert.strictEqual(modelProviderLabel(claude, { provider: "anthropic" }), undefined);
   assert.strictEqual(modelProviderLabel(claude, { provider: "bedrock" }), "bedrock");
 });

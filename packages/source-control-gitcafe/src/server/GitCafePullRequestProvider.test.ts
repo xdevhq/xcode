@@ -1131,7 +1131,7 @@ describe("GitCafePullRequestProvider", () => {
     });
 
   it.effect("shows a merge GitCafe accepted as armed until it lands", () => {
-    const server = detailWith({}, ["harness-merge-pending"]);
+    const server = detailWith({}, ["provider-merge-pending"]);
     return Effect.gen(function* () {
       const provider = yield* GitCafePullRequestProvider.make;
       const detail = yield* provider.getChangeRequest(target);

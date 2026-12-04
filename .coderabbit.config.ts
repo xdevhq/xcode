@@ -19,9 +19,9 @@ const DOC_RULES = [
   {
     files: "docs/internals/03_harnesses.md",
     applyTo:
-      "{packages/provider-*,apps/server/src/provider,apps/server/src/orchestration-v2/Adapters}/**/*.{ts,json}",
+      "{packages/harness-*,apps/server/src/harness,apps/server/src/orchestration-v2/Adapters}/**/*.{ts,json}",
     instructions:
-      "Hold provider changes to docs/internals/03_harnesses.md, including strict ACP spec compliance for non-first-party agents and bumping updatedAt on model-manifest.json edits.",
+      "Hold harness changes to docs/internals/03_harnesses.md, including strict ACP spec compliance for non-first-party agents and bumping updatedAt on model-manifest.json edits.",
   },
   {
     files: "docs/internals/04_environment-auth.md",
