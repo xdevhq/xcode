@@ -8,14 +8,14 @@ Vite+ 1.3 includes an experimental remote client even though its TypeScript conf
 
 ## Deploy
 
-Install dependencies with `vp install`, then authenticate with Alchemy's Cloudflare profile. Alternatively, provide `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` through your environment. Alchemy stores deployment state remotely with `Cloudflare.state()`.
+Install dependencies with `vp install`, then authenticate with Alchemy's Cloudflare profile. Alternatively, provide `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` through your environment. Alchemy stores deployment state in its state-store Worker at `alchemy-state.xcodeapp.dev`.
 
 ```sh
 cd infra/task-cache
 alchemy deploy --stage prod
 ```
 
-The stack reads read-only credential digests from `~/.config/xcode-task-cache/readers.json` (or `READER_KEYS`) and writer digests from `~/.config/xcode-task-cache/writers.json` and supplies them as a redacted Worker secret. Preserve that file to administer existing writers. Deployment uses the `prod` stage and the existing endpoint in `.task-cache.json`. The upstream protocol is loaded only inside the Worker runtime and bundled by Alchemy, so deployment runs on Node without an extra TypeScript loader. An explicit `DEVELOPER_KEYS` environment variable overrides the local registry, including on deployment hosts without that file. Deployment fails when neither source exists, so a missing local file cannot silently revoke existing writers.
+The stack reads read-only credential digests from `~/.config/xcode-task-cache/readers.json` (or `READER_KEYS`) and writer digests from `~/.config/xcode-task-cache/writers.json` and supplies them as a redacted Worker secret. Preserve that file to administer existing writers. Deployment uses the `prod` stage, which serves `https://cache.xcodeapp.dev`, the endpoint in `.task-cache.json`. The upstream protocol is loaded only inside the Worker runtime and bundled by Alchemy, so deployment runs on Node without an extra TypeScript loader. An explicit `DEVELOPER_KEYS` environment variable overrides the local registry, including on deployment hosts without that file. Deployment fails when neither source exists, so a missing local file cannot silently revoke existing writers.
 
 The production database’s `scopes` and `deployment` records control repository identity, push branch, quotas, and retention. `pull_requests` explicitly enables same-repository PR uploads targeting the configured `branch`; `writes_enabled` disables all artifact uploads, including those from maintainers. Telemetry accepts reports from other PR bases without granting artifact writes. Provisioning a separate cache requires its own repository policy; a new empty database does not grant uploads.
 
@@ -60,11 +60,19 @@ The smoke check uploads a unique fixture, restores its output into a cold second
 - Vite Task separates operating systems and CPU architectures. macOS results do not satisfy Linux CI; Linux developer machines can populate compatible CI results.
 - The current protocol retains one result for each execution key. Competing source versions can overwrite each other's entry. Inputs are validated before reuse, so this causes misses rather than stale hits. Merging to main does not promote or reset the cache.
 - A local hit makes no remote request and is not uploaded retroactively. Clear only an isolated worktree's task cache when testing uploads of an already-cached task.
-- Production retains results for seven days within a 64 GB budget. Remote errors fall back to execution. `VP_REMOTE_CACHE=off vp run ...` disables the remote tier for one invocation.
+- Production retains results for seven days within a 6 GB budget (the `byte_limit` of the `deployment` and `scopes` rows). Remote errors fall back to execution. `VP_REMOTE_CACHE=off vp run ...` disables the remote tier for one invocation.
+
+## Free tier
+
+Workers and D1 on Cloudflare's free plan refuse work past their limits instead of billing; R2 bills past its free tier (10 GB-month storage, 1M Class A and 10M Class B operations a month). The Worker therefore keeps R2 inside that tier itself, in [`src/FreeTier.ts`](src/FreeTier.ts):
+
+- Every R2 call is counted per request and cron run, and added to the month's `r2_usage` row in the savings database. Past 900k Class A operations the cache refuses uploads; past 9M Class B operations it refuses every R2 request. Refused requests get `503 free_tier_budget`, and clients fall back to running the task. The budget resets with the calendar month (UTC).
+- Task-cache artifacts are capped at 6 GB by the `byte_limit` on the `deployment` and `scopes` rows. Raising it there can push storage past the free tier.
+- Native clients are capped at 3 GB in `native_storage`: an upload reserves the largest allowed client (16 parts of 64 MB) before it starts and is refused with `507 storage_budget` when the reservation would not fit.
 
 ## Savings and tracing
 
-Alchemy also owns the `xcode-task-cache-traces` Axiom dataset, its ingest-only Worker token, a savings dashboard, and a separate retained D1 database for lifetime counters. Deployment needs an Axiom Alchemy profile or `AXIOM_TOKEN`/`AXIOM_ORG_ID` as well as Cloudflare credentials. Contributor machines never receive the Axiom token.
+A separate retained D1 database (`xcode-task-cache-savings`) keeps lifetime counters per developer and host. View them in the Cloudflare dashboard under D1 → that database → Console, for example `SELECT developer, host, (local_ms + remote_ms + unspecified_ms) / 3600000.0 AS hours_saved, local_hits + remote_hits AS hits, executed FROM savings ORDER BY hours_saved DESC;`. Deployment needs only Cloudflare credentials.
 
 Both `vp run` and its `vpr` shortcut invoke the hook. The hook observes Vite+'s atomic `last-summary.json` files, including nested runs. It reports package/task names, confirmed local and remote hits, avoided task runtime, developer identity, host, OS/architecture, and CI run ID. It does not send commands, arguments, source paths, environment variables, or task output. Developer identity comes from the authenticated cache writer; CI uses GitHub's verified OIDC actor. Same-repository PRs may upload artifacts as well as telemetry. Fork jobs do not install the hook or report telemetry.
 

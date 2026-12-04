@@ -24,11 +24,10 @@ function memoryBucket() {
     complete: async (parts: ReadonlyArray<{ partNumber: number }>) => {
       const upload = uploads.get(uploadId)!;
       const chunks = parts.map(({ partNumber }) => upload.parts.get(partNumber)!);
-      objects.set(objectKey, {
-        bytes: await new Blob(chunks).arrayBuffer(),
-        customMetadata: upload.customMetadata,
-      });
+      const bytes = await new Blob(chunks).arrayBuffer();
+      objects.set(objectKey, { bytes, customMetadata: upload.customMetadata });
       uploads.delete(uploadId);
+      return { size: bytes.byteLength };
     },
     abort: async () => void uploads.delete(uploadId),
   });
@@ -61,6 +60,25 @@ function memoryBucket() {
   };
 }
 
+function memoryStorage(capacity = 1) {
+  const reserved = new Set<string>();
+  const stored = new Map<string, number>();
+  return {
+    reserved,
+    stored,
+    reserve: async (key: string) => {
+      if (!reserved.has(key) && reserved.size >= capacity) return false;
+      reserved.add(key);
+      return true;
+    },
+    complete: async (key: string, bytes: number) => {
+      reserved.delete(key);
+      stored.set(key, bytes);
+    },
+    release: async (key: string) => void reserved.delete(key),
+  };
+}
+
 const request = (path: string, init: RequestInit & { name: string }) =>
   Effect.gen(function* () {
     const native = yield* NativeClients.NativeClients;
@@ -80,7 +98,10 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
     readerKeys: JSON.stringify({ "ci-reader": tokenDigest }),
     readLimit: { limit: async () => ({ success: true }) },
     storeLimit: { limit: async () => ({ success: true }) },
-  } as unknown as NativeClients.Bindings["Service"];
+    storage: memoryStorage(),
+  } as unknown as NativeClients.Bindings["Service"] & {
+    storage: ReturnType<typeof memoryStorage>;
+  };
   const digest = "d".repeat(64);
   return Effect.gen(function* () {
     const denied = yield* request("/uploads", {
@@ -129,6 +150,53 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
     });
     expect(yield* Effect.promise(() => again.json())).toEqual({ exists: true });
     expect(bucket.uploads.size).toBe(0);
+    expect(bindings.storage.stored.get(key)).toBe("native client".length);
+  }).pipe(
+    Effect.provide(
+      NativeClients.layer.pipe(Layer.provide(Layer.succeed(NativeClients.Bindings, bindings))),
+    ),
+  );
+});
+
+it.effect("refuses uploads past the storage budget or the largest allowed client", () => {
+  const storage = memoryStorage(1);
+  const bindings = {
+    CLIENTS: memoryBucket(),
+    developerKeys: JSON.stringify({ morgan: tokenDigest }),
+    readerKeys: "{}",
+    readLimit: { limit: async () => ({ success: true }) },
+    storeLimit: { limit: async () => ({ success: true }) },
+    storage,
+  } as unknown as NativeClients.Bindings["Service"];
+  const headers = { "x-xcode-digest": "d".repeat(64) };
+  return Effect.gen(function* () {
+    storage.reserved.add("another-client");
+    const refused = yield* request("/uploads", { name: "morgan", method: "POST", headers });
+    expect(refused.status).toBe(507);
+    expect(yield* Effect.promise(() => refused.json())).toEqual({ error: "storage_budget" });
+
+    storage.reserved.clear();
+    const created = yield* request("/uploads", { name: "morgan", method: "POST", headers });
+    const { uploadId } = (yield* Effect.promise(() => created.json())) as { uploadId: string };
+    const path = `/uploads/${encodeURIComponent(uploadId)}`;
+    const extraPart = yield* request(`${path}/17`, {
+      name: "morgan",
+      method: "PUT",
+      body: "x",
+      headers: { "content-length": "1" },
+    });
+    expect(extraPart.status).toBe(413);
+    const oversized = yield* request(`${path}/1`, {
+      name: "morgan",
+      method: "PUT",
+      body: "x",
+      headers: { "content-length": String(64 * 1024 * 1024 + 1) },
+    });
+    expect(oversized.status).toBe(413);
+
+    const aborted = yield* request(path, { name: "morgan", method: "DELETE" });
+    expect(aborted.status).toBe(204);
+    expect(storage.reserved.size).toBe(0);
   }).pipe(
     Effect.provide(
       NativeClients.layer.pipe(Layer.provide(Layer.succeed(NativeClients.Bindings, bindings))),
