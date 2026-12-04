@@ -10,8 +10,9 @@ interface CachedTestTask {
   cache:
     | false
     | {
-        input: Array<string | { auto: true }>;
+        input: Array<string | { auto: true } | { pattern: string; base: "workspace" }>;
         output: Array<string>;
+        untrackedEnv?: Array<string>;
       };
 }
 
@@ -22,6 +23,14 @@ interface TaskRunSummary {
     result: { CacheHit?: { source: string; saved_duration_ms: number } };
   }>;
 }
+
+// Server tests run the xcode-host binary that XCODEAPP_HOST_PATH names; its sources are the input.
+const SERVER_NATIVE_INPUTS = [
+  "native/xcode-host/Cargo.toml",
+  "native/xcode-host/Cargo.lock",
+  "native/xcode-host/build.rs",
+  "native/xcode-host/src/**",
+].map((pattern) => ({ pattern, base: "workspace" as const }));
 
 // vp keeps one last-summary.json per cache, rewritten by every `vp run`, so a run is
 // recognized by an uncached task that every test depends on and that carries its id.
@@ -119,6 +128,7 @@ export function cachedTestTasks(
     if (!command.startsWith("vp test run")) {
       throw new Error(`Unsupported test command in ${directory}`);
     }
+    const isServer = NodePath.relative(root, directory) === NodePath.join("apps", "server");
     const cacheable = entries.filter((file) => !uncached.includes(file));
     const groups: Array<Array<string>> = [];
     for (let index = 0; index < cacheable.length; index += request.groupSize) {
@@ -139,8 +149,10 @@ export function cachedTestTasks(
                 { auto: true },
                 "!**/node_modules/.vite/**",
                 "!**/node_modules/.vitest-cache/**",
+                ...(isServer ? SERVER_NATIVE_INPUTS : []),
               ],
               output: [],
+              ...(isServer ? { untrackedEnv: ["XCODEAPP_HOST_PATH"] } : {}),
             },
       };
     }

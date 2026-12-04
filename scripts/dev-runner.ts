@@ -204,6 +204,21 @@ export class DevRunnerBuiltNeedsShareError extends Schema.TaggedError<DevRunnerB
   }
 }
 
+export class DevRunnerXcodeHostBuildError extends Schema.TaggedError<DevRunnerXcodeHostBuildError>()(
+  "DevRunnerXcodeHostBuildError",
+  {
+    exitCode: Schema.optionalKey(Schema.Int),
+  },
+) {
+  override get message(): string {
+    const reason =
+      this.exitCode === undefined
+        ? "cargo could not be started"
+        : `cargo exited with code ${String(this.exitCode)}`;
+    return `Could not build native/xcode-host (${reason}). The server needs it for terminals and process telemetry. Install Rust from https://rustup.rs, then run \`vp run build:xcode-host\`.`;
+  }
+}
+
 const optionalStringConfig = (name: string): Config.Config<string | undefined> =>
   Config.String(name).pipe(
     Config.option,
@@ -643,9 +658,9 @@ const runRepoScript = Effect.fn("dev-runner.runRepoScript")(function* (
 });
 
 /**
- * The first start in a worktree seeds its empty database from a small live database,
- * builds the native resource monitor, and warms the web dependency cache. Each step
- * checks for its own output, so later starts skip it.
+ * The first start in a worktree seeds its empty database from a small live database
+ * and warms the web dependency cache. Each step checks for its own output, so later
+ * starts skip it.
  */
 const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (input: {
   readonly mode: DevMode;
@@ -702,49 +717,43 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
   }
 
   const repoRoot = path.dirname(import.meta.dirname);
-  // Dev backends load the monitor from its Cargo output, which a fresh
-  // checkout or worktree does not have yet.
-  if (input.mode !== "dev:web") {
-    const crate = path.join(repoRoot, "native/resource-monitor");
-    const binary =
-      (yield* HostProcess.Platform) === "win32"
-        ? "xcode-resource-monitor.exe"
-        : "xcode-resource-monitor";
-    if (
-      !(yield* exists(path.join(crate, "target/release", binary))) &&
-      !(yield* exists(path.join(crate, "target/debug", binary)))
-    ) {
-      yield* Effect.logInfo("[dev-runner] building the resource monitor (first start only).");
-      const exitCode = yield* ChildProcess.make(
-        "cargo",
-        ["build", "--locked", "--release", "--manifest-path", path.join(crate, "Cargo.toml")],
-        {
-          cwd: repoRoot,
-          stdin: "ignore",
-          stdout: "inherit",
-          stderr: "inherit",
-          env: input.env,
-          extendEnv: false,
-        },
-      ).pipe(
-        Effect.flatMap((child) => child.exitCode),
-        Effect.scoped,
-        Effect.orElseSucceed(() => -1),
-      );
-      if (exitCode !== 0) {
-        yield* Effect.logWarning(
-          "[dev-runner] could not build the resource monitor; starting without process telemetry. Install Rust and run `vp run build:resource-monitor`.",
-        );
-      }
-    }
-  }
-
   if (
     input.mode !== "dev:server" &&
     !(yield* exists(path.join(repoRoot, "apps/web/node_modules/.vite/deps/_metadata.json")))
   ) {
     yield* runRepoScript("apps/web/scripts/warm-dep-cache.ts", [], input.env);
   }
+});
+
+/**
+ * Builds xcode-host on every start (a no-op when fresh) and returns its absolute path, which
+ * the server receives in XCODEAPP_HOST_PATH so a stale or cross-built binary never wins.
+ */
+const buildXcodeHost = Effect.fn("dev-runner.buildXcodeHost")(function* (env: NodeJS.ProcessEnv) {
+  const path = yield* Path.Path;
+  const repoRoot = path.dirname(import.meta.dirname);
+  const crate = path.join(repoRoot, "native/xcode-host");
+  const exitCode = yield* ChildProcess.make(
+    "cargo",
+    ["build", "--locked", "--release", "--manifest-path", path.join(crate, "Cargo.toml")],
+    {
+      cwd: repoRoot,
+      stdin: "ignore",
+      stdout: "inherit",
+      stderr: "inherit",
+      env,
+      extendEnv: false,
+    },
+  ).pipe(
+    Effect.flatMap((child) => child.exitCode),
+    Effect.scoped,
+    Effect.mapError(() => new DevRunnerXcodeHostBuildError({})),
+  );
+  if (exitCode !== 0) {
+    return yield* new DevRunnerXcodeHostBuildError({ exitCode });
+  }
+  const binary = (yield* HostProcess.Platform) === "win32" ? "xcode-host.exe" : "xcode-host";
+  return path.join(crate, "target/release", binary);
 });
 
 interface DevRunnerCliInput {
@@ -940,6 +949,10 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
         );
       }
     }
+  }
+
+  if (input.mode !== "dev:web") {
+    env.XCODEAPP_HOST_PATH = yield* buildXcodeHost(env);
   }
 
   // After sharing, so the warm step sees the same bundled-dev env as Vite.

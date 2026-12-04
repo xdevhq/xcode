@@ -1,0 +1,116 @@
+[
+  {
+    "arch": "x86_64",
+    "capabilities": {
+      "cumulativeCpuTime": true,
+      "currentCpuPercent": true,
+      "ioBytes": true,
+      "processIdentities": false,
+      "processStartTime": true,
+      "processTree": true,
+      "residentMemory": true,
+      "virtualMemory": true
+    },
+    "platform": "linux",
+    "sidecarPid": 4321,
+    "sidecarVersion": "0.1.0",
+    "type": "hello"
+  },
+  {
+    "collectionDurationMicros": 900,
+    "externalProcesses": [
+      {
+        "pid": 7,
+        "startTimeMs": 1700000000000
+      }
+    ],
+    "inaccessibleProcessCount": 0,
+    "processes": [
+      {
+        "command": "zsh -o nopromptsp",
+        "cpuPercent": 1.5,
+        "cpuTimeMs": 120,
+        "ioReadBytes": 10,
+        "ioSemantics": "storage",
+        "ioWriteBytes": 20,
+        "name": "zsh",
+        "pid": 42,
+        "ppid": 1,
+        "residentBytes": 4096000,
+        "runTimeMs": 5000,
+        "startTimeMs": 1700000000000,
+        "status": "Sleep",
+        "virtualBytes": 8192000
+      }
+    ],
+    "requestId": "sample-1",
+    "retainedProcessCount": 1,
+    "sampledAtUnixMs": 1700000005000,
+    "scannedProcessCount": 300,
+    "sequence": 1,
+    "type": "snapshot"
+  },
+  {
+    "processes": [
+      {
+        "name": "zsh",
+        "pid": 42,
+        "ppid": 1
+      }
+    ],
+    "requestId": "table-1",
+    "type": "processTable"
+  },
+  {
+    "done": true,
+    "requestId": "history-1",
+    "snapshots": [
+      {
+        "collectionDurationMicros": 900,
+        "externalProcesses": [
+          {
+            "pid": 7,
+            "startTimeMs": 1700000000000
+          }
+        ],
+        "inaccessibleProcessCount": 0,
+        "processes": [
+          {
+            "command": "zsh -o nopromptsp",
+            "cpuPercent": 1.5,
+            "cpuTimeMs": 120,
+            "ioReadBytes": 10,
+            "ioSemantics": "storage",
+            "ioWriteBytes": 20,
+            "name": "zsh",
+            "pid": 42,
+            "ppid": 1,
+            "residentBytes": 4096000,
+            "runTimeMs": 5000,
+            "startTimeMs": 1700000000000,
+            "status": "Sleep",
+            "virtualBytes": 8192000
+          }
+        ],
+        "requestId": "sample-1",
+        "retainedProcessCount": 1,
+        "sampledAtUnixMs": 1700000005000,
+        "scannedProcessCount": 300,
+        "sequence": 1,
+        "type": "snapshot"
+      }
+    ],
+    "type": "historyChunk"
+  },
+  {
+    "level": null,
+    "requestId": "pressure-1",
+    "type": "memoryPressure"
+  },
+  {
+    "code": "not-configured",
+    "message": "configure must be sent before sampling",
+    "recoverable": true,
+    "type": "error"
+  }
+]

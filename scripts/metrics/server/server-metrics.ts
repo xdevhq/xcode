@@ -21,6 +21,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -570,6 +571,7 @@ interface ServerOptions {
   readonly seed?: string;
   /** A fake GitHub host the project's origin points at. */
   readonly forge?: FakeGitHub;
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** Transcript text: paths there are words in a conversation, which the server never acts on. */
@@ -825,6 +827,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
     OTEL_SDK_DISABLED: "true",
     XCODEAPP_DEV_SEED: "0",
     ...options.forge?.env,
+    ...options.env,
   };
   const port = yield* freePort;
   const started = yield* nowMs;
@@ -1585,6 +1588,7 @@ const SCENARIOS = [
   "pipeline",
   "working",
   "busy",
+  "terminal",
 ] as const;
 /** Scenarios that read the developer's real database, so they run only when named. */
 const OPT_IN_SCENARIOS: ReadonlyArray<string> = ["busy"];
@@ -1605,6 +1609,120 @@ interface RunOptions {
   /** Where full CPU and allocation profiles go; none are written without it. */
   readonly profileDir: string | undefined;
 }
+
+const TERMINAL_ECHO_SAMPLES = 500;
+const TERMINAL_BULK_BYTES = 32 * 1024 * 1024;
+
+const percentiles = (values: ReadonlyArray<number>) => {
+  const sorted = values.toSorted((a, b) => a - b);
+  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.ceil(q * sorted.length) - 1)];
+  return { median: round(at(0.5) ?? 0, 2), p95: round(at(0.95) ?? 0, 2) };
+};
+
+/** The server's native helper, found by name (Linux truncates it to 15 characters); only read. */
+const nativeHelperOf = Effect.fn("serverMetrics.nativeHelperOf")(function* (pid: number) {
+  for (const child of yield* descendantsOf(pid).pipe(Effect.orElseSucceed(() => []))) {
+    const name = yield* output("ps", ["-o", "comm=", "-p", `${child}`]);
+    if (Option.exists(name, (text) => /^xcode-(resource-|host$)/.test(text))) return child;
+  }
+  return undefined;
+});
+
+/**
+ * Opens a drawer terminal the way the web client does, then times its first output, single-byte
+ * echoes, bulk output, and the idle cost of the server and its native helper.
+ */
+const measureTerminal = Effect.fn("serverMetrics.measureTerminal")(function* (
+  server: Server,
+  profile: Profile,
+) {
+  const token = yield* server.issueToken;
+  const [threadId] = yield* openThreads(server, 0, 1);
+  if (threadId === undefined) return yield* new MetricsError({ message: "no terminal thread" });
+  const client = yield* attachClient(server, token, []);
+  const target = { threadId, terminalId: "bench-terminal" };
+  const chunks = yield* Queue.unbounded<string>();
+  let firstOutput = true;
+  const opened = yield* nowMs;
+  yield* client.rpc["terminal.attach"]({
+    ...target,
+    cwd: server.project,
+    cols: 120,
+    rows: 40,
+  }).pipe(
+    Stream.runForEach((event) => {
+      if (event.type === "output") {
+        firstOutput = false;
+        return Queue.offer(chunks, event.data);
+      }
+      // A shell that printed before the attach answered shows its first output in the snapshot.
+      // Later resync snapshots would replay old markers, so only the first one counts.
+      if (firstOutput && "snapshot" in event && event.snapshot.history.length > 0) {
+        firstOutput = false;
+        return Queue.offer(chunks, event.snapshot.history);
+      }
+      return Effect.void;
+    }),
+    Effect.forkScoped,
+  );
+  const write = (data: string) => client.rpc["terminal.write"]({ ...target, data });
+  /** Takes output until `marker` shows up in what arrived since the call. */
+  const until = Effect.fn("serverMetrics.terminalUntil")(function* (marker: string) {
+    let seen = "";
+    while (!seen.includes(marker)) {
+      const chunk = yield* Queue.take(chunks).pipe(
+        Effect.timeoutOrElse({
+          duration: Duration.seconds(120),
+          orElse: () => new MetricsError({ message: `the terminal never printed ${marker}` }),
+        }),
+      );
+      seen = (seen + chunk).slice(-(marker.length + chunk.length));
+    }
+  });
+  yield* Queue.take(chunks);
+  const openMs = round((yield* nowMs) - opened, 1);
+  // The command text splits the marker, so only the command's output matches it.
+  yield* write(`printf '%s\\n' "RE""ADY"\r`);
+  yield* until("READY");
+  yield* Effect.sleep(Duration.millis(500));
+  yield* Queue.clear(chunks);
+  const echoes: number[] = [];
+  for (let index = 0; index < TERMINAL_ECHO_SAMPLES; index++) {
+    const sent = yield* nowMs;
+    yield* write("x");
+    yield* until("x");
+    echoes.push((yield* nowMs) - sent);
+  }
+  // Ctrl-U drops the typed line before the bulk command.
+  yield* write("\x15");
+  yield* Effect.sleep(Duration.millis(500));
+  yield* Queue.clear(chunks);
+  const bulkStarted = yield* nowMs;
+  yield* write(`head -c ${TERMINAL_BULK_BYTES} /dev/zero | base64; printf '%s\\n' "BULK""DONE"\r`);
+  yield* until("BULKDONE");
+  const bulkMs = Math.round((yield* nowMs) - bulkStarted);
+  yield* write("clear\r");
+  yield* Effect.sleep(Duration.seconds(profile.settleSeconds));
+  const helper = yield* nativeHelperOf(server.pid);
+  const before = helper === undefined ? undefined : yield* sample(helper);
+  const helperStart = yield* nowMs;
+  const idle = yield* server.measure(profile.windowSeconds);
+  const after = helper === undefined ? undefined : yield* sample(helper);
+  const helperSeconds = ((yield* nowMs) - helperStart) / 1_000;
+  yield* client.rpc["terminal.close"]({ threadId, terminalId: target.terminalId });
+  yield* client.healthy;
+  return {
+    openMs,
+    echoMs: percentiles(echoes),
+    bulkMs,
+    idle,
+    nativeCpuPct:
+      before && after
+        ? round(((after.cpuSeconds - before.cpuSeconds) / helperSeconds) * 100)
+        : null,
+    nativeRssMB: after ? Math.round(after.rss / 1e6) : null,
+  };
+});
 
 /** One pass: startup, rest and firstWord share a server; quiet, streaming and soak get their own. */
 const runOnce = Effect.fn("serverMetrics.runOnce")(function* (options: RunOptions) {
@@ -1836,6 +1954,26 @@ const runOnce = Effect.fn("serverMetrics.runOnce")(function* (options: RunOption
         yield* profile(server, "streaming");
       }),
     );
+  }
+  if (wanted("terminal")) {
+    if (platform === "win32") {
+      if (options.only.includes("terminal")) {
+        return yield* new MetricsError({
+          message: "the terminal scenario runs on macOS and Linux",
+        });
+      }
+    } else {
+      yield* withServer(
+        "terminal",
+        (server) =>
+          Effect.scoped(measureTerminal(server, options.profile)).pipe(
+            Effect.map((terminal) => {
+              measured.terminal = terminal;
+            }),
+          ),
+        { env: { XCODEAPP_TERMINAL_SHELL: "/bin/sh" } },
+      );
+    }
   }
   if (wanted("busy")) {
     if (options.seed === undefined) {

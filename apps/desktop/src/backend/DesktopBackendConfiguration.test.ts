@@ -357,11 +357,12 @@ describe("DesktopBackendConfiguration", () => {
                   observedDistros.push(distro);
                   return Option.some("/repo");
                 },
-                ensureNodePty: (distro) => {
+                ensureXcodeHost: (distro) => {
                   observedDistros.push(distro);
                   return {
                     ok: true,
                     nodePath: "/usr/bin/node",
+                    hostPath: "/repo/native/xcode-host/target/release/xcode-host",
                     resolvedPath: "/usr/bin:/bin",
                     xcodeHome: null,
                   };
@@ -424,8 +425,8 @@ describe("DesktopBackendConfiguration", () => {
             probeCount += 1;
             return { ok: true, resolvedPath, xcodeHome };
           },
-          ensureNodePty: () => {
-            throw new Error("the staged runtime must not probe for node-pty");
+          ensureXcodeHost: () => {
+            throw new Error("the staged runtime must not probe the mounted tree for xcode-host");
           },
         }),
       },
@@ -482,9 +483,10 @@ describe("DesktopBackendConfiguration", () => {
             observedRuntimeIds.push(archive.runtimeId);
             return { ok: true, linuxAppRoot: `/runtime/${archive.runtimeId}` };
           },
-          ensureNodePty: () => ({
+          ensureXcodeHost: () => ({
             ok: true,
             nodePath: "/usr/bin/node",
+            hostPath: "/repo/native/xcode-host/target/release/xcode-host",
             resolvedPath: "/usr/bin:/bin",
             xcodeHome: null,
           }),
@@ -513,17 +515,18 @@ describe("DesktopBackendConfiguration", () => {
   });
 
   it.effect("resolveWsl falls back to the mounted runtime when archive staging fails", () => {
-    const observedNodePtyRoots: string[] = [];
+    const observedHostRoots: string[] = [];
     return withPackagedWslHarness(
       {
         archiveHash: "b".repeat(64),
         wsl: () => ({
           prepareRuntime: () => ({ ok: false, reason: "archive is corrupt" }),
-          ensureNodePty: (_distro, root) => {
-            observedNodePtyRoots.push(root);
+          ensureXcodeHost: (_distro, root) => {
+            observedHostRoots.push(root);
             return {
               ok: true,
               nodePath: "/usr/bin/node",
+              hostPath: "/repo/native/xcode-host/target/release/xcode-host",
               resolvedPath: "/usr/bin:/bin",
               xcodeHome: null,
             };
@@ -535,7 +538,7 @@ describe("DesktopBackendConfiguration", () => {
           const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
           const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
 
-          assert.deepEqual(observedNodePtyRoots, [mountedAppRoot]);
+          assert.deepEqual(observedHostRoots, [mountedAppRoot]);
           assert.equal(config.entryPath, mountedEntryPath);
           assert.include(config.args, "/usr/bin/node");
           assert.include(config.args, `${mountedAppRoot}/apps/server/dist/bin.mjs`);
@@ -549,7 +552,7 @@ describe("DesktopBackendConfiguration", () => {
     const archiveHash = "c".repeat(64);
     const stagedAppRoot = `/home/test/.xcode/wsl-runtime/sha256-${archiveHash}`;
     let probeCount = 0;
-    const observedNodePtyRoots: string[] = [];
+    const observedHostRoots: string[] = [];
     return withPackagedWslHarness(
       {
         archiveHash,
@@ -561,11 +564,12 @@ describe("DesktopBackendConfiguration", () => {
             probeCount += 1;
             return { ok: false, reason: "WSL login-shell PATH could not be resolved" };
           },
-          ensureNodePty: (_distro, root) => {
-            observedNodePtyRoots.push(root);
+          ensureXcodeHost: (_distro, root) => {
+            observedHostRoots.push(root);
             return {
               ok: true,
               nodePath: "/usr/bin/node",
+              hostPath: "/repo/native/xcode-host/target/release/xcode-host",
               resolvedPath: "/usr/bin:/bin",
               xcodeHome: null,
             };
@@ -578,7 +582,7 @@ describe("DesktopBackendConfiguration", () => {
           const config = yield* configuration.resolveWsl({ port: 5000, distro: "Ubuntu" });
 
           assert.equal(probeCount, 1);
-          assert.deepEqual(observedNodePtyRoots, [mountedAppRoot]);
+          assert.deepEqual(observedHostRoots, [mountedAppRoot]);
           assert.include(config.args, "/usr/bin/node");
           assert.include(config.args, `${mountedAppRoot}/apps/server/dist/bin.mjs`);
           assert.notInclude(config.args, `${stagedAppRoot}/xcode-cli`);
@@ -597,7 +601,7 @@ describe("DesktopBackendConfiguration", () => {
         wsl: () => ({
           prepareRuntime: () => ({ ok: true, linuxAppRoot: stagedAppRoot }),
           probeRuntime: () => ({ ok: false, reason: "WSL login-shell PATH could not be resolved" }),
-          ensureNodePty: () => ({
+          ensureXcodeHost: () => ({
             ok: false,
             reason: "WSL backend preflight timed out while probing for Node.js.",
             fatal: false,
@@ -649,7 +653,13 @@ describe("DesktopBackendConfiguration", () => {
                   isAvailable: true,
                   distros: [{ name: "Ubuntu", isDefault: true, version: 2 }],
                   windowsToWslPath: () => Option.some(linuxAppRoot),
-                  ensureNodePty: () => ({ ok: true, nodePath, resolvedPath, xcodeHome: null }),
+                  ensureXcodeHost: () => ({
+                    ok: true,
+                    nodePath,
+                    hostPath: `${linuxAppRoot}/native/xcode-host/target/release/xcode-host`,
+                    resolvedPath,
+                    xcodeHome: null,
+                  }),
                   getDistroIp: () => Option.some("172.27.0.99"),
                 }),
               ),
@@ -682,6 +692,10 @@ describe("DesktopBackendConfiguration", () => {
           "--dev-url",
           devServerUrl,
         ]);
+        assert.equal(
+          config.bootstrap.hostPath,
+          `${linuxAppRoot}/native/xcode-host/target/release/xcode-host`,
+        );
         assert.notInclude(config.args, "bash");
         assert.notInclude(config.args, "/bin/sh");
         assert.notInclude(config.args, "-c");
@@ -837,7 +851,7 @@ describe("DesktopBackendConfiguration", () => {
         assert.equal(config.bootstrap.host, "0.0.0.0");
         assert.equal(config.bootstrap.tailscaleServeEnabled, false);
         assert.notProperty(config.bootstrap, "desktopTelemetryFd");
-        assert.notProperty(config.bootstrap, "resourceMonitorPath");
+        assert.notProperty(config.bootstrap, "hostPath");
         assert.equal(config.httpBaseUrl.href, "http://172.27.0.99:5050/");
         assert.equal(config.env.OPENAI_API_KEY, "openai-key");
         assert.equal(config.env.ANTHROPIC_API_KEY, "anthropic-key");
@@ -986,7 +1000,7 @@ describe("DesktopBackendConfiguration", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.effect("prefers the external packaged resource monitor over the copy inside the asar", () =>
+  it.effect("prefers the external packaged xcode-host over the copy inside the asar", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -995,23 +1009,21 @@ describe("DesktopBackendConfiguration", () => {
       });
       const resourcesPath = path.join(baseDir, "resources");
       const dirname = `${resourcesPath}/app.asar/apps/desktop/dist-electron`;
-      const embeddedMonitorPath = `${resourcesPath}/app.asar/apps/desktop/prod-resources/resource-monitor/xcode-resource-monitor`;
-      const monitorPath = path.join(resourcesPath, "resource-monitor/xcode-resource-monitor");
+      const embeddedHostPath = `${resourcesPath}/app.asar/apps/desktop/prod-resources/xcode-host/xcode-host`;
+      const hostPath = path.join(resourcesPath, "xcode-host/xcode-host");
       yield* fileSystem.makeDirectory(
-        `${resourcesPath}/app.asar/apps/desktop/prod-resources/resource-monitor`,
+        `${resourcesPath}/app.asar/apps/desktop/prod-resources/xcode-host`,
         { recursive: true },
       );
-      yield* fileSystem.makeDirectory(`${resourcesPath}/resource-monitor`, {
-        recursive: true,
-      });
-      yield* fileSystem.writeFileString(embeddedMonitorPath, "embedded");
-      yield* fileSystem.writeFileString(monitorPath, "binary");
-      yield* fileSystem.chmod(monitorPath, 0o755);
+      yield* fileSystem.makeDirectory(`${resourcesPath}/xcode-host`, { recursive: true });
+      yield* fileSystem.writeFileString(embeddedHostPath, "embedded");
+      yield* fileSystem.writeFileString(hostPath, "binary");
+      yield* fileSystem.chmod(hostPath, 0o755);
 
       yield* Effect.gen(function* () {
         const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
         const config = yield* configuration.resolvePrimary;
-        assert.equal(config.bootstrap.resourceMonitorPath, monitorPath);
+        assert.equal(config.bootstrap.hostPath, hostPath);
         assert.equal(config.bootstrap.desktopTelemetryFd, 4);
         assert.equal(config.bootstrap.desktopTelemetryControlFd, 5);
       }).pipe(

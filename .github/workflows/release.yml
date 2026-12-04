@@ -415,8 +415,9 @@ jobs:
       cli_archive: true
       launch_check: true
 
-  # node-pty has no Linux prebuild and compiles from source, so the arm64 app
-  # and archive are built on arm64 hardware rather than cross-built.
+  # xcode-host and the other Rust helpers link the target's glibc and system
+  # libraries, so the arm64 app and archive are built on arm64 hardware rather
+  # than cross-built.
   desktop_linux_arm64:
     name: Desktop Linux arm64
     needs: [preflight, build_bundle]

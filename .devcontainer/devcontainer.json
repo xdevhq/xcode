@@ -5,13 +5,13 @@
   "name": "X Code",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
-    // nodeGypDependencies (default true) brings python3/make/g++, which Linux
-    // needs for node-pty's node-gyp fallback (its prebuilds are mac/win only).
+    // nodeGypDependencies (default true) brings make and g++, whose C toolchain
+    // links the Rust crates under native/.
     "ghcr.io/devcontainers/features/node:2": {
       "version": "26"
     },
-    // native/resource-monitor (edition 2024, needs stable >= 1.85). The server
-    // degrades gracefully without the binary, but CI checks cargo fmt + test.
+    // native/xcode-host (edition 2024, needs stable >= 1.85). The server needs
+    // it for terminals and process telemetry; `vp run dev` builds it.
     "ghcr.io/devcontainers/features/rust:1": {},
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },

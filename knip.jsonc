@@ -42,6 +42,8 @@
         "sign-macos.ts",
         "prepare-server-compile-cache.cjs",
         "smoke-desktop-app.ts",
+        // release-desktop.yml bundles the Windows terminal host smoke test by path.
+        "smoke-xcode-host.ts",
         "verify-windows-desktop-artifact.ts",
         "verify-omp-installed-harness.ts",
       ],

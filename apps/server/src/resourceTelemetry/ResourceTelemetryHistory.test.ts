@@ -61,7 +61,6 @@ function snapshot(
     }),
   ];
   return {
-    version: 3,
     type: "snapshot",
     sequence,
     sampledAtUnixMs,

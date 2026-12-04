@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import type { OtlpEndpointSource } from "@xcode/contracts";
 import { sweepStalePendingAttachments } from "./attachmentStore.ts";
 import { markNoCopyOnWrite } from "./noCopyOnWrite.ts";
+import type { HostAddress } from "./host/HostAddress.ts";
 import {
   DEFAULT_SIGNAL_EXPORT,
   nodeProcessRuntimeAttributes,
@@ -106,7 +107,9 @@ export class ServerConfig extends Context.Service<
     readonly desktopAppUpdate?: boolean | undefined;
     readonly desktopBrowserFd?: number | undefined;
     readonly desktopBrowserControlFd?: number | undefined;
-    readonly resourceMonitorPath?: string | undefined;
+    readonly hostPath?: string | undefined;
+    /** An externally managed `xcode-host` (`XCODEAPP_HELPER_URL`); unset runs it as a child. */
+    readonly helperAddress?: HostAddress | undefined;
     readonly autoBootstrapProjectFromCwd: boolean;
     readonly logWebSocketEvents: boolean;
     readonly tailscaleServeEnabled: boolean;
@@ -272,7 +275,7 @@ const makeTest = Effect.fn("ServerConfig.makeTest")(function* (
     desktopTelemetryControlFd: undefined,
     desktopBrowserFd: undefined,
     desktopBrowserControlFd: undefined,
-    resourceMonitorPath: undefined,
+    hostPath: undefined,
     staticDir: undefined,
     devUrl,
     devAllowedOrigins: [],

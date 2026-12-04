@@ -1,3 +1,4 @@
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as NetService from "@xcode/shared/Net";
 import { isWildcardHost, normalizeHostname } from "@xcode/shared/hostClassification";
 import {
@@ -30,6 +31,7 @@ import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { RelayListenPort } from "../relay/relayListenPort.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
+import { checkHostAddress, parseHostAddress } from "../host/HostAddress.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 
 const modeFlag = Flag.Literals("mode", ServerConfig.RuntimeMode.literals).pipe(
@@ -189,6 +191,11 @@ const EnvServerConfig = Config.all({
     Config.map(Option.getOrUndefined),
   ),
   lan: Config.Boolean("XCODEAPP_LAN").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  helperUrl: Config.String("XCODEAPP_HELPER_URL").pipe(
+    Config.option,
+    Config.map(Option.filter((value) => value.trim().length > 0)),
+    Config.map(Option.getOrUndefined),
+  ),
 });
 
 const RelayEnabledConfig = Config.Boolean("XCODEAPP_RELAY_ENABLED").pipe(Config.withDefault(false));
@@ -444,7 +451,18 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const desktopAppUpdate = bootstrap?.desktopAppUpdate;
   const desktopBrowserFd = bootstrap?.desktopBrowserFd;
   const desktopBrowserControlFd = bootstrap?.desktopBrowserControlFd;
-  const resourceMonitorPath = bootstrap?.resourceMonitorPath;
+  const hostPath = bootstrap?.hostPath;
+  const helperAddress =
+    env.helperUrl === undefined ? undefined : parseHostAddress(env.helperUrl.trim());
+  if (helperAddress !== undefined) {
+    const problem =
+      typeof helperAddress === "string"
+        ? helperAddress
+        : yield* checkHostAddress(helperAddress, yield* HostProcess.Platform, process.getuid?.());
+    if (problem !== undefined) {
+      return yield* new CliError.UserError({ cause: `XCODEAPP_HELPER_URL is invalid: ${problem}` });
+    }
+  }
   const autoBootstrapProjectFromCwd = Option.getOrElse(
     resolveOptionPrecedence(
       Option.fromUndefinedOr(options?.forceAutoBootstrapProjectFromCwd),
@@ -595,7 +613,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...(desktopAppUpdate === undefined ? {} : { desktopAppUpdate }),
     desktopBrowserFd,
     desktopBrowserControlFd,
-    resourceMonitorPath,
+    hostPath,
+    ...(helperAddress === undefined || typeof helperAddress === "string" ? {} : { helperAddress }),
     autoBootstrapProjectFromCwd,
     logWebSocketEvents,
     tailscaleServeEnabled,

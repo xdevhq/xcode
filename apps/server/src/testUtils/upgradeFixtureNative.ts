@@ -12,6 +12,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { isTrustedUpgradeFixtureCommand } from "./upgradeFixtureCommands.ts";
 import { upgradeFixtureRoots } from "./upgradeFixtureRoots.ts";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
+import { hostPtyLayer } from "../host/hostTestLayers.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import {
   assertDisposablePath,
@@ -52,6 +54,11 @@ export function layerFixtureNative(
       const attempts: string[] = [];
       const capturedPids: number[] = [];
       const terminals = new Set<{ readonly kill: () => void }>();
+      const ptyAdapter = Context.get(
+        yield* Layer.build(hostPtyLayer(NodePath.join(snapshot.fixtureRoot, "xcode-host"))),
+        PtyAdapter.PtyAdapter,
+      );
+      const runWith = Effect.runPromiseWith(yield* Effect.context<never>());
       const servers = new Set<NodeHttp.Server>();
       yield* Effect.addFinalizer(() =>
         Effect.promise(async () => {
@@ -227,22 +234,24 @@ export function layerFixtureNative(
         terminal: Effect.fn("UpgradeFixtureNative.terminal")((projectId) =>
           guarded("terminal", async () => {
             const cwd = rootFor(projectId);
-            const pty = await import("node-pty");
-            return await new Promise<string>((resolve, reject) => {
-              const terminal = pty.spawn("/bin/bash", ["--noprofile", "--norc"], {
+            const terminal = await runWith(
+              ptyAdapter.spawn({
+                shell: "/bin/bash",
+                args: ["--noprofile", "--norc"],
                 cwd,
-                env,
-                name: "dumb",
+                env: { ...env, TERM: "dumb" },
                 cols: 80,
                 rows: 24,
-              });
+              }),
+            );
+            return await new Promise<string>((resolve, reject) => {
               terminals.add(terminal);
               let output = "";
               const data = terminal.onData((chunk) => {
                 output = (output + chunk).slice(-65536);
               });
               terminal.onExit(({ exitCode }) => {
-                data.dispose();
+                data();
                 terminals.delete(terminal);
                 if (exitCode === 0) resolve(output);
                 else reject(new Error("Fixture PTY failed"));

@@ -26,7 +26,8 @@ const PRE_WARM_TIMEOUT = Duration.seconds(30);
 const WSLPATH_TIMEOUT = Duration.seconds(10);
 const PROBE_TIMEOUT = Duration.seconds(10);
 const TOOLCHAIN_TIMEOUT = Duration.seconds(10);
-const BUILD_TIMEOUT = Duration.minutes(5);
+// A first release build of xcode-host on a /mnt tree is slow.
+const BUILD_TIMEOUT = Duration.minutes(15);
 const RUNTIME_INSTALL_TIMEOUT = Duration.minutes(2);
 const RUNTIME_PRUNE_TIMEOUT = Duration.seconds(30);
 const RUNTIME_INVALIDATE_TIMEOUT = Duration.seconds(15);
@@ -34,7 +35,7 @@ const USER_HOME_TIMEOUT = Duration.seconds(5);
 const TOOLCHAIN_TRANSPORT_RETRY_LIMIT = 12;
 const BUILD_TRANSPORT_RETRY_LIMIT = 2;
 
-export interface EnsureWslNodePtyOptions {
+export interface EnsureWslXcodeHostOptions {
   readonly allowBuild?: boolean;
   readonly nodeEngineRange?: string | null;
 }
@@ -55,10 +56,11 @@ export type PrepareWslRuntimeResult =
       readonly reason: string;
     };
 
-export type EnsureWslNodePtyResult =
+export type EnsureWslXcodeHostResult =
   | {
       readonly ok: true;
       readonly nodePath: string;
+      readonly hostPath: string;
       readonly resolvedPath: string;
       readonly xcodeHome: string | null;
     }
@@ -118,11 +120,11 @@ export class DesktopWslEnvironment extends Context.Service<
       xcodeHome: string | null,
     ) => Effect.Effect<void>;
     readonly probeRuntime: (distro: string | null) => Effect.Effect<ProbeWslRuntimeResult>;
-    readonly ensureNodePty: (
+    readonly ensureXcodeHost: (
       distro: string | null,
       linuxAppRoot: string,
-      options?: EnsureWslNodePtyOptions,
-    ) => Effect.Effect<EnsureWslNodePtyResult>;
+      options?: EnsureWslXcodeHostOptions,
+    ) => Effect.Effect<EnsureWslXcodeHostResult>;
   }
 >()("@xcode/desktop/wsl/DesktopWslEnvironment") {}
 
@@ -211,7 +213,7 @@ const runWslProcess = (
         } satisfies ShellResult;
       }
       const handle = spawnResult.handle;
-      // Drain both pipes concurrently to prevent node-gyp output from blocking the child.
+      // Drain both pipes concurrently so build output cannot block the child.
       const [stdoutBytes, stderrBytes, exitCode] = yield* Effect.all(
         [Stream.runCollect(handle.stdout), Stream.runCollect(handle.stderr), handle.exitCode],
         { concurrency: "unbounded" },
@@ -290,7 +292,8 @@ export const buildWslRuntimeInstallScript = (
     `runtime_root="$runtime_parent/${safeRuntimeId}"`,
     `ready_marker="$runtime_root/${WSL_RUNTIME_READY_MARKER}"`,
     "runtime_entry_runs() {",
-    '  [ -x "$1/xcode-cli" ] && "$1/xcode-cli" --version >/dev/null',
+    '  [ -x "$1/xcode-cli" ] && "$1/xcode-cli" --version >/dev/null &&',
+    '    [ -x "$1/xcode-host/xcode-host" ] && "$1/xcode-host/xcode-host" --version >/dev/null',
     "}",
     // Hash the entry to detect a swapped or partially written executable, even if it still runs.
     "runtime_server_entry_digest() {",
@@ -357,7 +360,7 @@ export const buildWslRuntimeInstallScript = (
     "trap cleanup_runtime_install EXIT",
     `tar -xzf ${shellQuote(linuxArchivePath)} -C "$runtime_tmp" --strip-components=1`,
     'if ! runtime_entry_runs "$runtime_tmp"; then',
-    "  printf 'WSL runtime archive does not contain a working xcode-cli executable\\n' >&2",
+    "  printf 'WSL runtime archive does not contain working xcode-cli and xcode-host executables\\n' >&2",
     "  exit 1",
     "fi",
     'installed_entry_digest=$(runtime_server_entry_digest "$runtime_tmp")',
@@ -443,48 +446,40 @@ const parseAbsolutePathField = (stdout: string, field: string): string | null =>
 export const parseWslRuntimeRoot = (stdout: string): string | null =>
   parseAbsolutePathField(stdout, "runtimeRoot");
 
-const NODE_PTY_BINARY_MISSING_EXIT_CODE = 4;
+const XCODE_HOST_MISSING_EXIT_CODE = 4;
+const XCODE_HOST_BROKEN_EXIT_CODE = 5;
 
-const formatNodePtyProbeFailureReason = (exitCode: number): string | null =>
-  exitCode === NODE_PTY_BINARY_MISSING_EXIT_CODE
-    ? "WSL support is missing from this X Code build: the packaged Linux node-pty binary was not included. Install a build that includes WSL support."
+const formatXcodeHostProbeFailureReason = (exitCode: number): string | null =>
+  exitCode === XCODE_HOST_MISSING_EXIT_CODE
+    ? "WSL support is missing from this X Code build: the Linux xcode-host binary was not included. Install a build that includes WSL support."
     : null;
+
+// The mounted tree has no bundled Linux binary; dev builds it in place with Cargo.
+const xcodeHostPathIn = (linuxRepoRoot: string): string =>
+  `${linuxRepoRoot}/native/xcode-host/target/release/xcode-host`;
+
+// rustup's default install dir; a non-interactive login shell may skip the .bashrc that adds it.
+const CARGO_PATH_LINE = 'export PATH="$HOME/.cargo/bin:$PATH"';
 
 // Capture login-shell PATH because the server launches provider CLIs by name.
 const RESOLVED_PATH_LINE = `printf 'resolvedPath:%s\\n' "$PATH"`;
 // wsl.exe --exec skips the profile, so the server only sees a profile-exported XCODEAPP_HOME if passed on.
 const XCODEAPP_HOME_LINE = `printf 'xcodeHome:%s\\n' "\${XCODEAPP_HOME:-}"`;
 
-const NODE_PTY_PROBE_SCRIPT = (
+const XCODE_HOST_PROBE_SCRIPT = (
   linuxServerDir: string,
+  hostPath: string,
 ) => `printf 'nodePath:%s\\n' "$(command -v node 2>/dev/null)"
 printf 'nodeVersion:%s\\n' "$(node -p 'process.versions.node' 2>/dev/null)"
 ${RESOLVED_PATH_LINE}
 ${XCODEAPP_HOME_LINE}
-cd ${shellQuote(linuxServerDir)} && node <<'NODE' >/dev/null 2>&1
-// The WSL Node can't read inside app.asar, so confirm what the server needs is
-// unpacked on the real filesystem before reporting the backend healthy. Exit 3
-// marks this distinct from a node-pty binary problem so the caller can report
-// it accurately instead of letting the server crash on ERR_MODULE_NOT_FOUND at
-// launch (which, in wsl-only mode, would just fail to launch with no fallback).
-//
-// The sentinel must be a package the CLI bundle leaves external. The bundle
-// inlines its JS dependencies, so only the native packages exist on disk.
-// Resolving node-pty is what actually validates the unpacked tree.
-try { require.resolve("node-pty/package.json"); } catch (_e) { process.exit(3); }
-const fs = require("node:fs");
-const path = require("node:path");
-const pkgDir = path.dirname(require.resolve("node-pty/package.json"));
-// node-pty 1.x is N-API based, so a single Linux pty.node is ABI-stable across
-// Node versions, so require() succeeding IS the real compatibility test. Look in
-// the same places node-pty's own loader does.
-const candidates = [
-  path.join(pkgDir, "build", "Release", "pty.node"),
-  path.join(pkgDir, "prebuilds", "linux-" + process.arch, "pty.node"),
-];
-if (!candidates.some((candidate) => fs.existsSync(candidate))) process.exit(${NODE_PTY_BINARY_MISSING_EXIT_CODE});
-require("node-pty");
-NODE`;
+# The WSL Node can't read inside app.asar. Exit 3 means the server's external
+# packages are not unpacked where it can read them, which the server would
+# otherwise only report as ERR_MODULE_NOT_FOUND at launch. The sentinel must be
+# a package the CLI bundle leaves external.
+cd ${shellQuote(linuxServerDir)} && node -e 'require.resolve("@ff-labs/fff-node/package.json")' >/dev/null 2>&1 || exit 3
+[ -x ${shellQuote(hostPath)} ] || exit ${XCODE_HOST_MISSING_EXIT_CODE}
+${shellQuote(hostPath)} --version >/dev/null 2>&1 || exit ${XCODE_HOST_BROKEN_EXIT_CODE}`;
 
 // Resolve version-managed Node for providers without making runtime readiness depend on it.
 // The install script already ran the staged xcode-cli, so running it again here only adds a second startup.
@@ -492,7 +487,8 @@ export const buildWslRuntimeProbeScript = () =>
   `bash -lc ${shellQuote(`${buildWslNodeEnvPreamble()}${RESOLVED_PATH_LINE}\n${XCODEAPP_HOME_LINE}`)} 2>/dev/null || ${RESOLVED_PATH_LINE}`;
 
 const TOOLCHAIN_CHECK_SCRIPT = [
-  "for tool in node make g++ python3; do",
+  CARGO_PATH_LINE,
+  "for tool in node cargo cc; do",
   '  command -v "$tool" >/dev/null 2>&1 || echo "missing:$tool"',
   "done",
   "if command -v node >/dev/null 2>&1; then",
@@ -501,14 +497,13 @@ const TOOLCHAIN_CHECK_SCRIPT = [
   "fi",
 ].join("\n");
 
-const NODE_PTY_BUILD_SCRIPT = (linuxServerDir: string) =>
+const XCODE_HOST_BUILD_SCRIPT = (linuxRepoRoot: string) =>
   [
     "set -e",
-    `cd ${shellQuote(linuxServerDir)}`,
-    `pkg_dir=$(node -p "require('node:path').dirname(require.resolve('node-pty/package.json'))")`,
-    `cd "$pkg_dir"`,
-    "npx --yes node-gyp rebuild",
-    `node -e 'require("node-pty")'`,
+    CARGO_PATH_LINE,
+    `cd ${shellQuote(linuxRepoRoot)}`,
+    "cargo build --locked --release --manifest-path native/xcode-host/Cargo.toml",
+    `${shellQuote(xcodeHostPathIn(linuxRepoRoot))} --version`,
   ].join("\n");
 
 export interface ToolchainReport {
@@ -595,10 +590,14 @@ const formatMissingToolsReason = (
     );
   }
 
-  if (buildToolsMissing.length > 0) {
-    issues.push(...buildToolsMissing);
+  if (buildToolsMissing.includes("cargo")) {
+    issues.push("cargo");
+    remediations.push("Rust inside WSL (see https://rustup.rs)");
+  }
+  if (buildToolsMissing.includes("cc")) {
+    issues.push("cc");
     remediations.push(
-      "the build toolchain (e.g. `sudo apt install -y build-essential python3` on Ubuntu/Debian)",
+      "a C toolchain (e.g. `sudo apt install -y build-essential` on Ubuntu/Debian)",
     );
   }
 
@@ -628,18 +627,18 @@ const probeWslRuntimeImpl = Effect.fn("DesktopWslEnvironment.probeWslRuntimeImpl
   return { ok: true, resolvedPath, xcodeHome: parseXcodeHome(probe.stdout) } as const;
 });
 
-const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(function* (
+const ensureXcodeHostImpl = Effect.fn("DesktopWslEnvironment.ensureXcodeHostImpl")(function* (
   distro: string | null,
   linuxRepoRoot: string,
-  options: EnsureWslNodePtyOptions = {},
-): Effect.fn.Return<EnsureWslNodePtyResult, never, ChildProcessSpawner.ChildProcessSpawner> {
-  // node-pty lives in the apps/server workspace's node_modules; resolve from
-  // there rather than the monorepo root, where Bun's hoist layout omits it.
+  options: EnsureWslXcodeHostOptions = {},
+): Effect.fn.Return<EnsureWslXcodeHostResult, never, ChildProcessSpawner.ChildProcessSpawner> {
+  // External packages live in the apps/server workspace's node_modules, not the hoisted root.
   const linuxServerDir = `${linuxRepoRoot}/apps/server`;
+  const hostPath = xcodeHostPathIn(linuxRepoRoot);
 
   const probe = yield* runWslShell(
     distro,
-    NODE_PTY_PROBE_SCRIPT(linuxServerDir),
+    XCODE_HOST_PROBE_SCRIPT(linuxServerDir, hostPath),
     PROBE_TIMEOUT,
     options,
   );
@@ -693,7 +692,7 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
     return {
       ok: false,
       reason:
-        'WSL server dependencies could not be loaded (for example "node-pty"). The native packages the server needs are not unpacked where the WSL distro\'s Node can read them. This is a packaging problem with this build. Please report it.',
+        "WSL server dependencies could not be loaded. The native packages the server needs are not unpacked where the WSL distro's Node can read them. This is a packaging problem with this build. Please report it.",
       fatal: true,
     } as const;
   }
@@ -712,11 +711,11 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
         fatal: true,
       } as const;
     }
-    return { ok: true, nodePath, resolvedPath, xcodeHome } as const;
+    return { ok: true, nodePath, hostPath, resolvedPath, xcodeHome } as const;
   }
 
   if (options.allowBuild !== true) {
-    const packagedProbeFailure = formatNodePtyProbeFailureReason(probe.exitCode);
+    const packagedProbeFailure = formatXcodeHostProbeFailureReason(probe.exitCode);
     if (packagedProbeFailure !== null) {
       return {
         ok: false,
@@ -746,9 +745,7 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
   const report = parseToolchainReport(toolchainCheck.stdout);
 
   if (options.allowBuild !== true) {
-    // Packaged builds ship a prebuilt Linux node-pty, so no compiler, node-gyp,
-    // or network is needed — and we must not nag the user to install build
-    // tools they don't need.
+    // Packaged builds never compile xcode-host, so don't ask users for Rust or a C toolchain.
     const nodeOnlyReason = formatMissingToolsReason(
       {
         missingTools: report.missingTools.filter((tool) => tool === "node"),
@@ -760,7 +757,7 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
       ok: false,
       reason:
         nodeOnlyReason ??
-        "The bundled WSL backend binary (node-pty) could not be loaded in this distro. This usually means an unsupported CPU architecture or incompatible system libraries (glibc). Use a glibc-based x64/arm64 WSL distro such as Ubuntu; if you already are, please report this with your distro and the output of `uname -m`.",
+        "The bundled WSL backend binary (xcode-host) could not run in this distro. This usually means an unsupported CPU architecture or incompatible system libraries (glibc). Use a glibc-based x64/arm64 WSL distro such as Ubuntu; if you already are, please report this with your distro and the output of `uname -m`.",
       fatal: true,
     } as const;
   }
@@ -772,7 +769,7 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
 
   const build = yield* runWslShell(
     distro,
-    NODE_PTY_BUILD_SCRIPT(linuxServerDir),
+    XCODE_HOST_BUILD_SCRIPT(linuxRepoRoot),
     BUILD_TIMEOUT,
     options,
   );
@@ -785,11 +782,13 @@ const ensureNodePtyImpl = Effect.fn("DesktopWslEnvironment.ensureNodePtyImpl")(f
       retryLimit: BUILD_TRANSPORT_RETRY_LIMIT,
     } as const;
   }
-  if (build.exitCode === 0) return { ok: true, nodePath, resolvedPath, xcodeHome } as const;
+  if (build.exitCode === 0) {
+    return { ok: true, nodePath, hostPath, resolvedPath, xcodeHome } as const;
+  }
   const trimmedTail = `${build.stdout}${build.stderr}`.trim().slice(-500);
   return {
     ok: false,
-    reason: `node-pty Linux build failed (exit ${build.exitCode}): ${trimmedTail || "no stderr captured"}`,
+    reason: `xcode-host Linux build failed (exit ${build.exitCode}): ${trimmedTail || "no stderr captured"}`,
     fatal: true,
   } as const;
 });
@@ -1204,11 +1203,11 @@ export interface DesktopWslEnvironmentTestStub {
     xcodeHome: string | null,
   ) => Effect.Effect<void>;
   readonly probeRuntime?: (distro: string | null) => ProbeWslRuntimeResult;
-  readonly ensureNodePty?: (
+  readonly ensureXcodeHost?: (
     distro: string | null,
     linuxAppRoot: string,
-    options?: EnsureWslNodePtyOptions,
-  ) => EnsureWslNodePtyResult;
+    options?: EnsureWslXcodeHostOptions,
+  ) => EnsureWslXcodeHostResult;
 }
 
 export const layerTest = (stub: DesktopWslEnvironmentTestStub = {}) => {
@@ -1258,12 +1257,12 @@ export const layerTest = (stub: DesktopWslEnvironmentTestStub = {}) => {
           },
         );
       }),
-      ensureNodePty: Effect.fn("DesktopWslEnvironment.ensureNodePty")(
+      ensureXcodeHost: Effect.fn("DesktopWslEnvironment.ensureXcodeHost")(
         function (distro, linuxAppRoot, options) {
           return Effect.succeed(
-            stub.ensureNodePty?.(distro, linuxAppRoot, options) ?? {
+            stub.ensureXcodeHost?.(distro, linuxAppRoot, options) ?? {
               ok: false,
-              reason: "ensureNodePty stub not configured",
+              reason: "ensureXcodeHost stub not configured",
               fatal: true,
             },
           );
@@ -1352,9 +1351,9 @@ export const layer = Layer.effect(
       probeRuntime: Effect.fn("desktop.wsl.probeRuntime")(function (distro) {
         return provideSpawner(probeWslRuntimeImpl(distro));
       }),
-      ensureNodePty: Effect.fn("desktop.wsl.ensureNodePty")(
+      ensureXcodeHost: Effect.fn("desktop.wsl.ensureXcodeHost")(
         function (distro, linuxAppRoot, options) {
-          return provideSpawner(ensureNodePtyImpl(distro, linuxAppRoot, options));
+          return provideSpawner(ensureXcodeHostImpl(distro, linuxAppRoot, options));
         },
       ),
     });

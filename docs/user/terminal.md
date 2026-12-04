@@ -35,6 +35,29 @@ overview on mobile. Watching one never starts or stops it. Turn on **Allow typin
 keystrokes, use **Fit to this window** to resize it for everyone watching, and **Stop** to end
 the process. Leaving the page leaves the process running.
 
+## Keep terminals running across server restarts
+
+By default, terminals end when the X Code server stops or restarts. To keep them running, start
+the terminal host yourself and point the server at it. The `xcode-host` program ships with the
+server; a CLI install keeps it in `~/.xcode/runtime/versions/<version>/xcode-host/`.
+
+```sh
+mkdir -m 700 -p ~/.xcode/host
+~/.xcode/runtime/versions/<version>/xcode-host/xcode-host \
+  serve --listen ws+unix://$HOME/.xcode/host/host.sock
+XCODEAPP_HELPER_URL=ws+unix://$HOME/.xcode/host/host.sock xcode-cli serve
+```
+
+On Windows, use a named pipe such as `ws+pipe://./pipe/xcode-host`. The socket's folder must belong
+to you and must not be writable by other users, or the server refuses to start.
+
+When the server comes back, open terminals reconnect and continue where they left off. If more
+output arrived than the host keeps while nothing was connected, the terminal says the output was
+truncated. If the host itself stopped, its terminals end with a note saying so. While the host is
+not running, the server still starts, Diagnostics shows the terminal host as down, and opening a
+terminal names the address it tried. After updating X Code, restart the host from the new version
+if the server reports that it speaks a different protocol.
+
 ## fish shell
 
 X Code launches `fish` with `no-query-term` to avoid startup delays, which overrides universal `fish_features`. To keep custom flags or re-enable `query-term`, export `fish_features` in the environment that launches X Code.

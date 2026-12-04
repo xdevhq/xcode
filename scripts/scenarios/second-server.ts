@@ -16,17 +16,25 @@ import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
 
 export const SECOND_HOME = `${XCODEAPP_HOME}-second-environment`;
 
+interface SecondServerOptions {
+  /** Extra server environment. */
+  readonly env?: Readonly<Record<string, string>>;
+  /** Start again on the home a previous second server left, as a restart does. */
+  readonly keepHome?: boolean;
+}
+
 /** A second server on its own X Code home, running until interrupted. `--dev-url` admits the web
  * origin through CORS and registers the replay agent; `paired` gets the Add environment input. */
 const runSecondServer = Effect.fn("scenario.secondServer")(function* (
   devUrl: string,
   paired: (target: { readonly host: string; readonly token: string }) => void,
+  options: SecondServerOptions,
 ) {
   const path = yield* Path.Path;
   const node = yield* HostProcess.ExecutablePath;
   const hostEnvironment = yield* HostProcess.Environment;
   const port = yield* (yield* NetService.NetService).reserveLoopbackPort();
-  yield* prepareHome(SECOND_HOME);
+  if (!options.keepHome) yield* prepareHome(SECOND_HOME);
   const token = yield* Deferred.make<string>();
   const server = yield* start({
     cwd: APP_DIR,
@@ -48,6 +56,7 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
       HOME: hostEnvironment.HOME,
       XCODEAPP_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "0",
       ...SCENARIO_MACHINE_ENV,
+      ...options.env,
     },
     onLine: (line) => {
       const value = /^Token:\s*(\S+)/.exec(line)?.[1];
@@ -69,10 +78,10 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
 });
 
 /** Starts the second server for the web app at `devUrl`. `ready` settles with its pairing input. */
-export function startSecondServer(devUrl: string) {
+export function startSecondServer(devUrl: string, options: SecondServerOptions = {}) {
   const pairing = Promise.withResolvers<{ readonly host: string; readonly token: string }>();
   const server = Effect.runFork(
-    runSecondServer(devUrl, pairing.resolve).pipe(
+    runSecondServer(devUrl, pairing.resolve, options).pipe(
       Effect.scoped,
       Effect.provide([NodeServices.layer, NetService.layer]),
     ),

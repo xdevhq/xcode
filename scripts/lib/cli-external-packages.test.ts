@@ -32,7 +32,6 @@ const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(PackageMan
 describe("shouldBundleCliDependency", () => {
   it("leaves native addons and their dlopen wrappers external", () => {
     for (const id of [
-      "node-pty",
       "ffi-rs",
       "@yuuang/ffi-rs-win32-x64-msvc",
       "@ff-labs/fff-node",
@@ -40,7 +39,8 @@ describe("shouldBundleCliDependency", () => {
       "transcribe-cpp",
       "@transcribe-cpp/win32-x64-cpu-vulkan",
       "koffi",
-      "node-addon-api",
+      "node-gyp-build",
+      "bufferutil",
     ]) {
       assert.strictEqual(shouldBundleCliDependency(id), false, id);
     }
@@ -177,13 +177,13 @@ var x = 1;
 
   it("flags an external package that was inlined", () => {
     const source =
-      region("../../node_modules/.pnpm/node-addon-api@7.1.1/node_modules/node-addon-api/index.js") +
+      region("../../node_modules/.pnpm/node-gyp-build@4.8.4/node_modules/node-gyp-build/index.js") +
       region(
         "../../node_modules/.pnpm/node-gyp-build-optional-packages@5.2.2/node_modules/node-gyp-build-optional-packages/index.js",
       );
     const result = findInlinedExternalPackages(source);
 
-    assert.deepStrictEqual(result.inlined, ["node-addon-api", "node-gyp-build-optional-packages"]);
+    assert.deepStrictEqual(result.inlined, ["node-gyp-build", "node-gyp-build-optional-packages"]);
     assert.strictEqual(result.regionCount, 2);
   });
 
@@ -202,7 +202,7 @@ var x = 1;
     const source = [
       "// \0rolldown/runtime.js",
       "var x = 1;",
-      "// ../../node_modules/.pnpm/node-addon-api@7.1.1/node_modules/node-addon-api/index.js",
+      "// ../../node_modules/.pnpm/node-gyp-build@4.8.4/node_modules/node-gyp-build/index.js",
       "var y = 2; // trailing comment",
       "// ../../src/server/main.ts",
       "",
@@ -210,7 +210,7 @@ var x = 1;
     const result = findInlinedExternalPackages(source);
 
     assert.strictEqual(result.regionCount, 3);
-    assert.deepStrictEqual(result.inlined, ["node-addon-api"]);
+    assert.deepStrictEqual(result.inlined, ["node-gyp-build"]);
   });
 });
 
@@ -220,7 +220,7 @@ describe("findEsmImportsOfExternalPackages", () => {
       'import { FileFinder } from "@ff-labs/fff-node";',
       'import * as fs from "fs";',
       'import { createRequire } from "node:module";',
-      'const pty = () => import("node-pty");',
+      'const keyring = () => import("@napi-rs/keyring");',
       'const data = () => import("@ff-labs/fff-bin-linux-x64-gnu", { with: { type: "json" } });',
       'const lazy = () => import(/* @vite-ignore */ "ffi-rs");',
       'const local = () => import("./chunk-abc.mjs");',
@@ -229,8 +229,8 @@ describe("findEsmImportsOfExternalPackages", () => {
     assert.deepStrictEqual(findEsmImportsOfExternalPackages(source), [
       "@ff-labs/fff-bin-linux-x64-gnu",
       "@ff-labs/fff-node",
+      "@napi-rs/keyring",
       "ffi-rs",
-      "node-pty",
     ]);
   });
 

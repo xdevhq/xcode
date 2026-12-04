@@ -70,5 +70,32 @@ Native modules never load on the Electron main process startup path. Native capa
 crash or stall (such as accessibility or window-capture helpers) run in isolated child processes or
 workers with deadlines, never as top-level imports in main.
 
+## Terminal host
+
+Terminals and resource monitoring run in `xcode-host`, a Rust helper
+([`native/xcode-host`](../../native/xcode-host)), not in the Node server. The server keeps the
+terminal model (shell choice and fallback, environment, history, kill escalation); the helper only
+owns PTYs, process inspection and the monitor. The helper is always on the server's machine, so the
+server may still read `/proc` and run `ps` for the shells it started.
+
+- **One owner.** [`HostConnection`](../../apps/server/src/host/HostConnection.ts) is the only code
+  that starts or connects to the helper. The PTY adapter and the telemetry client share its link;
+  neither restarts the helper on its own.
+- **Child mode** (default) runs the helper over stdin/stdout. Its terminals end with the server and
+  with the helper; a dead helper is replaced on next use, never silently.
+- **External mode** (`XCODEAPP_HELPER_URL`) only connects, and never falls back to a child: a
+  fallback would quietly lose the one property the user asked for, terminals outliving the server.
+  On shutdown terminals detach. Drawer terminals keep a record beside their history and project
+  terminals keep one in their SQL payload, both naming the helper instance and the byte offset
+  already in history. A new instance means the shells are gone.
+- **Flow control.** The helper stops reading a PTY once 1 MiB is unacknowledged, and the server
+  acknowledges only after its event queue has handled the output. Without this a nonstop writer
+  grows server memory without bound. Detached sessions keep reading into a fixed ring, so a gap can
+  be reported as truncated rather than blocking the shell.
+- **Protocol** schemas live in
+  [`packages/contracts/src/xcodeHost.ts`](../../packages/contracts/src/xcodeHost.ts); the Rust side
+  is checked against generated fixtures, so change both together and run
+  `vp run generate:xcode-host`.
+
 See the [glossary](./00_glossary.md) for shared terms and the
 [development runbook](../operations/00_development.md) for setup and checks.

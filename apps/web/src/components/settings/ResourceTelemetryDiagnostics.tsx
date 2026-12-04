@@ -112,7 +112,7 @@ function categoryLabel(
     case "electron-utility":
       return resolve(msg("Electron utility"));
     case "resource-monitor":
-      return resolve(msg("Monitor"));
+      return resolve(msg("Terminal host"));
     case "unknown-xcode":
       return resolve(msg("X Code process"));
   }
@@ -1030,11 +1030,11 @@ function ResourceTelemetryDiagnosticsBody({
       .catch((error: unknown) => {
         toastManager.add({
           type: "error",
-          title: gt("Could not restart resource monitor"),
+          title: gt("Could not restart the terminal host"),
           description:
             error instanceof Error
               ? (thrownErrorMessage(error, m) ?? error.message)
-              : gt("The resource monitor retry failed."),
+              : gt("The terminal host retry failed."),
         });
       })
       .finally(() => {
@@ -1358,7 +1358,7 @@ function ResourceTelemetryDiagnosticsBody({
                   }
                 />
                 <DetailRow
-                  label={gt("Sidecar")}
+                  label={gt("Terminal host")}
                   value={Option.match(snapshot.health.sidecarVersion, {
                     onNone: () => gt("Unavailable"),
                     onSome: (version) =>

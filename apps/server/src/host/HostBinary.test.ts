@@ -6,12 +6,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
-import * as ResourceMonitorBinary from "./ResourceMonitorBinary.ts";
+import * as HostBinary from "./HostBinary.ts";
 
 // NTFS lacks POSIX exec bits required by this Linux-mocked override check.
 const windowsHost = HostProcess.Platform.defaultValue() === "win32";
 
-describe("ResourceMonitorBinary", () => {
+describe("HostBinary", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -20,18 +20,18 @@ describe("ResourceMonitorBinary", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-resource-monitor-binary-",
+        prefix: "xcode-host-binary-",
       });
-      const binaryPath = `${baseDir}/custom-resource-monitor`;
+      const binaryPath = `${baseDir}/custom-host`;
       yield* fileSystem.writeFileString(binaryPath, "binary");
       yield* fileSystem.chmod(binaryPath, 0o755);
 
-      const service = yield* ResourceMonitorBinary.make().pipe(
+      const service = yield* HostBinary.make().pipe(
         Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Effect.provideService(HostProcess.Platform, "freebsd"),
         Effect.provideService(HostProcess.Architecture, "ia32"),
         Effect.provideService(HostProcess.Environment, {
-          XCODEAPP_RESOURCE_MONITOR_PATH: binaryPath,
+          XCODEAPP_HOST_PATH: binaryPath,
         }),
       );
 
@@ -43,47 +43,47 @@ describe("ResourceMonitorBinary", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-resource-monitor-binary-",
+        prefix: "xcode-host-binary-",
       });
-      const binaryPath = `${baseDir}/xcode-resource-monitor`;
+      const binaryPath = `${baseDir}/xcode-host`;
       yield* fileSystem.writeFileString(binaryPath, "binary");
       yield* fileSystem.chmod(binaryPath, 0o644);
 
-      const service = yield* ResourceMonitorBinary.make().pipe(
+      const service = yield* HostBinary.make().pipe(
         Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Effect.provideService(HostProcess.Platform, "linux"),
         Effect.provideService(HostProcess.Architecture, "x64"),
         Effect.provideService(HostProcess.LinuxLibc, "gnu"),
         Effect.provideService(HostProcess.Environment, {
-          XCODEAPP_RESOURCE_MONITOR_PATH: binaryPath,
+          XCODEAPP_HOST_PATH: binaryPath,
         }),
       );
       const error = yield* Effect.flip(service.resolve);
 
-      assert.instanceOf(error, ResourceMonitorBinary.ResourceMonitorBinaryNotExecutable);
+      assert.instanceOf(error, HostBinary.HostBinaryNotExecutable);
       assert.equal(error.path, binaryPath);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  // regression: #16838 a directory resolved as the resource monitor binary
+  // regression: #16838 a directory resolved as the terminal host binary
   it.effect("rejects a directory override", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-resource-monitor-binary-",
+        prefix: "xcode-host-binary-",
       });
 
-      const service = yield* ResourceMonitorBinary.make().pipe(
+      const service = yield* HostBinary.make().pipe(
         Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Effect.provideService(HostProcess.Platform, "win32"),
         Effect.provideService(HostProcess.Architecture, "arm64"),
         Effect.provideService(HostProcess.Environment, {
-          XCODEAPP_RESOURCE_MONITOR_PATH: baseDir,
+          XCODEAPP_HOST_PATH: baseDir,
         }),
       );
       const error = yield* Effect.flip(service.resolve);
 
-      assert.instanceOf(error, ResourceMonitorBinary.ResourceMonitorBinaryNotExecutable);
+      assert.instanceOf(error, HostBinary.HostBinaryNotExecutable);
       assert.equal(error.path, baseDir);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -95,25 +95,25 @@ describe("ResourceMonitorBinary", () => {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "xcode-resource-monitor-binary-",
+          prefix: "xcode-host-binary-",
         });
         const projectDirectory = path.join(baseDir, "repo");
         const distDirectory = path.join(projectDirectory, "apps", "server", "dist");
         const binaryDirectory = path.join(
           projectDirectory,
           "native",
-          "resource-monitor",
+          "xcode-host",
           "target",
           profile,
         );
-        const binaryPath = path.join(binaryDirectory, "xcode-resource-monitor.exe");
+        const binaryPath = path.join(binaryDirectory, "xcode-host.exe");
         yield* fileSystem.makeDirectory(distDirectory, { recursive: true });
         yield* fileSystem.makeDirectory(binaryDirectory, { recursive: true });
         yield* fileSystem.writeFileString(binaryPath, "binary");
         yield* fileSystem.chmod(binaryPath, 0o755);
 
-        const service = yield* ResourceMonitorBinary.make().pipe(
-          // The bundled module lives in dist rather than src/resourceTelemetry.
+        const service = yield* HostBinary.make().pipe(
+          // The bundled module lives in dist rather than src/host.
           Effect.provideService(Path.Path, {
             ...path,
             resolve: (...segments) =>
@@ -137,9 +137,9 @@ describe("ResourceMonitorBinary", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "xcode-resource-monitor-binary-",
+        prefix: "xcode-host-binary-",
       });
-      const service = yield* ResourceMonitorBinary.make().pipe(
+      const service = yield* HostBinary.make().pipe(
         Effect.provide(ServerConfig.layerTest(process.cwd(), baseDir)),
         Effect.provideService(HostProcess.Platform, "linux"),
         Effect.provideService(HostProcess.Architecture, "x64"),
@@ -148,7 +148,7 @@ describe("ResourceMonitorBinary", () => {
       );
       const error = yield* Effect.flip(service.resolve);
 
-      assert.instanceOf(error, ResourceMonitorBinary.ResourceMonitorBinaryUnsupported);
+      assert.instanceOf(error, HostBinary.HostBinaryUnsupported);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });

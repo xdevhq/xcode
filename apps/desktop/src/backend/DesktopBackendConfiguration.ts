@@ -171,43 +171,39 @@ const logBackendObservabilitySettingsReadFailure = (
   );
 };
 
-function resourceMonitorBinaryName(platform: NodeJS.Platform): string {
-  return platform === "win32" ? "xcode-resource-monitor.exe" : "xcode-resource-monitor";
+function xcodeHostBinaryName(platform: NodeJS.Platform): string {
+  return platform === "win32" ? "xcode-host.exe" : "xcode-host";
 }
 
-const resolveResourceMonitorPath = Effect.fn(
-  "desktop.backendConfiguration.resolveResourceMonitorPath",
-)(function* () {
-  const environment = yield* DesktopEnvironment.DesktopEnvironment;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const binaryName = resourceMonitorBinaryName(environment.platform);
-  const candidates = environment.isDevelopment
-    ? [
-        environment.path.join(
-          environment.rootDir,
-          "native/resource-monitor/target/release",
-          binaryName,
-        ),
-        environment.path.join(
-          environment.rootDir,
-          "native/resource-monitor/target/debug",
-          binaryName,
-        ),
-      ]
-    : environment.isPackaged
-      ? [environment.path.join(environment.resourcesPath, "resource-monitor", binaryName)]
-      : environment.resolveResourcePathCandidates(
-          environment.path.join("resource-monitor", binaryName),
-        );
+const resolveXcodeHostPath = Effect.fn("desktop.backendConfiguration.resolveXcodeHostPath")(
+  function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const binaryName = xcodeHostBinaryName(environment.platform);
+    const candidates = environment.isDevelopment
+      ? [
+          environment.path.join(
+            environment.rootDir,
+            "native/xcode-host/target/release",
+            binaryName,
+          ),
+          environment.path.join(environment.rootDir, "native/xcode-host/target/debug", binaryName),
+        ]
+      : environment.isPackaged
+        ? [environment.path.join(environment.resourcesPath, "xcode-host", binaryName)]
+        : environment.resolveResourcePathCandidates(
+            environment.path.join("xcode-host", binaryName),
+          );
 
-  for (const candidate of candidates) {
-    if (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
-      return Option.some(candidate);
+    for (const candidate of candidates) {
+      if (yield* fileSystem.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
+        return Option.some(candidate);
+      }
     }
-  }
 
-  return Option.none<string>();
-});
+    return Option.none<string>();
+  },
+);
 
 const readPersistedBackendObservabilitySettings = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -288,9 +284,10 @@ type WslPreflightRuntime =
     }
   | {
       readonly kind: "node-script";
-      // Launch the exact Node path probed with node-pty, even if later PATH lookup would resolve another version.
+      // Launch the exact Node path probed, even if later PATH lookup would resolve another version.
       readonly nodePath: string;
       readonly linuxEntryPath: string;
+      readonly hostPath: string;
     };
 
 interface WslPreflightSuccess {
@@ -320,8 +317,8 @@ const parseWslRuntimeArchiveHash = (value: string): string | null => {
   return SHA256_HEX_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
 };
 
-type FailedNodePtyResult = Extract<
-  DesktopWslEnvironment.EnsureWslNodePtyResult,
+type FailedXcodeHostResult = Extract<
+  DesktopWslEnvironment.EnsureWslXcodeHostResult,
   { readonly ok: false }
 >;
 
@@ -381,14 +378,14 @@ const runWslPreflight = Effect.fn("desktop.backendConfiguration.wslPreflight")(f
     } as const;
   }
 
-  const nodePtyOptions = {
+  const xcodeHostOptions = {
     allowBuild: input.allowBuild,
     nodeEngineRange: serverPackageJson.engines.node,
   };
-  const failedNodePty = (result: FailedNodePtyResult) =>
+  const failedXcodeHost = (result: FailedXcodeHostResult) =>
     ({
       _tag: "Failed",
-      reason: `WSL node-pty unavailable: ${result.reason}`,
+      reason: `WSL xcode-host unavailable: ${result.reason}`,
       fatal: result.fatal,
       ...(result.retryLimit === undefined ? {} : { retryLimit: result.retryLimit }),
     }) as const;
@@ -428,7 +425,7 @@ const runWslPreflight = Effect.fn("desktop.backendConfiguration.wslPreflight")(f
     }) as const;
 
   if (input.runtimeArchive !== null) {
-    // Staged runtimes bundle Node and node-pty; provider PATH discovery must not require them.
+    // Staged runtimes bundle Node and xcode-host; provider PATH discovery must not require them.
     // Probe first: the runtime cache lives under the login shell's XCODEAPP_HOME.
     const stagedProbe = yield* wslEnv.probeRuntime(runningDistro);
     if (stagedProbe.ok) {
@@ -470,16 +467,16 @@ const runWslPreflight = Effect.fn("desktop.backendConfiguration.wslPreflight")(f
       : ({ _tag: "Failed", reason: mounted.reason, fatal: mounted.fatal } as const);
   }
 
-  const nodePtyResult = yield* wslEnv.ensureNodePty(
+  const hostResult = yield* wslEnv.ensureXcodeHost(
     runningDistro,
     mounted.linuxAppRoot,
-    nodePtyOptions,
+    xcodeHostOptions,
   );
-  if (!nodePtyResult.ok) {
+  if (!hostResult.ok) {
     // Only substitute a staged failure for a fatal mounted failure; transient /mnt failures must remain retryable.
-    return stagedFailure && nodePtyResult.fatal
+    return stagedFailure && hostResult.fatal
       ? failedStaged(stagedFailure)
-      : failedNodePty(nodePtyResult);
+      : failedXcodeHost(hostResult);
   }
 
   return {
@@ -488,11 +485,12 @@ const runWslPreflight = Effect.fn("desktop.backendConfiguration.wslPreflight")(f
     windowsEntryPath: mounted.windowsEntryPath,
     runtime: {
       kind: "node-script",
-      nodePath: nodePtyResult.nodePath,
+      nodePath: hostResult.nodePath,
       linuxEntryPath: `${mounted.linuxAppRoot}/apps/server/dist/bin.mjs`,
+      hostPath: hostResult.hostPath,
     },
-    resolvedPath: nodePtyResult.resolvedPath,
-    xcodeHome: nodePtyResult.xcodeHome,
+    resolvedPath: hostResult.resolvedPath,
+    xcodeHome: hostResult.xcodeHome,
   } as const;
 });
 
@@ -527,7 +525,7 @@ const buildObservabilityFragment = (observabilitySettings: BackendObservabilityS
 const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolvePrimary")(
   function* (
     input: SharedBootstrapInput & {
-      readonly resourceMonitorPath: Option.Option<string>;
+      readonly hostPath: Option.Option<string>;
       readonly cliPath: Option.Option<string>;
       readonly shellEnvironmentPrepared: boolean;
       readonly desktopAppUpdate: boolean;
@@ -557,9 +555,9 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       desktopAppUpdate: input.desktopAppUpdate,
       desktopBrowserFd: 6,
       desktopBrowserControlFd: 7,
-      ...Option.match(input.resourceMonitorPath, {
+      ...Option.match(input.hostPath, {
         onNone: () => ({}),
-        onSome: (resourceMonitorPath) => ({ resourceMonitorPath }),
+        onSome: (hostPath) => ({ hostPath }),
       }),
       ...buildObservabilityFragment(input.observabilitySettings),
     };
@@ -756,6 +754,10 @@ const resolveWslStartConfig = Effect.fn("desktop.backendConfiguration.resolveWsl
 
   return {
     ...baseConfig,
+    // The mounted tree has no bundled xcode-host beside the server, so name the one the probe built.
+    ...(runtime.kind === "node-script"
+      ? { bootstrap: { ...bootstrap, hostPath: runtime.hostPath } }
+      : {}),
     args: [
       ...distroArgs,
       // WSL otherwise inherits the Windows-mounted desktop working directory.
@@ -865,7 +867,7 @@ export const make = Effect.gen(function* () {
 
   const buildWindowsPrimaryConfig = Effect.gen(function* () {
     const shared = yield* sharedInputs;
-    const resourceMonitorPath = yield* resolveResourceMonitorPath().pipe(
+    const hostPath = yield* resolveXcodeHostPath().pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),
     );
@@ -876,7 +878,7 @@ export const make = Effect.gen(function* () {
     const shellEnvironmentPrepared = yield* shellEnvironment.installIntoProcess;
     return yield* resolvePrimaryStartConfig({
       ...shared,
-      resourceMonitorPath,
+      hostPath,
       cliPath,
       shellEnvironmentPrepared,
       desktopAppUpdate: yield* Ref.get(desktopState.canInstallUpdates),

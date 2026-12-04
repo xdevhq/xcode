@@ -1,0 +1,68 @@
+[
+  {
+    "type": "welcome",
+    "protocolVersion": 1,
+    "instanceId": "0123456789abcdef",
+    "helperVersion": "0.1.0",
+    "helperPid": 4321,
+    "platform": "linux",
+    "arch": "x86_64"
+  },
+  {
+    "type": "spawned",
+    "requestId": "spawn-1",
+    "sessionId": 3,
+    "pid": 4400
+  },
+  {
+    "type": "attached",
+    "requestId": "attach-1",
+    "sessionId": 3,
+    "pid": 4400,
+    "offset": 9000
+  },
+  {
+    "type": "truncated",
+    "sessionId": 3,
+    "lostBytes": 512
+  },
+  {
+    "type": "exit",
+    "sessionId": 3,
+    "exitCode": 0,
+    "signal": 9
+  },
+  {
+    "type": "sessions",
+    "requestId": "list-1",
+    "sessions": [
+      {
+        "sessionId": 3,
+        "pid": 4400,
+        "offset": 9000,
+        "exited": false
+      }
+    ]
+  },
+  {
+    "type": "inspected",
+    "requestId": "inspect-1",
+    "foregroundPgid": null
+  },
+  {
+    "type": "ownedResult",
+    "requestId": "drain-1",
+    "error": "unsupported"
+  },
+  {
+    "type": "ownedResult",
+    "requestId": "drain-2",
+    "error": null
+  },
+  {
+    "type": "requestFailed",
+    "requestId": null,
+    "code": "unknown-session",
+    "message": "no session 9"
+  }
+]

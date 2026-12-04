@@ -481,7 +481,11 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       });
       const spawnerLayer = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.make(() => Effect.fail(cause)),
+        ChildProcessSpawner.make((command) =>
+          (command as unknown as { readonly command: string }).command === "cargo"
+            ? Effect.succeed(mockProcess(0))
+            : Effect.fail(cause),
+        ),
       );
 
       return Effect.gen(function* () {
@@ -506,67 +510,96 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       });
     });
 
-    it.effect.each([
-      { built: "release", cargoFails: false, expectBuild: false },
-      { built: "debug", cargoFails: false, expectBuild: false },
-      { built: undefined, cargoFails: false, expectBuild: true },
-      { built: undefined, cargoFails: true, expectBuild: true },
-    ] as const)(
-      "builds the resource monitor only when it is missing: built=$built cargoFails=$cargoFails",
-      ({ built, cargoFails, expectBuild }) =>
+    it.effect.each(["dev:server", "dev:web"] as const)(
+      "builds xcode-host and hands the server its path: mode=%s",
+      (mode) =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const spawned: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> =
-            [];
-          const warnings: Array<string> = [];
+          const path = yield* Path.Path;
+          const spawned: Array<{
+            readonly command: string;
+            readonly args: ReadonlyArray<string>;
+            readonly env: Record<string, string | undefined> | undefined;
+          }> = [];
           const spawnerLayer = Layer.succeed(
             ChildProcessSpawner.ChildProcessSpawner,
             ChildProcessSpawner.make((command) => {
               const spawn = command as unknown as {
                 readonly command: string;
                 readonly args: ReadonlyArray<string>;
+                readonly options?: { readonly env?: Record<string, string | undefined> };
               };
-              spawned.push({ command: spawn.command, args: spawn.args });
-              return spawn.command === "cargo" && cargoFails
-                ? Effect.succeed(mockProcess(101))
-                : Effect.succeed(mockProcess(0));
+              spawned.push({ command: spawn.command, args: spawn.args, env: spawn.options?.env });
+              return Effect.succeed(mockProcess(0));
             }),
           );
 
-          yield* runDevRunnerWithInput(devServerInput).pipe(
-            Effect.provide([
-              emptyConfigLayer,
-              netServiceLayer,
-              spawnerLayer,
-              Logger.layer([
-                Logger.make((options) => {
-                  if (options.logLevel === "Warn") warnings.push(String(options.message));
-                }),
-              ]),
-            ]),
-            Effect.provideService(FileSystem.FileSystem, {
-              ...fs,
-              exists: (file) =>
-                NodePath.basename(file) === "xcode-resource-monitor"
-                  ? Effect.succeed(
-                      built !== undefined && NodePath.basename(NodePath.dirname(file)) === built,
-                    )
-                  : fs.exists(file),
-            }),
+          yield* runDevRunnerWithInput({
+            ...devServerInput,
+            mode,
+            ...(mode === "dev:web" ? { port: undefined } : {}),
+          }).pipe(
+            Effect.provide([emptyConfigLayer, netServiceLayer, spawnerLayer]),
             Effect.provideService(HostProcess.Platform, "linux"),
           );
 
           const cargo = spawned.filter((spawn) => spawn.command === "cargo");
-          assert.lengthOf(cargo, expectBuild ? 1 : 0);
-          if (expectBuild) {
-            assert.includeMembers([...cargo[0]!.args], ["build", "--locked", "--release"]);
-            assert.isTrue(cargo[0]!.args.at(-1)!.endsWith("Cargo.toml"));
+          const vp = spawned.at(-1);
+          assert.equal(vp?.command, "vp");
+          if (mode === "dev:web") {
+            assert.lengthOf(cargo, 0);
+            assert.isUndefined(vp?.env?.XCODEAPP_HOST_PATH);
+            return;
           }
-          assert.lengthOf(warnings, cargoFails ? 1 : 0);
-          if (cargoFails) assert.include(warnings[0]!, "vp run build:resource-monitor");
-          // A failed build never blocks dev.
-          assert.equal(spawned.at(-1)?.command, "vp");
+          assert.lengthOf(cargo, 1);
+          assert.includeMembers([...cargo[0]!.args], ["build", "--locked", "--release"]);
+          const manifest = cargo[0]!.args.at(-1)!;
+          assert.isTrue(manifest.endsWith(path.join("native", "xcode-host", "Cargo.toml")));
+          assert.equal(
+            vp?.env?.XCODEAPP_HOST_PATH,
+            path.join(path.dirname(manifest), "target", "release", "xcode-host"),
+          );
         }),
+    );
+
+    it.effect.each([
+      { failure: "exit", expectedReason: "cargo exited with code 101" },
+      { failure: "spawn", expectedReason: "cargo could not be started" },
+    ] as const)("stops when xcode-host cannot be built: $failure", ({ failure, expectedReason }) =>
+      Effect.gen(function* () {
+        const spawned: Array<string> = [];
+        const spawnerLayer = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            const name = (command as unknown as { readonly command: string }).command;
+            spawned.push(name);
+            if (name !== "cargo") return Effect.succeed(mockProcess(0));
+            return failure === "exit"
+              ? Effect.succeed(mockProcess(101))
+              : Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "NotFound",
+                    module: "ChildProcess",
+                    method: "spawn",
+                    description: "cargo was not found",
+                  }),
+                );
+          }),
+        );
+
+        const error = yield* runDevRunnerWithInput(devServerInput).pipe(
+          Effect.provide([emptyConfigLayer, netServiceLayer, spawnerLayer]),
+          Effect.provideService(HostProcess.Platform, "linux"),
+          Effect.flip,
+        );
+
+        if (error._tag !== "DevRunnerXcodeHostBuildError") {
+          assert.fail(`Unexpected error: ${error._tag}`);
+        }
+        assert.include(error.message, expectedReason);
+        assert.include(error.message, "https://rustup.rs");
+        assert.include(error.message, "vp run build:xcode-host");
+        assert.notInclude(spawned, "vp");
+      }),
     );
 
     it.effect("ignores an ambient XCODEAPP_HOME when no home is resolved", () =>
@@ -805,7 +838,13 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
     it.effect("reports non-zero exits without manufacturing a cause", () => {
       const spawnerLayer = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.make(() => Effect.succeed(mockProcess(17))),
+        ChildProcessSpawner.make((command) =>
+          Effect.succeed(
+            mockProcess(
+              (command as unknown as { readonly command: string }).command === "cargo" ? 0 : 17,
+            ),
+          ),
+        ),
       );
 
       return Effect.gen(function* () {

@@ -204,13 +204,6 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
     "vp install --prod (cli archive runtime externals)",
   );
 
-  const platformKey = cliArchivePlatformKey(input.platform, input.arch);
-  const prebuildsDir = path.join(input.stageDir, "node_modules/node-pty/prebuilds");
-  const foreignPrebuilds = (yield* fs
-    .readDirectory(prebuildsDir)
-    .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))).filter(
-    (entry) => entry !== platformKey,
-  );
   for (const entry of [
     "package.json",
     "pnpm-workspace.yaml",
@@ -220,7 +213,6 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
     "node_modules/.modules.yaml",
     "node_modules/.pnpm-workspace-state-v1.json",
     "node_modules/.bin",
-    ...foreignPrebuilds.map((entry) => `node_modules/node-pty/prebuilds/${entry}`),
   ]) {
     yield* fs.remove(path.join(input.stageDir, entry), { recursive: true, force: true });
   }
@@ -429,10 +421,7 @@ export const signMacArchiveContents = Effect.fn("signMacArchiveContents")(functi
   const libraries = (yield* fs.readDirectory(input.contentDir, { recursive: true }))
     .filter(
       (entry) =>
-        entry.endsWith(".node") ||
-        entry.endsWith(".dylib") ||
-        entry.endsWith("spawn-helper") ||
-        entry.endsWith("xcode-resource-monitor"),
+        entry.endsWith(".node") || entry.endsWith(".dylib") || entry.endsWith("xcode-host"),
     )
     .map((entry) => path.join(input.contentDir, entry));
 
@@ -589,7 +578,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   readonly arch: BuildArch;
   readonly version: string;
   readonly outputDir: string;
-  readonly resourceMonitorDir: Option.Option<string>;
+  readonly hostDir: Option.Option<string>;
   readonly notarySubmissionFile: Option.Option<string>;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -613,9 +602,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
       ? path.join(serverDir, "dist-exe", input.platform === "win" ? "xcode.exe" : "xcode")
       : targetExecutable;
   const webClient = path.join(serverDir, "dist/client");
-  const resourceMonitorDir = Option.getOrElse(input.resourceMonitorDir, () =>
-    path.join(serverDir, "dist/resource-monitor"),
-  );
+  const hostDir = Option.getOrElse(input.hostDir, () => path.join(serverDir, "dist/xcode-host"));
 
   yield* requireInput(
     builtExecutable,
@@ -630,10 +617,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
     path.join(memoryCompanion, "mem0_backend.py"),
     "Run the server build-exe step first.",
   );
-  yield* requireInput(
-    resourceMonitorDir,
-    "Build the resource monitor or pass --resource-monitor-dir.",
-  );
+  yield* requireInput(hostDir, "Build xcode-host or pass --host-dir.");
 
   const stem = cliArchiveStem(input.version, input.platform, input.arch);
   const stageRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-cli-archive-" });
@@ -643,7 +627,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   yield* Effect.log(`[cli-archive] Staging ${stem}...`);
   yield* fs.copyFile(builtExecutable, path.join(contentDir, executableName));
   yield* stageWebClient(webClient, path.join(contentDir, "client"));
-  yield* fs.copy(resourceMonitorDir, path.join(contentDir, "resource-monitor"));
+  yield* fs.copy(hostDir, path.join(contentDir, "xcode-host"));
   yield* fs.copy(memoryCompanion, path.join(contentDir, "companion"));
   yield* stageRuntimeExternals({
     repoRoot,
@@ -728,9 +712,9 @@ const command = Command.make(
       Flag.withDescription("Release version for the archive name."),
     ),
     outputDir: Flag.String("output-dir").pipe(Flag.withDefault("release-cli")),
-    resourceMonitorDir: Flag.String("resource-monitor-dir").pipe(
+    hostDir: Flag.String("host-dir").pipe(
       Flag.withDescription(
-        "Directory laid out like dist/resource-monitor (defaults to apps/server/dist/resource-monitor).",
+        "Directory laid out like dist/xcode-host (defaults to apps/server/dist/xcode-host).",
       ),
       Flag.optional,
     ),

@@ -23,7 +23,6 @@ import {
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { SpawnExecutableResolution } from "@xcode/shared/shell";
-import * as NodePtyAdapter from "./NodePtyAdapter.ts";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -32,6 +31,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
@@ -59,6 +59,7 @@ import { layerNoTaskFolders } from "../orchestration-v2/HarnessTurnStartService.
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
+import { hostPtyLayer } from "../host/hostTestLayers.ts";
 import packageJson from "../../package.json" with { type: "json" };
 
 vi.mock("effect/SynchronizedRef", async (importOriginal) => {
@@ -2875,7 +2876,7 @@ it.layer(
     }),
   );
 
-  // POSIX exec failures are asynchronous in node-pty; ConPTY has a separate readiness protocol.
+  // Windows shells start through ConPTY, which has a separate readiness protocol.
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
     "resolves configured shells and falls back from invalid paths with the real PTY adapter",
     () =>
@@ -2886,7 +2887,10 @@ it.layer(
         const nonExecutable = path.join(baseDir, "not-executable");
         yield* fs.writeFileString(nonExecutable, "#!/bin/sh\nexit 0\n");
         yield* fs.chmod(nonExecutable, 0o644);
-        const ptyAdapter = yield* PtyAdapter.PtyAdapter.pipe(Effect.provide(NodePtyAdapter.layer));
+        const ptyAdapter = Context.get(
+          yield* Layer.build(hostPtyLayer(baseDir)),
+          PtyAdapter.PtyAdapter,
+        );
         const toolsDir = path.join(baseDir, "tools");
         const customShell = path.join(toolsDir, "custom-shell");
         yield* fs.makeDirectory(toolsDir);

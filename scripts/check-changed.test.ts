@@ -511,6 +511,12 @@ it.each(["install", "lint"])("reports a failing %s step with its output", (step)
   ).toBe(false);
 });
 
+it("runs the Rust job and server tests for xcode-host sources", () => {
+  const { outputs } = decide(["native/xcode-host/src/pty.rs"], readWorkspace(), false);
+  expect(outputs.rust).toBe(true);
+  expect(outputs.test_server).toBe(true);
+});
+
 it("requires native OMP policy proof for boundary inputs and fails open on unknown changes", () => {
   const packages = readWorkspace();
   for (const file of [

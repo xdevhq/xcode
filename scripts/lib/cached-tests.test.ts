@@ -61,6 +61,25 @@ describe("cachedTestTasks", () => {
     ).toBe(true);
   });
 
+  it("invalidates server tests when xcode-host sources change", () => {
+    const inputsOf = (file: string) =>
+      Object.entries(
+        cachedTestTasks(JSON.stringify({ run: "r", files: [file], groupSize: 1 })),
+      ).find(([key]) => key.startsWith("test-cache:") && key !== "test-cache:run")![1].cache;
+    const server = inputsOf("apps/server/src/terminal/Manager.test.ts");
+    const web = inputsOf("apps/web/src/main.test.ts");
+    expect(server && server.input).toContainEqual({
+      pattern: "native/xcode-host/src/**",
+      base: "workspace",
+    });
+    expect(server && server.untrackedEnv).toEqual(["XCODEAPP_HOST_PATH"]);
+    expect(web && web.input).not.toContainEqual({
+      pattern: "native/xcode-host/src/**",
+      base: "workspace",
+    });
+    expect(web && web.untrackedEnv).toBeUndefined();
+  });
+
   it("does not add tasks without an explicit request", () => {
     expect(cachedTestTasks(undefined)).toEqual({});
   });

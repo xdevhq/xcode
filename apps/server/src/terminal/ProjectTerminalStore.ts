@@ -51,6 +51,10 @@ export const ProjectTerminalRecord = Schema.Struct({
   history: Schema.String,
   offset: Schema.Number,
   sequence: Schema.Number,
+  /** Where an external `xcode-host` keeps the shell; `offset` ends the output in `history`. */
+  host: Schema.optional(
+    Schema.Struct({ sessionId: Schema.Number, instanceId: Schema.String, offset: Schema.Number }),
+  ),
 });
 export type ProjectTerminalRecord = typeof ProjectTerminalRecord.Type;
 export class ProjectTerminalPersistenceError extends Schema.TaggedError<ProjectTerminalPersistenceError>()(

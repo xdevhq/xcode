@@ -94,7 +94,8 @@ export const layer = Worker.make(
       const result = yield* effect.pipe(Effect.provideService(RequestUsage, usage));
       return { result, usage };
     });
-    yield* Cloudflare.Workers.cron("* * * * *", () =>
+    // Each run scans D1 for expired generations; every minute used most of the free daily reads.
+    yield* Cloudflare.Workers.cron("0 */6 * * *", () =>
       Effect.gen(function* () {
         const { usage } = yield* metered(Cleanup.run().pipe(Effect.provide(runtime)));
         const db = yield* savings.raw;

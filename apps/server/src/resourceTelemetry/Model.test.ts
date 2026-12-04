@@ -39,7 +39,6 @@ function nativeSnapshot(
   sequence = 1,
 ): ResourceMonitorSnapshotEvent {
   return {
-    version: 3,
     type: "snapshot",
     sequence,
     sampledAtUnixMs,
