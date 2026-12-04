@@ -4,15 +4,15 @@ import {
   asProjectWorkTaskContext,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   ProjectIssueRepositoryBindingsRead,
   ProjectIssueRepositoryIdentityRead,
   ProjectIssueSyncReceipt,
   ProjectWorkTaskId,
   type ProjectWorkTaskRead,
-} from "@t3tools/contracts";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/contracts";
+import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
@@ -45,7 +45,7 @@ import {
   existingTaskRefineFields,
   existingTaskRefineSnapshot,
   type ExistingTaskRefineReview,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import { isIssueRecord, workStateLabel, type WorkIssueRecord } from "./workModel";
 import { WorkStatus } from "./WorkStatus";
 import { newCommandId, useWorkReview } from "./workTaskSurface";
@@ -110,7 +110,7 @@ function IssueBindingsGeneration({
   const [bindings, setBindings] = useState<Bindings>({ status: "loading" });
   const [preparing, setPreparing] = useState(false);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lists repository bindings from the environment and drops the reply when the scope or connection changes
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- lists repository bindings from the environment and drops the reply when the scope or connection changes
   useEffect(() => {
     if (!writer.canIssue) return;
     let live = true;

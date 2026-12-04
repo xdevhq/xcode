@@ -2,7 +2,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2InternalCommand,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type * as DateTime from "effect/DateTime";
 
 /** A project completion belongs to its recipient thread, without inventing a provider run. */

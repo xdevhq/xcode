@@ -1,5 +1,5 @@
 import { msg } from "gt-react";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type {
   KeybindingCommand,
@@ -7,17 +7,17 @@ import type {
   ProjectScript,
   EnvironmentId,
   ServerSettings,
-} from "@t3tools/contracts";
-import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@t3tools/contracts";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
+} from "@xcode/contracts";
+import { AuthSettingsWriteScope, EnvironmentAuthorizationError } from "@xcode/contracts";
+import type { UnifiedSettings } from "@xcode/contracts/settings";
 import {
   isAtomCommandInterrupted,
   mapAtomCommandResult,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { resolveProjectScripts } from "@t3tools/shared/projectScripts";
+} from "@xcode/client-runtime/state/runtime";
+import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
+import { resolveProjectScripts } from "@xcode/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { useRef } from "react";

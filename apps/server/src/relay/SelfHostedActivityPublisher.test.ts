@@ -3,14 +3,14 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId, type ExternalNotificationEvent } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
-import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@t3tools/contracts/selfHostedRelayForwarding";
+import { EnvironmentId, ThreadId, type ExternalNotificationEvent } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
+import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@xcode/contracts/selfHostedRelayForwarding";
 import type {
   SelfHostedRelayActivityPublisherFrame,
   SelfHostedRelayActivityPublisherReply,
   SelfHostedRelayActivitySnapshotFrame,
-} from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelayActivity";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -42,7 +42,7 @@ const state = (
   headline: "Working",
   modelTitle: "Model",
   updatedAt: "2026-11-25T00:00:00.000Z",
-  deepLink: `t3://threads/${thread}`,
+  deepLink: `xcode://threads/${thread}`,
   ...overrides,
 });
 

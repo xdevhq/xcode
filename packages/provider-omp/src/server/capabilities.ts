@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderCapabilities } from "@xcode/contracts";
 export const OmpCapabilities = {
   instructionDelivery: { mode: "session", supportsSessionReplacement: true },
   runtimePolicy: { enforcement: "client-boundary" },

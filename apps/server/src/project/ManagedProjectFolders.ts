@@ -7,8 +7,8 @@ import {
   type ProjectScript,
   type ThreadId,
   VcsProcessSpawnError,
-} from "@t3tools/contracts";
-import { foldLatinDiacritics, newProjectFolderName } from "@t3tools/shared/path";
+} from "@xcode/contracts";
+import { foldLatinDiacritics, newProjectFolderName } from "@xcode/shared/path";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -41,7 +41,7 @@ export class ScratchUnavailableError extends Schema.TaggedError<ScratchUnavailab
     if (this.repositoryRoot === undefined) {
       return "Threads without a project are not available on this environment.";
     }
-    return `Threads without a project are off because the X Code home ${this.baseDir} is inside the Git repository ${this.repositoryRoot}. If that repository was created by mistake, move ${this.repositoryRoot}/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart X Code.`;
+    return `Threads without a project are off because the X Code home ${this.baseDir} is inside the Git repository ${this.repositoryRoot}. If that repository was created by mistake, move ${this.repositoryRoot}/.git out of the way; otherwise point XCODEAPP_HOME (or --base-dir) at a folder outside it. Then restart X Code.`;
   }
 }
 
@@ -143,7 +143,7 @@ export class ManagedProjectFolders extends Context.Service<
       NamedProjectError
     >;
   }
->()("t3/project/ManagedProjectFolders") {}
+>()("xcode/project/ManagedProjectFolders") {}
 
 const folderWords = (text: string) =>
   foldLatinDiacritics(text)
@@ -261,7 +261,7 @@ export const makeAssistantRepositoryValidator = Effect.gen(function* () {
         });
       for (const marker of [
         path.join(root, `${input.assistantId}.claim`),
-        path.join(folder, ".t3-assistant-owner"),
+        path.join(folder, ".xcode-assistant-owner"),
       ]) {
         if (
           (yield* fileSystem.realPath(marker)) !== marker ||
@@ -632,7 +632,7 @@ const make = Effect.gen(function* () {
             folder,
             cause: "Assistant storage cannot contain symlinks",
           });
-        const marker = path.join(folder, ".t3-assistant-owner");
+        const marker = path.join(folder, ".xcode-assistant-owner");
         const claim = path.join(root, `${input.assistantId}.claim`);
         if (!(yield* fileSystem.exists(claim))) {
           if (yield* fileSystem.exists(folder))
@@ -731,10 +731,10 @@ const make = Effect.gen(function* () {
             cause: "Managed repository configuration cannot be external",
           });
         for (const [key, value] of [
-          ["user.name", "T3 Assistant"],
+          ["user.name", "X Code Assistant"],
           ["user.email", "assistant@localhost"],
           ["commit.gpgsign", "false"],
-          ["core.hooksPath", path.join(dotGit, "t3-no-hooks")],
+          ["core.hooksPath", path.join(dotGit, "xcode-no-hooks")],
         ] as const) {
           yield* git.execute({
             operation: "ManagedProjectFolders.assistantIdentity",
@@ -754,7 +754,7 @@ const make = Effect.gen(function* () {
           yield* git.execute({
             operation: "ManagedProjectFolders.assistantAdd",
             cwd: folder,
-            args: ["add", "--force", "--", ".t3-assistant-owner"],
+            args: ["add", "--force", "--", ".xcode-assistant-owner"],
             timeoutMs: 10_000,
           });
           yield* git.execute({

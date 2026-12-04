@@ -1,4 +1,4 @@
-import { AuthSessionId, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { AuthSessionId, OrchestratorMcpFailure } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { AssistantRoutineGateway } from "../../../assistants/AssistantRoutineGateway.ts";
 import * as Access from "../../McpToolAccess.ts";
@@ -10,7 +10,7 @@ const failure = () =>
     message: "Assistant routines require current authorized canonical ownership.",
   });
 export const layer = Access.toLayer(AssistantRoutineToolkit, {
-  t3_assistant_routines_read: Access.reads((input) =>
+  xcode_assistant_routines_read: Access.reads((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
       const gateway = yield* AssistantRoutineGateway;
@@ -24,7 +24,7 @@ export const layer = Access.toLayer(AssistantRoutineToolkit, {
       return yield* gateway.read(input, AuthSessionId.make(scope.client.sessionId));
     }).pipe(Effect.mapError(failure)),
   ),
-  t3_assistant_routines_write: Access.writes((input) =>
+  xcode_assistant_routines_write: Access.writes((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
       const gateway = yield* AssistantRoutineGateway;

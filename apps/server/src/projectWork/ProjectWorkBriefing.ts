@@ -6,7 +6,7 @@ import {
   type ProjectWorkKnowledge,
   type ProjectWorkDecision,
   type ProjectWorkTask,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -285,7 +285,7 @@ export interface ProjectWorkBriefingShape {
 export class ProjectWorkBriefing extends Context.Service<
   ProjectWorkBriefing,
   ProjectWorkBriefingShape
->()("t3/projectWork/ProjectWorkBriefing") {}
+>()("xcode/projectWork/ProjectWorkBriefing") {}
 
 const makeProjectWorkBriefing = Effect.gen(function* () {
   const query = yield* ProjectWorkQuery;

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Admission from "./RunAdmission.ts";
 it.effect("ordinary compositions explicitly retain ordinary admission behavior", () =>

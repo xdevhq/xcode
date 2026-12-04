@@ -7,7 +7,7 @@ import {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import type { AdmissionResult, CheckInput } from "../orchestration-v2/RunAdmission.ts";
 import { evaluateTerminalAuthority, sameTerminalAuthority } from "./ProjectTerminalAuthority.ts";

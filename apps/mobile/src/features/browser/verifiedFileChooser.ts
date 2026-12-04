@@ -14,7 +14,7 @@ export function multipartFileHeader(boundary: string, file: PickedFile) {
   const mime = file.mimeType;
   const type =
     mime && /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+$/.test(mime) ? mime : "application/octet-stream";
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- multipart request header, not copy
+  // oxlint-disable-next-line xcode/no-untranslated-copy -- multipart request header, not copy
   return `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`;
 }
 
@@ -25,7 +25,7 @@ export async function sendVerifiedChooserFiles(
 ) {
   const maxSize = 100 * 1024 * 1024;
   if (files.length > 20) throw new Error("Choose at most 20 files.");
-  const boundary = `t3-${uuidv4()}`;
+  const boundary = `xcode-${uuidv4()}`;
   const file = new File(Paths.cache, `${boundary}.multipart`);
   const encoder = new TextEncoder();
   try {

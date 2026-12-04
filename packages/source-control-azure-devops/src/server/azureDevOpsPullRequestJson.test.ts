@@ -206,7 +206,7 @@ describe("decodeThreadsJson", () => {
                 {
                   id: 1,
                   content: "Second remark.",
-                  author: { displayName: "Julius", uniqueName: "julius@acme.dev" },
+                  author: { displayName: "Morgan", uniqueName: "morgan@acme.dev" },
                   publishedDate: "2026-07-03T00:00:00Z",
                 },
               ],
@@ -547,7 +547,7 @@ describe("what az devops invoke answers with", () => {
             path: "/README.md",
             objectId: "8f8047a49",
             gitObjectType: "blob",
-            content: "# T3Demo\n",
+            content: "# XcodeDemo\n",
             contentMetadata: {
               contentType: "application/octet-stream",
               encoding: 65001,
@@ -558,7 +558,7 @@ describe("what az devops invoke answers with", () => {
           }),
         ),
       ),
-    ).toEqual({ contents: "# T3Demo\n", isBinary: false });
+    ).toEqual({ contents: "# XcodeDemo\n", isBinary: false });
   });
 });
 

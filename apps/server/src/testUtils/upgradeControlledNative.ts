@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 import * as NodePtyAdapter from "../terminal/NodePtyAdapter.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
@@ -42,7 +42,7 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     const hooks = args[1].slice("core.hooksPath=".length);
     if (
       NodePath.dirname(hooks) !== NodePath.join(cwd, ".git") ||
-      !/^t3-commit-[a-zA-Z0-9]+$/.test(NodePath.basename(hooks))
+      !/^xcode-commit-[a-zA-Z0-9]+$/.test(NodePath.basename(hooks))
     )
       return false;
     args = args.slice(2);
@@ -100,7 +100,7 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     return true;
   const checkpointRef = (value: string | undefined) =>
     value !== undefined &&
-    /^refs\/t3\/orchestration-v2\/checkpoints\/[a-zA-Z0-9_/-]+$/.test(value) &&
+    /^refs\/xcode\/orchestration-v2\/checkpoints\/[a-zA-Z0-9_/-]+$/.test(value) &&
     !value.includes("..");
   const oid = (value: string | undefined) => value !== undefined && /^[a-f0-9]{40,64}$/.test(value);
   if (
@@ -118,10 +118,10 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     return (
       (rest.length === 4 &&
         exact(rest.slice(0, 3), ["-p", "HEAD", "-m"]) &&
-        checkpointRef(rest[3]?.replace(/^t3 checkpoint ref=/, ""))) ||
+        checkpointRef(rest[3]?.replace(/^xcode checkpoint ref=/, ""))) ||
       (rest.length === 2 &&
         rest[0] === "-m" &&
-        checkpointRef(rest[1]?.replace(/^t3 checkpoint ref=/, "")))
+        checkpointRef(rest[1]?.replace(/^xcode checkpoint ref=/, "")))
     );
   }
   return [
@@ -168,20 +168,20 @@ export function controlledGitArguments(input: ReadonlyArray<string>, cwd: string
     ["rev-parse", "--verify", "HEAD^{commit}"],
     ["rev-parse", "--verify", "HEAD"],
     ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-    ["add", "--force", "--", ".t3-assistant-owner"],
+    ["add", "--force", "--", ".xcode-assistant-owner"],
     ["commit", "--message", "Initialize assistant workspace"],
-    ["config", "--local", "user.name", "T3 Assistant"],
+    ["config", "--local", "user.name", "X Code Assistant"],
     ["config", "--local", "user.email", "assistant@localhost"],
     ["config", "--local", "commit.gpgsign", "false"],
-    ["config", "--local", "core.hooksPath", NodePath.join(cwd, ".git", "t3-no-hooks")],
+    ["config", "--local", "core.hooksPath", NodePath.join(cwd, ".git", "xcode-no-hooks")],
   ].some((candidate) => exact(args, candidate));
 }
 
 const controlledIndexPath = (cwd: string, index: string) =>
   NodePath.isAbsolute(index) &&
   ((NodePath.dirname(index) === NodePath.join(cwd, ".git") &&
-    /^t3-checkpoint-index-[a-f0-9-]{36}$/.test(NodePath.basename(index))) ||
-    /^\.git\/t3-(?:index|commit)-[a-zA-Z0-9]+\/index$/.test(NodePath.relative(cwd, index))) &&
+    /^xcode-checkpoint-index-[a-f0-9-]{36}$/.test(NodePath.basename(index))) ||
+    /^\.git\/xcode-(?:index|commit)-[a-zA-Z0-9]+\/index$/.test(NodePath.relative(cwd, index))) &&
   assertDisposablePath(cwd, index) === index;
 
 export function layerControlledProcessRunner(snapshot: UpgradeSnapshot) {
@@ -201,7 +201,7 @@ export function layerControlledProcessRunner(snapshot: UpgradeSnapshot) {
         ["core.fsmonitor", "false"],
         ["protocol.allow", "never"],
         ["commit.gpgsign", "false"],
-        ["user.name", "T3 Fixture"],
+        ["user.name", "X Code Fixture"],
         ["user.email", "fixture@localhost"],
       ];
       const env = {
@@ -252,7 +252,7 @@ export function layerControlledProcessRunner(snapshot: UpgradeSnapshot) {
             const hooks = argument.slice("core.hooksPath=".length);
             if (
               NodePath.dirname(hooks) !== NodePath.join(cwd, ".git") ||
-              !/^t3-commit-[a-zA-Z0-9]+$/.test(NodePath.basename(hooks)) ||
+              !/^xcode-commit-[a-zA-Z0-9]+$/.test(NodePath.basename(hooks)) ||
               NodeFS.readdirSync(hooks).some((name) => name !== "index" && name !== "index.lock")
             )
               return Effect.die(new FixtureNativeDenied({ operation: "controlled.hooks" }));

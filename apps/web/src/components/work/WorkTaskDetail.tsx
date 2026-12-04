@@ -2,12 +2,12 @@ import {
   asProjectTeamRecord,
   asProjectWorkTaskContext,
   type ProjectWorkScope,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import type {
   ProjectTeamRecordRead,
   ProjectWorkTaskId,
   ProjectWorkTaskRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ArrowLeftIcon,
   CircleAlertIcon,

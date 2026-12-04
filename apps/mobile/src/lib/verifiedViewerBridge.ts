@@ -1,4 +1,4 @@
-import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
+import type { DeviceHubAccess } from "@xcode/client-runtime/device/hub-access";
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 
@@ -42,7 +42,7 @@ export function createVerifiedViewerBridge(
   let stopped = false;
   const reply = (id: number, payload: object) => {
     if (stopped) return;
-    inject(`window.T3VerifiedViewer?.(${id},${JSON.stringify(payload)}); true;`);
+    inject(`window.XcodeVerifiedViewer?.(${id},${JSON.stringify(payload)}); true;`);
   };
 
   function onMessage(data: string): boolean {
@@ -71,7 +71,7 @@ export function createVerifiedViewerBridge(
           const native =
             sockets?.native ??
             requireOptionalNativeModule<NativeModule>(
-              Platform.OS === "ios" ? "T3WebSocket" : "T3VerifiedNetwork",
+              Platform.OS === "ios" ? "XcodeWebSocket" : "XcodeVerifiedNetwork",
             );
           if (!native?.connectVerified) {
             reply(id, { type: "close", code: 1006 });

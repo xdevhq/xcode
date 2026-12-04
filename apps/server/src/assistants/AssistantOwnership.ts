@@ -1,4 +1,4 @@
-import type { EnvironmentId, MemoryOwner, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, MemoryOwner, ProjectId, ThreadId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,7 +20,7 @@ export class AssistantOwnership extends Context.Service<
       readonly ownerRevision: number;
     }) => Effect.Effect<void, AssistantError>;
   }
->()("t3/assistants/AssistantOwnership") {}
+>()("xcode/assistants/AssistantOwnership") {}
 const make = Effect.gen(function* () {
   const repository = yield* Repository.AssistantRepository;
   const assertCurrent = Effect.fn("AssistantOwnership.assertCurrent")(function* (scope: {

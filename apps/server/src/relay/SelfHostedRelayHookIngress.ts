@@ -9,8 +9,8 @@ import {
   SelfHostedRelayHookMethod,
   SelfHostedRelayHookRawTarget,
   SelfHostedRelayHookTarget,
-} from "@t3tools/contracts/selfHostedRelayHooks";
-import * as Ingress from "@t3tools/relay-core/RelayHookIngress";
+} from "@xcode/contracts/selfHostedRelayHooks";
+import * as Ingress from "@xcode/relay-core/RelayHookIngress";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -199,7 +199,7 @@ export const start = Effect.fn("SelfHostedRelayHookIngress.start")(function* (
             {
               "content-type": "application/json",
               "x-content-type-options": "nosniff",
-              "x-t3-hook-outcome": result.kind,
+              "x-xcode-hook-outcome": result.kind,
               ...(retryAfter === undefined ? {} : { "retry-after": retryAfter }),
             },
             encodeResponse(payload),

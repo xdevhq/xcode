@@ -1,4 +1,4 @@
-import type { BranchNamingMode } from "@t3tools/contracts";
+import type { BranchNamingMode } from "@xcode/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -45,7 +45,7 @@ function render(
     root.render(
       <BranchNamingSettings
         mode={mode}
-        prefix={saved.prefix ?? "t3"}
+        prefix={saved.prefix ?? "xcode"}
         instructions={saved.instructions ?? "Use issue IDs."}
         disabled={{ mode: disabled, prefix: disabled, instructions: disabled }}
         onChange={onChange}
@@ -80,11 +80,11 @@ afterEach(() => {
 describe("BranchNamingSettings", () => {
   it("saves typed instructions when the screen closes before editing ends", () => {
     render("custom");
-    act(() => input(INSTRUCTIONS).onChangeText("  Use julius/ prefixes.  "));
+    act(() => input(INSTRUCTIONS).onChangeText("  Use morgan/ prefixes.  "));
     leaveScreen();
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith({
-      branchNameInstructions: "Use julius/ prefixes.",
+      branchNameInstructions: "Use morgan/ prefixes.",
     });
   });
 

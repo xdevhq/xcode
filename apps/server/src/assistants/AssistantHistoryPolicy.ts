@@ -1,9 +1,5 @@
 import { readRetainedMemoryFacts } from "../projectWork/memory/ProjectMemoryRetainedFacts.ts";
-import {
-  ProjectMemorySource,
-  type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { ProjectMemorySource, type OrchestrationV2TurnItem, type ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -50,9 +46,9 @@ export const makeAssistantHistoryPolicy = Effect.gen(function* () {
             ownerRevision: record.ownerRevision,
           };
           let changed =
-            (yield* sql`SELECT 1 FROM t3_workflow_v2_memory_sources s WHERE s.environment_id=${scope.environmentId} AND ((s.owner_kind='assistant' AND s.owner_id=${scope.owner.assistantId}) OR EXISTS(SELECT 1 FROM t3_workflow_v2_memory_grants g WHERE g.environment_id=s.environment_id AND g.owner_kind=s.owner_kind AND g.owner_id=s.owner_id AND g.source_id=s.source_id AND g.recipient_kind='assistant' AND g.recipient_id=${scope.owner.assistantId})) AND s.status<>'current' LIMIT 1`)
+            (yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_sources s WHERE s.environment_id=${scope.environmentId} AND ((s.owner_kind='assistant' AND s.owner_id=${scope.owner.assistantId}) OR EXISTS(SELECT 1 FROM xcode_workflow_v2_memory_grants g WHERE g.environment_id=s.environment_id AND g.owner_kind=s.owner_kind AND g.owner_id=s.owner_id AND g.source_id=s.source_id AND g.recipient_kind='assistant' AND g.recipient_id=${scope.owner.assistantId})) AND s.status<>'current' LIMIT 1`)
               .length > 0 ||
-            (yield* sql`SELECT 1 FROM t3_workflow_v2_memory_grants WHERE environment_id=${scope.environmentId} AND recipient_kind='assistant' AND recipient_id=${scope.owner.assistantId} AND revoked_at IS NOT NULL LIMIT 1`)
+            (yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_grants WHERE environment_id=${scope.environmentId} AND recipient_kind='assistant' AND recipient_id=${scope.owner.assistantId} AND revoked_at IS NOT NULL LIMIT 1`)
               .length > 0;
           const items = input.items.slice(-512);
           const kept: OrchestrationV2TurnItem[] = [];
@@ -67,7 +63,7 @@ export const makeAssistantHistoryPolicy = Effect.gen(function* () {
             if (item.type === "user_message") {
               const receipt = (yield* sql<{
                 source_json: string;
-              }>`SELECT source_json FROM t3_workflow_v2_assistant_memory_receipts WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.owner.assistantId} AND message_id=${item.messageId} ORDER BY revision DESC LIMIT 1`)[0];
+              }>`SELECT source_json FROM xcode_workflow_v2_assistant_memory_receipts WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.owner.assistantId} AND message_id=${item.messageId} ORDER BY revision DESC LIMIT 1`)[0];
               if (receipt === undefined) {
                 const message = (yield* sql<{
                   created_by: string | null;
@@ -109,7 +105,7 @@ export const makeAssistantHistoryPolicy = Effect.gen(function* () {
                 continue;
               }
               const receipt =
-                (yield* sql`SELECT 1 FROM t3_workflow_v2_assistant_memory_receipts WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.owner.assistantId} AND message_id=${item.messageId} LIMIT 1`)[0];
+                (yield* sql`SELECT 1 FROM xcode_workflow_v2_assistant_memory_receipts WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.owner.assistantId} AND message_id=${item.messageId} LIMIT 1`)[0];
               if (receipt !== undefined) continue;
               // Server and agent authored user-role messages are derived continuity, not fresh human intent.
               if (item.runId === null) continue;
@@ -120,7 +116,7 @@ export const makeAssistantHistoryPolicy = Effect.gen(function* () {
               if (!snapshots.has(item.runId)) {
                 const row = (yield* sql<{
                   configuration_json: string;
-                }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${item.runId} AND assistant_id=${scope.owner.assistantId}`)[0];
+                }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${item.runId} AND assistant_id=${scope.owner.assistantId}`)[0];
                 const decoded =
                   row === undefined ? null : yield* decodeSnapshot(row.configuration_json);
                 snapshots.set(item.runId, decoded?.snapshot ?? null);

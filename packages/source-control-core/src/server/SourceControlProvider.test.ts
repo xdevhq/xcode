@@ -15,17 +15,17 @@ it("removes URL credentials, query parameters, and fragments from error transpor
 });
 
 it.each([
-  ["git@github.com:T3Tools/t3code.git", "T3Tools/t3code"],
-  ["git@github.com:/T3Tools/t3code.git", "T3Tools/t3code"],
-  ["github.com:T3Tools/t3code.git", "T3Tools/t3code"],
-  ["github.com:/T3Tools/t3code.git", "T3Tools/t3code"],
-  ["gitlab.com:T3Tools/platform/t3code", "T3Tools/platform/t3code"],
+  ["git@github.com:northwind/xcode.git", "northwind/xcode"],
+  ["git@github.com:/northwind/xcode.git", "northwind/xcode"],
+  ["github.com:northwind/xcode.git", "northwind/xcode"],
+  ["github.com:/northwind/xcode.git", "northwind/xcode"],
+  ["gitlab.com:northwind/platform/xcode", "northwind/platform/xcode"],
   ["hg::user@host:Owner/Repo.git", null],
-  ["https://github.com/T3Tools/t3code.git", "T3Tools/t3code"],
-  ["https://github.com/T3Tools/t3code.git?view=compact", "T3Tools/t3code"],
-  ["https://github.com/T3Tools/t3code.git#section", "T3Tools/t3code"],
-  ["C:/repos/t3code", null],
-  ["file:///tmp/T3Tools/t3code.git", null],
+  ["https://github.com/northwind/xcode.git", "northwind/xcode"],
+  ["https://github.com/northwind/xcode.git?view=compact", "northwind/xcode"],
+  ["https://github.com/northwind/xcode.git#section", "northwind/xcode"],
+  ["C:/repos/xcode", null],
+  ["file:///tmp/northwind/xcode.git", null],
 ])("reads the repository path of %s", (remoteUrl, expected) => {
   assert.strictEqual(repositoryPathFromRemoteUrl(remoteUrl), expected);
 });

@@ -58,7 +58,7 @@ describe("decodeIssueNotesJson", () => {
         {
           id: 1,
           body,
-          author: { username: "theo" },
+          author: { username: "riley" },
           created_at: "2026-07-03T00:00:00Z",
           system: true,
         },

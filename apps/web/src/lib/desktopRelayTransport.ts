@@ -3,7 +3,7 @@ import type {
   DesktopRelayCommand,
   DesktopRelayEvent,
   DesktopRelayMediaKind,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 const chunkSize = 64 * 1024;
 const maxSocketBuffer = 16 * 1024 * 1024;

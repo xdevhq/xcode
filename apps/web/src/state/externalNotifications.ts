@@ -1,4 +1,4 @@
-import { createExternalNotificationEnvironmentAtoms } from "@t3tools/client-runtime/state/external-notifications";
+import { createExternalNotificationEnvironmentAtoms } from "@xcode/client-runtime/state/external-notifications";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

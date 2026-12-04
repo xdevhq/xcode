@@ -8,7 +8,7 @@ credentials.
 ## Install and manage
 
 Open **Settings → Plugins**. The page lists plugins on this device and on the selected
-environment. Choose **Install** and pick a `.t3plugin` file. Installing a plugin with a backend
+environment. Choose **Install** and pick a `.xcodeplugin` file. Installing a plugin with a backend
 asks you to confirm that you trust its author first.
 
 Each plugin can be turned off with its switch. A disabled plugin stops its backend, fails its

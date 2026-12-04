@@ -101,7 +101,7 @@ export const layerFixtureFilesystem = (
                   !("directory" in options) ||
                   !("prefix" in options) ||
                   typeof options.directory !== "string" ||
-                  (options.prefix !== "t3-index-" && options.prefix !== "t3-commit-")
+                  (options.prefix !== "xcode-index-" && options.prefix !== "xcode-commit-")
                 )
                   throw new Error(
                     "Fixture temporary directories require an explicit owned Git root and prefix",

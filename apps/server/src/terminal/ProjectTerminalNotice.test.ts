@@ -5,7 +5,7 @@ import {
   ThreadId,
   TurnItemId,
   OrchestrationV2Command,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { projectTerminalNoticeItem } from "./ProjectTerminalNotice.ts";

@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { SelfHostedRelayAccountStore } from "@t3tools/client-runtime/self-hosted-relay";
-import { SelfHostedRelayGrantId, SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
+import { SelfHostedRelayAccountStore } from "@xcode/client-runtime/self-hosted-relay";
+import { SelfHostedRelayGrantId, SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -55,7 +55,7 @@ it.effect("keeps one account in SecureStore across mobile connection storage res
         credential: "private-session",
       }),
     } as const;
-    const key = "t3code.self-hosted-relay-account.v1";
+    const key = "xcode.self-hosted-relay-account.v1";
     expect(yield* withStore((store) => store.read)).toBeNull();
     rows.set(key, JSON.stringify({ ...account, session: Redacted.value(account.session) }));
     expect(yield* withStore((store) => store.read)).toMatchObject({
@@ -70,7 +70,7 @@ it.effect("keeps one account in SecureStore across mobile connection storage res
         ),
       ),
     );
-    expect([...rows.keys()]).toEqual(["t3code.self-hosted-relay-account.v1"]);
+    expect([...rows.keys()]).toEqual(["xcode.self-hosted-relay-account.v1"]);
     const loaded = yield* withStore((store) => store.read);
     expect(loaded?.account?.metadata).toEqual(account.metadata);
     expect(loaded?.account && Redacted.value(loaded.account.session)).toEqual(

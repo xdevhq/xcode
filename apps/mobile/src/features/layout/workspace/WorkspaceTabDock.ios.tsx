@@ -26,7 +26,7 @@ const NativeSidebarTabBar = requireNativeView<
     onCompose: () => void;
     onComposeMenuAction: (event: NativeSyntheticEvent<{ id: string }>) => void;
   }
->("T3NativeControls", "SidebarTabBar");
+>("XcodeNativeControls", "SidebarTabBar");
 
 const NO_MENU: readonly MenuAction[] = [];
 

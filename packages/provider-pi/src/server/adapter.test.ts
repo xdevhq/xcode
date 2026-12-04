@@ -19,7 +19,7 @@ import {
   type OrchestrationV2ProviderThread,
   OrchestrationV2UserInputQuestion,
   type OrchestrationV2ProviderTurn,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as PlatformError from "effect/PlatformError";
 import * as DateTime from "effect/DateTime";
@@ -41,16 +41,16 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { handoffBudget } from "@t3tools/provider-core/server/handoffBudget";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { toolOutputImages, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
+import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
+import { handoffBudget } from "@xcode/provider-core/server/handoffBudget";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { AgentScope } from "@xcode/shared/AgentScope";
+import { toolOutputImages, compactDynamicToolOutput } from "@xcode/shared/toolOutput";
 import {
   makePiAdapterV2,
   PiAdapterV2Driver,
@@ -59,12 +59,12 @@ import {
 } from "./adapter.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import {
-  T3_PI_INSTRUCTIONS_ENV,
-  T3_PI_INSTRUCTIONS_APPLIED_PREFIX,
-  T3_PI_CATALOG_APPLIED_PREFIX,
+  XCODEAPP_PI_INSTRUCTIONS_ENV,
+  XCODEAPP_PI_INSTRUCTIONS_APPLIED_PREFIX,
+  XCODEAPP_PI_CATALOG_APPLIED_PREFIX,
 } from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
-import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import { PI_XCODEAPP_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
 
 const layerTest = Layer.mergeAll(
@@ -200,7 +200,7 @@ interface FakePi {
     readonly model?: string;
     readonly thinking?: string;
   }) => void;
-  /** T3 extension's service tier as each prompt was sent; Pi resets it with each session. */
+  /** X Code extension's service tier as each prompt was sent; Pi resets it with each session. */
   readonly promptServiceTiers: ReadonlyArray<string | null>;
   /** Pi reloads extensions without the adapter seeing it, e.g. a user extension's ctx.newSession(). */
   readonly reloadExtensions: (newSessionFile?: string) => void;
@@ -273,7 +273,7 @@ const makeFakePiWithResponses = Effect.fnUntraced(function* (
   let serviceTier: string | null = null;
   let promptDisposition = true;
   let currentModel = "default";
-  const serviceTierCommand = `/${PI_T3_SERVICE_TIER_COMMAND}`;
+  const serviceTierCommand = `/${PI_XCODEAPP_SERVICE_TIER_COMMAND}`;
 
   const emit = (record: PiRpcRecord, chunkBytes?: number) =>
     Effect.gen(function* () {
@@ -731,7 +731,7 @@ describe("PiAdapterV2", () => {
           instructionSnapshot: snapshot,
         });
         assert.equal(runtime.providerSession.capabilities.instructionDelivery?.mode, "session");
-        assert.deepEqual(JSON.parse(envText(fake.lastSpawn().env[T3_PI_INSTRUCTIONS_ENV])!), {
+        assert.deepEqual(JSON.parse(envText(fake.lastSpawn().env[XCODEAPP_PI_INSTRUCTIONS_ENV])!), {
           configurationHash: snapshot.configurationHash,
           resourceRevision: snapshot.resourceRevision,
           memoryEpoch: snapshot.memoryEpoch,
@@ -760,7 +760,7 @@ describe("PiAdapterV2", () => {
         yield* fake.emit({
           type: "extension_ui_request",
           method: "notify",
-          message: T3_PI_INSTRUCTIONS_APPLIED_PREFIX + "stale",
+          message: XCODEAPP_PI_INSTRUCTIONS_APPLIED_PREFIX + "stale",
         });
         yield* fake.emit({ type: "extension_ui_request", method: "notify", message: "barrier" });
         yield* takeEvent(
@@ -889,7 +889,7 @@ describe("PiAdapterV2", () => {
         type: "extension_ui_request",
         method: "notify",
         message:
-          T3_PI_INSTRUCTIONS_APPLIED_PREFIX +
+          XCODEAPP_PI_INSTRUCTIONS_APPLIED_PREFIX +
           JSON.stringify({
             configurationHash: "config",
             resourceRevision: "resource",
@@ -987,7 +987,7 @@ describe("PiAdapterV2", () => {
         type: "extension_ui_request",
         method: "notify",
         message:
-          T3_PI_INSTRUCTIONS_APPLIED_PREFIX +
+          XCODEAPP_PI_INSTRUCTIONS_APPLIED_PREFIX +
           JSON.stringify({
             configurationHash: "config",
             resourceRevision: "resource",
@@ -2384,7 +2384,7 @@ describe("PiAdapterV2", () => {
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect("stops provider-initiated work that has no T3 turn owner", () =>
+  it.effect("stops provider-initiated work that has no X Code turn owner", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;
       const { runtime, takeEvent } = yield* openRuntime(fake);
@@ -2445,7 +2445,7 @@ describe("PiAdapterV2", () => {
         Effect.provideService(AgentScope, {
           ...AgentScope.defaultValue(),
           wrap: ({ command, args }) =>
-            Effect.succeed({ command, args, unit: "t3code-pi-test.scope" }),
+            Effect.succeed({ command, args, unit: "xcode-pi-test.scope" }),
           stop: (unit) =>
             Effect.sync(() => void stopped.push({ unit, processReleased })).pipe(
               Effect.andThen(Deferred.succeed(scopeStopped, undefined)),
@@ -2454,7 +2454,7 @@ describe("PiAdapterV2", () => {
         }),
       );
       assert.deepStrictEqual(stopped, [
-        { unit: "t3code-pi-test.scope", processReleased: exit === "session" },
+        { unit: "xcode-pi-test.scope", processReleased: exit === "session" },
       ]);
     }).pipe(Effect.provide(layerTest)),
   );
@@ -2606,7 +2606,7 @@ describe("PiAdapterV2", () => {
         );
       });
       assert.isUndefined(yield* sessions.readCatalogEndpointReceipt(THREAD_ID));
-      const catalogConfig = envText(fake.lastSpawn().env.T3_MCP_CATALOG_CONFIG)!;
+      const catalogConfig = envText(fake.lastSpawn().env.XCODEAPP_MCP_CATALOG_CONFIG)!;
       const nativeNotifications: string[] = [];
       yield* Effect.promise(async () => {
         const failed = await loadMcpBridge({ catalogConfig, catalogFailure: true });
@@ -2640,7 +2640,7 @@ describe("PiAdapterV2", () => {
       yield* fake.emit({
         type: "extension_ui_request",
         method: "notify",
-        message: T3_PI_CATALOG_APPLIED_PREFIX + "stale",
+        message: XCODEAPP_PI_CATALOG_APPLIED_PREFIX + "stale",
       });
       yield* barrier;
       assert.isUndefined(yield* sessions.readCatalogEndpointReceipt(THREAD_ID));
@@ -2661,7 +2661,7 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
-  it.effect("injects the T3 MCP extension and bearer when a session exists", () =>
+  it.effect("injects the X Code MCP extension and bearer when a session exists", () =>
     Effect.gen(function* () {
       yield* (yield* McpProviderSessions.McpProviderSessions).set({
         environmentId: EnvironmentId.make("environment-pi-mcp"),
@@ -2683,11 +2683,11 @@ describe("PiAdapterV2", () => {
       // A thread's long-lived process keeps Pi's startup model refresh unless the user opts out.
       assert.notInclude(spawn.args, "--offline");
       assert.isUndefined(spawn.env.PI_OFFLINE);
-      assert.isTrue(extensions.some((path) => path?.endsWith("pi-t3-mcp-extension.ts")));
-      assert.equal(spawn.env.T3_MCP_URL, "http://127.0.0.1:43123/mcp");
-      assert.equal(spawn.env.T3_MCP_BEARER_TOKEN, "secret-pi-token");
-      assert.equal(spawn.env.T3_PI_RUNTIME_MODE, "full-access");
-      assert.equal(spawn.env.T3CODE_THREAD_ID, THREAD_ID);
+      assert.isTrue(extensions.some((path) => path?.endsWith("pi-xcode-mcp-extension.ts")));
+      assert.equal(spawn.env.XCODEAPP_MCP_URL, "http://127.0.0.1:43123/mcp");
+      assert.equal(spawn.env.XCODEAPP_MCP_BEARER_TOKEN, "secret-pi-token");
+      assert.equal(spawn.env.XCODEAPP_PI_RUNTIME_MODE, "full-access");
+      assert.equal(spawn.env.XCODEAPP_THREAD_ID, THREAD_ID);
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
@@ -3346,15 +3346,15 @@ describe("PiAdapterV2", () => {
         fake
           .allRequests()
           .flatMap((request) =>
-            String(request["message"]).startsWith(`/${PI_T3_SERVICE_TIER_COMMAND}`)
+            String(request["message"]).startsWith(`/${PI_XCODEAPP_SERVICE_TIER_COMMAND}`)
               ? [request["message"]]
               : [],
           ),
         [
-          `/${PI_T3_SERVICE_TIER_COMMAND} priority`,
-          `/${PI_T3_SERVICE_TIER_COMMAND} priority`,
-          `/${PI_T3_SERVICE_TIER_COMMAND} ultrafast`,
-          `/${PI_T3_SERVICE_TIER_COMMAND}`,
+          `/${PI_XCODEAPP_SERVICE_TIER_COMMAND} priority`,
+          `/${PI_XCODEAPP_SERVICE_TIER_COMMAND} priority`,
+          `/${PI_XCODEAPP_SERVICE_TIER_COMMAND} ultrafast`,
+          `/${PI_XCODEAPP_SERVICE_TIER_COMMAND}`,
         ],
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
@@ -3958,11 +3958,11 @@ describe("PiAdapterV2", () => {
             expected: { content, structuredContent: structured },
           },
           {
-            toolName: "mcp__t3-code__preview_snapshot",
+            toolName: "mcp__xcode__preview_snapshot",
             result: {
               content,
               structuredContent: scriptResult,
-              details: { server: "t3-code", tool: "preview_snapshot" },
+              details: { server: "xcode", tool: "preview_snapshot" },
             },
             expected: { content, structuredContent: { threadId: "child-thread" } },
           },
@@ -3977,7 +3977,7 @@ describe("PiAdapterV2", () => {
             expected: { content, structuredContent: { content: ["domain content"], ready: true } },
           },
           {
-            toolName: "mcp__t3-code__preview_snapshot",
+            toolName: "mcp__xcode__preview_snapshot",
             result: {
               content: [
                 { type: "text", text: "first" },
@@ -3989,7 +3989,7 @@ describe("PiAdapterV2", () => {
                   { type: "text", text: "second" },
                 ],
               },
-              details: { server: "t3-code", tool: "preview_snapshot" },
+              details: { server: "xcode", tool: "preview_snapshot" },
             },
             expected: {
               content: [
@@ -4163,7 +4163,7 @@ describe("PiAdapterV2", () => {
           const bridge = yield* Effect.promise(() =>
             loadMcpBridge({ modern: true, result: { content, structuredContent: metadata } }),
           );
-          const tool = bridge.tools.find((tool) => tool.name === "mcp__t3-code__preview_snapshot")!;
+          const tool = bridge.tools.find((tool) => tool.name === "mcp__xcode__preview_snapshot")!;
           const result = yield* Effect.promise(() => tool.execute("screenshot", {}));
           assert.deepEqual(result.structuredContent, { content, structuredContent: metadata });
           yield* fake.emit(
@@ -5235,7 +5235,7 @@ describe("PiAdapterV2", () => {
       assert.deepEqual(forkedEntries(), []);
       assert.equal(missing._tag, "Failure");
 
-      // An adopted wake precedes its T3 turn, but follows turn 1 and its steer.
+      // An adopted wake precedes its X Code turn, but follows turn 1 and its steer.
       fake.queueEntries(UNCAPTURED_TURN_TREE);
       yield* rollBackToFirst(uncapturedTurns(providerThread.id));
       assert.deepEqual(forkedEntries(), ["u2"]);
@@ -5284,7 +5284,7 @@ describe("PiAdapterV2", () => {
         leafId: "a3",
       };
 
-      // The adopted wake precedes T3's first turn; its steer must be discarded with it.
+      // The adopted wake precedes X Code's first turn; its steer must be discarded with it.
       fake.queueEntries(entries);
       yield* rollBackToStart(150);
       assert.deepEqual(forkedEntries(), ["u2"]);
@@ -7995,7 +7995,7 @@ describe("PiAdapterV2", () => {
               yield* fake.takeRequest("get_state");
             }
             yield* fake.emit({
-              type: "t3.settle_probe",
+              type: "xcode.settle_probe",
               providerTurnId,
               settleProbeGeneration: 2,
               data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },

@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { CheckpointId, CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CheckpointId, CommandId, EnvironmentId, ThreadId } from "@xcode/contracts";
 import { makeHistoryOperationPersistence } from "./threadHistoryStorage.ts";
 
 it("qualifies retained requests by client session, environment, thread and archive across adapter recreation", async () => {

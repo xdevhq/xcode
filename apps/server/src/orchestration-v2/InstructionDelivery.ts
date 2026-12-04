@@ -7,8 +7,8 @@ import {
   type RunAttemptId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { sameInstructionSnapshot } from "@t3tools/provider-core/server/instructionSnapshot";
+} from "@xcode/contracts";
+import { sameInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,8 +18,8 @@ import { SkillCatalogService } from "../skills/SkillCatalogService.ts";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as EventSink from "./EventSink.ts";
-import type { ProviderAdapterV2InstructionDelivery } from "@t3tools/provider-core/server/ProviderAdapter";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type { ProviderAdapterV2InstructionDelivery } from "@xcode/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 export function instructionDeliveryDecision(input: {
@@ -82,7 +82,7 @@ export class InstructionDelivery extends Context.Service<
       InstructionDeliveryError
     >;
   }
->()("t3/orchestration-v2/InstructionDelivery") {}
+>()("xcode/orchestration-v2/InstructionDelivery") {}
 
 const isInstructionDeliveryError = Schema.is(InstructionDeliveryError);
 
@@ -100,7 +100,7 @@ const make = Effect.gen(function* () {
     function* (input: InstructionTarget) {
       const encoded = yield* encodeSnapshot(input.snapshot);
       const now = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`INSERT INTO t3_workflow_v2_instruction_deliveries
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
       (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
       VALUES (${input.runAttemptId},${input.threadId},${input.runId},${input.providerThreadId},${input.providerSessionId},${input.runOrdinal},${encoded},'pending',${now})
       ON CONFLICT(run_attempt_id) DO NOTHING`;
@@ -110,7 +110,7 @@ const make = Effect.gen(function* () {
         provider_session_id: string;
         run_id: string;
         thread_id: string;
-      }>`SELECT * FROM t3_workflow_v2_instruction_deliveries WHERE run_attempt_id=${input.runAttemptId}`;
+      }>`SELECT * FROM xcode_workflow_v2_instruction_deliveries WHERE run_attempt_id=${input.runAttemptId}`;
       const row = rows[0];
       if (
         row === undefined ||
@@ -203,7 +203,7 @@ const make = Effect.gen(function* () {
         state: "pending" | "applied" | "blocked";
         requested_snapshot_json: string;
         applied_snapshot_json: string | null;
-      }>`SELECT state,requested_snapshot_json,applied_snapshot_json FROM t3_workflow_v2_instruction_deliveries WHERE run_attempt_id=${input.runAttemptId}`;
+      }>`SELECT state,requested_snapshot_json,applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries WHERE run_attempt_id=${input.runAttemptId}`;
       const row = rows[0];
       return row === undefined
         ? undefined
@@ -238,7 +238,7 @@ const make = Effect.gen(function* () {
         FROM orchestration_v2_projection_provider_threads AS thread
         JOIN orchestration_v2_projection_provider_turns AS turn
           ON turn.provider_thread_id=thread.provider_thread_id AND turn.thread_id=thread.thread_id
-        LEFT JOIN t3_workflow_v2_instruction_deliveries AS delivery
+        LEFT JOIN xcode_workflow_v2_instruction_deliveries AS delivery
           ON delivery.run_attempt_id=turn.run_attempt_id
           AND delivery.provider_thread_id=thread.provider_thread_id AND delivery.thread_id=thread.thread_id
         WHERE thread.thread_id=${input.threadId} AND thread.provider_thread_id=${input.providerThread.id}

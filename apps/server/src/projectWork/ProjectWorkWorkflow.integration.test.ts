@@ -12,7 +12,7 @@ import {
   ProjectMemorySource,
   ProjectTeamRunBinding,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as DateTime from "effect/DateTime";
@@ -167,7 +167,7 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
         at,
       ),
     );
-    yield* sql`UPDATE t3_workflow_v2_run_admissions SET run_attempt_id=${binding.runAttemptId} WHERE binding_id=${binding.recordId}`;
+    yield* sql`UPDATE xcode_workflow_v2_run_admissions SET run_attempt_id=${binding.runAttemptId} WHERE binding_id=${binding.recordId}`;
     const node = {
       id: nodeId,
       threadId: binding.threadId,
@@ -339,7 +339,7 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
       );
       const jobs = yield* sql<{
         stage: string;
-      }>`SELECT stage FROM t3_workflow_v2_verification_jobs WHERE project_id=${projectId}`;
+      }>`SELECT stage FROM xcode_workflow_v2_verification_jobs WHERE project_id=${projectId}`;
       assert.equal(jobs.length, 1);
       assert.equal(jobs[0]!.stage, "prepared");
       assert.equal(executions, 0);
@@ -352,7 +352,7 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
     const rows = yield* sql<{
       stage: string;
       result_json: string;
-    }>`SELECT stage,result_json FROM t3_workflow_v2_verification_jobs WHERE project_id=${projectId} AND job_id=${proposal.jobId}`;
+    }>`SELECT stage,result_json FROM xcode_workflow_v2_verification_jobs WHERE project_id=${projectId} AND job_id=${proposal.jobId}`;
     assert.equal(executions, 1);
     assert.equal(rows.length, 1);
     assert.equal(rows[0]!.stage, changeSource ? "finished" : "applied");
@@ -400,7 +400,7 @@ const scenario = Effect.fn("WorkflowIntegration.scenario")(function* (
         recalled.items[0]!.content,
         final.evidence.find((e) => e.evidenceId === `verification:${proposal.jobId}`)!.detail,
       );
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_memory_sources`).length, 1);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_memory_sources`).length, 1);
     }
     return { projectId: final.projectId };
   }).pipe(Effect.provide(runtime));
@@ -532,7 +532,7 @@ const reviewScenario = Effect.fn("WorkflowIntegration.review")(function* (
   );
   const rows = yield* sql<{
     snapshot_json: string;
-  }>`SELECT snapshot_json FROM t3_workflow_v2_team_reviews WHERE project_id=${projectId}`;
+  }>`SELECT snapshot_json FROM xcode_workflow_v2_team_reviews WHERE project_id=${projectId}`;
   assert.equal(rows.length, 1);
   const snapshot = JSON.parse(rows[0]!.snapshot_json);
   assert.equal(snapshot.reviewer.status, "reserved");

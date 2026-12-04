@@ -54,15 +54,15 @@ import {
   type PreviewAppearancePreference,
   PREVIEW_TITLE_MAX_LENGTH,
   truncatePreviewTitle,
-} from "@t3tools/contracts";
-import { AgentScope, agentScopeLauncherScript } from "@t3tools/shared/AgentScope";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { MCP_APP_DOCUMENT_MESSAGE } from "@t3tools/shared/mcpApp";
-import { htmlRenderThemeMessage, readHtmlRenderContentHeight } from "@t3tools/shared/htmlRender";
-import { appLinkUrl } from "@t3tools/shared/appLinks";
-import { normalizePreviewUrl } from "@t3tools/shared/preview";
-import { resolvePreviewViewport } from "@t3tools/shared/previewViewport";
+} from "@xcode/contracts";
+import { AgentScope, agentScopeLauncherScript } from "@xcode/shared/AgentScope";
+import { writeFileStringAtomically } from "@xcode/shared/atomicWrite";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { MCP_APP_DOCUMENT_MESSAGE } from "@xcode/shared/mcpApp";
+import { htmlRenderThemeMessage, readHtmlRenderContentHeight } from "@xcode/shared/htmlRender";
+import { appLinkUrl } from "@xcode/shared/appLinks";
+import { normalizePreviewUrl } from "@xcode/shared/preview";
+import { resolvePreviewViewport } from "@xcode/shared/previewViewport";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -447,7 +447,7 @@ export class ServerBrowser extends Context.Service<
 
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
->()("t3/preview/ServerBrowser") {}
+>()("xcode/preview/ServerBrowser") {}
 
 interface ViewerState {
   readonly id: string;
@@ -471,7 +471,7 @@ interface ViewerState {
 }
 
 interface EncoderWindow {
-  __t3Recorder: {
+  __xcodeRecorder: {
     cursor(x: number, y: number, click: boolean): void;
     frame(data: string, width: number): Promise<boolean>;
     stop(): Promise<{ mimeType: string | null; count: number; bytes: number }>;
@@ -677,7 +677,7 @@ const editingCommand = (key: string, modifiers: number) => {
   return command ? { commands: [command] } : null;
 };
 
-const TITLE_WORLD = "t3-preview-title";
+const TITLE_WORLD = "xcode-preview-title";
 // Observe root replacement without subscribing to body subtree mutations.
 const titleChange = (reported: string) => `new Promise((resolve) => {
   const truncate = (title) => {
@@ -717,7 +717,7 @@ const titleChange = (reported: string) => `new Promise((resolve) => {
 })`;
 
 const CLIPBOARD_TEXT_LIMIT = 1024 * 1024;
-const CLIPBOARD_WORLD = "t3-preview-clipboard";
+const CLIPBOARD_WORLD = "xcode-preview-clipboard";
 // Chromium shares its clipboard across contexts; capture real copy/cut keys in a page-inaccessible world instead.
 const CLIPBOARD_SCRIPT = `(() => {
   let keying = false;
@@ -1096,7 +1096,7 @@ const make = Effect.gen(function* () {
       const { frameTree } = await tab.cdp.send("Page.getFrameTree");
       const { executionContextId } = await tab.cdp.send("Page.createIsolatedWorld", {
         frameId: frameTree.frame.id,
-        worldName: "t3-preview-viewport",
+        worldName: "xcode-preview-viewport",
       });
       const { result } = await tab.cdp.send("Runtime.evaluate", {
         expression: "({ width: innerWidth, height: innerHeight })",
@@ -1226,7 +1226,7 @@ const make = Effect.gen(function* () {
   const unloadDesktopPage = async (page: Page) => {
     const unloaded = Promise.withResolvers<void>();
     const timeout = setTimeout(unloaded.resolve, PAGE_CLOSE_GRACE_MS);
-    const binding = `__t3PreviewUnloaded${NodeCrypto.randomUUID().replaceAll("-", "")}`;
+    const binding = `__xcodePreviewUnloaded${NodeCrypto.randomUUID().replaceAll("-", "")}`;
     void (async () => {
       await page.exposeFunction(binding, unloaded.resolve);
       await page.evaluate((name) => {
@@ -1393,21 +1393,21 @@ const make = Effect.gen(function* () {
       if (target?.url.split("#", 1)[0] !== rootUrl) return;
       const { executionContextId } = await session.send("Page.createIsolatedWorld", {
         frameId: target.id,
-        worldName: "t3-preview-widget-activation",
+        worldName: "xcode-preview-widget-activation",
       });
       // Chromium propagates focus and activation up the frame tree.
       const armed = await session.send("Runtime.evaluate", {
         contextId: executionContextId,
         expression: `(() => {
-          globalThis.t3WidgetInput?.abort();
+          globalThis.xcodeWidgetInput?.abort();
           const listener = new AbortController();
-          globalThis.t3WidgetInput = listener;
-          globalThis.t3WidgetObserved = undefined;
+          globalThis.xcodeWidgetInput = listener;
+          globalThis.xcodeWidgetObserved = undefined;
           window.addEventListener(${JSON.stringify(eventType)}, (event) => {
             if (!event.isTrusted ||
                 (event.target !== document && event.target?.ownerDocument !== document) ||
                 (event.type === "mouseup" && event.button !== 0)) return;
-            globalThis.t3WidgetObserved = ${sequence};
+            globalThis.xcodeWidgetObserved = ${sequence};
             listener.abort();
           }, { capture: true, signal: listener.signal });
           return true;
@@ -1418,13 +1418,13 @@ const make = Effect.gen(function* () {
       return async () => {
         const proof = await session.send("Runtime.evaluate", {
           contextId: executionContextId,
-          expression: `globalThis.t3WidgetObserved === ${sequence} && document.hasFocus() && navigator.userActivation.isActive`,
+          expression: `globalThis.xcodeWidgetObserved === ${sequence} && document.hasFocus() && navigator.userActivation.isActive`,
           returnByValue: true,
         });
         return proof.result.value === true;
       };
     };
-    await page.exposeBinding("t3AssetWidgetReceive", ({ frame }, content: unknown) => {
+    await page.exposeBinding("xcodeAssetWidgetReceive", ({ frame }, content: unknown) => {
       if (frame !== page.mainFrame() || !ownsRoot() || typeof content !== "string") return;
       const size = Buffer.byteLength(content);
       if (size > PREVIEW_ASSET_WIDGET_MAX_MESSAGE_BYTES) return;
@@ -1481,7 +1481,7 @@ const make = Effect.gen(function* () {
         try {
           const json = JSON.stringify(data);
           if (json !== undefined && encoder.encode(json).length <= ${PREVIEW_ASSET_WIDGET_MAX_MESSAGE_BYTES}) {
-            void window.t3AssetWidgetReceive(json);
+            void window.xcodeAssetWidgetReceive(json);
           }
         } catch {}
       };
@@ -1492,7 +1492,7 @@ const make = Effect.gen(function* () {
       window.addEventListener("message", (event) => {
         if (!linked || event.source !== document.querySelector("iframe")?.contentWindow) return;
         if (port === null) {
-          if (event.data?.t3 !== ${JSON.stringify(MCP_APP_DOCUMENT_MESSAGE)} || !event.ports[0]) {
+          if (event.data?.xcode !== ${JSON.stringify(MCP_APP_DOCUMENT_MESSAGE)} || !event.ports[0]) {
             linked = false;
             return;
           }
@@ -1510,7 +1510,7 @@ const make = Effect.gen(function* () {
         unconfirmed.set(probe, event.data);
         port.postMessage({ alive: probe++ });
       });
-      window.t3AssetWidgetPost = (message) => {
+      window.xcodeAssetWidgetPost = (message) => {
         if (port !== null) port.postMessage({ message, origin: location.origin });
       };
     })()`);
@@ -1527,7 +1527,7 @@ const make = Effect.gen(function* () {
       },
       send: async (data) => {
         if (!ownsRoot()) return;
-        await page.evaluate(`window.t3AssetWidgetPost?.(${encodeAssetMessage(data)})`);
+        await page.evaluate(`window.xcodeAssetWidgetPost?.(${encodeAssetMessage(data)})`);
       },
     };
   };
@@ -1717,7 +1717,7 @@ const make = Effect.gen(function* () {
           localAsset.navigation.upstream.href,
         );
       } else if (localAsset.navigation.themeFragment) {
-        await page.exposeBinding("t3AssetHeight", ({ frame }, value) => {
+        await page.exposeBinding("xcodeAssetHeight", ({ frame }, value) => {
           if (frame !== page.mainFrame()) return;
           const height = readHtmlRenderContentHeight(value);
           if (height === undefined || height === tab.assetHeight) return;
@@ -1729,7 +1729,7 @@ const make = Effect.gen(function* () {
           window.addEventListener("message", (event) => {
             if (event.source === document.querySelector("iframe")?.contentWindow &&
                 event.data?.method === "ui/notifications/size-changed") {
-              void window.t3AssetHeight(event.data);
+              void window.xcodeAssetHeight(event.data);
             }
           });
         })()`);
@@ -2361,7 +2361,7 @@ const make = Effect.gen(function* () {
   const assertTabCapacity = (agentSessionId: string) => {
     if (atTabLimit(agentSessionId))
       throw new BrowserControlInterrupted({
-        message: `Too many server browser tabs are open (${AGENT_TAB_LIMIT} per agent session, ${SERVER_TAB_LIMIT} per server). Close one with t3_preview_close or reuse one from preview_status tabs.`,
+        message: `Too many server browser tabs are open (${AGENT_TAB_LIMIT} per agent session, ${SERVER_TAB_LIMIT} per server). Close one with xcode_preview_close or reuse one from preview_status tabs.`,
         reason: "tabLimit",
       });
   };
@@ -2827,7 +2827,7 @@ const make = Effect.gen(function* () {
         });
         await encoder.evaluate(
           ([data, width]) =>
-            (globalThis as unknown as EncoderWindow).__t3Recorder.frame(data, width),
+            (globalThis as unknown as EncoderWindow).__xcodeRecorder.frame(data, width),
           [firstFrame, tab.page.viewportSize()?.width ?? UNATTACHED_FILL_VIEWPORT.width] as const,
         );
         const opened = await tab.page.context().newCDPSession(tab.page);
@@ -2843,7 +2843,7 @@ const make = Effect.gen(function* () {
             const accepted = await encoder
               .evaluate(
                 ([data, width]) =>
-                  (globalThis as unknown as EncoderWindow).__t3Recorder.frame(data, width),
+                  (globalThis as unknown as EncoderWindow).__xcodeRecorder.frame(data, width),
                 next,
               )
               .catch(() => true);
@@ -2966,7 +2966,7 @@ const make = Effect.gen(function* () {
             await recording.encoder
               .evaluate(
                 ([data, width]) =>
-                  (globalThis as unknown as EncoderWindow).__t3Recorder.frame(data, width),
+                  (globalThis as unknown as EncoderWindow).__xcodeRecorder.frame(data, width),
                 [
                   finalFrame,
                   tab.page.viewportSize()?.width ?? UNATTACHED_FILL_VIEWPORT.width,
@@ -2976,7 +2976,7 @@ const make = Effect.gen(function* () {
           }
         }
         const { mimeType, count, bytes } = await recording.encoder.evaluate(() =>
-          (globalThis as unknown as EncoderWindow).__t3Recorder.stop(),
+          (globalThis as unknown as EncoderWindow).__xcodeRecorder.stop(),
         );
         // Checked before the transfer so an oversized video never lands in this process.
         if (bytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
@@ -3003,7 +3003,7 @@ const make = Effect.gen(function* () {
                 timeout: RECORDING_DOWNLOAD_TIMEOUT_MS,
               }),
               recording.encoder.evaluate(() =>
-                (globalThis as unknown as EncoderWindow).__t3Recorder.download(),
+                (globalThis as unknown as EncoderWindow).__xcodeRecorder.download(),
               ),
             ]);
             await download.saveAs(stagedPath);
@@ -3019,7 +3019,7 @@ const make = Effect.gen(function* () {
           for (let index = 0; index < count; index += 1) {
             const chunk = await recording.encoder.evaluate(
               (chunkIndex) =>
-                (globalThis as unknown as EncoderWindow).__t3Recorder.chunk(chunkIndex),
+                (globalThis as unknown as EncoderWindow).__xcodeRecorder.chunk(chunkIndex),
               index,
             );
             chunks.push(Buffer.from(chunk, "base64"));
@@ -3069,7 +3069,7 @@ const make = Effect.gen(function* () {
         void encoder
           ?.evaluate(
             ([px, py, click]) =>
-              (globalThis as unknown as EncoderWindow).__t3Recorder?.cursor(px, py, click),
+              (globalThis as unknown as EncoderWindow).__xcodeRecorder?.cursor(px, py, click),
             [x, y, next === "click"] as const,
           )
           .catch(constVoid);
@@ -4382,7 +4382,7 @@ const make = Effect.gen(function* () {
     (yield* PreviewBrowserHost.sandboxBlocked)
   ) {
     yield* Effect.logWarning(
-      `This host blocks the sandbox T3's browser runs in, so browser tabs and HTML previews will not start. Run \`${setupCommand}\` once to allow it.`,
+      `This host blocks the sandbox X Code's browser runs in, so browser tabs and HTML previews will not start. Run \`${setupCommand}\` once to allow it.`,
     );
   }
 

@@ -1,8 +1,8 @@
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@xcode/client-runtime/environment";
 import type { AnyRouter } from "@tanstack/react-router";
 import { create } from "zustand";
 
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { useThreadShell } from "../state/entities";

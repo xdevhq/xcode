@@ -28,7 +28,7 @@ describe("resolveThreadWorkspacePresentation", () => {
     expect(
       resolveThreadWorkspacePresentation({
         ...local,
-        worktreePath: "/home/me/.t3/worktrees/repo/wt-123/",
+        worktreePath: "/home/me/.xcode/worktrees/repo/wt-123/",
         ...overrides,
       }),
     ).toEqual({ kind: "worktree", label });

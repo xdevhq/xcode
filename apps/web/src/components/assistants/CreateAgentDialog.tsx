@@ -4,7 +4,7 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type ProjectTeamAvatar,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -26,7 +26,7 @@ import { Textarea } from "../ui/textarea";
 import {
   assistantConfigurationError,
   defaultAssistantConfiguration,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { agentInitials, newAgentAvatar } from "./AgentAvatar";
 import { ModelSelectionPicker } from "../chat/ModelSelectionPicker";
 import {

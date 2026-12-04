@@ -4,16 +4,16 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
 import type {
   SelfHostedRelayEnvironmentScope,
   SelfHostedRelayIssuePairingInput,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_ACTIVITY_MAX_THREADS,
   SelfHostedRelayActivityView,
-} from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelayActivity";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -105,7 +105,9 @@ const occurrence = (
 const testLayer = (options: RelayActivity.RelayActivityOptions = {}) =>
   Layer.unwrap(
     Effect.acquireRelease(
-      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-activity-"))),
+      Effect.promise(() =>
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-activity-")),
+      ),
       (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
     ).pipe(
       Effect.map((homeDirectory) =>

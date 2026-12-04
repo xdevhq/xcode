@@ -26,11 +26,11 @@ See [Install X Code](./install.md#command-line) for installation (`curl -fsSL ht
 
 ## Threads, projects, and workflows
 
-| Command              | Description                                                                                                                                                                                                   |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `xcode-cli thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-t3-thread). |
-| `xcode-cli project`  | Manage projects on the host (e.g. `xcode-cli project add <path> --track <folder>`).                                                                                                                           |
-| `xcode-cli workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                        |
+| Command              | Description                                                                                                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `xcode-cli thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-xcode-thread). |
+| `xcode-cli project`  | Manage projects on the host (e.g. `xcode-cli project add <path> --track <folder>`).                                                                                                                              |
+| `xcode-cli workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                           |
 
 ## Environments, auth, themes, and policy
 
@@ -48,5 +48,5 @@ See [Install X Code](./install.md#command-line) for installation (`curl -fsSL ht
 | `xcode-cli doctor`        | Inspect database size and reclaim disk space (`--dry-run`, `--fix`).                                       |
 | `xcode-cli browser setup` | One-time Linux host setup (AppArmor sandbox profile, libraries, fonts) for the headless preview browser.   |
 | `xcode-cli trace summary` | Summarize local server trace latency and errors (`--since 30m`, `--limit 50`).                             |
-| `xcode-cli triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the T3 triage playbook.                    |
+| `xcode-cli triage`        | Launch Claude Code, Codex, or Antigravity in your terminal with the X Code triage playbook.                |
 | `xcode-cli feedback`      | Send or inspect agent feedback reports (`list [--json]`, `--kind`, `--subject`, `--expected`, `--actual`). |

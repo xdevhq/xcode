@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 // @effect-diagnostics-next-line nodeBuiltinImport:off - A peer with a certificate this machine does not trust.
 import * as NodeHttps from "node:https";
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
-import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@xcode/contracts";
 import { expect, it, vi } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -362,7 +362,7 @@ it.effect("never follows a peer's redirect with the pairing code", () =>
       );
       // Answers as B, then sends every linking request on to another address.
       const front = yield* serveRaw((request) =>
-        request.url.startsWith("/.well-known/t3/environment")
+        request.url.startsWith("/.well-known/xcode/environment")
           ? HttpClient.get(`${b.url}${request.url}`).pipe(
               Effect.flatMap((response) => response.text),
               Effect.map((body) =>
@@ -472,13 +472,17 @@ it.effect("lists a peer through its relay after a noncanonical direct probe stal
     const fs = yield* FileSystem.FileSystem;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "peer-probe-" });
     const relayCredentialPath = `${directory}/credential`;
-    yield* fs.writeFileString(relayCredentialPath, `t3-session-1.test-relay.1.${"a".repeat(43)}`, {
-      mode: 0o600,
-    });
+    yield* fs.writeFileString(
+      relayCredentialPath,
+      `xcode-session-1.test-relay.1.${"a".repeat(43)}`,
+      {
+        mode: 0o600,
+      },
+    );
     const spkiSha256 = "A".repeat(43);
     const config = ConfigProvider.fromEnv({
       env: {
-        T3CODE_PEER_ENROLLMENTS: JSON.stringify([
+        XCODEAPP_PEER_ENROLLMENTS: JSON.stringify([
           {
             environmentId: box.environmentId,
             canonicalOrigin,
@@ -508,7 +512,7 @@ it.effect("lists a peer through its relay after a noncanonical direct probe stal
             HttpClientResponse.fromWeb(
               request,
               Response.json(
-                url.pathname === "/.well-known/t3/environment"
+                url.pathname === "/.well-known/xcode/environment"
                   ? box
                   : {
                       resource: `${canonicalOrigin}/mcp`,
@@ -552,7 +556,7 @@ it.effect("lists a peer through its relay after a noncanonical direct probe stal
     yield* TestClock.adjust(Duration.seconds(1));
     expect((yield* Fiber.join(listing)).map((link) => link.status)).toEqual(["reachable"]);
     expect(observed).toEqual([
-      "/.well-known/t3/environment",
+      "/.well-known/xcode/environment",
       "/.well-known/oauth-protected-resource/mcp",
     ]);
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -647,7 +651,7 @@ it.effect("bounds initial descriptor discovery before the environment identity i
       const release = Promise.withResolvers<void>();
       let requests = 0;
       const fetchDescriptor: typeof fetch = async (url) => {
-        if (!String(url).includes("/.well-known/t3/environment")) {
+        if (!String(url).includes("/.well-known/xcode/environment")) {
           return Response.json({ error: "invalid_grant" }, { status: 400 });
         }
         if (++requests === 2) Deferred.doneUnsafe(twoStarted, Effect.void);
@@ -689,7 +693,7 @@ it.effect("cancelling a descriptor probe aborts its request and leaves later res
         (httpEffect) =>
           Effect.gen(function* () {
             const request = yield* HttpServerRequest.HttpServerRequest;
-            if (request.url.startsWith("/.well-known/t3/environment")) {
+            if (request.url.startsWith("/.well-known/xcode/environment")) {
               yield* Ref.update(requests, (count) => count + 1);
               if (yield* Ref.get(hold)) {
                 return yield* Deferred.succeed(entered, undefined).pipe(
@@ -738,7 +742,7 @@ it.live("one dropped descriptor request does not list a live peer as unreachable
           Effect.gen(function* () {
             const request = yield* HttpServerRequest.HttpServerRequest;
             if (
-              request.url.startsWith("/.well-known/t3/environment") &&
+              request.url.startsWith("/.well-known/xcode/environment") &&
               (yield* Ref.getAndSet(dropNext, false))
             ) {
               return HttpServerResponse.empty({ status: 503 });
@@ -1059,7 +1063,7 @@ it.live("linking an address with nothing listening says so, unlike one that is n
     Effect.gen(function* () {
       // Any test worker can reuse a closed ephemeral port; port 2 is privileged and outside that range.
       const closed = "http://127.0.0.1:2";
-      const notT3 = yield* serveRaw(() =>
+      const notXcode = yield* serveRaw(() =>
         Effect.succeed(
           HttpServerResponse.text("<h1>Not Found</h1>", { status: 404, contentType: "text/html" }),
         ),
@@ -1068,8 +1072,8 @@ it.live("linking an address with nothing listening says so, unlike one that is n
       const linking = (url: string) =>
         a.links.link({ url, pairingCode: "unused", access: "auto" }).pipe(Effect.flip);
       expect((yield* linking(closed)).message).toBe(`${closed} did not answer (ECONNREFUSED).`);
-      expect((yield* linking(notT3)).message).toBe(
-        `${notT3} answered, but not as an X Code environment this version understands.`,
+      expect((yield* linking(notXcode)).message).toBe(
+        `${notXcode} answered, but not as an X Code environment this version understands.`,
       );
       expect(yield* a.links.list).toEqual([]);
     }),

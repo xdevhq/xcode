@@ -19,29 +19,29 @@ Install `xcode-cli` first ([Command line](./install.md#command-line)), then run 
 
 - Pairing codes are never written to logs; run `xcode-cli pair` or `xcode-cli up` on the host to connect a device.
 - `xcode-cli update` asks before restarting (pass `--yes` in scripts). Pin a version with `xcode-cli update 0.0.42` or downgrade with `--allow-downgrade`.
-- The service is named `xcode.service` (systemd) and `com.xcode.xcode.service` (launchd). An existing T3 Code `t3code.service` is left alone; remove it with T3 Code's own `t3 service uninstall` if you no longer need it.
+- The service is named `xcode.service` (systemd) and `com.xcode.xcode.service` (launchd). An existing X Code `xcode.service` is left alone; remove it with X Code's own `xcode-cli service uninstall` if you no longer need it.
 
 ## Local network access
 
-New services bind to localhost only. Other devices reach them through a [self-hosted relay](./self-hosted-relay.md), or directly: run `xcode-cli up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `xcode-cli up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`.
+New services bind to localhost only. Other devices reach them through a [self-hosted relay](./self-hosted-relay.md), or directly: run `xcode-cli up --lan` (sets `XCODEAPP_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `xcode-cli up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `XCODEAPP_HOST` overrides `XCODEAPP_LAN`.
 
 ## Configure the service environment
 
 Add `KEY=VALUE` entries to `service.env` in your X Code home directory (`~/.xcode/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
 
 ```dotenv
-T3CODE_PORT=3773
-T3CODE_HOST=127.0.0.1
+XCODEAPP_PORT=3773
+XCODEAPP_HOST=127.0.0.1
 ```
 
-- `PATH`, `T3CODE_HOME`, `T3_BOOT_SERVICE_UNIT`, and `T3_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
+- `PATH`, `XCODEAPP_HOME`, `XCODEAPP_BOOT_SERVICE_UNIT`, and `XCODEAPP_SERVICE_LAUNCHER_CONTEXT` cannot be overridden here.
 - Run `xcode-cli service restart` after editing (and `chmod 600 ~/.xcode/service.env` if it holds secrets).
 
 ## Platform support
 
 - **Linux**: Requires systemd user services with lingering enabled so X Code starts at boot and survives logout.
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `xcode-cli` path in `~/Library/LaunchAgents/com.xcode.xcode.service.plist`.
-- **Windows**: Runs windowless via Task Scheduler (`t3code-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
+- **Windows**: Runs windowless via Task Scheduler (`xcode-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
 ## Keep the server responsive under memory pressure (Linux)
 
@@ -67,7 +67,7 @@ You can hide the notice until the problem clears, for an hour, or until tomorrow
 lasts only on that device, and a different problem always shows. A notice hidden
 until the problem clears also shows again if the problem comes back later, or if
 no device was connected to that machine for a while. The thread warning icons
-stay. A machine running an older T3
+stay. A machine running an older X Code
 Code can't tell when a problem clears, so there only the timed choices are
 offered and a swipe hides the pill for an hour.
 

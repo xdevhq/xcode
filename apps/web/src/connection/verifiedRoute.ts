@@ -1,5 +1,5 @@
-import { VerifiedRouteBindingSchema } from "@t3tools/contracts";
-import { VerifiedRoutePolicy } from "@t3tools/client-runtime/connection";
+import { VerifiedRouteBindingSchema } from "@xcode/contracts";
+import { VerifiedRoutePolicy } from "@xcode/client-runtime/connection";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

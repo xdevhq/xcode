@@ -4,7 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as TestSourceControlHost from "@xcode/source-control-testing/TestSourceControlHost";
 
 import * as GitLabCli from "./GitLabCli.ts";
 import * as GitLabPullRequestCli from "./GitLabPullRequestCli.ts";
@@ -1169,7 +1169,7 @@ describe("optional activity reads", () => {
   it.effect("flags comments by bot authors as bots, in the conversation and in threads", () =>
     Effect.gen(function* () {
       const bot = { login: "project_1_bot_abc", name: "Review bot", avatarUrl: null };
-      const human = { login: "julius", name: null, avatarUrl: null };
+      const human = { login: "morgan", name: null, avatarUrl: null };
       const provider = yield* make.pipe(
         Effect.provide(
           Layer.mock(GitLabPullRequestCli.GitLabPullRequestCli)({
@@ -1278,7 +1278,7 @@ describe("review decisions", () => {
     host: "gitlab.com",
     state: "open" as const,
     involvement: "all" as const,
-    viewer: "julius",
+    viewer: "morgan",
     limit: 2,
   };
 

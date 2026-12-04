@@ -102,7 +102,7 @@ const openSession = Effect.fn("Omp.openSession")(function* (options: OmpSessionO
   );
   const dir = yield* Effect.acquireRelease(
     Effect.tryPromise({
-      try: () => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-omp-session-")),
+      try: () => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-omp-session-")),
       catch: (cause) => new OmpRpcError({ operation: "config", cause }),
     }),
     (dir) => Effect.promise(() => NodeFSP.rm(dir, { recursive: true, force: true })),

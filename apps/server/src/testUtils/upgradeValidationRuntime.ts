@@ -6,7 +6,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as NodePlatformPath from "@effect/platform-node/NodePath";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
@@ -56,7 +56,7 @@ export class UpgradeValidationEffects extends Context.Service<
       relativePath: string,
     ) => Effect.Effect<string, UpgradeValidationDenied>;
   }
->()("t3/testUtils/upgradeValidationRuntime/UpgradeValidationEffects") {}
+>()("xcode/testUtils/upgradeValidationRuntime/UpgradeValidationEffects") {}
 
 /** Preservation is readonly; controlled app writes remain behind quarantined native boundaries. */
 function makeUpgradeValidationRuntime(
@@ -80,7 +80,7 @@ function makeUpgradeValidationRuntime(
         scripts: [],
         faviconPath: null,
       });
-      const shellOverlay = (project: import("@t3tools/contracts").OrchestrationProjectShell) => ({
+      const shellOverlay = (project: import("@xcode/contracts").OrchestrationProjectShell) => ({
         ...project,
         workspaceRoot: rootFor(project.id),
         scripts: [],
@@ -152,7 +152,7 @@ function makeUpgradeValidationRuntime(
       // so real admission/recovery/claim code must refuse writes instead of consuming that work.
       if (mode === "controlled-fixture") return sql;
       yield* sql`PRAGMA query_only = ON`;
-      // Some upstream snapshot readers use transactions. Route those to the driver's readonly
+      // Some snapshot readers use transactions. Route those to the driver's readonly
       // connection so BEGIN itself remains valid while any attempted mutation still fails.
       const withTransaction: SqlClient.SqlClient["withTransaction"] = (effect) =>
         sql.withTransaction(effect).pipe(NodeSqliteClient.readOnly);

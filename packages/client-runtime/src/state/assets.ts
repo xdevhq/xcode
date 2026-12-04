@@ -1,4 +1,4 @@
-import { parseUrl } from "@t3tools/shared/url";
+import { parseUrl } from "@xcode/shared/url";
 import {
   type AssetCreateUrlInput,
   type AssetCreateUrlResult,
@@ -7,13 +7,13 @@ import {
   EnvironmentId,
   type ProjectCloneSnapshot,
   WS_METHODS,
-} from "@t3tools/contracts";
-import { mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
-import { isWindowsAbsolutePath } from "@t3tools/shared/path";
+} from "@xcode/contracts";
+import { mediaMimeTypeFromExtension } from "@xcode/shared/mediaPreview";
+import { isWindowsAbsolutePath } from "@xcode/shared/path";
 import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
-} from "@t3tools/shared/projectFavicon";
+} from "@xcode/shared/projectFavicon";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

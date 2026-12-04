@@ -6,7 +6,7 @@ import {
   assistantSelectionIsCurrent,
   prepareAssistantMemoryMutation,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
+} from "@xcode/client-runtime/state/assistants";
 import {
   EMPTY_PROCESSING_ROUTE,
   PROCESSING_PROVIDERS,
@@ -15,7 +15,7 @@ import {
   type ExtractionProvider,
   type ProcessingDraft,
   type ProcessingRouteDraft,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import type {
   AssistantMemoryReadResult,
   AssistantMemoryWriteInput,
@@ -23,7 +23,7 @@ import type {
   MemoryOwner,
   MemoryProcessingConfiguration,
   ProjectMemorySourceRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";

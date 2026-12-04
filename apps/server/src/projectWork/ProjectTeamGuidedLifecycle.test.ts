@@ -8,7 +8,7 @@ import {
   type ProjectTeamGuidedIntent,
   ProjectTeamRecord,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   applyProjectWorkEvents,

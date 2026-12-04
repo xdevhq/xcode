@@ -2,12 +2,12 @@ import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
   type PreparedConnection,
-} from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/connection";
 import {
   EnvironmentId,
   type EnvironmentSpeechModel,
   type EnvironmentSpeechStatus,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
@@ -32,7 +32,7 @@ vi.mock(import("../../state/session"), { spy: true });
 // Speech requests need only an HTTP client, not the whole connection runtime.
 vi.mock("../../connection/runtime", async () => {
   const [rpc, { Atom }] = await Promise.all([
-    import("@t3tools/client-runtime/rpc"),
+    import("@xcode/client-runtime/rpc"),
     import("effect/reactivity"),
   ]);
   return {

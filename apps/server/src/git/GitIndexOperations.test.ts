@@ -16,7 +16,7 @@ import * as GitIndexOperations from "./GitIndexOperations.ts";
 const testLayer = GitVcsDriver.layer.pipe(
   Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-index-tests-" }).pipe(
+    ServerConfig.layerTest(process.cwd(), { prefix: "xcode-index-tests-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
   ),
@@ -26,7 +26,7 @@ const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const git = yield* GitVcsDriver.GitVcsDriver;
   const index = yield* GitIndexOperations.make;
-  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-" });
+  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-" });
   const run = (args: readonly string[], path = cwd) =>
     git.execute({ operation: "test.index", cwd: path, args });
   yield* fs.makeDirectory(`${cwd}/hooks`);
@@ -133,7 +133,7 @@ it.live("discovers nested roots and skips symlink escapes", () =>
     const { fs, index, cwd, run } = yield* fixture;
     yield* fs.makeDirectory(`${cwd}/nested`);
     yield* run(["init", "-b", "main"], `${cwd}/nested`);
-    const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-outside-" });
+    const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-outside-" });
     yield* run(["init", "-b", "main"], outside);
     yield* fs.symlink(outside, `${cwd}/outside-link`);
     yield* fs.symlink(cwd, `${cwd}/loop`);
@@ -202,7 +202,7 @@ it.live("handles an unborn index and stages literal pathspec characters", () =>
 it.live("serializes index edits through canonical roots including path aliases", () =>
   Effect.gen(function* () {
     const { fs, index, cwd } = yield* fixture;
-    const aliasDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-alias-" });
+    const aliasDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-alias-" });
     const alias = `${aliasDirectory}/checkout`;
     yield* fs.symlink(cwd, alias);
     yield* fs.writeFileString(`${cwd}/a.txt`, "a\n");

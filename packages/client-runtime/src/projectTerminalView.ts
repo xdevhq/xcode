@@ -5,7 +5,7 @@ import {
   type ProjectTerminalHandle,
   type ProjectTerminalMetadataStreamEvent,
   type ProjectTerminalStatus,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type ProjectTerminalViewPhase = "attaching" | "live" | "exited" | "closed" | "reconnecting";
 

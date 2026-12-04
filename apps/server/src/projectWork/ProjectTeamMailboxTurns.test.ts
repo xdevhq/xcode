@@ -9,7 +9,7 @@ import {
   ProjectId,
   ProjectWorkTaskId,
   ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import {
@@ -479,7 +479,7 @@ effectIt.effect(
       const sql = yield* SqlClient.SqlClient;
       for (const event of events) {
         const payload = yield* encodeEvent(event);
-        yield* sql`INSERT INTO t3_workflow_v2_work_events(event_id,project_id,event_type,occurred_at,command_id,payload_json) VALUES (${event.eventId},${projectId},${event.type},${at},${event.eventId},${payload})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_work_events(event_id,project_id,event_type,occurred_at,command_id,payload_json) VALUES (${event.eventId},${projectId},${event.type},${at},${event.eventId},${payload})`;
       }
       const restarted = yield* readCurrentState(sql, projectId);
       expect(planMailboxClaim(restarted, fence)[0]).toMatchObject({ recordId: "z-first" });

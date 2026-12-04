@@ -1,5 +1,5 @@
-import { DEFAULT_EXTERNAL_NOTIFICATION_EVENTS } from "@t3tools/contracts";
-import { ExternalNotificationError } from "@t3tools/external-notifications/webhook";
+import { DEFAULT_EXTERNAL_NOTIFICATION_EVENTS } from "@xcode/contracts";
+import { ExternalNotificationError } from "@xcode/external-notifications/webhook";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +19,7 @@ type Receipt = {
 export class ControlledNotificationReceipts extends Context.Service<
   ControlledNotificationReceipts,
   { readonly received: Effect.Effect<ReadonlyArray<Receipt>> }
->()("t3/testUtils/controlledNotifications/ControlledNotificationReceipts") {}
+>()("xcode/testUtils/controlledNotifications/ControlledNotificationReceipts") {}
 
 /** Settings, credentials and receipts are new in-memory fixture state; the adapter has no HTTP port. */
 export const layerControlledNotificationPorts = Layer.unwrap(

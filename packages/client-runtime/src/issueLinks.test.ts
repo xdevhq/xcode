@@ -4,7 +4,7 @@ import {
   IssueTrackerKind,
   ProjectId,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { mayContainStandaloneIssueLink, resolveIssueLinkTarget } from "./issueLinks.ts";
@@ -101,7 +101,7 @@ describe("resolveIssueLinkTarget", () => {
           scopeNoun: "team",
           credential: { label: "Personal API key", helpUrl: null },
           connected: true,
-          account: "julius",
+          account: "morgan",
           detail: null,
           workspace: "acme",
           scopes: [],

@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
-import type { ManagedSkillKey, ProviderInstanceId } from "@t3tools/contracts";
+import type { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -71,7 +71,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
   const rootFor = (targetRoot: string) =>
     path.join(
       path.dirname(targetRoot),
-      ".t3-skill-transactions",
+      ".xcode-skill-transactions",
       NodeCrypto.createHash("sha256").update(path.resolve(targetRoot)).digest("hex"),
     );
   const pathsFor = (directory: string) => ({
@@ -115,7 +115,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
           NodeFS.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
         const manifestHash = (file: string) =>
           NodeCrypto.createHash("sha256")
-            .update(NodeFS.readFileSync(path.join(file, "t3-skill.json")))
+            .update(NodeFS.readFileSync(path.join(file, "xcode-skill.json")))
             .digest("hex");
         const matches = (file: string, bytes: string | undefined) => {
           if (bytes === undefined) return false;
@@ -126,7 +126,7 @@ export const makeSkillDeploymentTransactions = Effect.gen(function* () {
           );
         };
         const target = path.join(expected.targetRoot, expected.key);
-        const marker = path.join(expected.targetRoot, `.t3-managed-${expected.key}.json`);
+        const marker = path.join(expected.targetRoot, `.xcode-managed-${expected.key}.json`);
         if (
           NodeFS.readFileSync(paths.journal, "utf8") !== journalBytes ||
           journal.providerInstanceId !== expected.providerInstanceId ||

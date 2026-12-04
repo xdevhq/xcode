@@ -6,7 +6,7 @@ import {
   PluginOperationName,
   type PluginOperationDecl,
   type PluginSettingField,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -16,7 +16,7 @@ const isPluginOperationName = Schema.is(PluginOperationName);
 const isPluginCapability = Schema.is(PluginCapability);
 
 const PLUGIN_TOOL_PREFIX = "plugin_";
-const PLUGIN_RESOURCE_SCHEME = "t3-plugin://";
+const PLUGIN_RESOURCE_SCHEME = "xcode-plugin://";
 const HOST_API_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 const firstDuplicate = (values: ReadonlyArray<string>): string | undefined => {
@@ -138,7 +138,7 @@ const manifestProblem = (manifest: PluginManifest): string | undefined => {
 
   const panelIds = new Set(manifest.ui?.panels.map((panel) => panel.id));
   for (const command of manifest.ui?.commands ?? []) {
-    // t3/surface.open names a panel or a command by id, so the two must not collide.
+    // xcode/surface.open names a panel or a command by id, so the two must not collide.
     if (panelIds.has(command.id)) {
       return `command "${command.id}" has the same id as a panel`;
     }

@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { listPluginPanelTargets } from "@t3tools/client-runtime/plugins/commands";
+import { listPluginPanelTargets } from "@xcode/client-runtime/plugins/commands";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
@@ -226,7 +226,7 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
           onBackdrop ? "text-white/70" : "text-muted-foreground",
         )}
       >
-        {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
+        {/* oxlint-disable-next-line xcode/no-untranslated-copy -- product wordmark */}
         {"Code"}
       </span>
     </span>

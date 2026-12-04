@@ -2,7 +2,7 @@ import { expect } from "e2e";
 import * as Schema from "effect/Schema";
 
 import { SECOND_HOME, startSecondServer } from "./second-server.ts";
-import { makeState, runPromise, test, WEB } from "./t3.ts";
+import { makeState, runPromise, test, WEB } from "./xcode.ts";
 
 const decodePairing = Schema.decodeEffect(
   Schema.fromJsonString(Schema.Struct({ credential: Schema.String })),
@@ -11,8 +11,8 @@ const decodePairing = Schema.decodeEffect(
 test(
   "Removing a connection clears its permission update notice",
   WEB,
-  async ({ t3, app, screen }) => {
-    await t3.project("demo");
+  async ({ xcode, app, screen }) => {
+    await xcode.project("demo");
     const server = startSecondServer(app.baseUrl ?? "");
     try {
       const { host } = await server.ready;
@@ -22,7 +22,7 @@ test(
       );
       const { credential } = await runPromise(decodePairing(issued.stdout));
 
-      await t3.open("/settings/connections");
+      await xcode.open("/settings/connections");
       await screen.getByRole("button", "Add environment").tap();
       const dialog = screen.getByRole("dialog");
       await dialog.getByPlaceholder("backend.example.com").fill(host);

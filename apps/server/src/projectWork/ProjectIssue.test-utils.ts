@@ -1,6 +1,6 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
-import { EventId, ProjectId } from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+import { SourceControlProviderKind } from "@xcode/contracts";
+import { EventId, ProjectId } from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";

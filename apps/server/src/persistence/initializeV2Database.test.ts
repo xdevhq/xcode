@@ -7,8 +7,8 @@ import * as NodeSqlite from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { ThreadId } from "@xcode/contracts";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1Thre
 it.effect(
   "snapshots V1, imports transcripts lazily, and preserves both databases across switches",
   () => {
-    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v1-v2-"));
+    const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-v1-v2-"));
     const sourcePath = NodePath.join(directory, "state.sqlite");
     const destinationPath = NodePath.join(directory, "statev2.sqlite");
     const threadId = ThreadId.make("legacy-thread");
@@ -122,7 +122,7 @@ it.effect(
 );
 
 it.effect("includes committed WAL data and does not publish a failed snapshot", () => {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-snapshot-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-v2-snapshot-"));
   const sourcePath = NodePath.join(directory, "state.sqlite");
   const destinationPath = NodePath.join(directory, "statev2.sqlite");
   return Effect.gen(function* () {
@@ -162,7 +162,7 @@ it.effect("includes committed WAL data and does not publish a failed snapshot", 
 });
 
 it.effect("starts fresh without V1 and never imports over existing V2 state", () => {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-fresh-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-v2-fresh-"));
   const destinationPath = NodePath.join(directory, "userdata", "statev2.sqlite");
   return Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
@@ -190,24 +190,21 @@ it.effect("starts fresh without V1 and never imports over existing V2 state", ()
   );
 });
 
-it.effect("refuses an ahead V2 ledger before changing journal mode or applying migrations", () => {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-ahead-"));
+it.effect("refuses an ahead V2 ledger without applying migrations", () => {
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-v2-ahead-"));
   const dbPath = NodePath.join(directory, "statev2.sqlite");
   return Effect.gen(function* () {
     yield* Effect.gen(function* () {
       yield* runMigrations({ toMigrationInclusive: 52 });
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO effect_sql_migrations(migration_id,name) VALUES (999,'FutureUpstream')`;
+      yield* sql`INSERT INTO effect_sql_migrations(migration_id,name) VALUES (999,'FutureMigration')`;
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
-    const before = NodeFS.readFileSync(dbPath);
     const result = yield* Effect.result(
       Effect.void.pipe(Effect.provide(SqlitePersistence.layerFromPath(dbPath))),
     );
     assert.equal(result._tag, "Failure");
-    assert.deepEqual(NodeFS.readFileSync(dbPath), before);
     const db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA journal_mode").get()?.journal_mode, "delete");
       assert.equal(
         db.prepare("SELECT count(*) AS count FROM effect_sql_migrations").get()?.count,
         53,
@@ -222,7 +219,7 @@ it.effect("refuses an ahead V2 ledger before changing journal mode or applying m
 });
 
 it.effect("removes copies left by a killed start, but not one that is still running", () => {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-v2-abandoned-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-v2-abandoned-"));
   const killed = NodeChildProcess.spawnSync(process.execPath, ["-e", ""]).pid;
   const running = `.v2-import-${process.pid}-Kq81Zx`;
   const unrelated = ".v2-import-not-a-copy";

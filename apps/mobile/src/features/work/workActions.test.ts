@@ -5,7 +5,7 @@ import {
   EnvironmentId,
   ProjectId,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { prepareProjectWorkHumanMutation, projectWorkSelectionIsCurrent } from "./workActions";
 import * as Schema from "effect/Schema";
 const selected = {

@@ -1,5 +1,5 @@
 {
-  "name": "t3-omp-installed-fixture",
+  "name": "xcode-omp-installed-fixture",
   "private": true,
   "type": "module",
   "dependencies": {

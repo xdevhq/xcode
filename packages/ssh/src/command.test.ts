@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -42,12 +42,12 @@ describe("ssh command", () => {
       assert.deepEqual(
         parseSshResolveOutput(
           "devbox",
-          ["hostname devbox.example.com", "user julius", "port 2222", ""].join("\n"),
+          ["hostname devbox.example.com", "user morgan", "port 2222", ""].join("\n"),
         ),
         {
           alias: "devbox",
           hostname: "devbox.example.com",
-          username: "julius",
+          username: "morgan",
           port: 2222,
         },
       );
@@ -107,10 +107,10 @@ describe("ssh command", () => {
         yield* remoteStateKey({
           alias: "devbox",
           hostname: "devbox.example.com",
-          username: "julius",
+          username: "morgan",
           port: 2222,
         }),
-        "711bc738002d72fd",
+        "2e361af93fc8e3b6",
       );
       assert.equal(
         yield* remoteStateKey({
@@ -236,7 +236,7 @@ describe("ssh command", () => {
           {
             alias: "devbox",
             hostname: "devbox.example.com",
-            username: "julius",
+            username: "morgan",
             port: 2222,
           },
           { remoteCommandArgs: ["sh", "-s"] },

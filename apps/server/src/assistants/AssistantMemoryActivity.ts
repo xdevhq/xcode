@@ -10,7 +10,7 @@ export class AssistantMemoryActivity extends Context.Service<
     readonly wake: Effect.Effect<void>;
     readonly subscribe: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
   }
->()("t3/assistants/AssistantMemoryActivity") {}
+>()("xcode/assistants/AssistantMemoryActivity") {}
 export const layer = Layer.effect(
   AssistantMemoryActivity,
   Effect.gen(function* () {

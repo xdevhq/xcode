@@ -6,7 +6,7 @@ import {
   type ProjectWorkTaskId,
   type ProjectWorkDeliveryResult,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -59,7 +59,7 @@ type DeliveryRecoveryInput = {
 export const readDeliveryRecovery = Effect.fn("ProjectWorkDeliveryGateway.readDeliveryRecovery")(
   function* (
     sql: SqlClient.SqlClient,
-    environmentId: import("@t3tools/contracts").EnvironmentId,
+    environmentId: import("@xcode/contracts").EnvironmentId,
     input: DeliveryRecoveryInput,
   ) {
     if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 32)
@@ -75,8 +75,8 @@ export const readDeliveryRecovery = Effect.fn("ProjectWorkDeliveryGateway.readDe
       base_ref: string;
     }>`
         SELECT * FROM (
-          SELECT 'preview:' || command_id AS id, request_json AS payload_json, 'preview' AS kind, gate_id, base_ref FROM t3_workflow_v2_delivery_previews WHERE project_id=${input.projectId} AND task_id=${input.taskId}
-          UNION ALL SELECT 'operation:' || operation_id AS id,payload_json,'operation' AS kind,gate_id,'' AS base_ref FROM t3_workflow_v2_delivery_operations WHERE project_id=${input.projectId} AND task_id=${input.taskId}
+          SELECT 'preview:' || command_id AS id, request_json AS payload_json, 'preview' AS kind, gate_id, base_ref FROM xcode_workflow_v2_delivery_previews WHERE project_id=${input.projectId} AND task_id=${input.taskId}
+          UNION ALL SELECT 'operation:' || operation_id AS id,payload_json,'operation' AS kind,gate_id,'' AS base_ref FROM xcode_workflow_v2_delivery_operations WHERE project_id=${input.projectId} AND task_id=${input.taskId}
         ) WHERE id > ${input.cursor ?? ""} ORDER BY id LIMIT ${input.limit + 1}`;
     const items: Array<ProjectWorkDeliveryRecoveryRead["items"][number]> = [];
     for (const row of rows.slice(0, input.limit)) {
@@ -144,7 +144,7 @@ export const readDeliveryRecovery = Effect.fn("ProjectWorkDeliveryGateway.readDe
 type Preview = Extract<ProjectWorkDeliveryRequest, { operation: "preview" }>["input"];
 export const retainDeliveryPreview = Effect.fn("ProjectWorkDeliveryGateway.retainDeliveryPreview")(
   function* (sql: SqlClient.SqlClient, input: Preview, gateId: string, baseRef: string) {
-    yield* sql`INSERT INTO t3_workflow_v2_delivery_previews(project_id,task_id,command_id,request_json,gate_id,base_ref) VALUES(${input.projectId},${input.taskId},${input.commandId},${canonicalProjectWorkPayload({ operation: "preview", input })},${gateId},${baseRef})`;
+    yield* sql`INSERT INTO xcode_workflow_v2_delivery_previews(project_id,task_id,command_id,request_json,gate_id,base_ref) VALUES(${input.projectId},${input.taskId},${input.commandId},${canonicalProjectWorkPayload({ operation: "preview", input })},${gateId},${baseRef})`;
   },
 );
 export class ProjectWorkDeliveryGateway extends Context.Service<
@@ -162,7 +162,7 @@ export class ProjectWorkDeliveryGateway extends Context.Service<
       operation: Journal.DeliveryOperation,
     ) => Effect.Effect<void, Journal.PublicationError>;
   }
->()("t3/projectWork/ProjectWorkDeliveryGateway") {}
+>()("xcode/projectWork/ProjectWorkDeliveryGateway") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const environment = yield* Environment.ServerEnvironment;
@@ -223,7 +223,7 @@ const make = Effect.gen(function* () {
         source: principal.source,
       });
       const prior =
-        yield* sql`SELECT command_id FROM t3_workflow_v2_work_command_receipts WHERE project_id=${input.projectId} AND command_id=${input.commandId} LIMIT 1`;
+        yield* sql`SELECT command_id FROM xcode_workflow_v2_work_command_receipts WHERE project_id=${input.projectId} AND command_id=${input.commandId} LIMIT 1`;
       if (prior.length > 0) {
         yield* repository.executeAuthorized(
           command,

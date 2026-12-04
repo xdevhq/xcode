@@ -4,9 +4,9 @@ import {
   asProjectWorkTaskContext,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
-import { taskMember } from "@t3tools/client-runtime/project-work-team";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+} from "@xcode/client-runtime/project-work";
+import { taskMember } from "@xcode/client-runtime/project-work-team";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import {
   EnvironmentId,
   ProjectId,
@@ -21,7 +21,7 @@ import {
   type ProjectWorkCriterionRead,
   type ProjectWorkRelationshipRead,
   type ProjectWorkTaskRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigation, useRoute, type StaticScreenProps } from "@react-navigation/native";
 import { useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
@@ -62,7 +62,7 @@ import {
   workWriteBlockedReason,
 } from "./useWork";
 import { useWorkRecords, workRecordsBlockedReason } from "./useWorkRecords";
-import { planIntegrationRefs } from "@t3tools/client-runtime/project-work-presentation";
+import { planIntegrationRefs } from "@xcode/client-runtime/project-work-presentation";
 import {
   buildProtectedRevision,
   decisionChanged,
@@ -73,7 +73,7 @@ import {
   relationshipKindLabel,
   type WorkDecisionResponse,
   type WorkDecisionSnapshot,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import {
   TaskDelivery,
   TaskMemory,
@@ -224,7 +224,7 @@ export function WorkTaskContent({
         {kind ? <WorkTagChip label={kind} /> : null}
         {controlState && controlState !== "active" ? <WorkStatusChip state={controlState} /> : null}
       </View>
-      <Text selectable textRole="title" className="font-t3-bold text-foreground">
+      <Text selectable textRole="title" className="font-xcode-bold text-foreground">
         {task.title}
       </Text>
       {task.summary ? (
@@ -638,7 +638,6 @@ function Scope({ surface }: { surface: Surface }) {
   const submit = async () => {
     const selected = review.selected;
     if (selected === null) return;
-    // oxlint-disable-next-line react/purity -- The timestamp is captured when the form submit handler runs.
     const now = new Date().toISOString();
     const specification = {
       objective: objective.trim(),
@@ -1285,7 +1284,6 @@ function Relationships({ surface }: { surface: Surface }) {
         projectId: scope.projectId,
         expectedRevision: selected.revision,
         relationshipId: relationship.relationshipId,
-        // oxlint-disable-next-line react/purity -- The timestamp belongs to the confirmed unlink handler.
         unlinkedAt: new Date().toISOString(),
       },
     );
@@ -1453,7 +1451,6 @@ function Controls({ surface }: { surface: Surface }) {
       taskId: task.taskId,
       expectedRevision: selected.revision,
       blockerId,
-      // oxlint-disable-next-line react/purity -- The timestamp belongs to the blocker button handler.
       resolvedAt: new Date().toISOString(),
     });
   };

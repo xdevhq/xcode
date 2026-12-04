@@ -62,18 +62,18 @@ describe("restoring pasted Markdown links", () => {
     {
       case: "bare web addresses that URL normalization rewrites",
       plain:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
-      html: '<p>See <a href="https://t3.codes/">https://t3.codes</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://t3.codes/docs">https://T3.CODES/docs</a>, <a href="https://t3.codes/docs">https://t3.codes:443/docs</a>, <a href="http://t3.codes/docs">http://t3.codes:80/docs</a>, <a href="https://t3.codes/?q=1">https://t3.codes?q=1</a>, and <a href="https://t3.codes/#top">https://t3.codes#top</a>.</p>',
+        "See https://xcode.codes, https://de.wikipedia.org/wiki/Straße, https://XCODE.CODES/docs, https://xcode.codes:443/docs, http://xcode.codes:80/docs, https://xcode.codes?q=1, and https://xcode.codes#top.",
+      html: '<p>See <a href="https://xcode.codes/">https://xcode.codes</a>, <a href="https://de.wikipedia.org/wiki/Stra%C3%9Fe">https://de.wikipedia.org/wiki/Straße</a>, <a href="https://xcode.codes/docs">https://XCODE.CODES/docs</a>, <a href="https://xcode.codes/docs">https://xcode.codes:443/docs</a>, <a href="http://xcode.codes/docs">http://xcode.codes:80/docs</a>, <a href="https://xcode.codes/?q=1">https://xcode.codes?q=1</a>, and <a href="https://xcode.codes/#top">https://xcode.codes#top</a>.</p>',
       expected:
-        "See https://t3.codes, https://de.wikipedia.org/wiki/Straße, https://T3.CODES/docs, https://t3.codes:443/docs, http://t3.codes:80/docs, https://t3.codes?q=1, and https://t3.codes#top.",
+        "See https://xcode.codes, https://de.wikipedia.org/wiki/Straße, https://XCODE.CODES/docs, https://xcode.codes:443/docs, http://xcode.codes:80/docs, https://xcode.codes?q=1, and https://xcode.codes#top.",
     },
     {
       case: "URL-shaped labels whose destination differs or cannot autolink bare",
       plain:
-        "Check https://t3.codes, https://t3.codes/docs, http://t3.codes, https://T3.CODES/docs., and https://t3.codes/a b.",
-      html: '<p>Check <a href="https://example.org/other">https://t3.codes</a>, <a href="https://t3.codes/docs/">https://t3.codes/docs</a>, <a href="https://t3.codes/">http://t3.codes</a>, <a href="https://t3.codes/docs.">https://T3.CODES/docs.</a>, and <a href="https://t3.codes/a%20b">https://t3.codes/a b</a>.</p>',
+        "Check https://xcode.codes, https://xcode.codes/docs, http://xcode.codes, https://XCODE.CODES/docs., and https://xcode.codes/a b.",
+      html: '<p>Check <a href="https://example.org/other">https://xcode.codes</a>, <a href="https://xcode.codes/docs/">https://xcode.codes/docs</a>, <a href="https://xcode.codes/">http://xcode.codes</a>, <a href="https://xcode.codes/docs.">https://XCODE.CODES/docs.</a>, and <a href="https://xcode.codes/a%20b">https://xcode.codes/a b</a>.</p>',
       expected:
-        "Check [https://t3.codes](https://example.org/other), [https://t3.codes/docs](https://t3.codes/docs/), [http://t3.codes](https://t3.codes/), [https://T3.CODES/docs.](https://t3.codes/docs.), and [https://t3.codes/a b](https://t3.codes/a%20b).",
+        "Check [https://xcode.codes](https://example.org/other), [https://xcode.codes/docs](https://xcode.codes/docs/), [http://xcode.codes](https://xcode.codes/), [https://XCODE.CODES/docs.](https://xcode.codes/docs.), and [https://xcode.codes/a b](https://xcode.codes/a%20b).",
     },
   ])("keeps $case", ({ plain, html, expected }) => {
     expect(restorePastedMarkdownLinks(plain, html)).toBe(expected);

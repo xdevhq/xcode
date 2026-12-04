@@ -3,8 +3,8 @@ import "~/index.css";
 import type {
   ClientPluginRecord,
   ClientPluginStorage,
-} from "@t3tools/client-runtime/plugins/client-packages";
-import { PluginId, type PluginManifest } from "@t3tools/contracts";
+} from "@xcode/client-runtime/plugins/client-packages";
+import { PluginId, type PluginManifest } from "@xcode/contracts";
 import { useLocation } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -21,8 +21,7 @@ const storage = vi.hoisted(() => ({
 }));
 
 vi.mock("~/plugins/clientPluginStore", async () => {
-  const { createClientPluginStore } =
-    await import("@t3tools/client-runtime/plugins/client-packages");
+  const { createClientPluginStore } = await import("@xcode/client-runtime/plugins/client-packages");
   const memory: ClientPluginStorage = {
     listPackages: async () => [...storage.packages.values()] as ClientPluginRecord[],
     getPackage: async (pluginId) =>
@@ -57,7 +56,7 @@ function setup(panelScript: string, body = "") {
     name: "Converter",
     version: "0.1.0",
     hostApi: "1.0",
-    author: "T3 Tools",
+    author: "northwind",
     ui: {
       panels: [{ id: "converter", title: "Converter", entry: "ui/converter.html" }],
       commands: [{ id: "open", title: "Open Converter", opens: { panel: "converter" } }],
@@ -83,7 +82,7 @@ describe("PluginPanelPage", () => {
     setup(
       `
         document.getElementById("attach").addEventListener("click", async () => {
-          const response = await call("t3/chat.attach", {
+          const response = await call("xcode/chat.attach", {
             kind: "text",
             text: "converted",
             expectedChatTargetKey: null,
@@ -111,8 +110,8 @@ describe("PluginPanelPage", () => {
 
   it("restores bridge state after the page unmounts and remounts", async () => {
     setup(`
-      const state = await call("t3/state.get", {});
-      if (state.result === null) await call("t3/state.set", { value: { input: "{}" } });
+      const state = await call("xcode/state.get", {});
+      if (state.result === null) await call("xcode/state.set", { value: { input: "{}" } });
       probe(state.result === null ? "written" : "restored", state.result);
     `);
     function Routed() {

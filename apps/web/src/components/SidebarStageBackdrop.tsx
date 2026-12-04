@@ -1,4 +1,4 @@
-import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
+import type { EnvironmentIdentificationMode } from "@xcode/contracts";
 import { useId } from "react";
 
 import { APP_STAGE_LABEL } from "../branding";
@@ -19,7 +19,7 @@ export function resolveSidebarStageBackdropVariant(
 export function resolveEnvironmentIdentificationPillLabel(
   stageLabel: string,
 ): EnvironmentIdentificationPillLabel | null {
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
+  // oxlint-disable-next-line xcode/no-untranslated-copy -- release channel names
   return stageLabel.trim().toLowerCase() === "dev" ? "Dev" : null;
 }
 

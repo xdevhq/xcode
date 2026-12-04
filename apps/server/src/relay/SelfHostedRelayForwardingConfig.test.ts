@@ -4,8 +4,8 @@ import * as NodeURL from "node:url";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { EnvironmentId } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { expect } from "vite-plus/test";
@@ -71,13 +71,13 @@ const connector = {
   caPath: "chain.pem",
   ...pair,
 };
-const credential = `t3-session-1.fixture.0.${"a".repeat(43)}`;
+const credential = `xcode-session-1.fixture.0.${"a".repeat(43)}`;
 
 const fixture = Effect.fn("SelfHostedRelayForwardingConfigTest.fixture")(function* (
   document: string | Uint8Array,
 ) {
   const files = yield* FileSystem.FileSystem;
-  const directory = yield* files.makeTempDirectoryScoped({ prefix: "t3-relay-config-" });
+  const directory = yield* files.makeTempDirectoryScoped({ prefix: "xcode-relay-config-" });
   const path = `${directory}/manifest.json`;
   const cert = yield* files.readFile(
     NodeURL.fileURLToPath(new URL("../peer/fixtures/localhost-cert.pem", import.meta.url)),

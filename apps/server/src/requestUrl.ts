@@ -8,7 +8,7 @@ import { HttpServerRequest } from "effect/http";
 import {
   trustedStaticRelayCanonicalOrigin,
   trustedStaticRelayExternalOrigin,
-} from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/relay-core/RelayTunnelTransport";
 
 type DirectRelayProof = {
   readonly canonicalOrigin: string;
@@ -68,7 +68,9 @@ export const requestUrl = (request: HttpServerRequest.HttpServerRequest): Option
 
   const proof = directRelayProof.get(socket);
   if (proof === undefined) return directRequestUrl(request);
-  if (hasTerminatorToken(incoming.headers["x-t3-proof-terminator-token"], proof.terminatorToken)) {
+  if (
+    hasTerminatorToken(incoming.headers["x-xcode-proof-terminator-token"], proof.terminatorToken)
+  ) {
     return originUrl(request, proof.canonicalOrigin);
   }
 

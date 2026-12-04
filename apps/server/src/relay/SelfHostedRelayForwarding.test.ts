@@ -9,14 +9,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayIssuePairingInput } from "@t3tools/contracts/selfHostedRelay";
-import * as Forwarding from "@t3tools/relay-core/RelayForwarding";
-import * as Runtime from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayIssuePairingInput } from "@xcode/contracts/selfHostedRelay";
+import * as Forwarding from "@xcode/relay-core/RelayForwarding";
+import * as Runtime from "@xcode/relay-core/RelayRuntime";
 import {
   connectStaticRelayTunnel,
   makeStaticRelayEdge,
-} from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/relay-core/RelayTunnelTransport";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -57,7 +57,9 @@ const b = {
 };
 const layer = Layer.unwrap(
   Effect.acquireRelease(
-    Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-forwarding-"))),
+    Effect.promise(() =>
+      NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-forwarding-")),
+    ),
     (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
   ).pipe(
     Effect.map((homeDirectory) =>
@@ -184,7 +186,9 @@ it.live("carries exact hook requests through the publisher tunnel without a clie
           signature: request.headers["x-sender-signature"]?.toString(),
           body: Buffer.concat(chunks),
         });
-        response.writeHead(429, { "retry-after": "17", "x-t3-hook-outcome": "rate_limited" }).end();
+        response
+          .writeHead(429, { "retry-after": "17", "x-xcode-hook-outcome": "rate_limited" })
+          .end();
       });
     });
     yield* connect(a, lease.address.port, backend);
@@ -220,7 +224,7 @@ it.live("carries exact hook requests through the publisher tunnel without a clie
       proofRequest(interactive, {
         path: target,
         method: "PATCH",
-        headers: { host: "localhost", "x-t3-self-hosted-hook-proof": "untrusted" },
+        headers: { host: "localhost", "x-xcode-self-hosted-hook-proof": "untrusted" },
       }),
     );
     expect(interactiveRequest.status).toBe(404);

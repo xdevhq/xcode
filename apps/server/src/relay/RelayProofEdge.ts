@@ -1,5 +1,5 @@
 import { openRelayOriginRegistry } from "./RelayOriginRegistry.ts";
-import { makeStaticRelayEdge } from "@t3tools/relay-core/RelayTunnelTransport";
+import { makeStaticRelayEdge } from "@xcode/relay-core/RelayTunnelTransport";
 
 export function makeRelayProofEdge(
   options: Omit<Parameters<typeof makeStaticRelayEdge>[0], "admission"> & {

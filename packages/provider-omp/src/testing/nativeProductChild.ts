@@ -20,22 +20,22 @@ session.refreshRpcHostTools = async (tools: unknown[]) => {
 const loop = runtime.run();
 try {
   await installed.promise;
-  const tool = session.getToolByName("t3_scoped");
+  const tool = session.getToolByName("xcode_scoped");
   NodeAssert.ok(tool);
   const first = await tool.execute("native-direct", { value: "allowed" });
   NodeAssert.match(JSON.stringify(first), /image\/png/);
   const listing = await session
     .getToolByName("read")
     .execute("mounted-inventory", { path: "xd://" });
-  NodeAssert.match(JSON.stringify(listing), /t3_scoped/);
+  NodeAssert.match(JSON.stringify(listing), /xcode_scoped/);
   const mounted = await session.getToolByName("write").execute("native-mounted", {
-    path: "xd://t3_scoped",
+    path: "xd://xcode_scoped",
     content: JSON.stringify({ value: "mounted" }),
   });
   NodeAssert.match(JSON.stringify(mounted), /mounted/);
   const evaluated = await session.getToolByName("eval").execute("native-eval-host", {
     language: "js",
-    code: "const answer=await tool.t3_scoped({value:'eval'}); print(JSON.stringify(answer));",
+    code: "const answer=await tool.xcode_scoped({value:'eval'}); print(JSON.stringify(answer));",
     timeout: 10,
   });
   NodeAssert.match(JSON.stringify(evaluated), /eval/);
@@ -51,7 +51,7 @@ try {
   NodeAssert.match(JSON.stringify(stale), /unavailable/i);
   process.stdout.write(
     JSON.stringify({
-      type: "t3_product_proof",
+      type: "xcode_product_proof",
       nativeHostTools: true,
       mountedInventory: true,
       mountedExecution: true,

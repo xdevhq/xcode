@@ -273,7 +273,7 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly disconnect: Effect.Effect<void>;
     readonly retryNow: Effect.Effect<void>;
   }
->()("@t3tools/client-runtime/connection/supervisor/EnvironmentSupervisor") {}
+>()("@xcode/client-runtime/connection/supervisor/EnvironmentSupervisor") {}
 
 export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   entry: ConnectionCatalogEntry,
@@ -1001,10 +1001,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     const activeRouteId = connectionRouteId(lease.prepared.target);
     const attemptedRoutes = connectionRoutes(attemptedEntry);
     const attemptedRoute = findRoute(attemptedRoutes, activeRouteId);
-    const donorId = borrowedCredentialRouteId(
-      activeRouteId,
-      attemptedRoute === undefined ? undefined : Option.getOrNull(attemptedRoute.profile),
-    );
+    const donorId = borrowedCredentialRouteId(activeRouteId);
     const publication = yield* SubscriptionRef.modifySome(session, () => {
       // A catalog refresh can interleave if validation and publication yield separately.
       const routes = connectionRoutes(Ref.getUnsafe(currentEntry));

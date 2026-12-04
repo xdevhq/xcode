@@ -19,7 +19,7 @@ import {
   OrchestrationV2ShellStreamItem,
   OrchestrationV2ShellSnapshotJson,
   ORCHESTRATION_PROTOCOL_HEADER,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as HttpServer from "effect/http/HttpServer";
 import * as NetAddress from "effect/net/NetAddress";
@@ -37,7 +37,7 @@ import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as AuthPairingLinks from "../persistence/AuthPairingLinks.ts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import { expect, it, vi } from "@effect/vitest";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot, type UpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
@@ -151,7 +151,7 @@ function requestFixture(
 
 function withSnapshotEffect<A, E, R>(run: (snapshot: UpgradeSnapshot) => Effect.Effect<A, E, R>) {
   return Effect.gen(function* () {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fixture-launch-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-fixture-launch-"));
     try {
       const source = NodePath.join(root, "source");
       const disposableRoot = NodePath.join(root, "disposable");
@@ -500,14 +500,14 @@ it.live(
         const delivery = yield* sql<{
           readonly state: string;
           readonly applied_snapshot_json: string | null;
-        }>`SELECT state,applied_snapshot_json FROM t3_workflow_v2_instruction_deliveries WHERE thread_id=${detail.summary.binding.canonicalThreadId}`;
+        }>`SELECT state,applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries WHERE thread_id=${detail.summary.binding.canonicalThreadId}`;
         expect(delivery).toHaveLength(1);
         expect(delivery[0]?.state).toBe("applied");
         expect(delivery[0]?.applied_snapshot_json).not.toBeNull();
         const otherDelivery = yield* sql<{
           readonly state: string;
           readonly applied_snapshot_json: string | null;
-        }>`SELECT state,applied_snapshot_json FROM t3_workflow_v2_instruction_deliveries WHERE thread_id=${second.summary.binding.canonicalThreadId}`;
+        }>`SELECT state,applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries WHERE thread_id=${second.summary.binding.canonicalThreadId}`;
         expect(otherDelivery).toHaveLength(1);
         expect(otherDelivery[0]?.state).toBe("applied");
         expect(otherDelivery[0]?.applied_snapshot_json).not.toBe(
@@ -521,7 +521,7 @@ it.live(
           status: string;
           forgotten: number;
           tombstoned: string | null;
-        }>`SELECT status,json_extract(payload_json,'$.tombstonedAt') AS tombstoned,(SELECT COUNT(*) FROM t3_workflow_v2_memory_forgotten WHERE environment_id=${environmentId} AND owner_id=${scope.assistantId} AND source_id=${corrected.sourceId}) AS forgotten FROM t3_workflow_v2_memory_sources WHERE environment_id=${environmentId} AND owner_id=${scope.assistantId} AND source_id=${corrected.sourceId} ORDER BY source_revision DESC LIMIT 1`;
+        }>`SELECT status,json_extract(payload_json,'$.tombstonedAt') AS tombstoned,(SELECT COUNT(*) FROM xcode_workflow_v2_memory_forgotten WHERE environment_id=${environmentId} AND owner_id=${scope.assistantId} AND source_id=${corrected.sourceId}) AS forgotten FROM xcode_workflow_v2_memory_sources WHERE environment_id=${environmentId} AND owner_id=${scope.assistantId} AND source_id=${corrected.sourceId} ORDER BY source_revision DESC LIMIT 1`;
         expect(retained[0]?.status).toBe("retracted");
         expect(typeof retained[0]?.tombstoned).toBe("string");
         expect(retained[0]?.forgotten).toBeGreaterThan(0);
@@ -605,7 +605,7 @@ it.live(
       );
       const launch = await launchControlledUpgradeFixture({ snapshot, staticDir });
       try {
-        const metadata = await requestFixture(launch.origin, "/.well-known/t3/environment");
+        const metadata = await requestFixture(launch.origin, "/.well-known/xcode/environment");
         expect(metadata.status).toBe(200);
         expect(metadata.contentType).toContain("application/json");
         const descriptor = decodeDescriptor(metadata.json());

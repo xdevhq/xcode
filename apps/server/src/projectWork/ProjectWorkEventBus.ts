@@ -22,7 +22,7 @@ export interface ProjectWorkEventBusShape {
 export class ProjectWorkEventBus extends Context.Service<
   ProjectWorkEventBus,
   ProjectWorkEventBusShape
->()("t3/projectWork/ProjectWorkEventBus") {}
+>()("xcode/projectWork/ProjectWorkEventBus") {}
 
 const makeProjectWorkEventBus = Effect.gen(function* () {
   const pubsub = yield* PubSub.sliding<ProjectWorkCommittedEvent>(1);

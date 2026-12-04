@@ -6,7 +6,7 @@ import * as OpenCodeServerLedger from "./OpenCodeServerLedger.ts";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createOpencodeClient, type OpencodeClient, type ToolPart } from "@opencode-ai/sdk/v2";
-import { toolOutputImages } from "@t3tools/shared/toolOutput";
+import { toolOutputImages } from "@xcode/shared/toolOutput";
 import {
   CheckpointId,
   EnvironmentId,
@@ -24,7 +24,7 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { OpenCodeSettings } from "../settings.ts";
 import * as Effect from "effect/Effect";
 import * as Clock from "effect/Clock";
@@ -40,17 +40,17 @@ import * as Stream from "effect/Stream";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
-import type * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
+import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
+import type * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
 import {
   EMPTY_MCP_PROVIDER_SESSION_TOOLS,
   type McpProviderSessionTools,
-} from "@t3tools/provider-core/server/mcpSession";
+} from "@xcode/provider-core/server/mcpSession";
 
 import {
   advanceOpenCodePromptAdmission,
@@ -63,7 +63,7 @@ import {
   OPENCODE_PROVIDER,
   reconcileOpenCodePromptAdmissionStatus,
 } from "./adapter.ts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
 
 const encodeUnknownJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const decodeOpenCodeSettings = Schema.decodeEffect(OpenCodeSettings);
@@ -154,7 +154,7 @@ const setUserTools = Effect.fn("setUserTools")(function* (
     threadId,
     providerSessionId: `mcp-${threadId}`,
     providerInstanceId: ProviderInstanceId.make("opencode-test"),
-    endpoint: "http://t3.invalid/mcp",
+    endpoint: "http://xcode.invalid/mcp",
     authorizationHeader: "Bearer test",
     browserToolsAvailable: false,
     tools: { ...EMPTY_MCP_PROVIDER_SESSION_TOOLS, ...tools },
@@ -973,7 +973,7 @@ describe("OpenCodeAdapterV2", () => {
     }).pipe(Effect.provide(Layer.merge(IdAllocator.layer, McpProviderSessions.layer))),
   );
 
-  it.effect("adds the user's MCP servers only to an OpenCode server T3 started", () =>
+  it.effect("adds the user's MCP servers only to an OpenCode server X Code started", () =>
     Effect.gen(function* () {
       const register = Effect.fn("register")(function* (suffix: string, owned: boolean) {
         const added: string[] = [];
@@ -1005,7 +1005,7 @@ describe("OpenCodeAdapterV2", () => {
         );
         return added;
       });
-      assert.deepEqual(yield* register("user-mcp-owned", true), ["t3-code", "reports"]);
+      assert.deepEqual(yield* register("user-mcp-owned", true), ["xcode", "reports"]);
       // Another thread in the same directory would reach a server added to a shared one.
       assert.deepEqual(yield* register("user-mcp-external", false), []);
     }).pipe(Effect.provide(Layer.merge(IdAllocator.layer, McpProviderSessions.layer))),
@@ -4513,7 +4513,7 @@ describe("OpenCodeAdapterV2", () => {
           },
         });
         assert.isTrue(Exit.isFailure(yield* Effect.exit(steer)));
-        // T3 retries a failed steer; this retry's request is refused outright.
+        // X Code retries a failed steer; this retry's request is refused outright.
         assert.isTrue(Exit.isFailure(yield* Effect.exit(steer)));
         // A real status read answers before OpenCode saves the steer's message.
         yield* Effect.yieldNow;
@@ -5772,8 +5772,8 @@ it.effect.each(["connected", "failed", "rejected", "external", "replaced"] as co
         providerSessionId: "mcp-catalog",
         providerInstanceId: ProviderInstanceId.make("opencode-catalog"),
         nativeRuntimeId: "native-runtime-catalog",
-        endpoint: "http://t3.test/mcp",
-        catalogEndpoint: "http://t3.test/mcp/catalog/mcp-catalog",
+        endpoint: "http://xcode.test/mcp",
+        catalogEndpoint: "http://xcode.test/mcp/catalog/mcp-catalog",
         authorizationHeader: "Bearer test-catalog-only",
         browserToolsAvailable: false,
       };
@@ -5794,7 +5794,7 @@ it.effect.each(["connected", "failed", "rejected", "external", "replaced"] as co
           }
           return new Response(
             JSON.stringify({
-              [catalog ? "t3_catalog" : "t3-code"]: {
+              [catalog ? "xcode_catalog" : "xcode"]: {
                 status: catalog && mode === "failed" ? "failed" : "connected",
                 ...(catalog && mode === "failed" ? { error: "unavailable" } : {}),
               },
@@ -5840,7 +5840,7 @@ it.effect.each(["connected", "failed", "rejected", "external", "replaced"] as co
           ? []
           : [
               {
-                name: "t3-code",
+                name: "xcode",
                 config: {
                   type: "remote",
                   url: config.endpoint,
@@ -5849,7 +5849,7 @@ it.effect.each(["connected", "failed", "rejected", "external", "replaced"] as co
                 },
               },
               {
-                name: "t3_catalog",
+                name: "xcode_catalog",
                 config: {
                   type: "remote",
                   url: config.catalogEndpoint,

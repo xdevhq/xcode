@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Alias suffixes are pure, synchronous hashes of server ids.
 import * as NodeCrypto from "node:crypto";
-import type { McpServerId } from "@t3tools/contracts";
+import type { McpServerId } from "@xcode/contracts";
 
 const MAX_ALIAS_BASE_LENGTH = 32;
 // `plugin_<id>__<op>` belongs to plugin tools, which the gateway resolves first.
@@ -79,11 +79,11 @@ export const splitNamespacedName = (
     : undefined;
 };
 export const namespaceResourceUri = (id: McpServerId, uri: string): string =>
-  `t3-mcp://${encodeURIComponent(id)}/${Buffer.from(uri).toString("base64url")}`;
+  `xcode-mcp://${encodeURIComponent(id)}/${Buffer.from(uri).toString("base64url")}`;
 export const namespaceResourceTemplate = (id: McpServerId, uri: string): string =>
-  `t3-mcp://${encodeURIComponent(id)}/template/${uri}`;
+  `xcode-mcp://${encodeURIComponent(id)}/template/${uri}`;
 export const denamespaceResourceUri = (id: McpServerId, uri: string): string | undefined => {
-  const prefix = `t3-mcp://${encodeURIComponent(id)}/`;
+  const prefix = `xcode-mcp://${encodeURIComponent(id)}/`;
   if (!uri.startsWith(prefix)) return undefined;
   const tail = uri.slice(prefix.length);
   try {

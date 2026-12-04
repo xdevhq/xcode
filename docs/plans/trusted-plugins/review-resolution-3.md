@@ -1,6 +1,6 @@
 # Review resolution 3: implementation-plan.md
 
-Validator: Opus 5.5 (design subagent). I checked both findings from the primary's third rereview against the current `implementation-plan.md` (Task 13), the approved `design.md`, and the earlier resolution records. Then I revised the plan in place and reread the touched interfaces. `review-resolution.md` and `review-resolution-2.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-t3-worktrees-t3code-t3-ca5fe124/e314afac-9bbb-48f1-a694-147b93634a19/scratchpad/implementation-plan.before-r3.md`.
+Validator: Opus 5.5 (design subagent). I checked both findings from the primary's third rereview against the current `implementation-plan.md` (Task 13), the approved `design.md`, and the earlier resolution records. Then I revised the plan in place and reread the touched interfaces. `review-resolution.md` and `review-resolution-2.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-xcode-worktrees-xcode-xcode-ca5fe124/e314afac-9bbb-48f1-a694-147b93634a19/scratchpad/implementation-plan.before-r3.md`.
 
 No product code changed. I installed nothing, started no servers, made no commits or PRs, and spawned no subagents.
 

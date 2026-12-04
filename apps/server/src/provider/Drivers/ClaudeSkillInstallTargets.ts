@@ -1,6 +1,6 @@
-import type { ClaudeSettings } from "@t3tools/contracts";
-import { ProviderDriverKind } from "@t3tools/contracts";
-import { skillInstallTargets } from "@t3tools/provider-core/server/driver";
+import type { ClaudeSettings } from "@xcode/contracts";
+import { ProviderDriverKind } from "@xcode/contracts";
+import { skillInstallTargets } from "@xcode/provider-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { resolveClaudeConfigDirPath } from "./ClaudeSkills.ts";

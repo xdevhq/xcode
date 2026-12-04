@@ -6,8 +6,8 @@ import {
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshot,
   UsageLimitSourceId,
-} from "@t3tools/contracts";
-import type { LimitAccount, LimitPoolWindow } from "@t3tools/shared/usageLimits";
+} from "@xcode/contracts";
+import type { LimitAccount, LimitPoolWindow } from "@xcode/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

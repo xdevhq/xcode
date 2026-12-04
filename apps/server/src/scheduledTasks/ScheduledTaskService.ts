@@ -35,8 +35,8 @@ import {
   managedPolicyDeniedMessage,
   scheduledTaskThreadMode,
   managedRuntimeModeDenial,
-} from "@t3tools/contracts";
-import { SelfHostedRelayHookTarget } from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts";
+import { SelfHostedRelayHookTarget } from "@xcode/contracts/selfHostedRelayHooks";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -45,8 +45,8 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Hex from "effect/encoding/Hex";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Exit from "effect/Exit";
 import * as Duration from "effect/Duration";
 import * as Metric from "effect/Metric";
@@ -70,7 +70,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
-import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
+import { latestRootProviderFailure } from "@xcode/shared/orchestrationV2ThreadError";
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -89,8 +89,8 @@ import {
 } from "./webhookDedupe.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
-import { withLocalTracing } from "@t3tools/shared/relayTracing";
-import { routineSpan } from "@t3tools/shared/observability";
+import { withLocalTracing } from "@xcode/shared/relayTracing";
+import { routineSpan } from "@xcode/shared/observability";
 
 export const WEBHOOK_ROUTE_PREFIX = "/api/hooks";
 
@@ -132,41 +132,10 @@ const LEGACY_DELIVERY_OUTCOMES: ReadonlySet<string> = new Set([
 interface WebhookOrigin {
   readonly relayHookBaseUrl: string | null;
   readonly selfHostedRelayHookBaseUrl?: string | null;
-  /**
-   * Set once this server stopped using T3 Connect. Hosted deliveries the hosted relay
-   * received before `closedAt` still drain; later ones are refused.
-   */
-  readonly retiredHostedHooks?: RetiredHostedHooks | null;
 }
-
-const ENDPOINT_KEY = /^[0-9a-f]{16}$/;
-
-export function relayHookBaseUrl(input: {
-  readonly relayUrl: string;
-  readonly tunnelName: string | undefined;
-}): string | null {
-  const endpointKey = input.tunnelName?.split("-").at(-1);
-  const relayUrl = input.relayUrl.replace(/\/+$/, "");
-  if (relayUrl === "" || endpointKey === undefined || !ENDPOINT_KEY.test(endpointKey)) {
-    return null;
-  }
-  return `${relayUrl}/v1/hooks/${endpointKey}`;
-}
-
-interface RetiredHostedHooks {
-  readonly baseUrl: string | null;
-  readonly closedAt: number;
-}
-
-/** Set once this server stopped using T3 Connect; read per hosted delivery, so keep it cheap. */
-export class ScheduledTaskHostedHookRetirement extends Context.Reference<
-  Effect.Effect<Option.Option<RetiredHostedHooks>>
->("t3/scheduledTasks/ScheduledTaskHostedHookRetirement", {
-  defaultValue: () => Effect.succeedNone,
-}) {}
 
 export class ScheduledTaskWebhookOrigin extends Context.Reference<Effect.Effect<WebhookOrigin>>(
-  "t3/scheduledTasks/ScheduledTaskWebhookOrigin",
+  "xcode/scheduledTasks/ScheduledTaskWebhookOrigin",
   {
     defaultValue: () => Effect.succeed({ relayHookBaseUrl: null }),
   },
@@ -188,7 +157,7 @@ export interface WebhookTriggerRequest extends WebhookRequest {
   readonly body: Uint8Array;
   readonly relayDeliveryId?: string;
   readonly relayIssuer?: string;
-  readonly relaySource?: "self-hosted" | "hosted";
+  readonly relaySource?: "self-hosted";
   readonly relayAdmissionCheck?: Effect.Effect<boolean>;
   readonly receivedAt?: string;
 }
@@ -206,7 +175,6 @@ export type WebhookDeliveryOutcome =
   | "filtered"
   | "not_found"
   | "blocked_by_policy"
-  | "hosted_retired"
   | "error";
 
 export type WebhookTriggerResult =
@@ -219,7 +187,6 @@ export type WebhookTriggerResult =
   | { readonly _tag: "rejected_signature" }
   | { readonly _tag: "disabled" }
   | { readonly _tag: "blocked_by_policy" }
-  | { readonly _tag: "hosted_retired" }
   | {
       readonly _tag: "rate_limited";
       readonly outcome: "rate_limited" | "queue_full";
@@ -371,7 +338,7 @@ export class ScheduledTaskService extends Context.Service<
       request: WebhookTriggerRequest,
     ) => Effect.Effect<WebhookTriggerResult, ScheduledTaskError>;
   }
->()("t3/scheduledTasks/ScheduledTaskService") {}
+>()("xcode/scheduledTasks/ScheduledTaskService") {}
 
 function taskError(message: string, input?: { taskId?: ScheduledTaskId; cause?: unknown }) {
   return new ScheduledTaskError({
@@ -454,48 +421,21 @@ function dispatchErrorMessage(cause: Cause.Cause<unknown>): string {
 
 const isRelayHookId = Schema.is(SelfHostedRelayHookTarget.fields.hookId);
 
-/** When the hosted relay says it accepted the request; NaN when it did not say. */
-/** Absorbs clock skew between the hosted relay and the clock that stamped the cutover. */
-const HOSTED_CUTOVER_MARGIN = Duration.toMillis(Duration.minutes(5));
-
-/** Whether the hosted relay accepted this request before Connect was retired here. */
-function acceptedBeforeCutover(request: WebhookTriggerRequest, retired: RetiredHostedHooks) {
-  const receivedAt = request.receivedAt === undefined ? Number.NaN : Date.parse(request.receivedAt);
-  return receivedAt < retired.closedAt + HOSTED_CUTOVER_MARGIN;
-}
-
-/** Hosted relay headers on a request that did not verify as a hosted delivery. */
-function carriesHostedRelayHeaders(request: WebhookTriggerRequest) {
-  return (
-    request.headers["x-t3-relay-delivery"] !== undefined ||
-    request.headers["x-t3-relay-delivery-id"] !== undefined
-  );
-}
-
 function webhookPath(taskId: string, token: string): string {
   return `${WEBHOOK_ROUTE_PREFIX}/${encodeURIComponent(taskId)}/${token}`;
 }
 
 function webhookEndpoint(
-  row: Pick<ScheduledTaskRow, "task_id" | "webhook_token" | "webhook_secret" | "created_at">,
+  row: Pick<ScheduledTaskRow, "task_id" | "webhook_token" | "webhook_secret">,
   origin: WebhookOrigin | null,
   relayEnabled: boolean,
 ): ScheduledTask["webhook"] {
   if (row.webhook_token === null) return undefined;
-  const retired = origin?.retiredHostedHooks ?? null;
-  const base = retired === null ? (origin?.relayHookBaseUrl ?? null) : null;
-  // Only tasks that existed while Connect served them ever had the old URL.
-  const retiredBase =
-    retired !== null && Date.parse(row.created_at) < retired.closedAt ? retired.baseUrl : null;
+  const base = origin?.relayHookBaseUrl ?? null;
   const selfHostedBase = relayEnabled ? origin?.selfHostedRelayHookBaseUrl : null;
   return {
     path: webhookPath(row.task_id, row.webhook_token),
     url: base === null ? null : `${base}/${encodeURIComponent(row.task_id)}/${row.webhook_token}`,
-    ...(retiredBase === null
-      ? {}
-      : {
-          retiredUrl: `${retiredBase}/${encodeURIComponent(row.task_id)}/${row.webhook_token}`,
-        }),
     ...(selfHostedBase
       ? {
           relayUrl: `${selfHostedBase}/${encodeURIComponent(row.task_id)}/${encodeURIComponent(row.webhook_token)}`,
@@ -705,7 +645,6 @@ export const layer = Layer.effect(
     const secretRequests = yield* SecretRequests.SecretRequests;
     const scheduler = yield* Scheduler.Scheduler;
     const readWebhookOrigin = yield* ScheduledTaskWebhookOrigin;
-    const readHostedHookRetirement = yield* ScheduledTaskHostedHookRetirement;
     const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
     // A folder that is not a Git repository, Scratch included, cannot hold a worktree.
     // Checked at fire time too: rows saved before this fallback, or whose folder has
@@ -1225,7 +1164,7 @@ export const layer = Layer.effect(
       )
         return true;
       const [fire] = yield* sql`
-          SELECT 1 FROM t3_workflow_v2_assistant_routine_fires AS fire
+          SELECT 1 FROM xcode_workflow_v2_assistant_routine_fires AS fire
           JOIN orchestration_command_receipts AS receipt
             ON receipt.command_id = fire.command_id AND receipt.aggregate_kind = 'thread'
             AND receipt.aggregate_id = fire.thread_id AND receipt.status = 'accepted'
@@ -2522,7 +2461,7 @@ export const layer = Layer.effect(
         if (Option.isNone(routineRepository)) return null;
         const row = (yield* sql<{
           task_id: ScheduledTaskId;
-        }>`SELECT task_id FROM t3_workflow_v2_assistant_routine_fires WHERE trigger_kind='webhook' AND trigger_identity=${deliveryId} LIMIT 1`)[0];
+        }>`SELECT task_id FROM xcode_workflow_v2_assistant_routine_fires WHERE trigger_kind='webhook' AND trigger_identity=${deliveryId} LIMIT 1`)[0];
         return row === undefined
           ? null
           : yield* routineRepository.value.recoverTask(row.task_id, {
@@ -2643,93 +2582,13 @@ export const layer = Layer.effect(
       }
     });
 
-    const readLegacyHostedDelivery = Effect.fn("ScheduledTaskService.readLegacyHostedDelivery")(
-      function* (relayId: string) {
-        const deliveryId = ScheduledTaskWebhookDeliveryId.make(`delivery:relay:${relayId}`);
-        const [claim] = yield* sql<{
-          task_id: string;
-          outcome: string | null;
-          prompt_rejected: number | null;
-          work_delivery_id: string | null;
-        }>`
-          SELECT claim.task_id, log.outcome,
-            (log.outcome = 'dispatch_failed' AND log.error = ${PROMPT_TOO_LONG}
-              AND log.rendered_prompt IS NOT NULL) AS prompt_rejected, (
-            SELECT pending.delivery_id FROM scheduled_task_webhook_pending AS pending
-            WHERE pending.task_id = claim.task_id AND pending.state <> 'failed' AND (
-              pending.delivery_id = ${deliveryId} OR EXISTS (
-                SELECT 1 FROM json_each(CASE WHEN json_valid(pending.delivery_ids_json) THEN pending.delivery_ids_json ELSE '[]' END)
-                WHERE value = ${deliveryId}
-              )
-            )
-            LIMIT 1
-          ) AS work_delivery_id
-          FROM (
-            SELECT task_id FROM scheduled_task_webhook_relay_deliveries
-            WHERE relay_delivery_id = ${relayId}
-            UNION ALL
-            SELECT task_id FROM scheduled_task_webhook_deliveries
-            WHERE delivery_id = ${deliveryId} AND NOT EXISTS (
-              SELECT 1 FROM scheduled_task_webhook_relay_deliveries
-              WHERE relay_delivery_id = ${relayId}
-            )
-          ) AS claim
-          LEFT JOIN scheduled_task_webhook_deliveries AS log
-            ON log.delivery_id = ${deliveryId} AND log.task_id = claim.task_id
-        `;
-        if (claim === undefined || claim.outcome === "rate_limited") return undefined;
-        const owner = claim.work_delivery_id;
-        const committed =
-          owner === null &&
-          (claim.outcome === null ||
-            claim.outcome === "accepted" ||
-            claim.outcome === "dispatch_failed") &&
-          (yield* hasCommittedWebhookDelivery(claim.task_id, deliveryId));
-        let outcome = claim.outcome;
-        if (owner !== null) outcome = owner === deliveryId ? "accepted" : "coalesced";
-        else if (committed) outcome = "accepted";
-        else if (outcome === "dispatch_failed")
-          outcome = claim.prompt_rejected === 1 ? "prompt_too_long" : null;
-        else if (outcome === "accepted" || outcome === "coalesced") outcome = null;
-        let result: WebhookTriggerResult;
-        switch (outcome) {
-          case "accepted":
-          case "coalesced":
-          case "duplicate":
-          case "filtered":
-          case "prompt_too_long":
-            result = { _tag: "accepted", deliveryId, outcome };
-            break;
-          case "disabled":
-          case "rejected_signature":
-          case "expired":
-            result = { _tag: outcome };
-            break;
-          case "rate_limited":
-            result = { _tag: "rate_limited", outcome };
-            break;
-          default:
-            result = { _tag: "not_found" };
-        }
-        return {
-          hookId: claim.task_id,
-          result,
-          workDeliveryId: owner ?? (committed ? deliveryId : null),
-        };
-      },
-    );
-
     const triggerRelayWebhook = Effect.fn("ScheduledTaskService.triggerRelayWebhook")(function* (
       request: WebhookTriggerRequest,
       issuer: string,
       relayId: string,
     ) {
       yield* enableRelayWriter();
-      const hostedSource = (request.relaySource ?? "hosted") === "hosted";
-      const retiredHostedHooks = hostedSource
-        ? Option.getOrNull(yield* readHostedHookRetirement)
-        : null;
-      const relayIdentity = `${request.relaySource ?? "hosted"}:${issuer}`;
+      const relayIdentity = `self-hosted:${issuer}`;
       const deliveryId = ScheduledTaskWebhookDeliveryId.make(
         `delivery:relay:${yield* sha256Hex(canonicalProjectWorkPayload([relayIdentity, relayId]))}`,
       );
@@ -2760,36 +2619,11 @@ export const layer = Layer.effect(
               );
               return original;
             }
-            const legacy =
-              request.relaySource === "hosted"
-                ? yield* readLegacyHostedDelivery(relayId)
-                : undefined;
-            if (legacy !== undefined) {
-              if (legacy.hookId !== request.hookId) return yield* rejectAccess;
-              yield* observeDelivery(
-                request,
-                legacy.result._tag === "accepted" ? legacy.result.outcome : legacy.result._tag,
-                undefined,
-                undefined,
-              );
-              relay.workDeliveryId = legacy.workDeliveryId;
-            }
-            // Retired Connect intake only finishes holds its relay accepted before the cutover.
-            if (
-              legacy === undefined &&
-              retiredHostedHooks !== null &&
-              !acceptedBeforeCutover(request, retiredHostedHooks)
-            ) {
-              return yield* observeDelivery(request, "hosted_retired", undefined, undefined).pipe(
-                Effect.as({ _tag: "hosted_retired" as const }),
-              );
-            }
             const result =
-              legacy?.result ??
-              (request.relayAdmissionCheck !== undefined && !(yield* request.relayAdmissionCheck)
+              request.relayAdmissionCheck !== undefined && !(yield* request.relayAdmissionCheck)
                 ? yield* rejectAccess
-                : yield* triggerWebhookUnobserved(request, relay));
-            if (result._tag === "rate_limited" || result._tag === "hosted_retired") return result;
+                : yield* triggerWebhookUnobserved(request, relay);
+            if (result._tag === "rate_limited") return result;
             const receivedAt =
               request.receivedAt === undefined
                 ? now
@@ -2825,22 +2659,12 @@ export const layer = Layer.effect(
       return result;
     });
 
-    // Once retired, a leftover tunnel's hosted request no longer verifies and arrives as direct.
-    const triggerDirectWebhook = Effect.fnUntraced(function* (request: WebhookTriggerRequest) {
-      if (carriesHostedRelayHeaders(request) && Option.isSome(yield* readHostedHookRetirement)) {
-        return yield* observeDelivery(request, "hosted_retired", undefined, undefined).pipe(
-          Effect.as({ _tag: "hosted_retired" as const }),
-        );
-      }
-      return yield* triggerWebhookUnobserved(request);
-    });
-
     const triggerWebhook: ScheduledTaskService["Service"]["triggerWebhook"] = (request) =>
       (request.relayDeliveryId === undefined &&
       request.relayIssuer === undefined &&
       request.relaySource === undefined &&
       request.relayAdmissionCheck === undefined
-        ? triggerDirectWebhook(request)
+        ? triggerWebhookUnobserved(request)
         : !request.relayDeliveryId || !request.relayIssuer
           ? observeDelivery(request, "not_found", undefined, undefined).pipe(
               Effect.as({ _tag: "not_found" as const }),

@@ -12,11 +12,11 @@ const expo = vi.hoisted(() => ({ native: null as object | null }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => expo.native }));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) =>
-    key === "t3code.verified-routes.v1"
+    key === "xcode.verified-routes.v1"
       ? savedEnrollment.value
       : (savedEnrollment.relay.get(key) ?? null),
   setItemAsync: async (key: string, value: string) => {
-    if (key === "t3code.verified-routes.v1") savedEnrollment.value = value;
+    if (key === "xcode.verified-routes.v1") savedEnrollment.value = value;
     else savedEnrollment.relay.set(key, value);
   },
   deleteItemAsync: async (key: string) => {
@@ -54,7 +54,7 @@ function setup() {
     listeners.get(event)?.(payload as never);
   const sockets = new NativeWebSocket.Sockets(native);
   const events: Array<Record<string, unknown>> = [];
-  const socket = new NativeWebSocket.Connection(sockets, "ws://host/ws", ["t3"]);
+  const socket = new NativeWebSocket.Connection(sockets, "ws://host/ws", ["xcode"]);
   for (const type of ["open", "message", "error", "close"] as const) {
     socket.addEventListener(type, (event) => events.push({ ...event }));
   }
@@ -64,7 +64,7 @@ function setup() {
 describe("NativeWebSocket", () => {
   it("opens, then delivers text and binary frames as string and ArrayBuffer", () => {
     const { native, emit, socket, events, id } = setup();
-    expect(native.connect).toHaveBeenCalledWith("ws://host/ws", ["t3"]);
+    expect(native.connect).toHaveBeenCalledWith("ws://host/ws", ["xcode"]);
     expect(socket.readyState).toBe(NativeWebSocket.Connection.CONNECTING);
     expect(() => socket.send("early")).toThrow(/connecting/);
 
@@ -100,9 +100,14 @@ describe("NativeWebSocket", () => {
         dialed.resolve();
         return ticket === "one" ? 8 : 9;
       });
-      const socket = new NativeWebSocket.Connection(sockets, url, ["t3"]);
+      const socket = new NativeWebSocket.Connection(sockets, url, ["xcode"]);
       await dialed.promise;
-      expect(native.connectVerified).toHaveBeenLastCalledWith(url, ["t3"], origin, leafSpkiSha256);
+      expect(native.connectVerified).toHaveBeenLastCalledWith(
+        url,
+        ["xcode"],
+        origin,
+        leafSpkiSha256,
+      );
       socket.close();
     }
     expect(native.connect).toHaveBeenCalledOnce();
@@ -123,11 +128,11 @@ describe("NativeWebSocket", () => {
         dialed.resolve();
         return ticket === "one" ? 8 : 9;
       });
-      const socket = new NativeWebSocket.Connection(sockets, url, ["t3"]);
+      const socket = new NativeWebSocket.Connection(sockets, url, ["xcode"]);
       await dialed.promise;
       expect(native.connectVerifiedRelay).toHaveBeenLastCalledWith(
         url,
-        ["t3"],
+        ["xcode"],
         origin,
         leafSpkiSha256,
         `Bearer relay-${ticket}`,
@@ -138,14 +143,14 @@ describe("NativeWebSocket", () => {
     const socket = new NativeWebSocket.Connection(
       sockets,
       "wss://admitted.example.com:8443/ws?ticket=three",
-      ["t3"],
+      ["xcode"],
     );
     const closed = Promise.withResolvers<Socket.WebSocketEvent>();
     socket.addEventListener("close", closed.resolve);
     expect(await closed.promise).toMatchObject({ code: 1006, wasClean: false });
     expect(native.connectVerifiedRelay).toHaveBeenCalledTimes(2);
     expect(native.connectVerified).not.toHaveBeenCalled();
-    expect(native.connect).toHaveBeenCalledExactlyOnceWith("ws://host/ws", ["t3"]);
+    expect(native.connect).toHaveBeenCalledExactlyOnceWith("ws://host/ws", ["xcode"]);
     sockets.dispose();
   });
 
@@ -198,7 +203,7 @@ describe("NativeWebSocket", () => {
             attempted.resolve();
             return 8;
           });
-          const socket = connect("wss://cold-wss.test/ws?ticket=signed", ["t3"]);
+          const socket = connect("wss://cold-wss.test/ws?ticket=signed", ["xcode"]);
           const closed = Promise.withResolvers<Socket.WebSocketEvent>();
           socket.addEventListener("close", closed.resolve);
           expect(
@@ -222,7 +227,7 @@ describe("NativeWebSocket", () => {
         savedEnrollment.value = pinStore === "missing" ? null : "{bad";
         savedEnrollment.relay.clear();
         savedEnrollment.relay.set(
-          "t3code.verified-route-policy.v1",
+          "xcode.verified-route-policy.v1",
           JSON.stringify({ "https://protected-global.test": "verified" }),
         );
         const ordinary = vi.fn(function OrdinaryWebSocket() {});

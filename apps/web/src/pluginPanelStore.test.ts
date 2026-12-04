@@ -1,9 +1,9 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   pluginPanelKey,
   type PluginInstallEntry,
   type PluginPanelScope,
-} from "@t3tools/client-runtime/plugins/commands";
+} from "@xcode/client-runtime/plugins/commands";
 import {
   EnvironmentId,
   PluginContributionId,
@@ -11,7 +11,7 @@ import {
   type PluginManifest,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

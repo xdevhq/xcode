@@ -4,7 +4,7 @@ import * as Semaphore from "effect/Semaphore";
 import { planMailboxClaim, planMailboxReflection } from "./ProjectTeamMailboxTurns.ts";
 import * as Receipts from "../orchestration-v2/CommandReceiptStore.ts";
 import { OwnerDeadlineControlPayload } from "../orchestration-v2/EffectOutbox.ts";
-import type { ProjectWorkCommand } from "@t3tools/contracts";
+import type { ProjectWorkCommand } from "@xcode/contracts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as Schema from "effect/Schema";
 import * as Bus from "./ProjectWorkEventBus.ts";
@@ -21,7 +21,7 @@ import {
   type ProjectTeamRecord,
   type ProjectWorkWriteResult,
   type ProjectWorkAttribution,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -71,7 +71,7 @@ export class ProjectTeamDispatch extends Context.Service<
     readonly reconcile: Effect.Effect<void, Journal.ProjectTeamDispatchJournalError>;
     readonly recover: Effect.Effect<void, Journal.ProjectTeamDispatchJournalError>;
   }
->()("t3/projectWork/ProjectTeamDispatch") {}
+>()("xcode/projectWork/ProjectTeamDispatch") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const repository = yield* Repository.ProjectWorkRepository;
@@ -125,7 +125,7 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       sequence: number;
       payload_json: string;
-    }>`SELECT sequence,payload_json FROM t3_workflow_v2_work_events WHERE command_id=${`admission:${commandId}`} ORDER BY sequence`;
+    }>`SELECT sequence,payload_json FROM xcode_workflow_v2_work_events WHERE command_id=${`admission:${commandId}`} ORDER BY sequence`;
     yield* eventBus.value.publish(
       rows.map((row) => ({
         cursor: row.sequence,
@@ -138,14 +138,14 @@ const make = Effect.gen(function* () {
   const reconcileProjectTeamDispatch = yield* Recovery.make;
   const assertObservedOwner = Effect.fn("ProjectTeamDispatch.assertObservedOwner")(function* (
     snapshot: Journal.DispatchSnapshot,
-    projection: import("@t3tools/contracts").OrchestrationV2ThreadProjection,
+    projection: import("@xcode/contracts").OrchestrationV2ThreadProjection,
   ) {
     const run = projection.runs.find(
       (run) => run.userMessageId === `${snapshot.dispatchId}:message`,
     );
     if (run === undefined) return yield* rejected();
     const rows =
-      yield* sql`SELECT admission_id FROM t3_workflow_v2_run_admissions WHERE project_id=${snapshot.projectId} AND binding_id=${snapshot.bindingId} AND thread_id=${snapshot.threadId} AND run_id=${run.id} AND fence=${snapshot.generation}`;
+      yield* sql`SELECT admission_id FROM xcode_workflow_v2_run_admissions WHERE project_id=${snapshot.projectId} AND binding_id=${snapshot.bindingId} AND thread_id=${snapshot.threadId} AND run_id=${run.id} AND fence=${snapshot.generation}`;
     const state = yield* Repository.readCurrentState(sql, snapshot.projectId);
     const binding = state.foundationRecords?.find(
       (record) => record.kind === "run-binding" && record.recordId === snapshot.bindingId,
@@ -429,7 +429,7 @@ const make = Effect.gen(function* () {
               claimedAt: at,
             },
           },
-        } satisfies import("@t3tools/contracts").ProjectWorkCommand;
+        } satisfies import("@xcode/contracts").ProjectWorkCommand;
         const assignment = projectTaskAssignment(state, binding, selectedRepository?.relative);
         const reviewAssignment = state.foundationRecords?.some(
           (record) =>
@@ -504,7 +504,7 @@ const make = Effect.gen(function* () {
       const pending = yield* sql<{
         record_id: string;
         project_id: string;
-      }>`SELECT record_id,project_id FROM t3_workflow_v2_team_records WHERE kind='effect' AND record_id>${after} AND json_extract(payload_json,'$.effectKind')='stop' AND json_extract(payload_json,'$.status') IN ('pending','claimed','uncertain') ORDER BY record_id LIMIT 128`;
+      }>`SELECT record_id,project_id FROM xcode_workflow_v2_team_records WHERE kind='effect' AND record_id>${after} AND json_extract(payload_json,'$.effectKind')='stop' AND json_extract(payload_json,'$.status') IN ('pending','claimed','uncertain') ORDER BY record_id LIMIT 128`;
       if (pending.length === 0) break;
       yield* Effect.forEach(
         pending,
@@ -528,10 +528,10 @@ const make = Effect.gen(function* () {
             )
               return;
             yield* launch.requestPreparationStop(binding.threadId);
-            yield* sql`UPDATE t3_workflow_v2_team_dispatches SET stage='stopping' WHERE binding_id=${binding.recordId} AND generation=${binding.generation} AND stage NOT IN ('stopping','settled')`;
+            yield* sql`UPDATE xcode_workflow_v2_team_dispatches SET stage='stopping' WHERE binding_id=${binding.recordId} AND generation=${binding.generation} AND stage NOT IN ('stopping','settled')`;
             const controls = yield* sql<{
               payload_json: string;
-            }>`SELECT c.payload_json FROM t3_workflow_v2_admission_controls c JOIN t3_workflow_v2_run_admissions a ON a.admission_id=c.admission_id WHERE a.binding_id=${binding.recordId} AND a.fence=${binding.leaseGeneration} AND a.phase<>'settled'`;
+            }>`SELECT c.payload_json FROM xcode_workflow_v2_admission_controls c JOIN xcode_workflow_v2_run_admissions a ON a.admission_id=c.admission_id WHERE a.binding_id=${binding.recordId} AND a.fence=${binding.leaseGeneration} AND a.phase<>'settled'`;
             yield* Effect.forEach(
               controls,
               (row) =>
@@ -607,7 +607,7 @@ const make = Effect.gen(function* () {
       const bindings = yield* sql<{
         record_id: string;
         project_id: string;
-      }>`SELECT record_id,project_id FROM t3_workflow_v2_team_records WHERE kind='run-binding' AND record_id>${after} AND json_extract(payload_json,'$.status') IN ('running','stopping','quarantined') ORDER BY record_id LIMIT 128`;
+      }>`SELECT record_id,project_id FROM xcode_workflow_v2_team_records WHERE kind='run-binding' AND record_id>${after} AND json_extract(payload_json,'$.status') IN ('running','stopping','quarantined') ORDER BY record_id LIMIT 128`;
       if (bindings.length === 0) break;
       for (const row of bindings) {
         const state = yield* Repository.readCurrentState(sql, row.project_id);
@@ -626,7 +626,7 @@ const make = Effect.gen(function* () {
         const admissions = yield* sql<{
           phase: string;
           uncertain: number;
-        }>`SELECT phase,uncertain FROM t3_workflow_v2_run_admissions WHERE binding_id=${binding.recordId}`;
+        }>`SELECT phase,uncertain FROM xcode_workflow_v2_run_admissions WHERE binding_id=${binding.recordId}`;
         if (
           admissions.some(
             (row) => row.uncertain === 1 || !["settled", "prepared"].includes(row.phase),
@@ -666,7 +666,7 @@ const make = Effect.gen(function* () {
         }
         const resourceControls = yield* sql<{
           payload_json: string;
-        }>`SELECT c.payload_json FROM t3_workflow_v2_admission_controls c JOIN t3_workflow_v2_run_admissions a ON a.admission_id=c.admission_id WHERE a.binding_id=${binding.recordId} AND a.fence=${binding.leaseGeneration}`;
+        }>`SELECT c.payload_json FROM xcode_workflow_v2_admission_controls c JOIN xcode_workflow_v2_run_admissions a ON a.admission_id=c.admission_id WHERE a.binding_id=${binding.recordId} AND a.fence=${binding.leaseGeneration}`;
         const cleanup = yield* Effect.forEach(
           resourceControls,
           (row) =>
@@ -679,7 +679,7 @@ const make = Effect.gen(function* () {
         if (cleanup._tag === "Failure") continue;
         const at = DateTime.formatIso(yield* DateTime.now);
         let reviewCompletion:
-          | import("@t3tools/contracts").ProjectTeamReviewCompletionProof
+          | import("@xcode/contracts").ProjectTeamReviewCompletionProof
           | undefined;
         const reviewAssignment = records.some(
           (record) =>
@@ -713,7 +713,7 @@ const make = Effect.gen(function* () {
               dispatch_id: string;
               request_json: string;
               result_json: string;
-            }>`SELECT dispatch_id,request_json,result_json FROM t3_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
+            }>`SELECT dispatch_id,request_json,result_json FROM xcode_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
             if (dispatchRows.length !== 1) return yield* rejected();
             const dispatchRow = dispatchRows[0]!;
             const accepted = yield* Recovery.readProjectTeamAssignmentReceipt(
@@ -788,9 +788,9 @@ const make = Effect.gen(function* () {
             () =>
               Effect.gen(function* () {
                 const live =
-                  yield* sql`SELECT admission_id FROM t3_workflow_v2_run_admissions WHERE binding_id=${binding.recordId} AND (uncertain=1 OR phase NOT IN ('settled','prepared'))`;
+                  yield* sql`SELECT admission_id FROM xcode_workflow_v2_run_admissions WHERE binding_id=${binding.recordId} AND (uncertain=1 OR phase NOT IN ('settled','prepared'))`;
                 if (live.length > 0) return yield* rejected();
-                yield* sql`UPDATE t3_workflow_v2_team_dispatches SET stage='settled',updated_at=${at} WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
+                yield* sql`UPDATE xcode_workflow_v2_team_dispatches SET stage='settled',updated_at=${at} WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
               }),
             hash({ bindingId: binding.recordId, generation: binding.generation }),
           )
@@ -809,7 +809,7 @@ const make = Effect.gen(function* () {
       const targets = yield* sql<{
         record_id: string;
         project_id: string;
-      }>`SELECT record_id,project_id FROM t3_workflow_v2_team_records WHERE kind='run-binding' AND record_id>${after} AND json_extract(payload_json,'$.status')='running' ORDER BY record_id LIMIT 128`;
+      }>`SELECT record_id,project_id FROM xcode_workflow_v2_team_records WHERE kind='run-binding' AND record_id>${after} AND json_extract(payload_json,'$.status')='running' ORDER BY record_id LIMIT 128`;
       if (targets.length === 0) break;
       yield* Effect.forEach(
         targets,
@@ -873,7 +873,7 @@ const make = Effect.gen(function* () {
                   );
                 const journals = yield* sql<{
                   dispatch_id: string;
-                }>`SELECT dispatch_id FROM t3_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
+                }>`SELECT dispatch_id FROM xcode_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
                 const snapshot =
                   journals[0] === undefined
                     ? Option.none<Journal.DispatchSnapshot>()
@@ -926,7 +926,7 @@ const make = Effect.gen(function* () {
             );
             if (run === undefined) return;
             const owner =
-              yield* sql`SELECT admission_id FROM t3_workflow_v2_run_admissions WHERE project_id=${claim.binding.projectId} AND thread_id=${claim.binding.threadId} AND run_id=${run.id} AND binding_id=${claim.binding.recordId} AND fence=${claim.binding.leaseGeneration}`;
+              yield* sql`SELECT admission_id FROM xcode_workflow_v2_run_admissions WHERE project_id=${claim.binding.projectId} AND thread_id=${claim.binding.threadId} AND run_id=${run.id} AND binding_id=${claim.binding.recordId} AND fence=${claim.binding.leaseGeneration}`;
             if (owner.length !== 1) return;
             const reflected = yield* sql.withTransaction(
               Effect.gen(function* () {

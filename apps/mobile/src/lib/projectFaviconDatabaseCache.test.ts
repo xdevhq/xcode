@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { PROJECT_FAVICON_MAX_DATA_URL_LENGTH } from "@t3tools/client-runtime/project-favicon-cache";
-import { EnvironmentId } from "@t3tools/contracts";
+import { PROJECT_FAVICON_MAX_DATA_URL_LENGTH } from "@xcode/client-runtime/project-favicon-cache";
+import { EnvironmentId } from "@xcode/contracts";
 
 const native = vi.hoisted(() => ({
   load: vi.fn(async (_url: string, options: { maxWidth: number; maxHeight: number }) => ({
@@ -63,7 +63,7 @@ describe("mobile project icon thumbnails", () => {
   it("does not fall back to the signed URL after a required issuer loses its enrollment", async () => {
     const url = "https://favicon-required.example.test/api/assets/signed/icon.png";
     secureValues.set(
-      "t3code.verified-route-policy.v1",
+      "xcode.verified-route-policy.v1",
       JSON.stringify({ [new URL(url).origin]: "verified" }),
     );
     await expect(

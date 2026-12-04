@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 
 /**

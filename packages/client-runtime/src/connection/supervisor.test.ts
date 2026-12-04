@@ -1,4 +1,4 @@
-import { EnvironmentId, type ServerConfig, type ServerConfigStreamEvent } from "@t3tools/contracts";
+import { EnvironmentId, type ServerConfig, type ServerConfigStreamEvent } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -92,6 +92,22 @@ const LAN_ROUTE = {
       label: TARGET.label,
       httpBaseUrl: "http://192.168.1.10:3773/",
       wsBaseUrl: "ws://192.168.1.10:3773/",
+    }),
+  ),
+} satisfies ConnectionRoute;
+const PAIRED_ROUTE = {
+  target: new BearerConnectionTarget({
+    environmentId: TARGET.environmentId,
+    label: TARGET.label,
+    connectionId: "bearer:paired",
+  }),
+  profile: Option.some(
+    new BearerConnectionProfile({
+      connectionId: "bearer:paired",
+      environmentId: TARGET.environmentId,
+      label: TARGET.label,
+      httpBaseUrl: "https://paired.example.test/",
+      wsBaseUrl: "wss://paired.example.test/",
     }),
   ),
 } satisfies ConnectionRoute;
@@ -2062,7 +2078,7 @@ describe("EnvironmentSupervisor routes", () => {
         prepare: (_attempt, target) => {
           attempted.push(target._tag);
           return target._tag === "RelayConnectionTarget"
-            ? Effect.fail(blocked("Sign in to T3 Connect."))
+            ? Effect.fail(blocked("Sign in to the relay."))
             : Effect.succeed(preparedFor(target));
         },
       });
@@ -2107,7 +2123,7 @@ describe("EnvironmentSupervisor routes", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("skips a silent LAN route and connects over T3 Connect", () =>
+  it.effect("skips a silent LAN route and connects over the relay", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({
         checkRoute: (route) =>
@@ -2333,7 +2349,7 @@ describe("EnvironmentSupervisor routes", () => {
         checkRoute: () => Effect.succeed("answered"),
         prepare: (_attempt, target) =>
           target._tag === "RelayConnectionTarget"
-            ? Effect.fail(blocked("Sign in to T3 Connect."))
+            ? Effect.fail(blocked("Sign in to the relay."))
             : Effect.fail(transient("LAN socket refused.")),
       });
       const supervisor = yield* EnvironmentSupervisor.make(LAN_THEN_RELAY_ENTRY, {
@@ -2684,7 +2700,7 @@ describe("EnvironmentSupervisor routes", () => {
     "retry-disconnect",
   ] as const;
   it.effect.each(directEndpointReports)(
-    "learns the %s direct endpoint over T3 Connect",
+    "learns the %s direct endpoint over a paired route",
     (discovery) =>
       Effect.gen(function* () {
         const relayEntry: ConnectionCatalogEntry =
@@ -2701,17 +2717,12 @@ describe("EnvironmentSupervisor routes", () => {
                         }
                       : {}),
                     learned: true,
-                    authorization: "t3-connect",
                   }),
                 ),
-                alternateRoutes: [{ target: RELAY_TARGET, profile: Option.none() }],
+                alternateRoutes: [PAIRED_ROUTE],
                 enabled: true,
               }
-            : {
-                target: RELAY_TARGET,
-                profile: Option.none(),
-                enabled: true,
-              };
+            : { target: PAIRED_ROUTE.target, profile: PAIRED_ROUTE.profile, enabled: true };
         const initialProcessed = yield* Deferred.make<void>();
         const discoveryProcessed = yield* Deferred.make<void>();
         const discoveryStarted = yield* Deferred.make<void>();
@@ -2749,17 +2760,14 @@ describe("EnvironmentSupervisor routes", () => {
                   Stream.ensuring(Deferred.succeed(discoveryProcessed, undefined)),
                 )
               : undefined,
-          checkRoute: (route) =>
-            route.target._tag === "BearerConnectionTarget"
-              ? Effect.succeed("answered")
-              : Effect.succeed("unchecked"),
+          checkRoute: () => Effect.succeed("answered"),
           prepare: (_attempt, target) => Effect.succeed(preparedFor(target)),
           initialConfig: () =>
             Effect.succeed({
               directEndpoints:
                 discovery !== "initial"
                   ? []
-                  : [{ kind: "lan", httpBaseUrl: "http://192.168.1.10:3773/" }],
+                  : [{ kind: "tailnet", httpBaseUrl: "http://100.101.102.103:3773/" }],
             } as unknown as ServerConfig),
         });
         const current = yield* Ref.make(relayEntry);
@@ -2808,7 +2816,7 @@ describe("EnvironmentSupervisor routes", () => {
         if (discovery === "retry") {
           yield* TestClock.adjust("5 seconds");
           expect(yield* Ref.get(learned)).toContain(
-            `learned:${TARGET.environmentId}:https://fixture.tail1234.ts.net`,
+            `learned:${TARGET.environmentId}:https://fixture.tail1234.ts.net@bearer:paired`,
           );
           return;
         }
@@ -2831,7 +2839,7 @@ describe("EnvironmentSupervisor routes", () => {
         if (discovery === "withdrawn" || discovery === "omitted") {
           yield* Deferred.await(discoveryProcessed);
           expect(yield* Ref.get(learned)).toContain(
-            `learned:${TARGET.environmentId}:https://fixture.tail1234.ts.net`,
+            `learned:${TARGET.environmentId}:https://fixture.tail1234.ts.net@bearer:lan`,
           );
           expect((yield* SubscriptionRef.get(supervisor.state)).generation).toBe(1);
           return;
@@ -2844,7 +2852,7 @@ describe("EnvironmentSupervisor routes", () => {
           "BearerConnectionTarget",
         );
         expect(yield* Ref.get(learned)).toEqual([
-          `learned:${TARGET.environmentId}:${discovery !== "initial" ? "https://fixture.tail1234.ts.net" : "http://192.168.1.10:3773"}`,
+          `learned:${TARGET.environmentId}:${discovery !== "initial" ? "https://fixture.tail1234.ts.net" : "http://100.101.102.103:3773"}@bearer:paired`,
         ]);
       }),
   );

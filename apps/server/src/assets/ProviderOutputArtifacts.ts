@@ -1,7 +1,7 @@
-import type { AssetResource } from "@t3tools/contracts";
-import { ownedOmpSessionDirectory } from "@t3tools/provider-omp/server";
-import { isOmpArtifactId, ompArtifactReferences } from "@t3tools/shared/ompEval";
-import { isNetworkPath } from "@t3tools/shared/path";
+import type { AssetResource } from "@xcode/contracts";
+import { ownedOmpSessionDirectory } from "@xcode/provider-omp/server";
+import { isOmpArtifactId, ompArtifactReferences } from "@xcode/shared/ompEval";
+import { isNetworkPath } from "@xcode/shared/path";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

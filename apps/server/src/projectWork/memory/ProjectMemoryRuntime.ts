@@ -7,7 +7,7 @@ import {
   type ProjectTeamMemoryConfigureIntent,
   type ProjectWorkWriteResult,
   type ProjectTeamMemoryProcessIntent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as DateTime from "effect/DateTime";
@@ -48,7 +48,7 @@ export class ProjectMemoryRuntime extends Context.Service<
     readonly subscribe: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
     readonly recover: () => Effect.Effect<void, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/ProjectMemoryRuntime") {}
+>()("xcode/projectWork/memory/ProjectMemoryRuntime") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const configuration = yield* Configuration.ProjectMemoryConfiguration;
@@ -118,7 +118,7 @@ const make = Effect.gen(function* () {
       return yield* new ProjectMemoryError({ reason: "forbidden" });
     const sourceRow = (yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${environmentId} AND owner_kind=${owner.kind} AND owner_id=${ownerId(owner)} AND owner_revision=${input.selection.ownerRevision} AND source_revision=${input.selection.sourceRevision} AND generation=${input.selection.sourceGeneration} AND content_hash=${input.selection.contentHash} AND json_extract(payload_json,'$.recordId')=${input.selection.sourceRecordId} AND task_id=${input.taskId} AND status='current' LIMIT 1`)[0];
+    }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${environmentId} AND owner_kind=${owner.kind} AND owner_id=${ownerId(owner)} AND owner_revision=${input.selection.ownerRevision} AND source_revision=${input.selection.sourceRevision} AND generation=${input.selection.sourceGeneration} AND content_hash=${input.selection.contentHash} AND json_extract(payload_json,'$.recordId')=${input.selection.sourceRecordId} AND task_id=${input.taskId} AND status='current' LIMIT 1`)[0];
     if (!sourceRow) return yield* new ProjectMemoryError({ reason: "stale" });
     const source = yield* decodeSource(sourceRow.payload_json);
     yield* schedule(source, input.taskId);
@@ -131,7 +131,7 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<{
         owner_id: string;
         owner_revision: number;
-      }>`SELECT source.owner_id,MAX(source.owner_revision) AS owner_revision FROM t3_workflow_v2_memory_sources source LEFT JOIN projection_projects project ON project.project_id=source.owner_id WHERE source.environment_id=${environmentId} AND source.owner_kind='project' AND source.status='current' AND (project.project_id IS NULL OR project.deleted_at IS NOT NULL) AND source.owner_id>${afterOwner} GROUP BY source.owner_id ORDER BY source.owner_id LIMIT 128`;
+      }>`SELECT source.owner_id,MAX(source.owner_revision) AS owner_revision FROM xcode_workflow_v2_memory_sources source LEFT JOIN projection_projects project ON project.project_id=source.owner_id WHERE source.environment_id=${environmentId} AND source.owner_kind='project' AND source.status='current' AND (project.project_id IS NULL OR project.deleted_at IS NOT NULL) AND source.owner_id>${afterOwner} GROUP BY source.owner_id ORDER BY source.owner_id LIMIT 128`;
       if (rows.length === 0) break;
       for (const row of rows)
         yield* authority.deleteOwner({
@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
         cursor: number;
         payload_json: string;
         task_id: string;
-      }>`SELECT source.rowid AS cursor,source.payload_json,source.task_id FROM t3_workflow_v2_memory_sources source LEFT JOIN t3_workflow_v2_memory_processing job ON job.environment_id=source.environment_id AND job.owner_kind=source.owner_kind AND job.owner_id=source.owner_id AND job.owner_revision=source.owner_revision AND job.source_id=source.source_id AND job.source_revision=source.source_revision AND job.generation=source.generation AND job.content_hash=source.content_hash WHERE source.environment_id=${environmentId} AND source.owner_kind='project' AND source.status='current' AND source.rowid>${afterSource} AND job.operation_key IS NULL ORDER BY source.rowid LIMIT 128`;
+      }>`SELECT source.rowid AS cursor,source.payload_json,source.task_id FROM xcode_workflow_v2_memory_sources source LEFT JOIN xcode_workflow_v2_memory_processing job ON job.environment_id=source.environment_id AND job.owner_kind=source.owner_kind AND job.owner_id=source.owner_id AND job.owner_revision=source.owner_revision AND job.source_id=source.source_id AND job.source_revision=source.source_revision AND job.generation=source.generation AND job.content_hash=source.content_hash WHERE source.environment_id=${environmentId} AND source.owner_kind='project' AND source.status='current' AND source.rowid>${afterSource} AND job.operation_key IS NULL ORDER BY source.rowid LIMIT 128`;
       if (sources.length === 0) break;
       for (const row of sources) {
         const source = yield* decodeSource(row.payload_json);

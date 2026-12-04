@@ -6,8 +6,8 @@ import {
   IssueInvolvement,
   IssueListState,
   ProjectId,
-} from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+} from "@xcode/contracts";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 
 /**
  * What the issues page remembers between visits; the selection in the URL is not part of it.
@@ -33,7 +33,7 @@ const DEFAULT_ISSUE_LIST_PREFERENCES = {
   status: "open",
 } as const satisfies IssueListPreferences;
 
-const STORAGE_KEY = "t3.issues.preferences";
+const STORAGE_KEY = "xcode.issues.preferences";
 
 const TEXT_MAX = 200;
 const LABELS_MAX = 20;

@@ -1,6 +1,6 @@
 // @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
-import type { T3PluginClient } from "@t3tools/plugin-sdk/ui";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
+import type { XcodePluginClient } from "@xcode/plugin-sdk/ui";
 
 import {
   isNoDefaultProxyDetail,
@@ -41,7 +41,7 @@ const ordered = (proxies: Iterable<ProxyView>) =>
  * (subscriptions carry no caller context). The selection follows the chat's default proxy
  * until the user picks one, and starts following again when the chat changes.
  */
-export const createProxiesFeed = (client: T3PluginClient) => {
+export const createProxiesFeed = (client: XcodePluginClient) => {
   const proxies = new Map<string, ProxyView>();
   let callerLinks = new Map<string, CallerLink | null>();
   let caller: Caller | null = null;
@@ -220,7 +220,7 @@ export const CALLER_LINK_LABELS: Record<CallerLink, string> = {
 };
 
 /** Where the plugin's backend runs: certificate and NSS actions happen on that machine. */
-export const destinationLabel = (client: T3PluginClient) =>
+export const destinationLabel = (client: XcodePluginClient) =>
   client.context.destination.kind === "environment"
     ? client.context.destination.label
     : "this machine";

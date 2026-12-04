@@ -5,7 +5,7 @@ import {
   GitRunStackedActionInput,
   type GitActionProgressEvent,
   type GitRunStackedActionResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -25,7 +25,7 @@ import * as GitWorkflowService from "./GitWorkflowService.ts";
 const testLayer = GitVcsDriver.layer.pipe(
   Layer.provideMerge(VcsProcess.layer),
   Layer.provideMerge(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-reviewed-push-" }).pipe(
+    ServerConfig.layerTest(process.cwd(), { prefix: "xcode-reviewed-push-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
   ),
@@ -40,7 +40,7 @@ it.live.each([0, 1])(
       const fs = yield* FileSystem.FileSystem;
       const git = yield* GitVcsDriver.GitVcsDriver;
       const index = yield* GitIndexOperations.make;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-reviewed-push-" });
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-reviewed-push-" });
       const run = (args: readonly string[]) =>
         git.execute({ operation: "test.reviewedPush", cwd, args });
       for (const args of [
@@ -124,7 +124,7 @@ it.live.each([0, 1])(
       });
       const legacyPush = Effect.fn("test.legacyPush")(function* (): Effect.fn.Return<
         GitRunStackedActionResult,
-        import("@t3tools/contracts").GitCommandError
+        import("@xcode/contracts").GitCommandError
       > {
         const push = yield* adapter.pushCurrentBranch(cwd, null);
         return {

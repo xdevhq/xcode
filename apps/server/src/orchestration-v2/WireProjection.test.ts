@@ -2,7 +2,7 @@ import {
   OmpEvalDetailState,
   makeOmpEvalEnvelope,
   decodeOmpEvalDetail,
-} from "@t3tools/shared/ompEval";
+} from "@xcode/shared/ompEval";
 import {
   CheckpointId,
   CheckpointRef,
@@ -24,7 +24,7 @@ import {
   type OrchestrationV2ThreadStreamItem,
   OrchestrationV2TurnItem,
   OrchestrationV2TurnItemJson,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -38,7 +38,7 @@ import {
   projectStoredEventForWire,
 } from "./WireProjection.ts";
 import { threadShellFromProjection } from "./ProjectionStore.ts";
-import { MAX_TOOL_OUTPUT_IMAGES, toolOutputImages } from "@t3tools/shared/toolOutput";
+import { MAX_TOOL_OUTPUT_IMAGES, toolOutputImages } from "@xcode/shared/toolOutput";
 
 const decodeTurnItem = Schema.decodeUnknownSync(OrchestrationV2TurnItem);
 const encodeTurnItemJson = Schema.encodeSync(OrchestrationV2TurnItemJson);
@@ -174,11 +174,11 @@ describe("orchestration V2 wire projection", () => {
     const thread = {
       threadId: "thread-1",
       title: "Recorded title",
-      link: "[Recorded title](t3-thread://v2/linked-environment/thread-1)",
+      link: "[Recorded title](xcode-thread://v2/linked-environment/thread-1)",
     };
     const item = {
       ...base,
-      toolName: "mcp__t3-code__t3_thread_read",
+      toolName: "mcp__xcode__xcode_thread_read",
       output: [{ type: "text", text: JSON.stringify({ thread, items: ["x".repeat(24_000)] }) }],
     };
     expect(projectTurnItemForWire(item)).toEqual({
@@ -265,7 +265,7 @@ describe("orchestration V2 wire projection", () => {
     const item = {
       ...base,
       type: "dynamic_tool" as const,
-      toolName: "mcp__t3-code__device_screenshot",
+      toolName: "mcp__xcode__device_screenshot",
       input: { deviceId: "phone" },
       output: {
         content: [{ type: "image", source: { type: "base64", media_type: "image/png", data } }],
@@ -276,7 +276,7 @@ describe("orchestration V2 wire projection", () => {
     });
     expect(item.output.content[0]?.source.data).toBe(data);
 
-    const t3McpApp = {
+    const xcodeMcpApp = {
       attachmentId: "app-html",
       server: "repro",
       tool: "chart",
@@ -287,12 +287,15 @@ describe("orchestration V2 wire projection", () => {
       ...item,
       toolName: "repro.chart",
       output: {
-        t3McpApp,
+        xcodeMcpApp,
         result: { content: [text, { type: "image", mimeType: "image/png", data }] },
       },
     };
     expect(projectTurnItemForDetail(appItem)).toMatchObject({
-      output: { t3McpApp, result: { content: [text, { type: "image", mimeType: "image/png" }] } },
+      output: {
+        xcodeMcpApp,
+        result: { content: [text, { type: "image", mimeType: "image/png" }] },
+      },
     });
     const largeOutput = projectTurnItemForDetail(appItem);
     expect(
@@ -300,7 +303,7 @@ describe("orchestration V2 wire projection", () => {
     ).not.toContain(data);
 
     const smallApp = {
-      t3McpApp,
+      xcodeMcpApp,
       result: { content: [text, { type: "image", mimeType: "image/png", data: "iVBORw0KGgo=" }] },
     };
     expect(projectTurnItemForDetail({ ...appItem, output: smallApp })).toMatchObject({
@@ -309,7 +312,7 @@ describe("orchestration V2 wire projection", () => {
 
     const forged = projectTurnItemForDetail({
       ...appItem,
-      output: { t3McpApp: { ...t3McpApp, resourceUri: data }, result: { content: [text] } },
+      output: { xcodeMcpApp: { ...xcodeMcpApp, resourceUri: data }, result: { content: [text] } },
     });
     expect(
       JSON.stringify(forged.type === "dynamic_tool" ? forged.output : null).length,
@@ -584,7 +587,7 @@ describe("live body deduper", () => {
         parentCheckpointId: null,
         ordinalWithinScope: 1,
         appRunOrdinal: null,
-        ref: CheckpointRef.make("refs/t3/checkpoints/large"),
+        ref: CheckpointRef.make("refs/xcode/checkpoints/large"),
         status: "ready",
         files,
         capturedAt: at,
@@ -630,7 +633,7 @@ it("preserves OMP final revision and ordered image/artifact metadata in oversize
     },
     input: { language: "python", title: "Plot", code: "print(1)\n".repeat(40000) },
     output: {
-      t3OmpEval: envelope,
+      xcodeOmpEval: envelope,
       content: [
         { type: "text", text: "x".repeat(300000) },
         { type: "image", mimeType: "image/png", data: "YQ==" },
@@ -658,7 +661,7 @@ it("preserves OMP final revision and ordered image/artifact metadata in oversize
   expect(detail).toMatchObject({
     input: { language: "python", title: "Plot", inputTruncated: true },
     output: {
-      t3OmpEval: {
+      xcodeOmpEval: {
         revision: 7,
         status: "completed",
         outputTruncated: true,
@@ -689,10 +692,10 @@ it("preserves OMP final revision and ordered image/artifact metadata in oversize
   expect(JSON.stringify(detail).length).toBeLessThan(200000);
   expect(JSON.stringify(detail.output)).not.toContain("YQ==");
   const hydration = new OmpEvalDetailState();
-  hydration.updateWire({ t3OmpEval: { ...envelope, revision: 6, status: "running" } }, false);
+  hydration.updateWire({ xcodeOmpEval: { ...envelope, revision: 6, status: "running" } }, false);
   const old = hydration.begin();
   hydration.updateWire(item.output, true);
-  hydration.accept(old, {}, { t3OmpEval: { ...envelope, revision: 6, status: "running" } });
+  hydration.accept(old, {}, { xcodeOmpEval: { ...envelope, revision: 6, status: "running" } });
   expect(hydration.status).toBe("load");
   const final = hydration.begin();
   hydration.accept(final, detail.input, detail.output);
@@ -703,14 +706,14 @@ it("preserves OMP final revision and ordered image/artifact metadata in oversize
     artifacts: [{ uri: "artifact://12" }],
   });
   expect(projectTurnItemForWire(item)).toMatchObject({
-    output: { t3OmpEval: envelope },
+    output: { xcodeOmpEval: envelope },
     outputOmitted: true,
   });
 });
 
 it("keeps foreign or unknown eval-looking output on generic truncation", () => {
   const output = {
-    t3OmpEval: {
+    xcodeOmpEval: {
       origin: "omp.eval",
       version: 1,
       revision: 1,
@@ -731,13 +734,13 @@ it("keeps foreign or unknown eval-looking output on generic truncation", () => {
   };
   expect(typeof (projectTurnItemForDetail(foreign) as typeof foreign).output).toBe("string");
   expect(projectTurnItemForWire(foreign)).not.toMatchObject({
-    output: { t3OmpEval: output.t3OmpEval },
+    output: { xcodeOmpEval: output.xcodeOmpEval },
   });
 });
 
 it("preserves native live image indexes and attachment markers without duplicating payloads", () => {
   const output = {
-    t3OmpEval: makeOmpEvalEnvelope({
+    xcodeOmpEval: makeOmpEvalEnvelope({
       revision: 2,
       attachmentRevision: 1,
       images: [{ index: 0, mimeType: "image/png" }],
@@ -771,6 +774,6 @@ it("preserves native live image indexes and attachment markers without duplicati
   ]);
   expect(JSON.stringify([detail, wire])).not.toContain("YQ==");
   expect(wire.output).toMatchObject({
-    t3OmpEval: { attachmentRevision: 1, images: [{ index: 0, mimeType: "image/png" }] },
+    xcodeOmpEval: { attachmentRevision: 1, images: [{ index: 0, mimeType: "image/png" }] },
   });
 });

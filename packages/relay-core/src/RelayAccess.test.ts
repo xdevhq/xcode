@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import {
   SelfHostedRelayDeviceId,
   SelfHostedRelayGrantId,
@@ -8,7 +8,7 @@ import {
   type SelfHostedRelayGrant,
   type SelfHostedRelayPrincipal,
   type SelfHostedRelayScope,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

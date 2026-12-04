@@ -1,11 +1,11 @@
-import { SelfHostedRelayRevokeDeviceInput } from "@t3tools/contracts/selfHostedRelay";
+import { SelfHostedRelayRevokeDeviceInput } from "@xcode/contracts/selfHostedRelay";
 import {
   SelfHostedRelayPushStatus,
   SelfHostedRelayRegisterLiveActivityInput,
   SelfHostedRelayRegisterLiveActivityResult,
-} from "@t3tools/contracts/selfHostedRelayPush";
-import { RelayPush } from "@t3tools/relay-core/RelayPush";
-import { RelayRuntime } from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelayPush";
+import { RelayPush } from "@xcode/relay-core/RelayPush";
+import { RelayRuntime } from "@xcode/relay-core/RelayRuntime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

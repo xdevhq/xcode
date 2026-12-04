@@ -703,7 +703,7 @@ export function denyHelper(name: string) {
   if (
     ["__completion__", "__judge__", "__judge_batch__", "__agent__", "__workpool__"].includes(name)
   )
-    throw new Error("T3_NATIVE_HELPER_DISABLED");
+    throw new Error("XCODEAPP_NATIVE_HELPER_DISABLED");
 }
 
 export function ownedNativeContext<T extends NativeContext | undefined>(context: T): T {

@@ -2,7 +2,7 @@ import {
   VcsProcessExitError,
   VcsUnsupportedOperationError,
   type CheckpointRef,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -138,7 +138,7 @@ export class CheckpointStore extends Context.Service<
       readonly refs: ReadonlyArray<CheckpointRef>;
     }) => Effect.Effect<boolean, CheckpointStoreError>;
   }
->()("t3/checkpointing/CheckpointStore") {}
+>()("xcode/checkpointing/CheckpointStore") {}
 
 /** @public */
 export const make = Effect.gen(function* () {
@@ -227,11 +227,11 @@ export const make = Effect.gen(function* () {
     return yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          yield* sql`UPDATE t3_workflow_v2_history_archives SET state=state WHERE 0`;
+          yield* sql`UPDATE xcode_workflow_v2_history_archives SET state=state WHERE 0`;
           const checkpointRefs: CheckpointRef[] = [];
           for (const ref of input.checkpointRefs) {
             const claims =
-              yield* sql`SELECT 1 FROM t3_workflow_v2_history_archive_refs r JOIN t3_workflow_v2_history_archives a USING(archive_id) WHERE (r.source_ref=${ref} OR r.retained_ref=${ref}) AND a.state!='released' AND (r.source_ref=${ref} OR a.state!='releasing') LIMIT 1`;
+              yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archive_refs r JOIN xcode_workflow_v2_history_archives a USING(archive_id) WHERE (r.source_ref=${ref} OR r.retained_ref=${ref}) AND a.state!='released' AND (r.source_ref=${ref} OR a.state!='releasing') LIMIT 1`;
             if (!claims.length) checkpointRefs.push(ref);
           }
           yield* checkpoints.deleteCheckpointRefs({ ...input, checkpointRefs });

@@ -1,4 +1,4 @@
-import { ProjectId, ThreadId, type ProjectTerminalDockSummary } from "@t3tools/contracts";
+import { ProjectId, ThreadId, type ProjectTerminalDockSummary } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

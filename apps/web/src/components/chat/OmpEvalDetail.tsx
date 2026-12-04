@@ -1,8 +1,8 @@
 import { Dialog, DialogPopup, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
-import type { EnvironmentId, OrchestrationV2TurnItem } from "@t3tools/contracts";
-import { ompEvalArtifacts, type OmpEvalView } from "@t3tools/client-runtime/work-log/omp-eval";
+import type { EnvironmentId, OrchestrationV2TurnItem } from "@xcode/contracts";
+import { ompEvalArtifacts, type OmpEvalView } from "@xcode/client-runtime/work-log/omp-eval";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ToolCode, ToolDetailCard, ToolDetailPane } from "./ToolCallDetail";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
@@ -11,7 +11,7 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 function EvalOutput({ children }: { readonly children: ReactNode }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows committed output snapshots only while the reader stays at the bottom
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- follows committed output snapshots only while the reader stays at the bottom
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (element && following.current) element.scrollTop = element.scrollHeight;

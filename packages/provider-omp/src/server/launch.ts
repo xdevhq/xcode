@@ -6,7 +6,7 @@ import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+import { tokenizeCliArgs } from "@xcode/shared/cliArgs";
 import { parseRuntimeArgs, validateRuntimeConfig } from "./runtimeOptions.ts";
 import { runtimeAssetSources } from "./runtimeAssets.generated.ts";
 
@@ -60,7 +60,7 @@ function resolveOmpShimTarget(executable: string) {
 export function resolveInstalledOmp(
   binary: string,
   env: NodeJS.ProcessEnv,
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Bun loads these helpers and cannot import HostProcess's node:sea dependency.
+  // oxlint-disable-next-line xcode/no-global-process-runtime -- Bun loads these helpers and cannot import HostProcess's node:sea dependency.
   platform: NodeJS.Platform = NodeOS.platform(),
 ) {
   const pathKey =
@@ -162,15 +162,17 @@ export function buildOmpRpcLaunch(input: {
     Object.entries(input.env).filter(([name]) => {
       const key = name.toUpperCase();
       return (
-        !key.startsWith("T3_") &&
-        !key.startsWith("T3CODE_") &&
+        !key.startsWith("XCODEAPP_") &&
         !key.startsWith("BUN_") &&
         !key.startsWith("DYLD_") &&
         !["NODE_OPTIONS", "NODE_PATH", "LD_PRELOAD", "LD_AUDIT", "PI_COMPILED"].includes(key)
       );
     }),
   );
-  const launchEnv: NodeJS.ProcessEnv = { ...env, T3_OMP_RUNTIME_CONFIG: input.runtimeConfigPath };
+  const launchEnv: NodeJS.ProcessEnv = {
+    ...env,
+    XCODEAPP_OMP_RUNTIME_CONFIG: input.runtimeConfigPath,
+  };
   return {
     command: input.bunPath ?? "bun",
     args: [

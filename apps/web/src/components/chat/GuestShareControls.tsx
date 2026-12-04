@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
   type ChatAttachment,
@@ -10,7 +10,7 @@ import {
   GuestShareCreateError,
   type ScopedThreadRef,
   type ThreadGuestShare,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT } from "gt-react";

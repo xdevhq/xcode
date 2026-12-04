@@ -1,5 +1,5 @@
-import type { ProjectWorkRelationshipRead, ProjectWorkTaskId } from "@t3tools/contracts";
-import { ProjectWorkRelationshipId } from "@t3tools/contracts";
+import type { ProjectWorkRelationshipRead, ProjectWorkTaskId } from "@xcode/contracts";
+import { ProjectWorkRelationshipId } from "@xcode/contracts";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -13,7 +13,7 @@ import {
   RELATIONSHIP_KINDS,
   relationshipFromTask,
   relationshipKindLabel,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import { newCommandId, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
 
 type Kind = (typeof RELATIONSHIP_KINDS)[number];
@@ -80,7 +80,6 @@ export function WorkTaskRelationships({
         projectId: scope.projectId,
         expectedRevision: selected.revision,
         relationshipId: relationship.relationshipId,
-        // oxlint-disable-next-line react/purity -- oxc#27309: this timestamp is read only by the unlink event handler.
         unlinkedAt: new Date().toISOString(),
       },
     );

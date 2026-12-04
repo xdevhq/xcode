@@ -1,4 +1,4 @@
-import type { McpServerId, ProjectMcpTransport } from "@t3tools/contracts";
+import type { McpServerId, ProjectMcpTransport } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import {
   SSEClientTransport,

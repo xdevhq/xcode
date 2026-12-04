@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import type {
   SelfHostedRelayDeviceEntitlement,
   SelfHostedRelayDeviceId,
@@ -7,7 +7,7 @@ import type {
   SelfHostedRelayId,
   SelfHostedRelayPrincipal,
   SelfHostedRelayScope,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 
 export type RelayAccessAuthority =
   | SelfHostedRelayPrincipal

@@ -1,5 +1,5 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { savedViewNameError } from "@t3tools/client-runtime/saved-views";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
+import { savedViewNameError } from "@xcode/client-runtime/saved-views";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

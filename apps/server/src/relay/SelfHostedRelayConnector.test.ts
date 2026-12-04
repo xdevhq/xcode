@@ -5,7 +5,7 @@ import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeTls from "node:tls";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -15,7 +15,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as TestClock from "effect/testing/TestClock";
 
-import { trustedStaticRelayCanonicalOrigin } from "@t3tools/relay-core/RelayTunnelTransport";
+import { trustedStaticRelayCanonicalOrigin } from "@xcode/relay-core/RelayTunnelTransport";
 import { requestUrl } from "../requestUrl.ts";
 import { ServerActivation } from "../serverActivation.ts";
 import { serveLoopback } from "./fixtures/p1bIngress.testkit.ts";
@@ -43,8 +43,8 @@ function config(
 ): SelfHostedRelayConnectorConfig {
   return {
     environmentId,
-    publicOrigin: "https://alias.t3.test",
-    canonicalOrigin: "https://canonical.t3.test",
+    publicOrigin: "https://alias.xcode.test",
+    canonicalOrigin: "https://canonical.xcode.test",
     controlOrigin,
     controlCa: relayCredentials.cert,
     controlFingerprint: fingerprint,
@@ -121,7 +121,7 @@ it.live("sends one empty publisher POST and never follows a control redirect", (
             method: request.method,
             url: request.url,
             authorization: request.headers.authorization,
-            publisherFingerprint: request.headers["x-t3-relay-publisher-fingerprint"],
+            publisherFingerprint: request.headers["x-xcode-relay-publisher-fingerprint"],
             length,
           });
           response.writeHead(307, { location: destination.replace(host, "localhost") }).end();
@@ -237,7 +237,7 @@ it.live(
         ca: environmentCredentials.cert,
         requestCert: true,
         rejectUnauthorized: true,
-        ALPNProtocols: ["t3-relay-http1"],
+        ALPNProtocols: ["xcode-relay-http1"],
       });
       const tunnelPort = yield* Effect.acquireRelease(
         Effect.promise(
@@ -332,16 +332,16 @@ it.live(
       });
       socket.once("close", () => reply.resolve(body));
       socket.write(
-        "GET / HTTP/1.1\r\nHost: canonical.t3.test\r\nAuthorization: Bearer destination\r\nConnection: close\r\n\r\n",
+        "GET / HTTP/1.1\r\nHost: canonical.xcode.test\r\nAuthorization: Bearer destination\r\nConnection: close\r\n\r\n",
       );
       expect(yield* Effect.promise(() => forwarded.promise)).toBe(settings.canonicalOrigin);
       expect(yield* Effect.promise(() => reply.promise)).toContain(
-        '{"external":"https://alias.t3.test","authorization":"Bearer destination"}',
+        '{"external":"https://alias.xcode.test","authorization":"Bearer destination"}',
       );
       const upgradeSocket = sockets.values().next().value;
       if (!upgradeSocket) throw new Error("Expected a spare tunnel connection");
       upgradeSocket.write(
-        "GET /ws HTTP/1.1\r\nHost: canonical.t3.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nfirst-frame",
+        "GET /ws HTTP/1.1\r\nHost: canonical.xcode.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nfirst-frame",
       );
       expect(yield* Effect.promise(() => upgraded.promise)).toBe("first-frame");
       response.destroy();

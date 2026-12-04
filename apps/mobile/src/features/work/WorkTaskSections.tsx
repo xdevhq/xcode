@@ -2,7 +2,7 @@ import {
   prepareProjectWorkRecoveredDelivery,
   projectWorkSelectionIsCurrent,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import type {
   ProjectMemorySourceRead,
   ProjectTeamIntegrationSourceRef,
@@ -10,9 +10,9 @@ import type {
   ProjectTeamRecordRead,
   ProjectWorkCriterionId,
   ProjectWorkDeliveryRequest,
-} from "@t3tools/contracts";
-import { asProjectTeamRecord } from "@t3tools/client-runtime/project-work";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+} from "@xcode/contracts";
+import { asProjectTeamRecord } from "@xcode/client-runtime/project-work";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -25,7 +25,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { useProject } from "../../state/entities";
 import { useWorktreeRepositoryChoices } from "../../state/use-worktree-repository-choices";
 import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
-import { workRouteLabel } from "@t3tools/client-runtime/project-work-logic";
+import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 import { WorkBlock, WorkFormActions, WorkInput, WorkReadNotice, WorkText } from "./WorkParts";
 import type { Surface } from "./workSurface";
 import { newCommandId, useWorkRead, useWorkReview } from "./useWork";
@@ -84,7 +84,7 @@ import {
   type WorkGate,
   type WorkMessageAction,
   type WorkQuestionRecord,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 
 const MEMORY_PAGE = 16;
 const newestFirst = <T extends { readonly updatedAt: string }>(a: T, b: T) =>

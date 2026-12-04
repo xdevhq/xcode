@@ -4,14 +4,14 @@
 
 No. A harness turns an LLM into an agent (tools, execution loop, and results)—like Claude Code's Agent SDK or Codex App Server. X Code drives those harnesses through one fast interface; it does not work without at least one installed agent.
 
-Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers). (Longer read: [What is a harness?](https://t3.gg/blog/post/what-is-a-harness))
+Bring your own: Claude Code, Codex, Grok Build, OpenCode, Google Antigravity, Kiro, Pi, Muse Code, fx, or any [ACP agent](./providers-acp.md). See [Provider setup](./install.md#providers).
 
 ## Why use X Code instead of Claude Code or the Codex app?
 
 - **Bring your own subscription**: Use Claude, Codex, and every other agent you already have installed in one place.
 - **Remote-first**: Run `xcode-cli up` on any box and drive it from anywhere.
 - **Native mobile app**: Approve steps, review PRs, and steer threads from iOS and Android.
-- **Open source (MIT)**: Fork the source code under your own branding if you ever want something different.
+- **Open source**: Fork the source code under your own branding if you ever want something different.
 
 ## Can I use X Code with my Claude Code subscription?
 
@@ -20,10 +20,6 @@ Yes.
 ## How much does X Code cost?
 
 Nothing. You pay your own model/agent providers. Remote access is free too: pair over your LAN or Tailscale, or run your own relay.
-
-## Can I fork or redistribute X Code?
-
-Yes, for the source code. The [MIT License](../../LICENSE) covers source code only—not X Code's trademarks, name, wordmark, logos, or icons. Any public fork or build must use its own branding and clearly state that it is unofficial and not affiliated with T3 Tools, Inc. See [TRADEMARK.md](../../TRADEMARK.md).
 
 ## Why is my Claude 5-hour limit draining so fast?
 
@@ -36,10 +32,6 @@ Your agents run wherever the X Code server runs (desktop, server, or VPS). Run `
 ## How do I use X Code on my phone?
 
 Build the iOS or Android app from source (there is no store listing) and connect it to your computer with a pairing link. The phone is a remote control—your host computer runs the agents and must stay on. See [Mobile app](./install.md#mobile-app) and [Remote access](./remote-access.md).
-
-## Where did T3 Connect go?
-
-We removed it. X Code no longer has its own sign-in, hosted tunnel or hosted relay. Pair directly over your LAN or Tailscale, or run a [self-hosted relay](./self-hosted-relay.md) for discovery, relayed access and push. Machines you only reached through T3 Connect show **Needs re-pair**. See [Upgrading from T3 Connect](./self-hosted-relay.md#upgrading-from-t3-connect).
 
 ## Will I get banned for using my subscription?
 
@@ -55,7 +47,7 @@ Yes. Add another provider instance in **Settings → Providers** with its own en
 
 ## My model can't see images. Can it still read a screenshot?
 
-Yes. Turn on **View image tool** in **Settings → Threads → Image viewing** and choose a Codex or OpenCode vision model. New agent sessions get a `t3_view_image` tool: the agent says what to look for and names an image file in its workspace, and the vision model's description comes back to it. PNG, JPEG, WebP and GIF files up to 10 MiB work. Each call is a request to the vision model's provider.
+Yes. Turn on **View image tool** in **Settings → Threads → Image viewing** and choose a Codex or OpenCode vision model. New agent sessions get a `xcode_view_image` tool: the agent says what to look for and names an image file in its workspace, and the vision model's description comes back to it. PNG, JPEG, WebP and GIF files up to 10 MiB work. Each call is a request to the vision model's provider.
 
 ## My agent has no web search. Can it still look things up online?
 
@@ -65,7 +57,7 @@ Yes. Turn on **Web search tool** in **Settings → Threads → Web search** and 
 
 No. X Code focuses on frontier coding agents.
 
-## Does my code go to T3 servers?
+## Does my code go to X Code servers?
 
 No. Code and prompts go directly from your machine to your chosen provider. Remote connections go directly to your machine or through a relay you run yourself.
 

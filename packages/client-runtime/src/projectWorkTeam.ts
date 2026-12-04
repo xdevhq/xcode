@@ -2,7 +2,7 @@ import type {
   ProjectTeamRecordRead,
   ProjectTeamSupervisionSummary,
   ProjectWorkTaskRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import { workStateLabel } from "./projectWork.ts";
 import { TEAM_ROLES, type TeamRole } from "./projectWorkLogic.ts";

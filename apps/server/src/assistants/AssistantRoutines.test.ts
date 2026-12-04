@@ -1,7 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Fixture digest is a pure synchronous value.
 import * as NodeCrypto from "node:crypto";
 import { assert, it } from "@effect/vitest";
-import { CommandId, MessageId, RunId, ScheduledTaskId } from "@t3tools/contracts";
+import { CommandId, MessageId, RunId, ScheduledTaskId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -94,7 +94,7 @@ it.effect(
       assert.equal((yield* routines.listFires(scope))[0]!.status, "dispatched");
       yield* sql`INSERT INTO orchestration_v2_projection_messages(message_id,thread_id,run_id) VALUES(${fire.messageId},${binding.canonicalThreadId},'actual-run')`;
       yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('actual-run',${binding.canonicalThreadId},'queued')`;
-      yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'actual-run',${scope.assistantId},7,'{}','now')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'actual-run',${scope.assistantId},7,'{}','now')`;
       let stored = (yield* routines.listFires(scope))[0]!;
       assert.equal(stored.runId, "actual-run");
       assert.equal(stored.status, "queued");

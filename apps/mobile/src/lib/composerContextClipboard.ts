@@ -9,17 +9,17 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   COMPOSER_CONTEXT_MAX_RECORDS,
   type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   decodeComposerContextClipboardHtml,
   decodeComposerContextFragment,
   encodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
+} from "@xcode/shared/composerContextClipboard";
 import {
   threadContextsOutsideEnvironment,
   threadLinkContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/shared/composerContextReferences";
+import { executeAtomQuery, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import { issuedMobileAssetUrl } from "./verifiedAssetUrl";
 import * as Option from "effect/Option";
 import { appAtomRegistry } from "../state/atom-registry";
@@ -54,7 +54,7 @@ function checkAborted(signal: AbortSignal): void {
 const nativeClipboard = () =>
   requireNativeModule<{
     writeContextClipboard: (text: string, fragment: string) => Promise<void>;
-  }>("T3ComposerEditor");
+  }>("XcodeComposerEditor");
 
 export function writeComposerContextClipboard(
   text: string,

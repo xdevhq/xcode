@@ -43,7 +43,7 @@ export const importSummary = (view: ImportView) => {
 const isImportView = (value: unknown): value is ImportView =>
   isRecord(value) && typeof value.recordingId === "string" && typeof value.state === "string";
 
-/** Opens the import dialog: upload a flow file from this device, or name one on the T3 machine. */
+/** Opens the import dialog: upload a flow file from this device, or name one on the X Code machine. */
 export function openImportDialog(app: App, options: ImportDialogOptions): void {
   injectSheetStyles();
   const { client, proxies } = app;
@@ -65,7 +65,7 @@ export function openImportDialog(app: App, options: ImportDialogOptions): void {
     "Upload from this device…",
   ) as HTMLButtonElement;
   const { destination } = client.context;
-  const machine = destination.kind === "environment" ? destination.label : "the T3 machine";
+  const machine = destination.kind === "environment" ? destination.label : "the X Code machine";
   // The host's file browser is the command palette, which mobile does not have.
   const canPickOnMachine =
     destination.kind === "environment" && client.context.platform !== "mobile";

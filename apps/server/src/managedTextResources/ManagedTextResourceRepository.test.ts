@@ -12,7 +12,7 @@ import { makeManagedTextResourceRepository } from "./ManagedTextResourceReposito
 const withRepository = async (
   run: (input: { stateDir: string; projectRoot: string }) => Promise<void>,
 ) => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-managed-text-test-"));
+  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-managed-text-test-"));
   const stateDir = NodePath.join(root, "state");
   const projectRoot = NodePath.join(root, "project");
   await NodeFSP.mkdir(projectRoot);
@@ -188,7 +188,7 @@ describe("ManagedTextResourceRepository", () => {
   it("reports a malformed project entry with its recoverable key", async () => {
     await withRepository(async ({ stateDir, projectRoot }) => {
       const repository = makeManagedTextResourceRepository(stateDir);
-      const folder = NodePath.join(projectRoot, ".t3code", "snippets");
+      const folder = NodePath.join(projectRoot, ".xcode", "snippets");
       await NodeFSP.mkdir(folder, { recursive: true });
       await NodeFSP.writeFile(NodePath.join(folder, "reply.json"), "{not json");
       const entries = await repository.listProject(projectRoot);
@@ -201,7 +201,7 @@ describe("ManagedTextResourceRepository", () => {
     await withRepository(async ({ stateDir, projectRoot }) => {
       const repository = makeManagedTextResourceRepository(stateDir);
       const listedRevision = await repository.getCatalogRevision({ projectRoot });
-      const folder = NodePath.join(projectRoot, ".t3code", "commands");
+      const folder = NodePath.join(projectRoot, ".xcode", "commands");
       await NodeFSP.mkdir(folder, { recursive: true });
       await NodeFSP.writeFile(
         NodePath.join(folder, "deploy.json"),
@@ -332,7 +332,7 @@ it.each(["override", "disable", "delete"] as const)(
         body: "Original",
       });
       const snapshot = await repository.readCatalog({ projectRoot });
-      const target = NodePath.join(projectRoot, ".t3code", "commands", "review.json");
+      const target = NodePath.join(projectRoot, ".xcode", "commands", "review.json");
       const original = JSON.parse(await NodeFSP.readFile(target, "utf8"));
       const replacement = JSON.stringify({ ...original, body: "User edit after fingerprint" });
       const readFile = NodeFSP.readFile;
@@ -638,7 +638,7 @@ it.each(["override", "delete"] as const)(
   async (operation) => {
     await withRepository(async ({ stateDir, projectRoot }) => {
       const repository = makeManagedTextResourceRepository(stateDir);
-      const directory = NodePath.join(projectRoot, ".t3code", "commands");
+      const directory = NodePath.join(projectRoot, ".xcode", "commands");
       await NodeFSP.mkdir(directory, { recursive: true });
       const target = NodePath.join(directory, "review.json");
       const bytes = Buffer.from([0xff, 0x0a]);

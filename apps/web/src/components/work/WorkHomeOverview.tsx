@@ -1,11 +1,11 @@
-import type { WorkHomeProject } from "@t3tools/client-runtime/state/work-home";
+import type { WorkHomeProject } from "@xcode/client-runtime/state/work-home";
 import type {
   EnvironmentId,
   ProjectId,
   ProjectWorkActivityTask,
   ProjectWorkAttentionItem,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ChevronRightIcon,
   CircleHelpIcon,

@@ -10,10 +10,10 @@ import {
 import { ProviderInstanceId } from "./providerInstance.ts";
 
 /**
- * MCP servers and skill switches that T3 applies to every provider session.
+ * MCP servers and skill switches that X Code applies to every provider session.
  *
- * A server here is injected into each session next to the built-in `t3-code`
- * server; T3 never writes a provider's own config files. Servers a provider
+ * A server here is injected into each session next to the built-in `xcode`
+ * server; X Code never writes a provider's own config files. Servers a provider
  * already loads from its own config keep working untouched.
  */
 
@@ -24,13 +24,13 @@ import { ProviderInstanceId } from "./providerInstance.ts";
  */
 const MCP_SERVER_NAME_PATTERN = /^[a-z][a-z0-9_-]*$/;
 const MCP_SERVER_NAME_MAX_CHARS = 48;
-/** T3's own server, which every session already gets. */
-const T3_MCP_SERVER_NAME = "t3-code";
-/** Reserved for T3's own servers. */
+/** X Code's own server, which every session already gets. */
+const XCODEAPP_MCP_SERVER_NAME = "xcode";
+/** Reserved for X Code's own servers. */
 const RESERVED_MCP_SERVER_NAMES: ReadonlySet<string> = new Set([
-  T3_MCP_SERVER_NAME,
-  "t3-code-direct",
-  "t3_catalog",
+  XCODEAPP_MCP_SERVER_NAME,
+  "xcode-direct",
+  "xcode_catalog",
 ]);
 
 export const McpServerName = TrimmedNonEmptyString.check(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityAggregateState } from "@xcode/contracts/relay";
 
 import { sanitizeRow } from "./RelayActivityAggregate.ts";
 import {
@@ -171,7 +171,7 @@ describe("alert payloads", () => {
       threadId: "",
       deepLink: "/",
     });
-    expect(apnsAlertPayload(grouped).aps["thread-id"]).toBe("t3-agent-alerts");
+    expect(apnsAlertPayload(grouped).aps["thread-id"]).toBe("xcode-agent-alerts");
   });
 
   it("fits long routing metadata and multibyte alerts within 4096 bytes", () => {
@@ -207,7 +207,7 @@ describe("FCM data", () => {
     };
     const data = fitFcmData({
       ...androidActivityData(aggregate),
-      t3_kind: "agent_activity",
+      xcode_kind: "agent_activity",
       ...androidRecipientData("r".repeat(128), "d".repeat(128)),
       updated_at: "1788780000000",
       alert_id: "a".repeat(64),

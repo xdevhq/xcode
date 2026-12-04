@@ -11,8 +11,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { resolveSpawnCommand } from "@xcode/shared/shell";
 import { processSupervisorSource } from "./processSupervisor.ts";
 import {
   OmpProtocolDecoder,
@@ -116,7 +116,7 @@ const buildConnection = Effect.fn("OmpRpc.connect")(function* (options: OmpRpcSp
       ...options.env,
       NODE_OPTIONS: undefined,
       ELECTRON_RUN_AS_NODE: "1",
-      T3_OMP_SUPERVISOR: configJson,
+      XCODEAPP_OMP_SUPERVISOR: configJson,
     };
     spawnCommand = yield* resolveSpawnCommand(
       runtime.command,
@@ -252,7 +252,7 @@ const buildConnection = Effect.fn("OmpRpc.connect")(function* (options: OmpRpcSp
   ) {
     if (pending.size >= 1024)
       return yield* new OmpRpcError({ operation: "request", detail: "too many pending requests" });
-    const id = `t3-omp-${next++}`;
+    const id = `xcode-omp-${next++}`;
     const deferred = yield* Deferred.make<unknown, OmpRpcError>();
     pending.set(id, { command: record.type, deferred });
     return yield* rawSend({ ...record, id }).pipe(
@@ -609,13 +609,19 @@ const buildConnection = Effect.fn("OmpRpc.connect")(function* (options: OmpRpcSp
       publicRecord(record)
         ? rawSend(record)
         : Effect.fail(
-            new OmpRpcError({ operation: "send", detail: "transport controls are owned by T3" }),
+            new OmpRpcError({
+              operation: "send",
+              detail: "transport controls are owned by X Code",
+            }),
           ),
     request: (record: OmpRpcRecord, timeout?: number) =>
       publicRecord(record)
         ? rawRequest(record, timeout)
         : Effect.fail(
-            new OmpRpcError({ operation: "request", detail: "transport controls are owned by T3" }),
+            new OmpRpcError({
+              operation: "request",
+              detail: "transport controls are owned by X Code",
+            }),
           ),
     events,
     exited: Deferred.await(exit),

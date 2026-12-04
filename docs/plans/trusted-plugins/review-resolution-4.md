@@ -1,6 +1,6 @@
 # Review resolution 4: replay retention
 
-Validator: Opus 5.5 (design subagent). I checked the remaining MEDIUM finding against the current `implementation-plan.md` (Task 13), the approved `design.md`, `AGENTS.md`, and resolutions 1-3. I then revised the plan in place and reread every touched section. `review-resolution.md`, `-2.md` and `-3.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-t3-worktrees-t3code-t3-ca5fe124/08eb1fbd-4cac-493a-ad8e-35178d2c4347/scratchpad/implementation-plan.before-r4.md`.
+Validator: Opus 5.5 (design subagent). I checked the remaining MEDIUM finding against the current `implementation-plan.md` (Task 13), the approved `design.md`, `AGENTS.md`, and resolutions 1-3. I then revised the plan in place and reread every touched section. `review-resolution.md`, `-2.md` and `-3.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-xcode-worktrees-xcode-xcode-ca5fe124/08eb1fbd-4cac-493a-ad8e-35178d2c4347/scratchpad/implementation-plan.before-r4.md`.
 
 No product code changed. I installed nothing, started no servers, made no commits or PRs, and spawned no subagents. This is not an approval; the primary rereviews it.
 

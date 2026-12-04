@@ -1,5 +1,5 @@
 import { dialog, type BrowserWindow, type IpcMain, type Session, type WebContents } from "electron";
-import type { DesktopRelayMediaKind } from "@t3tools/contracts";
+import type { DesktopRelayMediaKind } from "@xcode/contracts";
 import * as IpcChannels from "../ipc/channels.ts";
 import { installDesktopRelayMedia, type DesktopRelayOwner } from "./DesktopRelayMedia.ts";
 import { serveDesktopRelayPort } from "./DesktopRelayPort.ts";

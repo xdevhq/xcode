@@ -1,4 +1,4 @@
-import { SECRET_REDACTED, type ExternalNotificationDestination } from "@t3tools/contracts";
+import { SECRET_REDACTED, type ExternalNotificationDestination } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Tracer from "effect/Tracer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -45,7 +45,7 @@ export const sendExternalNotification = Effect.fn("sendExternalNotification")(fu
   );
   const request = HttpClientRequest.post(url).pipe(
     HttpClientRequest.bodyUint8Array(body, "application/json"),
-    signature ? HttpClientRequest.setHeader("X-T3-Signature", signature) : (request) => request,
+    signature ? HttpClientRequest.setHeader("X-Xcode-Signature", signature) : (request) => request,
   );
 
   // The webhook URL and signature are credentials and must stay out of HTTP telemetry.

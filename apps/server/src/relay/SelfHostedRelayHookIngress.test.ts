@@ -19,9 +19,9 @@ import {
   ScheduledTaskWebhookDeliveryId,
   WS_METHODS,
   WsRpcGroup,
-} from "@t3tools/contracts";
-import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@t3tools/contracts/selfHostedRelayHooks";
-import * as Runtime from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts";
+import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@xcode/contracts/selfHostedRelayHooks";
+import * as Runtime from "@xcode/relay-core/RelayRuntime";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
@@ -135,7 +135,7 @@ const fixture = Effect.fn("SelfHostedRelayHookTest.fixture")(function* (options?
   readonly hookTrustedProxies?: ReadonlyArray<string>;
 }) {
   const files = yield* FileSystem.FileSystem;
-  const directory = yield* files.makeTempDirectoryScoped({ prefix: "t3-hook-tls-" });
+  const directory = yield* files.makeTempDirectoryScoped({ prefix: "xcode-hook-tls-" });
   const homeDirectory = `${directory}/relay`;
   const [ingressPort, controlPort, tunnelPort, hookPort, embeddedPort] = yield* availablePorts;
   const publicOrigin = `https://localhost:${ingressPort!}`;
@@ -422,10 +422,13 @@ it.live("restores acknowledged holds through the pinned publisher with exact req
     ]) {
       assert.equal((yield* send(path, Buffer.alloc(0), "GET")).status, 404);
     }
-    assert.equal((yield* send(rawHook("unknown", "key"))).headers["x-t3-hook-outcome"], "disabled");
+    assert.equal(
+      (yield* send(rawHook("unknown", "key"))).headers["x-xcode-hook-outcome"],
+      "disabled",
+    );
     const offlineNoHold = yield* send(rawHook("rate", "key"));
     assert.equal(offlineNoHold.status, 503);
-    assert.equal(offlineNoHold.headers["x-t3-hook-outcome"], "retry");
+    assert.equal(offlineNoHold.headers["x-xcode-hook-outcome"], "retry");
 
     const protectedTarget = rawHook("signed%3ahook", "key%2b", rawQuery);
     const held = yield* send(protectedTarget);
@@ -433,7 +436,7 @@ it.live("restores acknowledged holds through the pinned publisher with exact req
     const expired = yield* send(rawHook("expired", "key"));
     for (const reply of [held, rotated, expired]) {
       assert.equal(reply.status, 202);
-      assert.equal(reply.headers["x-t3-hook-outcome"], "held");
+      assert.equal(reply.headers["x-xcode-hook-outcome"], "held");
     }
     const { deliveryId: heldId } = yield* decodeHeld(held.body);
     const { deliveryId: rotatedId } = yield* decodeHeld(rotated.body);
@@ -488,7 +491,7 @@ it.live("restores acknowledged holds through the pinned publisher with exact req
     const rate = yield* send(rawHook("rate", "key"));
     assert.equal(rate.status, 429);
     assert.equal(rate.headers["retry-after"], "17");
-    assert.equal(rate.headers["x-t3-hook-outcome"], "retry");
+    assert.equal(rate.headers["x-xcode-hook-outcome"], "retry");
     assert.equal((yield* Queue.take(attempts)).hookId, "rate");
     yield* setup.testClock.adjust("10 seconds");
     const byId = new Map([
@@ -513,7 +516,7 @@ it.live("restores acknowledged holds through the pinned publisher with exact req
     yield* Deferred.await(stalled);
     assert.equal((yield* restarted.setPolicy("stall", false, false)).status, 200);
     yield* Deferred.await(cancelled);
-    assert.equal((yield* Fiber.join(inFlight)).headers["x-t3-hook-outcome"], "disabled");
+    assert.equal((yield* Fiber.join(inFlight)).headers["x-xcode-hook-outcome"], "disabled");
     assert.equal((yield* send(rawHook("stall", "key"))).status, 404);
     yield* restarted.stop;
     yield* Effect.sync(() => {
@@ -565,7 +568,7 @@ it.live("returns explicit non-acceptance when the durable hold is full or its co
     ] as const) {
       const reply = yield* Effect.promise(() => sendHook(setup.hookPort, rawHook(id, "key")));
       assert.equal(reply.status, 503);
-      assert.equal(reply.headers["x-t3-hook-outcome"], outcome);
+      assert.equal(reply.headers["x-xcode-hook-outcome"], outcome);
       assert.equal(reply.body, encode({ outcome }));
     }
   }).pipe(Effect.provide(NodeServices.layer)),
@@ -711,7 +714,7 @@ const proveEmbeddedAdmission = Effect.fn("SelfHostedRelayHookTest.proveEmbeddedA
       );
     const direct = yield* sendDirect("direct-1", task.webhook!.path);
     assert.equal(direct.status, 202);
-    assert.equal(direct.headers.get("x-t3-hook-outcome"), "accepted");
+    assert.equal(direct.headers.get("x-xcode-hook-outcome"), "accepted");
     const hold = (eventId: string) =>
       Effect.promise(() =>
         sendHook(
@@ -724,7 +727,7 @@ const proveEmbeddedAdmission = Effect.fn("SelfHostedRelayHookTest.proveEmbeddedA
       ).pipe(
         Effect.flatMap((held) => {
           assert.equal(held.status, 202);
-          assert.equal(held.headers["x-t3-hook-outcome"], "held");
+          assert.equal(held.headers["x-xcode-hook-outcome"], "held");
           return decodeHeld(held.body);
         }),
       );
@@ -737,7 +740,7 @@ const proveEmbeddedAdmission = Effect.fn("SelfHostedRelayHookTest.proveEmbeddedA
     });
     const duplicate = yield* sendDirect("relay-1", rotation.task.webhook!.path);
     assert.equal(duplicate.status, 202);
-    assert.equal(duplicate.headers.get("x-t3-hook-outcome"), "duplicate");
+    assert.equal(duplicate.headers.get("x-xcode-hook-outcome"), "duplicate");
     yield* client[WS_METHODS.scheduledTasksSubscribe]({}).pipe(
       Stream.filter((list) =>
         list.tasks.some((entry) => entry.id === task.id && entry.runCount === 2),
@@ -857,10 +860,10 @@ it.live.each(["standalone", "embedded"] as const)(
         );
       }
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const entry = yield* Config.String("T3_TEST_SERVER_ENTRY").pipe(
+      const entry = yield* Config.String("XCODEAPP_TEST_SERVER_ENTRY").pipe(
         Config.withDefault(NodeURL.fileURLToPath(new URL("../bin.ts", import.meta.url))),
       );
-      assert.isTrue(NodePath.isAbsolute(entry), "T3_TEST_SERVER_ENTRY must be absolute");
+      assert.isTrue(NodePath.isAbsolute(entry), "XCODEAPP_TEST_SERVER_ENTRY must be absolute");
       const standalone = [
         entry,
         "relay",
@@ -888,9 +891,11 @@ it.live.each(["standalone", "embedded"] as const)(
       const child = yield* spawner.spawn(
         ChildProcess.make(process.execPath, mode === "standalone" ? standalone : embedded, {
           env: {
-            T3CODE_HOME: setup.directory,
-            T3CODE_RELAY_FORWARDING_CONFIG: setup.forwardingConfigPath,
-            ...(mode === "embedded" ? { T3CODE_RELAY_CONNECTOR_CONFIG: setup.connectorPath } : {}),
+            XCODEAPP_HOME: setup.directory,
+            XCODEAPP_RELAY_FORWARDING_CONFIG: setup.forwardingConfigPath,
+            ...(mode === "embedded"
+              ? { XCODEAPP_RELAY_CONNECTOR_CONFIG: setup.connectorPath }
+              : {}),
           },
         }),
       );
@@ -931,7 +936,7 @@ it.live.each(["standalone", "embedded"] as const)(
       const target = rawHook("unknown", "key");
       const reply = yield* Effect.promise(() => sendHook(setup.hookPort, target));
       assert.equal(reply.status, 404);
-      assert.equal(reply.headers["x-t3-hook-outcome"], "disabled");
+      assert.equal(reply.headers["x-xcode-hook-outcome"], "disabled");
       let evidence: Effect.Success<ReturnType<typeof proveEmbeddedAdmission>> | undefined;
       if (mode === "embedded") {
         yield* Deferred.await(publisherReady);
@@ -978,7 +983,7 @@ it.live("rejects permanently unsignable requests without accepting an offline ho
       sendHook(setup.hookPort, rawHook("large-proof", "token"), rawBody, "PATCH", headers),
     );
     assert.equal(result.status, 400);
-    assert.equal(result.headers["x-t3-hook-outcome"], "rejected");
+    assert.equal(result.headers["x-xcode-hook-outcome"], "rejected");
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -1040,7 +1045,7 @@ it.live(
         sendPlainHook(setup.hookPort, rawHook("proxied-hook", "token"), "hooks.relay.example"),
       );
       assert.equal(accepted.status, 202);
-      assert.equal(accepted.headers["x-t3-hook-outcome"], "held");
+      assert.equal(accepted.headers["x-xcode-hook-outcome"], "held");
 
       // Untrusted peer is closed at the TCP layer before sending any HTTP response.
       const untrusted = yield* fixture({

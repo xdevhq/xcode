@@ -1,7 +1,7 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import { resolveProviderProbeTimeoutMs } from "@xcode/provider-core/server/snapshotProbe";
 import * as NodeURL from "node:url";
 
-import type { ChatAttachment, ModelSelection, ProviderApprovalDecision } from "@t3tools/contracts";
+import type { ChatAttachment, ModelSelection, ProviderApprovalDecision } from "@xcode/contracts";
 import {
   createOpencodeClient,
   type Agent,
@@ -33,20 +33,17 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { signalProcessGroup } from "@t3tools/provider-core/server/processGroup";
-import { isWindowsCommandNotFound } from "@t3tools/provider-core/server/snapshotProbe";
+import { signalProcessGroup } from "@xcode/provider-core/server/processGroup";
+import { isWindowsCommandNotFound } from "@xcode/provider-core/server/snapshotProbe";
 import * as OpenCodeServerLedger from "./OpenCodeServerLedger.ts";
-import { collectStreamAsString } from "@t3tools/provider-core/server/snapshotProbe";
-import * as NetService from "@t3tools/shared/Net";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import {
-  DEFAULT_VARIANT_CHOICE_ID,
-  getModelSelectionStringOptionValue,
-} from "@t3tools/shared/model";
-import { parseSemver } from "@t3tools/shared/semver";
-import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { collectStreamAsString } from "@xcode/provider-core/server/snapshotProbe";
+import * as NetService from "@xcode/shared/Net";
+import { AgentScope } from "@xcode/shared/AgentScope";
+import { imageMimeTypeFromBytes } from "@xcode/shared/image";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { DEFAULT_VARIANT_CHOICE_ID, getModelSelectionStringOptionValue } from "@xcode/shared/model";
+import { parseSemver } from "@xcode/shared/semver";
+import { resolveSpawnCommand } from "@xcode/shared/shell";
 const encodeUnknownJsonStringExit = Schema.encodeUnknownExit(Schema.fromJsonString(Schema.Unknown));
 const OPENCODE_EMPTY_CONFIG_CONTENT = "{}";
 
@@ -371,7 +368,7 @@ export class OpenCodeRuntime extends Context.Service<
       client: OpencodeClient,
     ) => Effect.Effect<ReadonlyArray<OpenCodeSkill>, OpenCodeRuntimeError>;
   }
->()("@t3tools/provider-opencode/server/OpenCodeRuntime") {}
+>()("@xcode/provider-opencode/server/OpenCodeRuntime") {}
 
 export function parseServerUrlFromOutput(output: string): string | null {
   // The last element is an unfinished line; a chunk can end mid-URL.
@@ -638,7 +635,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
       shared: true,
     });
     const spawnCommand = yield* resolveCommand(launch.command, launch.args, input.environment);
-    // A server T3 starts always has a password; without a configured one it is generated and
+    // A server X Code starts always has a password; without a configured one it is generated and
     // kept in memory.
     const serverPassword =
       resolveOpenCodeServerPassword({

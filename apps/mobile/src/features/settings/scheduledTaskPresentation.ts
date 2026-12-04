@@ -1,5 +1,5 @@
-import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import type { ScheduledTask } from "@t3tools/contracts";
+import { scheduleTimeZoneLabel } from "@xcode/client-runtime/scheduled-task-time-zone";
+import type { ScheduledTask } from "@xcode/contracts";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";

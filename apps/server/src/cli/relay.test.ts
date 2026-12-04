@@ -6,7 +6,7 @@ import {
   SelfHostedRelayPairingCredential,
   SelfHostedRelayRuntimeStatus,
   SelfHostedRelaySessionCredential,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -48,7 +48,7 @@ const spawn = Effect.fn("RelayCliTest.spawn")(function* (
         ...args,
       ],
       {
-        env: { T3CODE_HOME: environmentHome },
+        env: { XCODEAPP_HOME: environmentHome },
         ...(stdin === undefined ? {} : { stdin: Stream.make(new TextEncoder().encode(stdin)) }),
       },
     ),
@@ -104,11 +104,11 @@ const withServer = Effect.fn("RelayCliTest.withServer")(function* (
   return (yield* Fiber.join(logs)).join("\n");
 });
 
-it.live("requires an explicit relay home even when T3CODE_HOME is set", () =>
+it.live("requires an explicit relay home even when XCODEAPP_HOME is set", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-cli-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-cli-" });
     const environmentHome = path.join(root, "environment");
     const result = yield* run(environmentHome, ["relay", "serve"]);
     assert.notEqual(Number(result.exitCode), 0);
@@ -121,7 +121,7 @@ it.live("dispatches relay serve with leading global flags without importing the 
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-dispatch-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-dispatch-" });
     const environmentHome = path.join(root, "environment");
     const failFullCliImport = `
       import { registerHooks } from 'node:module';
@@ -179,7 +179,7 @@ it.live.each(["bootstrap-owner", "recover-owner"])(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-output-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-output-" });
       const environmentHome = path.join(root, "environment");
       const relayHome = path.join(root, "relay");
       const failStdout = `
@@ -208,7 +208,7 @@ it.live.each(["bootstrap-owner", "recover-owner"])(
         failStdout,
       );
       assert.notEqual(Number(result.exitCode), 0);
-      assert.isFalse(/Private output:|t3-session-1\./.test(result.stderr));
+      assert.isFalse(/Private output:|xcode-session-1\./.test(result.stderr));
       assert.include(result.stderr, "Could not write the owner credential to stdout.");
       assert.equal(result.stdout, "");
     }).pipe(Effect.provide(NodeServices.layer)),
@@ -218,7 +218,7 @@ it.live("serves scoped management, shuts down, and recovers in a relay-only home
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-lifecycle-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-lifecycle-" });
     const environmentHome = path.join(root, "environment");
     const relayHome = path.join(root, "relay");
     yield* fs.makeDirectory(relayHome, { mode: 0o700 });
@@ -366,7 +366,7 @@ it.live("serves scoped management, shuts down, and recovers in a relay-only home
       assert.equal((await request(environmentRoute, owner.credential, "DELETE")).status, 204);
     });
     assert.include(served, "ready");
-    assert.notMatch(served, /t3-(?:session|pairing)-1\./);
+    assert.notMatch(served, /xcode-(?:session|pairing)-1\./);
     assert.notInclude(served, "Workspace");
 
     const recovery = yield* run(environmentHome, [
@@ -408,7 +408,7 @@ it.live("provisions and retires origins in an isolated authority under the relay
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-origin-cli-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-origin-cli-" });
     const environmentHome = path.join(root, "environment");
     const relayHome = path.join(root, "relay");
     const authorityDirectory = `${relayHome}.origins`;
@@ -420,7 +420,7 @@ it.live("provisions and retires origins in an isolated authority under the relay
     const expectSuccess = (result: { exitCode: unknown; stderr: string; stdout: string }) => {
       assert.equal(Number(result.exitCode), 0, result.stderr);
       assert.equal(result.stdout, "");
-      assert.notMatch(result.stderr, /t3-(?:session|pairing)-1\./);
+      assert.notMatch(result.stderr, /xcode-(?:session|pairing)-1\./);
     };
 
     assert.notEqual(Number((yield* command("register", ...operands)).exitCode), 0);
@@ -431,7 +431,7 @@ it.live("provisions and retires origins in an isolated authority under the relay
     expectSuccess(yield* command("register", ...operands));
 
     const { RelayRuntime, relayRuntimeLayer } = yield* Effect.promise(
-      () => import("@t3tools/relay-core/RelayRuntime"),
+      () => import("@xcode/relay-core/RelayRuntime"),
     );
     yield* RelayRuntime.pipe(
       Effect.andThen(command("retire", ...operands)),
@@ -473,7 +473,7 @@ it.live("moves, backs up and recovers a relay home with passphrases kept off arg
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-move-cli-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-move-cli-" });
     const environmentHome = path.join(root, "environment");
     const source = path.join(root, "embedded");
     const destination = path.join(root, "standalone");
@@ -491,10 +491,10 @@ it.live("moves, backs up and recovers a relay home with passphrases kept off arg
     });
 
     const owner = decodeOwner(yield* ok(["bootstrap-owner", "--home-dir", source]));
-    const backup = path.join(root, "backup.t3relay");
+    const backup = path.join(root, "backup.xcoderelay");
     yield* ok(["export", "--home-dir", source, "--out", backup], passphrase);
 
-    const archive = path.join(root, "move.t3relay");
+    const archive = path.join(root, "move.xcoderelay");
     const began = JSON.parse(
       yield* ok([
         "move",

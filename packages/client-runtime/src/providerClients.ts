@@ -4,17 +4,17 @@ import {
   CodexSettings,
   isProviderDriverKind,
   ProviderDriverKind,
-} from "@t3tools/contracts";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
-import { modelShortName } from "@t3tools/provider-core/modelShortName";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { ompClient } from "@t3tools/provider-omp/client";
-import { piClient } from "@t3tools/provider-pi/client";
+} from "@xcode/contracts";
+import { acpRegistryClient } from "@xcode/provider-acp-registry/client";
+import { makeProviderClientRegistry, type ProviderIcon } from "@xcode/provider-core/client";
+import { modelShortName } from "@xcode/provider-core/modelShortName";
+import { cursorClient } from "@xcode/provider-cursor/client";
+import { fxClient } from "@xcode/provider-fx/client";
+import { kiroClient } from "@xcode/provider-kiro/client";
+import { museClient } from "@xcode/provider-muse/client";
+import { openCodeClient } from "@xcode/provider-opencode/client";
+import { ompClient } from "@xcode/provider-omp/client";
+import { piClient } from "@xcode/provider-pi/client";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
 export const openRouterIcon: ProviderIcon = {

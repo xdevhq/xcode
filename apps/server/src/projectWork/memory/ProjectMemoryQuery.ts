@@ -9,7 +9,7 @@ import {
   ProjectMemorySource,
   MemoryGrant,
   type ProjectTeamMemorySourceSelector,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -47,7 +47,7 @@ export class ProjectMemoryQuery extends Context.Service<
       principal: ProjectWorkPrincipal,
     ) => Effect.Effect<ProjectWorkWriteResult, ProjectWorkRpcError>;
   }
->()("t3/projectWork/memory/ProjectMemoryQuery") {}
+>()("xcode/projectWork/memory/ProjectMemoryQuery") {}
 type MemoryWrite = Extract<
   ProjectWorkWriteIntent,
   {
@@ -83,7 +83,7 @@ const make = Effect.gen(function* () {
   ) {
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${scope.environmentId} AND owner_kind=${selector.owner.kind} AND owner_id=${ownerId(selector.owner)} AND owner_revision=${selector.ownerRevision} AND source_revision=${selector.sourceRevision} AND generation=${selector.sourceGeneration} AND content_hash=${selector.contentHash} AND json_extract(payload_json,'$.recordId')=${selector.sourceRecordId} AND json_extract(payload_json,'$.revision')=${selector.expectedSourceRecordRevision} AND status='current' LIMIT 1`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${scope.environmentId} AND owner_kind=${selector.owner.kind} AND owner_id=${ownerId(selector.owner)} AND owner_revision=${selector.ownerRevision} AND source_revision=${selector.sourceRevision} AND generation=${selector.sourceGeneration} AND content_hash=${selector.contentHash} AND json_extract(payload_json,'$.recordId')=${selector.sourceRecordId} AND json_extract(payload_json,'$.revision')=${selector.expectedSourceRecordRevision} AND status='current' LIMIT 1`;
     if (rows[0] === undefined) return yield* new ProjectMemoryError({ reason: "stale" });
     const source = yield* decodeSource(rows[0].payload_json);
     const hits = yield* memory.hydrateCurrentHits({
@@ -122,8 +122,8 @@ const make = Effect.gen(function* () {
       source_start: number;
       source_end: number;
     }>`
-      SELECT json_array(o.operation_key,o.observation_key) AS id,o.* FROM t3_workflow_v2_memory_observations o
-      JOIN t3_workflow_v2_memory_sources s ON s.environment_id=o.environment_id AND s.owner_kind=o.owner_kind AND s.owner_id=o.owner_id AND s.owner_revision=o.owner_revision AND s.source_id=o.source_id AND s.source_revision=o.source_revision AND s.generation=o.generation AND s.content_hash=o.content_hash
+      SELECT json_array(o.operation_key,o.observation_key) AS id,o.* FROM xcode_workflow_v2_memory_observations o
+      JOIN xcode_workflow_v2_memory_sources s ON s.environment_id=o.environment_id AND s.owner_kind=o.owner_kind AND s.owner_id=o.owner_id AND s.owner_revision=o.owner_revision AND s.source_id=o.source_id AND s.source_revision=o.source_revision AND s.generation=o.generation AND s.content_hash=o.content_hash
       WHERE o.environment_id=${scope.environmentId} AND o.owner_kind='project' AND o.owner_id=${ownerId(scope.owner)} AND o.owner_revision=${scope.ownerRevision} AND o.status='current' AND s.status='current' AND s.task_id=${taskId}
       AND (${exact ? 1 : 0}=1 AND json_array(o.operation_key,o.observation_key)=${cursor} OR ${exact ? 1 : 0}=0 AND json_array(o.operation_key,o.observation_key)>${cursor})
       ORDER BY id LIMIT ${limit}`;
@@ -246,7 +246,7 @@ const make = Effect.gen(function* () {
       if (input.operation === "memory-shared-sources") {
         const grants = yield* sql<{
           payload_json: string;
-        }>`SELECT payload_json FROM t3_workflow_v2_memory_grants WHERE environment_id=${env} AND recipient_kind='project' AND recipient_id=${input.projectId} AND recipient_revision=0 AND revoked_at IS NULL AND id > ${input.cursor ?? ""} ORDER BY id LIMIT ${Math.min(32, input.limit ?? 32)}`;
+        }>`SELECT payload_json FROM xcode_workflow_v2_memory_grants WHERE environment_id=${env} AND recipient_kind='project' AND recipient_id=${input.projectId} AND recipient_revision=0 AND revoked_at IS NULL AND id > ${input.cursor ?? ""} ORDER BY id LIMIT ${Math.min(32, input.limit ?? 32)}`;
         const items: {
           owner: ProjectTeamMemorySourceSelector["owner"];
           selection: ProjectTeamMemorySourceSelector;
@@ -255,7 +255,7 @@ const make = Effect.gen(function* () {
           const grant = yield* decodeGrant(row.payload_json);
           const sources = yield* sql<{
             payload_json: string;
-          }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${env} AND owner_kind=${grant.source.owner.kind} AND owner_id=${grant.source.owner.kind === "project" ? grant.source.owner.projectId : grant.source.owner.assistantId} AND owner_revision=${grant.ownerRevision} AND source_id=${grant.source.sourceId} AND source_revision=${grant.source.sourceRevision} AND status='current' LIMIT 1`;
+          }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${env} AND owner_kind=${grant.source.owner.kind} AND owner_id=${grant.source.owner.kind === "project" ? grant.source.owner.projectId : grant.source.owner.assistantId} AND owner_revision=${grant.ownerRevision} AND source_id=${grant.source.sourceId} AND source_revision=${grant.source.sourceRevision} AND status='current' LIMIT 1`;
           if (sources[0] === undefined) continue;
           const source = yield* decodeSource(sources[0].payload_json);
           const hit = sourceTuple(
@@ -549,7 +549,7 @@ const make = Effect.gen(function* () {
             };
             const sourceRows = yield* sql<{
               payload_json: string;
-            }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND owner_revision=${input.ownerRevision} AND source_revision=${input.sourceRevision} AND generation=${input.sourceGeneration} AND content_hash=${input.contentHash} AND json_extract(payload_json,'$.recordId')=${input.sourceRecordId} AND json_extract(payload_json,'$.revision')=${input.expectedSourceRecordRevision} AND status='current' LIMIT 1`;
+            }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND owner_revision=${input.ownerRevision} AND source_revision=${input.sourceRevision} AND generation=${input.sourceGeneration} AND content_hash=${input.contentHash} AND json_extract(payload_json,'$.recordId')=${input.sourceRecordId} AND json_extract(payload_json,'$.revision')=${input.expectedSourceRecordRevision} AND status='current' LIMIT 1`;
             const source =
               sourceRows[0] === undefined
                 ? undefined
@@ -562,7 +562,7 @@ const make = Effect.gen(function* () {
             yield* memory.applyCurrent(
               sourceTuple(scope, source),
               () =>
-                sql`UPDATE t3_workflow_v2_memory_grants SET revoked_at=${now} WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND source_id=${source.sourceId} AND source_revision=${source.sourceRevision} AND revoked_at IS NULL`,
+                sql`UPDATE xcode_workflow_v2_memory_grants SET revoked_at=${now} WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND source_id=${source.sourceId} AND source_revision=${source.sourceRevision} AND revoked_at IS NULL`,
             );
             for (const recipient of input.recipients)
               yield* memory.grant({
@@ -577,7 +577,7 @@ const make = Effect.gen(function* () {
                 recipientRevision: recipient.revision,
               });
             const updated = { ...source, revision: source.revision + 1, updatedAt: now };
-            yield* sql`UPDATE t3_workflow_v2_memory_sources SET payload_json=${yield* encodeSource(updated)} WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND source_id=${source.sourceId} AND source_revision=${source.sourceRevision} AND generation=${source.generation}`;
+            yield* sql`UPDATE xcode_workflow_v2_memory_sources SET payload_json=${yield* encodeSource(updated)} WHERE environment_id=${env} AND owner_kind='project' AND owner_id=${input.projectId} AND source_id=${source.sourceId} AND source_revision=${source.sourceRevision} AND generation=${source.generation}`;
           }),
         projectWorkCommandFingerprint(input),
       );

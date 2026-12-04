@@ -1,7 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Generate opaque relay secrets and hash them at the Node credential boundary.
 import * as NodeCrypto from "node:crypto";
 
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import {
   SelfHostedRelayDeviceEntitlement,
   type SelfHostedRelayDeviceId,
@@ -22,19 +22,19 @@ import {
   type SelfHostedRelayRuntimeStatus,
   type SelfHostedRelaySessionCredential,
   SelfHostedRelaySetDeviceEntitlementInput,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import type {
   SelfHostedRelayDeviceSummary,
   SelfHostedRelayGrantSummary,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
+} from "@xcode/contracts/selfHostedRelayAdmin";
 import {
   SelfHostedRelayRegisterLiveActivityInput,
   type SelfHostedRelayRegisterLiveActivityResult,
-} from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayPush";
 import {
   SelfHostedRelayHookTarget as RelayHookTarget,
   SelfHostedRelayHookPolicy as RelayHookPolicy,
-} from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts/selfHostedRelayHooks";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -268,7 +268,7 @@ export class RelayRuntime extends Context.Service<
       environmentId: EnvironmentId,
     ) => Effect.Effect<AbortSignal, OperationError, Scope.Scope>;
   }
->()("@t3tools/relay-core/RelayRuntime") {}
+>()("@xcode/relay-core/RelayRuntime") {}
 
 const hash = (credential: string) =>
   NodeCrypto.createHash("sha256").update(credential).digest("hex");
@@ -276,7 +276,7 @@ const credentialPrefix = (
   kind: "session" | "pairing",
   relayId: SelfHostedRelayId,
   generation: number,
-) => `t3-${kind}-1.${relayId}.${generation}.`;
+) => `xcode-${kind}-1.${relayId}.${generation}.`;
 const createCredential = (
   kind: "session" | "pairing",
   relayId: SelfHostedRelayId,

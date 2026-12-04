@@ -18,7 +18,7 @@ import {
   type ProjectWorkTaskId,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { isReasoningSelect, selectableProviderOptionChoices } from "./modelTraits.ts";
 import {
   projectWorkSelectionIsCurrent,

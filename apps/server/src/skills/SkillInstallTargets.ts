@@ -4,4 +4,4 @@ export {
   verifyExternalOpenCodeInstallTargets,
   type SkillInstallTarget,
   type SkillInstallTargetId,
-} from "@t3tools/provider-core/server/driver";
+} from "@xcode/provider-core/server/driver";

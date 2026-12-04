@@ -1,7 +1,7 @@
 import type {
   ManagedTextResourceContentGetResult,
   ManagedTextResourceSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   EnvironmentId,
   ManagedSkillId,
@@ -15,7 +15,7 @@ import {
   ManagedTextResourceId,
   ManagedTextResourceKey,
   ManagedTextResourceRevision,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -291,7 +291,7 @@ const skillContent = {
     scope: "project",
     scopeId: "project-1",
     origin: "created",
-    ownership: "t3",
+    ownership: "xcode",
     revision: managedSkill.revision,
   },
   content: { key: managedSkill.key, name: "Review", body: "Check every changed file.\n" },

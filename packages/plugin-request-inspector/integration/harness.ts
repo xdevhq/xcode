@@ -9,13 +9,13 @@ import * as NodePath from "node:path";
 import * as NodeTls from "node:tls";
 import * as NodeURL from "node:url";
 
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
-import { packPlugin } from "@t3tools/plugin-sdk/pack";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
+import { packPlugin } from "@xcode/plugin-sdk/pack";
 import {
   extractPluginArchive,
   type PackedBackend,
   startPackedBackend,
-} from "@t3tools/plugin-sdk/testing";
+} from "@xcode/plugin-sdk/testing";
 
 import {
   makeMitm,
@@ -140,7 +140,7 @@ export interface PackedInspector extends AsyncDisposable {
  */
 export async function openPackedInspector(): Promise<PackedInspector> {
   const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "inspector-integration-"));
-  const archive = NodePath.join(root, "request-inspector.t3plugin");
+  const archive = NodePath.join(root, "request-inspector.xcodeplugin");
   const extractedDir = NodePath.join(root, "extracted");
   const dataDir = NodePath.join(root, "data");
   const binDir = NodePath.join(root, "bin");
@@ -302,9 +302,9 @@ import asyncio, json, os
 class HelloOnly:
     async def running(self):
         _, writer = await asyncio.open_connection(
-            "127.0.0.1", int(os.environ["T3_INSPECTOR_CONTROL_PORT"])
+            "127.0.0.1", int(os.environ["XCODEAPP_INSPECTOR_CONTROL_PORT"])
         )
-        token = os.environ["T3_INSPECTOR_CONTROL_TOKEN"]
+        token = os.environ["XCODEAPP_INSPECTOR_CONTROL_TOKEN"]
         writer.write(json.dumps({"type": "hello", "token": token}).encode() + b"\\n")
         await writer.drain()
         self.writer = writer
@@ -380,7 +380,7 @@ export function addonMatchHost(
       "-c",
       [
         "import importlib.util, json, sys",
-        "spec = importlib.util.spec_from_file_location('t3_addon', sys.argv[1])",
+        "spec = importlib.util.spec_from_file_location('xcode_addon', sys.argv[1])",
         "addon = importlib.util.module_from_spec(spec)",
         "spec.loader.exec_module(addon)",
         "cases = json.load(sys.stdin)",

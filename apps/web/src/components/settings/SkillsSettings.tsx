@@ -1,6 +1,6 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { sessionSkillDeliveryLabel } from "@t3tools/client-runtime/skills";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { sessionSkillDeliveryLabel } from "@xcode/client-runtime/skills";
+import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
 import {
   ManagedSkillKey,
   type ManagedSkillContentDraft,
@@ -13,14 +13,14 @@ import {
   type SkillManagedCatalogSummary,
   type SkillNativeCatalogSummary,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import {
   executeAtomQuery,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import { useContext, useEffect, useRef, useState } from "react";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -53,7 +53,7 @@ import {
 import {
   describeResourceFailure,
   resourceEditorConflict,
-} from "@t3tools/client-runtime/resource-actions";
+} from "@xcode/client-runtime/resource-actions";
 import {
   resourceCatalogInput,
   matchesResourceQuery,
@@ -658,7 +658,7 @@ function SkillEditorForm({
 
   const registry = useContext(RegistryContext);
   const reloadRequestRef = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmount guard that invalidates pending catalog reloads once the editor is gone
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- unmount guard that invalidates pending catalog reloads once the editor is gone
   useEffect(
     () => () => {
       reloadRequestRef.current++;

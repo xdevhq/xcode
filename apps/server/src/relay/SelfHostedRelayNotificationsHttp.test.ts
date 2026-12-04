@@ -5,11 +5,11 @@ import * as NodePath from "node:path";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, SECRET_REDACTED } from "@t3tools/contracts";
-import { RelayActivity } from "@t3tools/relay-core/RelayActivity";
-import * as RelayDiagnostics from "@t3tools/relay-core/RelayDiagnostics";
-import * as RelayNotifications from "@t3tools/relay-core/RelayNotifications";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId, SECRET_REDACTED } from "@xcode/contracts";
+import { RelayActivity } from "@xcode/relay-core/RelayActivity";
+import * as RelayDiagnostics from "@xcode/relay-core/RelayDiagnostics";
+import * as RelayNotifications from "@xcode/relay-core/RelayNotifications";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http";
@@ -32,7 +32,9 @@ const destination = {
 
 const setup = Effect.fn("SelfHostedRelayNotificationsHttpTest.setup")(function* () {
   const homeDirectory = yield* Effect.acquireRelease(
-    Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-notify-http-"))),
+    Effect.promise(() =>
+      NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-notify-http-")),
+    ),
     (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
   );
   const services = RelayNotifications.layer.pipe(

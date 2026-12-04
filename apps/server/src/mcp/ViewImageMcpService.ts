@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -35,7 +35,7 @@ export class ViewImageMcpService extends Context.Service<
       input: ViewImageInput,
     ) => Effect.Effect<{ readonly description: string }, OrchestratorMcpFailure>;
   }
->()("t3/mcp/ViewImageMcpService") {}
+>()("xcode/mcp/ViewImageMcpService") {}
 
 const refuse = (message: string) =>
   new OrchestratorMcpFailure({ code: "invalid_request", message });

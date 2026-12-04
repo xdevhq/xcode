@@ -1,16 +1,16 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
-import type { AssetResource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { readFilePreviewResponse } from "@t3tools/client-runtime/file-preview";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+import { thrownErrorMessage } from "@xcode/client-runtime/errors";
+import { filePreviewDelimiter } from "@xcode/shared/delimitedPreview";
+import type { AssetResource, EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
+import { formatAttachmentSize } from "@xcode/client-runtime/state/attachments";
+import { readFilePreviewResponse } from "@xcode/client-runtime/file-preview";
+import { settlePromise } from "@xcode/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import {
   filePreviewKind,
   officePreviewKind,
   FILE_TEXT_PREVIEW_MAX_BYTES,
-} from "@t3tools/shared/filePreview";
+} from "@xcode/shared/filePreview";
 import {
   ChevronRightIcon,
   DownloadIcon,
@@ -40,7 +40,7 @@ import {
   readVerifiedPreviewAsset,
 } from "~/browser/readVerifiedPreviewAsset";
 import ChatMarkdown from "~/components/ChatMarkdown";
-import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
+import { maskMarkdownFrontmatter } from "@xcode/shared/markdownFrontmatter";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { toastManager } from "~/components/ui/toast";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -200,7 +200,7 @@ export function AttachmentFilePreview(props: {
   const [contentError, setContentError] = useState<string | null>(null);
   const copyContents = useRef<(() => Promise<string>) | null>(null);
   const authorizedAt = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- authorizes a remote attachment URL from the server and ignores the result after cleanup
   useEffect(() => {
     if (props.file) return;
     const controller = new AbortController();
@@ -257,7 +257,7 @@ export function AttachmentFilePreview(props: {
   const file = props.file ?? verifiedFile;
   const verifiedLocal = props.verifiedLocal === true || (!props.file && verifiedFile !== null);
   const verified = file === null && remoteSource !== null && "verified" in remoteSource;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates and releases an object URL for local bytes
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- creates and releases an object URL for local bytes
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -278,7 +278,7 @@ export function AttachmentFilePreview(props: {
       (props.sizeBytes === 0 && (!resource || resource._tag === "attachment")));
   const needsText =
     kind === "text" || kind === "markdown" || kind === "mermaid" || (kind === "html" && !rendered);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the file's text from its URL or Blob stream and aborts the request on cleanup
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- fetches the file's text from its URL or Blob stream and aborts the request on cleanup
   useEffect(() => {
     if (!needsText || streamsText || !url) return;
     const controller = new AbortController();

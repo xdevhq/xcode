@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AuthOrchestrationReadScope, EnvironmentId, RunId } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, EnvironmentId, RunId } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -19,7 +19,7 @@ it.effect(
         ["c", "failed"],
       ])
         yield* seedRun(scope, id!, status!);
-      yield* sql`INSERT INTO t3_workflow_v2_assistant_routine_fires(fire_key,task_id,environment_id,assistant_id,thread_id,configuration_revision,trigger_kind,trigger_identity,command_id,message_id,started_at,dispatched,prompt_hash) VALUES('fire','task',${environmentId},${scope.assistantId},${scope.binding.canonicalThreadId},0,'manual','trigger','dispatch-only','dispatch-message','2026-10-22T00:00:00.000Z',1,'hash')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_assistant_routine_fires(fire_key,task_id,environment_id,assistant_id,thread_id,configuration_revision,trigger_kind,trigger_identity,command_id,message_id,started_at,dispatched,prompt_hash) VALUES('fire','task',${environmentId},${scope.assistantId},${scope.binding.canonicalThreadId},0,'manual','trigger','dispatch-only','dispatch-message','2026-10-22T00:00:00.000Z',1,'hash')`;
       const first = yield* activity.list({ ...scope, limit: 2 }, sessionId);
       assert.deepEqual(
         first.runs.map((run) => [run.runId, run.status]),
@@ -102,7 +102,7 @@ it.effect("scopes coincident IDs to their exact project and uses the owner pagin
     const { activity, scope, sql } = yield* setup();
     yield* seedRun(scope, "owned", "running");
     yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES('other-thread','other-project')`;
-    yield* sql`INSERT INTO t3_workflow_v2_assistants SELECT 'other-environment',assistant_id,'other-project','other-thread',owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,create_command_id,payload_json FROM t3_workflow_v2_assistants WHERE environment_id=${environmentId}`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistants SELECT 'other-environment',assistant_id,'other-project','other-thread',owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,create_command_id,payload_json FROM xcode_workflow_v2_assistants WHERE environment_id=${environmentId}`;
     yield* seedRun(
       { ...scope, binding: { canonicalThreadId: "other-thread" } },
       "foreign",
@@ -114,7 +114,7 @@ it.effect("scopes coincident IDs to their exact project and uses the owner pagin
     );
     const plan = yield* sql<{
       detail: string;
-    }>`EXPLAIN QUERY PLAN SELECT run_id FROM t3_workflow_v2_assistant_admissions WHERE assistant_id=${scope.assistantId} AND created_at<='2026-10-21T10:00:00.000Z' ORDER BY created_at DESC,run_id DESC LIMIT 2`;
+    }>`EXPLAIN QUERY PLAN SELECT run_id FROM xcode_workflow_v2_assistant_admissions WHERE assistant_id=${scope.assistantId} AND created_at<='2026-10-21T10:00:00.000Z' ORDER BY created_at DESC,run_id DESC LIMIT 2`;
     assert.isTrue(plan.some((row) => row.detail.includes("assistant_admission_owner_idx")));
     const commandPlan = yield* sql<{
       detail: string;

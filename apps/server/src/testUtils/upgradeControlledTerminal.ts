@@ -2,8 +2,8 @@
 import * as NodePath from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodePlatformPath from "@effect/platform-node/NodePath";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

@@ -1,9 +1,9 @@
 import "~/index.css";
 
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { PluginAttachRequest } from "@t3tools/client-runtime/plugins/bridge";
-import { EnvironmentId, PluginId, ThreadId } from "@t3tools/contracts";
-import { formatComposerContextHref } from "@t3tools/shared/composerContextReferences";
+import { scopedThreadKey } from "@xcode/client-runtime/environment";
+import type { PluginAttachRequest } from "@xcode/client-runtime/plugins/bridge";
+import { EnvironmentId, PluginId, ThreadId } from "@xcode/contracts";
+import { formatComposerContextHref } from "@xcode/shared/composerContextReferences";
 import { useState } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";

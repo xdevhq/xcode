@@ -8,9 +8,6 @@ import * as Jwt from "effect/jose/Jwt";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-export const RELAY_HOOK_DELIVERY_TYP = "t3-relay-hook-delivery+jwt";
-export const RELAY_HOOK_DELIVERY_HEADER = "x-t3-relay-delivery";
-
 export class RelayJwtError extends Schema.TaggedError<RelayJwtError>()("RelayJwtError", {
   operation: Schema.Literals(["sign", "verify", "decode"]),
   typ: Schema.optional(Schema.String),
@@ -36,10 +33,6 @@ export class RelayJwtError extends Schema.TaggedError<RelayJwtError>()("RelayJwt
 }
 
 export type RelayJwtClaims = Readonly<Record<string, Schema.Json>>;
-
-export function normalizeRelayIssuer(value: string): string {
-  return value.trim().replace(/\/+$/gu, "");
-}
 
 /** Reads claims without verifying them. Never authorize on the result. */
 export const decodeRelayJwt = Effect.fn("relayJwt.decode")(function* (

@@ -26,7 +26,7 @@ describe("adf", () => {
   it("writes markdown as a Jira document and reads it back unchanged", () => {
     const document = markdownToAdf(MARKDOWN);
     expect(adfToMarkdown(document)).toBe(MARKDOWN);
-    // https://github.com/pingdotgg/t3code/pull/38003#issuecomment-7101618257
+    // https://github.com/northwind/xcode/pull/38003#issuecomment-7101618257
     expect(document.content?.find((node) => node.type === "taskList")?.content).toMatchObject([
       { type: "taskItem", attrs: { state: "DONE" }, content: [{ text: "shipped" }] },
       { type: "taskItem", attrs: { state: "TODO" }, content: [{ text: "review" }] },
@@ -87,7 +87,7 @@ describe("adf", () => {
     ]);
   });
 
-  // https://github.com/pingdotgg/t3code/pull/38003#discussion_r4717362382
+  // https://github.com/northwind/xcode/pull/38003#discussion_r4717362382
   it("keeps edge spaces outside marks and table cells it cannot rewrite", () => {
     const text = (value: string, marks?: ReadonlyArray<{ type: string }>) => ({
       type: "text",
@@ -135,7 +135,7 @@ describe("adf", () => {
   it("reads what markdown cannot say as text and reports it as unwritable", () => {
     const text = (value: string) => ({ type: "text", text: value });
     const paragraph = (value: string) => ({ type: "paragraph", content: [text(value)] });
-    const mention = { type: "mention", attrs: { id: "1", text: "@Theo" } };
+    const mention = { type: "mention", attrs: { id: "1", text: "@Riley" } };
     const card = { type: "inlineCard", attrs: { url: "https://acme.atlassian.net/browse/ENG-1" } };
     const status = { type: "status", attrs: { text: "In Progress", color: "blue" } };
     const emoji = { type: "emoji", attrs: { shortName: ":tada:", text: "🎉" } };
@@ -179,7 +179,7 @@ describe("adf", () => {
     };
     expect(adfToMarkdown(document)).toBe(
       [
-        "@Theo see https://acme.atlassian.net/browse/ENG-1 is In Progress 🎉 today",
+        "@Riley see https://acme.atlassian.net/browse/ENG-1 is In Progress 🎉 today",
         "| Both |  |\n| --- | --- |\n| 1 | 2 |",
         "_(attachment, open in Jira to view)_",
       ].join("\n\n"),

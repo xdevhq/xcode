@@ -8,7 +8,7 @@ import {
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
   type ScopedThreadRef,
   THREAD_JUMP_KEYBINDING_COMMANDS,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   type FilePreviewScroll,
   filePreviewRestoreScrollMessage,
@@ -24,13 +24,13 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderKeyDown,
   readHtmlRenderLinkRequest,
-} from "@t3tools/shared/htmlRender";
+} from "@xcode/shared/htmlRender";
 import {
   isMacPlatform,
   matchesKeybindingShortcut,
   normalizeEventKey,
-} from "@t3tools/shared/keybindings";
-import { verifiedDocumentCsp } from "@t3tools/shared/verifiedDocumentCsp";
+} from "@xcode/shared/keybindings";
+import { verifiedDocumentCsp } from "@xcode/shared/verifiedDocumentCsp";
 import {
   lazy,
   type ReactNode,
@@ -234,7 +234,7 @@ export function OfflineHtmlFile(props: { readonly file: Blob; readonly title: st
   const gt = useGT();
   const [source, setSource] = useState<{ file: Blob; html: string | null } | null>(null);
   const { file } = props;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the local Blob and ignores results from an obsolete file
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- reads the local Blob and ignores results from an obsolete file
   useEffect(() => {
     let disposed = false;
     void file
@@ -333,13 +333,13 @@ function FileDocument(props: {
       reveal(next);
     }
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for the frames' scroll reports
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- listens for the frames' scroll reports
   useEffect(() => {
     const onMessage = (event: MessageEvent) => onFrameMessage(event);
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- swaps in a revision whose load event never arrives
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- swaps in a revision whose load event never arrives
   useEffect(() => {
     if (next === null) return;
     const timer = setTimeout(() => setFrames(showRevision(next)), FILE_DOCUMENT_SWAP_TIMEOUT_MS);
@@ -426,7 +426,7 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
   const postTheme = () => {
     frameRef.current?.contentWindow?.postMessage(htmlRenderThemeMessage(theme), "*");
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts the current theme to the sandboxed iframe's window
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- posts the current theme to the sandboxed iframe's window
   useEffect(postTheme, [theme]);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const environmentKeybindings = useAtomValue(
@@ -461,7 +461,7 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
       "*",
     );
   };
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- posts allowed and blocked shortcuts to the sandboxed iframe's window
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- posts allowed and blocked shortcuts to the sandboxed iframe's window
   useEffect(postShortcuts, [blocked, shortcuts]);
   // Pages can forge key/code pairs; reject pairs matching other bindings and require named keys to match the
   // shortcut.
@@ -504,7 +504,7 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
     void openLink(url, { event: modifiers }).catch((cause: unknown) => console.error(cause));
   });
   const { onFullscreenChange } = props;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports fullscreen to the parent while the image viewer is open, and clears it on unmount
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- reports fullscreen to the parent while the image viewer is open, and clears it on unmount
   useEffect(() => {
     if (expandedImage === null) return;
     onFullscreenChange?.(true);
@@ -541,7 +541,7 @@ function InlineHtmlRenderDocument(props: Parameters<typeof HtmlRenderDocument>[0
     }
   });
   // Attach at commit because a fast page may post its initial height before passive effects run.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches a window message listener for the iframe at commit, before its first height post
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- attaches a window message listener for the iframe at commit, before its first height post
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (frame === null) return;

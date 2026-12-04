@@ -16,13 +16,13 @@ async function connectToFakeHost(options: { readonly failAppend?: number } = {})
     postMessage: (message: { id: number; method: string; params: Record<string, unknown> }) => {
       sent.push({ method: message.method, params: message.params });
       let reply: Record<string, unknown>;
-      if (message.method === "t3/initialize") {
+      if (message.method === "xcode/initialize") {
         reply = { result: { apiVersion: "1.1", hostContext: { apiVersion: "1.1" } } };
-      } else if (message.method === "t3/file.save.begin") {
+      } else if (message.method === "xcode/file.save.begin") {
         reply = { result: { saveId: "save-0" } };
-      } else if (message.method === "t3/file.save.append" && ++appends === options.failAppend) {
+      } else if (message.method === "xcode/file.save.append" && ++appends === options.failAppend) {
         reply = { error: { code: -32000, message: "Disk full." } };
-      } else if (message.method === "t3/file.save.commit") {
+      } else if (message.method === "xcode/file.save.commit") {
         reply = { result: { outcome: "saved" } };
       } else {
         reply = { result: {} };
@@ -41,15 +41,15 @@ async function connectToFakeHost(options: { readonly failAppend?: number } = {})
     },
   });
   vi.resetModules();
-  const { connectT3 } = await import("./ui.ts");
-  const client = await connectT3();
+  const { connectXcode } = await import("./ui.ts");
+  const client = await connectXcode();
   vi.unstubAllGlobals();
   return { client, sent };
 }
 
 const bytesOf = (sent: ReadonlyArray<Sent>) =>
   sent
-    .filter((message) => message.method === "t3/file.save.append")
+    .filter((message) => message.method === "xcode/file.save.append")
     .map((message) => Uint8Array.from(atob(String(message.params.base64)), (c) => c.charCodeAt(0)));
 
 const large = Uint8Array.from({ length: 250 * 1024 }, (_, index) => index % 251);
@@ -68,7 +68,7 @@ describe("saveFile", () => {
       data: () => large,
       begin: { name: "a.bin", mimeType: "application/octet-stream", size: large.length },
       appendSizes: [96 * 1024, 96 * 1024, 58 * 1024],
-      last: "t3/file.save.commit",
+      last: "xcode/file.save.commit",
     },
     {
       name: "begins an unsized stream before reading it",
@@ -79,7 +79,7 @@ describe("saveFile", () => {
         },
       begin: { name: "a.bin", mimeType: "application/octet-stream" },
       appendSizes: [96 * 1024, 4 * 1024, 96 * 1024, 54 * 1024],
-      last: "t3/file.save.commit",
+      last: "xcode/file.save.commit",
     },
     {
       name: "aborts when an append fails",
@@ -87,7 +87,7 @@ describe("saveFile", () => {
       failAppend: 2,
       begin: { name: "a.bin", mimeType: "application/octet-stream", size: large.length },
       appendSizes: [96 * 1024, 96 * 1024],
-      last: "t3/file.save.abort",
+      last: "xcode/file.save.abort",
     },
   ])("$name", async ({ data, failAppend, begin, appendSizes, last }) => {
     const { client, sent } = await connectToFakeHost(
@@ -95,7 +95,7 @@ describe("saveFile", () => {
     );
     const saving = client.saveFile("a.bin", "application/octet-stream", data());
     // Posted synchronously, so the host sees it while the click is fresh.
-    expect(sent.at(-1)).toEqual({ method: "t3/file.save.begin", params: begin });
+    expect(sent.at(-1)).toEqual({ method: "xcode/file.save.begin", params: begin });
     if (failAppend === undefined) {
       await expect(saving).resolves.toBe("saved");
     } else {
@@ -113,7 +113,7 @@ describe("saveFile", () => {
 
   it("exposes the host's apiVersion as hostApi", async () => {
     const { client, sent } = await connectToFakeHost();
-    expect(sent[0]).toEqual({ method: "t3/initialize", params: { apiVersion: "1.0" } });
+    expect(sent[0]).toEqual({ method: "xcode/initialize", params: { apiVersion: "1.0" } });
     expect(client.hostApi).toBe("1.1");
   });
 });

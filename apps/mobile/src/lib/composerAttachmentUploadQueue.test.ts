@@ -1,4 +1,4 @@
-import { ApprovalRequestId, ComposerContextId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ApprovalRequestId, ComposerContextId, EnvironmentId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 import {

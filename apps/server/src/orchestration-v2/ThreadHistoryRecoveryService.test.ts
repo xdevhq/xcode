@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CheckpointId, CheckpointRef, CommandId, ThreadId } from "@t3tools/contracts";
+import { CheckpointId, CheckpointRef, CommandId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -166,7 +166,7 @@ it.live(
       assert.equal((yield* archive.detail(input)).archive.state, "ready");
       const refs = yield* sql<{
         retained_ref: string;
-      }>`SELECT retained_ref FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`;
+      }>`SELECT retained_ref FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`;
       yield* command(["update-ref", "-d", refs[0]!.retained_ref]);
       const missing = yield* recovery.capabilities(input);
       assert.isTrue(missing.contextRestore);
@@ -190,7 +190,7 @@ it.live("ordinary recovery refuses assistant canonical homes before file/provide
       commandId: CommandId.make("restore-owned"),
     };
     yield* archive.prepare({ ...input, reason: "rollback" });
-    yield* sql`INSERT INTO t3_workflow_v2_assistants(environment_id,assistant_id,project_id,thread_id,owner_revision,configuration_revision,lifecycle,provisioning_state,create_command_id,payload_json) VALUES('env','assistant',${thread.projectId},${threadId},1,1,'active','ready','create-owned','{}')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistants(environment_id,assistant_id,project_id,thread_id,owner_revision,configuration_revision,lifecycle,provisioning_state,create_command_id,payload_json) VALUES('env','assistant',${thread.projectId},${threadId},1,1,'active','ready','create-owned','{}')`;
     yield* fs.writeFileString(`${cwd}/proof.txt`, "owned-current");
     const refusal = yield* recovery.restoreFiles(input).pipe(Effect.flip);
     assert.equal(refusal.reason, "forbidden");
@@ -273,7 +273,7 @@ it.live(
       yield* Fiber.interrupt(fiber);
       const operations = yield* sql<{
         state: string;
-      }>`SELECT state FROM t3_workflow_v2_history_archives WHERE reason='file-restore'`;
+      }>`SELECT state FROM xcode_workflow_v2_history_archives WHERE reason='file-restore'`;
       assert.equal(operations[0]?.state, "executing");
       assert.equal(
         (yield* archive.release(input).pipe(Effect.flip)).reason,
@@ -306,7 +306,7 @@ it.live(
       );
       yield* checkpoints.restoreCheckpoint({
         cwd,
-        checkpointRef: CheckpointRef.make("refs/t3/test-checkpoint"),
+        checkpointRef: CheckpointRef.make("refs/xcode/test-checkpoint"),
         fallbackToHead: false,
       });
       yield* fs.writeFileString(

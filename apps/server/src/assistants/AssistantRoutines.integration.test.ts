@@ -1,7 +1,7 @@
 import { assert, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
 import {
   AssistantConfigurationSnapshot,
   OrchestrationV2InstructionSnapshot,
@@ -18,7 +18,7 @@ import {
   ThreadId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -93,7 +93,7 @@ const platform = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   Runner.layer.pipe(Layer.provide(NodeServices.layer)),
-  Config.layerTest(process.cwd(), { prefix: "t3-assistant-admission-" }).pipe(
+  Config.layerTest(process.cwd(), { prefix: "xcode-assistant-admission-" }).pipe(
     Layer.provide(NodeServices.layer),
   ),
   Layer.succeed(Environment.ServerEnvironment, {
@@ -197,7 +197,10 @@ const setup = Effect.fn("AssistantRoutinesIntegration.setup")(function* (
     path.join(config.baseDir, "assistants", `${binding.assistantId}.claim`),
     binding.assistantId,
   );
-  yield* fs.writeFileString(path.join(workspaceRoot, ".t3-assistant-owner"), binding.assistantId);
+  yield* fs.writeFileString(
+    path.join(workspaceRoot, ".xcode-assistant-owner"),
+    binding.assistantId,
+  );
   const runner = yield* Runner.ProcessRunner;
   for (const args of [
     ["init", "-q", "--initial-branch=main"],
@@ -398,7 +401,7 @@ it.live("a routine already bound to Home keeps running and editing there", () =>
     const { routines, scope, taskId, home, routine } = yield* createRoutine();
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE scheduled_tasks SET thread_id=${home.id} WHERE task_id=${taskId}`;
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET thread_id=${home.id} WHERE task_id=${taskId}`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET thread_id=${home.id} WHERE task_id=${taskId}`;
     const edited = yield* routines.upsert({
       ...scope,
       commandId: CommandId.make("edit-home-routine"),
@@ -518,7 +521,7 @@ it.live.each(["disable", "archive"] as const)(
       const snapshots = yield* sql<{
         configuration_revision: number;
         configuration_json: string;
-      }>`SELECT configuration_revision,configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} ORDER BY created_at,run_id`;
+      }>`SELECT configuration_revision,configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} ORDER BY created_at,run_id`;
       assert.equal(snapshots.length, 2);
       for (const row of snapshots) {
         const captured = yield* decodeAdmission(row.configuration_json);
@@ -622,7 +625,7 @@ it.live.each(["disable", "archive"] as const)(
         yield* sql<{
           configuration_revision: number;
           configuration_json: string;
-        }>`SELECT configuration_revision,configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} ORDER BY created_at,run_id`,
+        }>`SELECT configuration_revision,configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} ORDER BY created_at,run_id`,
         snapshots,
       );
     }).pipe(Effect.provide(workflow)),
@@ -1221,7 +1224,7 @@ it.live.each(["acknowledgment-write", "postcommit-callback"] as const)(
       const sql = yield* SqlClient.SqlClient;
       if (fault === "acknowledgment-write")
         yield* sql.unsafe(
-          "CREATE TRIGGER abort_webhook_ack BEFORE UPDATE OF dispatched ON t3_workflow_v2_assistant_routine_fires BEGIN SELECT RAISE(ABORT,'fixture rejects postcommit acknowledgement'); END",
+          "CREATE TRIGGER abort_webhook_ack BEFORE UPDATE OF dispatched ON xcode_workflow_v2_assistant_routine_fires BEGIN SELECT RAISE(ABORT,'fixture rejects postcommit acknowledgement'); END",
         );
       const threads = yield* Threads.ThreadManagementService;
       const original = threads.sendToThread;

@@ -26,13 +26,13 @@ vi.mock("expo", () => ({
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
 vi.mock("expo-secure-store", () => ({
   getItemAsync: async (key: string) => {
-    if (key === "t3code.verified-route-policy.v1" && native.policyUnavailable) {
+    if (key === "xcode.verified-route-policy.v1" && native.policyUnavailable) {
       throw new Error("SecureStore unavailable");
     }
-    return key === "t3code.verified-routes.v1" ? native.saved : (native.relay.get(key) ?? null);
+    return key === "xcode.verified-routes.v1" ? native.saved : (native.relay.get(key) ?? null);
   },
   setItemAsync: async (key: string, value: string) => {
-    if (key === "t3code.verified-routes.v1") native.saved = value;
+    if (key === "xcode.verified-routes.v1") native.saved = value;
     else native.relay.set(key, value);
   },
   deleteItemAsync: async (key: string) => {
@@ -80,7 +80,7 @@ it.each([
     await clearNativeRelayAdmission(coldBinding);
     native.saved = pinOnly;
   } else if (failure === "corrupt policy") {
-    native.relay.set("t3code.verified-route-policy.v1", "{bad");
+    native.relay.set("xcode.verified-route-policy.v1", "{bad");
   } else if (failure === "unavailable policy") {
     native.policyUnavailable = true;
   } else {

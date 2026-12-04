@@ -59,7 +59,7 @@ export const assertWorkflowFeatureCompatibility = Effect.fn(
   }
   const rows = ledger
     ? yield* sql<{ readonly migration_id: number; readonly name: string }>`
-        SELECT migration_id AS migration_id, name AS name FROM t3_workflow_v2_migrations ORDER BY migration_id
+        SELECT migration_id AS migration_id, name AS name FROM xcode_workflow_v2_migrations ORDER BY migration_id
       `
     : [];
   for (const [index, row] of rows.entries()) {
@@ -101,12 +101,12 @@ export const runWorkflowFeatureMigrations = Effect.fn("WorkflowFeatureMigrations
     Effect.gen(function* () {
       const applied = yield* assertWorkflowFeatureCompatibility(migrations);
       const ledger =
-        yield* sql`SELECT name FROM sqlite_master WHERE lower(name) = 't3_workflow_v2_migrations'`;
+        yield* sql`SELECT name FROM sqlite_master WHERE lower(name) = 'xcode_workflow_v2_migrations'`;
       if (ledger.length === 0) yield* sql.unsafe(workflowFeatureLedger.sql);
       const completed: Array<readonly [number, string]> = [];
       for (const migration of migrations.slice(applied)) {
         for (const statement of migration.statements) yield* sql.unsafe(statement);
-        yield* sql`INSERT INTO t3_workflow_v2_migrations (migration_id, name)
+        yield* sql`INSERT INTO xcode_workflow_v2_migrations (migration_id, name)
           VALUES (${migration.id}, ${migration.name})`;
         completed.push([migration.id, migration.name]);
       }

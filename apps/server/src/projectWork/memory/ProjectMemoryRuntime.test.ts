@@ -4,7 +4,7 @@ import {
   EventId,
   ProviderInstanceId,
   type ProjectTeamMemoryProcessIntent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -131,14 +131,14 @@ it.effect(
         yield* runtime.process(intent());
         assert.equal(calls, 0);
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_memory_processing WHERE status='pending'`)
+          (yield* sql`SELECT * FROM xcode_workflow_v2_memory_processing WHERE status='pending'`)
             .length,
           1,
         );
         yield* runtime.recover();
         assert.equal(calls, 1);
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+          (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
             .length,
           1,
         );
@@ -165,7 +165,7 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       yield* runtime.recover();
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
           .length,
         1,
       );
@@ -185,17 +185,18 @@ it.effect(
       });
       yield* runtime.recover();
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
           .length,
         0,
       );
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='retracted'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='retracted'`)
           .length,
         1,
       );
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_cleanup WHERE status='completed'`).length,
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_cleanup WHERE status='completed'`)
+          .length,
         1,
       );
     }).pipe(
@@ -232,11 +233,11 @@ it.effect(
       assert.equal(
         (yield* sql<{
           revision: number;
-        }>`SELECT revision FROM t3_workflow_v2_memory_configuration`)[0]?.revision,
+        }>`SELECT revision FROM xcode_workflow_v2_memory_configuration`)[0]?.revision,
         1,
       );
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_work_evidence WHERE evidence_id LIKE 'memory-configuration:%'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_work_evidence WHERE evidence_id LIKE 'memory-configuration:%'`)
           .length,
         1,
       );

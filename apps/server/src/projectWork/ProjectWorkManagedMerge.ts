@@ -1,4 +1,4 @@
-import { canonicalProjectWorkPayload } from "@t3tools/contracts";
+import { canonicalProjectWorkPayload } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -46,7 +46,7 @@ export class ProjectWorkManagedMerge extends Context.Service<
       principal: ProjectWorkPrincipal,
     ) => Effect.Effect<Journal.DeliveryOperation, Journal.PublicationError>;
   }
->()("t3/projectWork/ProjectWorkManagedMerge") {}
+>()("xcode/projectWork/ProjectWorkManagedMerge") {}
 const decodeInput = Schema.decodeUnknownEffect(MergeInput);
 const make = Effect.gen(function* () {
   const human = yield* Authorization.ProjectTeamAuthorization;

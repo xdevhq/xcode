@@ -6,7 +6,7 @@ import {
   openRelayMediaDownload,
   RELAY_MEDIA_DOWNLOAD_MS,
   RELAY_MEDIA_RANGE_BYTES,
-} from "@t3tools/shared/relayMediaDownload";
+} from "@xcode/shared/relayMediaDownload";
 import { isRelayMediaTarget, parseRelayHttp } from "./DesktopRelayPolicy.ts";
 import type { DesktopRelayTransport } from "./DesktopRelayTransport.ts";
 
@@ -73,7 +73,7 @@ export async function saveDesktopRelayMedia(
     body = download.body;
     signal.throwIfAborted();
     staging = await NodeFS.promises.mkdtemp(
-      NodePath.join(NodePath.dirname(destination), ".t3-save-"),
+      NodePath.join(NodePath.dirname(destination), ".xcode-save-"),
     );
     const partial = NodePath.join(staging, "download");
     await NodeStreamPromises.pipeline(

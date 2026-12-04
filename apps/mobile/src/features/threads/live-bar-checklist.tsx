@@ -52,7 +52,7 @@ export function ChecklistStrip(props: {
         steps={checklist.steps}
         width={Math.min(STRIP_TICKS_MAX_WIDTH, checklist.steps.length * STRIP_TICK_WIDTH)}
       />
-      <Text className="font-t3-medium text-xs tabular-nums text-foreground" numberOfLines={1}>
+      <Text className="font-xcode-medium text-xs tabular-nums text-foreground" numberOfLines={1}>
         {checklist.position} of {checklist.total}
       </Text>
       <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
@@ -95,7 +95,7 @@ export function ChecklistExpanded(props: {
         onPress={props.onCollapse}
         className="flex-row items-center gap-2 active:opacity-70"
       >
-        <Text className="flex-1 font-t3-bold text-base text-foreground">Checklist</Text>
+        <Text className="flex-1 font-xcode-bold text-base text-foreground">Checklist</Text>
         <Text className="text-xs tabular-nums text-foreground-muted">
           {checklist.done} of {checklist.total} done
         </Text>

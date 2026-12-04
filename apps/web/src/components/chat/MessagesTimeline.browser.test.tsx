@@ -1,4 +1,4 @@
-import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
+import { injectHtmlRenderBootstrap } from "@xcode/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { AudioPreview } from "../files/AudioPreview";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
@@ -19,7 +19,7 @@ import {
   ThreadId,
   type OrchestrationV2Subagent,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { type LegendListRef } from "@legendapp/list/react";
 import {
   createRef,
@@ -32,7 +32,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_CLIENT_SETTINGS } from "@xcode/contracts/settings";
 
 import "~/index.css";
 
@@ -58,8 +58,8 @@ import {
 } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
 import { TimelineRowCtx } from "./timelineRowContext";
-import { searchableMessageSegments } from "@t3tools/shared/threadFindText";
-import { countThreadSearchOccurrences } from "@t3tools/shared/threadSearch";
+import { searchableMessageSegments } from "@xcode/shared/threadFindText";
+import { countThreadSearchOccurrences } from "@xcode/shared/threadSearch";
 import { collectThreadFindRanges } from "./threadFindHighlights";
 import { toastManager } from "../ui/toast";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
@@ -69,8 +69,8 @@ import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   decodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
-import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+} from "@xcode/shared/composerContextClipboard";
+import { collectComposerContextReferences } from "@xcode/shared/composerContextReferences";
 
 const environmentQuery = vi.hoisted(() => ({
   error: "Pull request not found" as string | null,
@@ -326,13 +326,13 @@ describe("MessagesTimeline work rows", () => {
       });
       const projectedItem = v2Item("dynamic_tool", {
         runId: null,
-        toolName: "mcp__t3-code__t3_thread_read",
+        toolName: "mcp__xcode__xcode_thread_read",
         input: { threadId: "older-thread" },
         output: {
           thread: {
             threadId: "older-thread",
             title: "Recorded title",
-            link: `[Recorded title](t3-thread://v2/${targetEnvironment}/older-thread)`,
+            link: `[Recorded title](xcode-thread://v2/${targetEnvironment}/older-thread)`,
           },
         },
         outputOmitted: true,
@@ -1602,11 +1602,11 @@ describe("MessagesTimeline messages", () => {
 
   it("renders unsafe user HTML as inert source text", async () => {
     const source =
-      '<script>globalThis.__t3Xss = 1</script><img src="x" onerror="globalThis.__t3Xss = 2">';
+      '<script>globalThis.__xcodeXss = 1</script><img src="x" onerror="globalThis.__xcodeXss = 2">';
     await using screen = await renderTimeline([message(source)]);
     expect(screen.text()).toContain(source);
     expect(screen.container.querySelector("script, img")).toBeNull();
-    expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
+    expect((globalThis as { __xcodeXss?: number }).__xcodeXss).toBeUndefined();
   });
 
   it("shows the spaces typed at the start of user lines, where find also matches them", async () => {
@@ -1656,11 +1656,11 @@ describe("MessagesTimeline messages", () => {
     await using screen = await renderTimeline([
       message(
         [
-          '<details onclick="globalThis.__t3Xss = 1">',
+          '<details onclick="globalThis.__xcodeXss = 1">',
           "<summary>Safe details</summary>",
-          "<script>globalThis.__t3Xss = 2</script>",
-          '<img src="x" onerror="globalThis.__t3Xss = 3">',
-          '<a href="javascript:globalThis.__t3Xss = 4">Unsafe link</a>',
+          "<script>globalThis.__xcodeXss = 2</script>",
+          '<img src="x" onerror="globalThis.__xcodeXss = 3">',
+          '<a href="javascript:globalThis.__xcodeXss = 4">Unsafe link</a>',
           "</details>",
         ].join(""),
         { role: "assistant" },
@@ -1673,7 +1673,7 @@ describe("MessagesTimeline messages", () => {
     expect(screen.container.querySelector("script, [onclick], [onerror]")).toBeNull();
     expect(screen.container.innerHTML).not.toContain("javascript:");
     await click(screen.button("Safe details"));
-    expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
+    expect((globalThis as { __xcodeXss?: number }).__xcodeXss).toBeUndefined();
   });
 
   const disclosureModes = ["inline", "at-end", "delayed", "grouped-delayed", "grouped-end"];
@@ -2866,7 +2866,7 @@ describe("MessagesTimeline thread find", () => {
 
     await screen.rerender(element(0, 2));
     await vi.waitFor(() => {
-      const [match] = CSS.highlights.get("t3-thread-find-active") ?? [];
+      const [match] = CSS.highlights.get("xcode-thread-find-active") ?? [];
       if (!(match instanceof Range)) throw new Error("Missing active match range");
       expect(match.startContainer.parentElement?.closest("td")).toBe(viewport.querySelector("td"));
       expect(match.getBoundingClientRect().left).toBeGreaterThanOrEqual(clip.left - 1);
@@ -2910,7 +2910,7 @@ describe("MessagesTimeline thread find", () => {
       />,
     );
     await vi.waitFor(() => {
-      const [match] = CSS.highlights.get("t3-thread-find-active") ?? [];
+      const [match] = CSS.highlights.get("xcode-thread-find-active") ?? [];
       if (!(match instanceof Range)) throw new Error("Missing active match range");
       const bounds = match.getBoundingClientRect();
       const clip = outerViewport.getBoundingClientRect();
@@ -3346,7 +3346,7 @@ it("shows X Code's push hooks approval as its own question and another server's 
       requestKind: "mcp-elicitation",
       createdAt: fixture.time(6),
       detail: "Deploy web to production?",
-      appName: "t3-code",
+      appName: "xcode",
       options,
       responseCapability: "live",
     },
@@ -3368,7 +3368,7 @@ it("shows X Code's push hooks approval as its own question and another server's 
     .element(own.getByText("Run this repository's push hooks?", { exact: true }))
     .toBeVisible();
   // The sentence another client would show, the digest and a server name are not on the card.
-  expect(own.element().textContent).not.toMatch(/contents|7b6cd23a|t3-code|Push feature/);
+  expect(own.element().textContent).not.toMatch(/contents|7b6cd23a|xcode|Push feature/);
   const details = own.element().querySelector('[data-approval-detail="push-hooks"]')!;
   expect(
     [...details.querySelectorAll("dt")].map((term, index) => [
@@ -3393,7 +3393,7 @@ it("shows X Code's push hooks approval as its own question and another server's 
   await expect
     .element(other.getByLabelText("App access request", { exact: true }))
     .toHaveTextContent("Deploy web to production?");
-  await expect.element(other.getByText("t3-code", { exact: true })).toBeVisible();
+  await expect.element(other.getByText("xcode", { exact: true })).toBeVisible();
   expect(other.element().querySelector('[data-approval-detail="push-hooks"]')).toBeNull();
   await other.getByRole("button", { name: "Decline", exact: true }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(otherRequest, "decline");

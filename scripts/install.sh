@@ -5,30 +5,30 @@
 #   curl -fsSL https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.sh | sh
 #
 # Environment:
-#   T3CODE_VERSION           exact version to install (default: the latest release)
-#   T3CODE_HOME              X Code home directory (default: ~/.xcode)
-#   T3CODE_INSTALL_BIN_DIR   where the `xcode-cli` command goes (default: ~/.local/bin)
-#   T3CODE_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
+#   XCODEAPP_VERSION           exact version to install (default: the latest release)
+#   XCODEAPP_HOME              X Code home directory (default: ~/.xcode)
+#   XCODEAPP_INSTALL_BIN_DIR   where the `xcode-cli` command goes (default: ~/.local/bin)
+#   XCODEAPP_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
-# The archive is unpacked into $T3CODE_HOME/runtime/versions/<version>, the
+# The archive is unpacked into $XCODEAPP_HOME/runtime/versions/<version>, the
 # same layout `xcode-cli service install` uses, so the service reuses this download
 # instead of fetching the release again.
 set -eu
 
 repo="xdevhq/xcode"
-base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
-t3_home="${T3CODE_HOME:-$HOME/.xcode}"
-case "$t3_home" in
+base_url="${XCODEAPP_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
+xcode_home="${XCODEAPP_HOME:-$HOME/.xcode}"
+case "$xcode_home" in
   /*) ;;
   *)
     # Preserve cwd's trailing newlines; trim only pwd's newline and the sentinel.
-    t3_cwd="$(pwd -P && printf .)"
-    t3_home="${t3_cwd%??}/$t3_home"
+    xcode_cwd="$(pwd -P && printf .)"
+    xcode_home="${xcode_cwd%??}/$xcode_home"
     ;;
 esac
-bin_dir="${T3CODE_INSTALL_BIN_DIR:-$HOME/.local/bin}"
+bin_dir="${XCODEAPP_INSTALL_BIN_DIR:-$HOME/.local/bin}"
 # Trailing slashes would put `//` in the paths the xcode-cli command guard compares.
-while [ "${t3_home%/}" != "$t3_home" ] && [ "$t3_home" != / ]; do t3_home="${t3_home%/}"; done
+while [ "${xcode_home%/}" != "$xcode_home" ] && [ "$xcode_home" != / ]; do xcode_home="${xcode_home%/}"; done
 while [ "${bin_dir%/}" != "$bin_dir" ] && [ "$bin_dir" != / ]; do bin_dir="${bin_dir%/}"; done
 # Absolute, so the PATH hint never adds a folder that changes with the working directory.
 case "$bin_dir" in /*) ;; *) bin_dir="$PWD/$bin_dir" ;; esac
@@ -174,7 +174,7 @@ else
   fail "sha256sum or shasum is required"
 fi
 
-version="${T3CODE_VERSION:-}"
+version="${XCODEAPP_VERSION:-}"
 if [ -z "$version" ]; then
   tmp_index="$(mktemp)"
   # release.yml marks only plain stable releases latest. This is a github.com
@@ -182,12 +182,12 @@ if [ -z "$version" ]; then
   fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
   version="$(sed -n 's/.*"tag_name": *"v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' "$tmp_index" | head -n 1)"
   rm -f "$tmp_index"
-  [ -n "$version" ] || fail "could not find a release; set T3CODE_VERSION"
+  [ -n "$version" ] || fail "could not find a release; set XCODEAPP_VERSION"
 fi
 
 stem="xcode-cli-${version}-${platform}-${arch}"
 archive="${stem}.tar.gz"
-versions_dir="${t3_home}/runtime/versions"
+versions_dir="${xcode_home}/runtime/versions"
 target_dir="${versions_dir}/${version}"
 
 if [ -f "${target_dir}/.install-complete" ] && [ "$(cat "${target_dir}/.install-complete")" = "$version" ]; then
@@ -245,7 +245,7 @@ launcher_script() {
   printf '%s%s%s' "$launcher_head" "${quoted%x}" "$launcher_tail"
 }
 # The executable an unedited launcher script at $1 runs; a user's own wrapper prints nothing.
-script_t3() {
+script_xcode() {
   [ -f "$1" ] && [ ! -L "$1" ] && [ "$(wc -c < "$1")" -le 4096 ] || return 0
   contents="$(cat "$1"; printf x)"
   contents="${contents%x}"
@@ -259,7 +259,7 @@ script_t3() {
 # Replace only this home's own xcode-cli launchers: into its versions, or the desktop app's launcher.
 # Anything else (a user's script, a copied binary) belongs to someone else.
 # Exactly <versions>/<version>/xcode-cli ($1 under $2), never another program inside a version.
-version_t3() {
+version_xcode() {
   case "$1" in "$2"/*) ;; *) return 1 ;; esac
   case "${1#"$2"/}" in */*/*) return 1 ;; */xcode-cli) return 0 ;; *) return 1 ;; esac
 }
@@ -272,7 +272,7 @@ if [ -e "${bin_dir}/xcode-cli" ] || [ -L "${bin_dir}/xcode-cli" ]; then
     existing="$(readlink "${bin_dir}/xcode-cli" 2>/dev/null || true)"
     case "$existing" in /*) ;; *) existing="${bin_dir}/${existing}" ;; esac
   else
-    existing="$(script_t3 "${bin_dir}/xcode-cli")"
+    existing="$(script_xcode "${bin_dir}/xcode-cli")"
   fi
   if [ -n "$existing" ]; then
     # Through a symlinked X Code home the path names the alias; resolve its folder to compare.
@@ -281,11 +281,11 @@ if [ -e "${bin_dir}/xcode-cli" ] || [ -L "${bin_dir}/xcode-cli" ]; then
     case "$existing" in
       */./* | */../* | */. | */..) ;;
       *)
-        if version_t3 "$existing" "$versions_dir" || version_t3 "$existing" "$real_versions_dir" ||
-          [ "$existing" = "${t3_home}/bin/xcode-cli" ]; then owned=true; fi
+        if version_xcode "$existing" "$versions_dir" || version_xcode "$existing" "$real_versions_dir" ||
+          [ "$existing" = "${xcode_home}/bin/xcode-cli" ]; then owned=true; fi
         ;;
     esac
-    if [ -n "$existing_dir" ] && version_t3 "${existing_dir}/${existing##*/}" "$real_versions_dir"; then
+    if [ -n "$existing_dir" ] && version_xcode "${existing_dir}/${existing##*/}" "$real_versions_dir"; then
       owned=true
     fi
   fi
@@ -309,7 +309,7 @@ rm -f "$launcher_tmp"
 trap - EXIT
 # Pruning keeps what this launcher points at; a background service cannot see bin_dir otherwise.
 launcher="$(CDPATH='' cd -P -- "$bin_dir" && pwd)/xcode-cli"
-launchers="${t3_home}/runtime/launchers"
+launchers="${xcode_home}/runtime/launchers"
 grep -qxF "$launcher" "$launchers" 2>/dev/null || printf '%s\n' "$launcher" >> "$launchers"
 if "$interactive"; then printf '\r\033[2K' >&2; fi
 printf '  %sInstalled X Code %s%s\n\n' "$green" "$version" "$reset" >&2
@@ -347,11 +347,11 @@ if [ -n "$path_rest" ]; then
 fi
 # An xcode-cli earlier on PATH runs instead; the PATH command adds this folder last.
 # A PATH entry with a trailing slash gives `dir//xcode-cli`.
-first_t3="$(command -v xcode-cli 2>/dev/null | tr -s / || true)"
-case "$first_t3" in "" | "${bin_dir}/xcode-cli") first_t3= ;; esac
-if [ -n "$first_t3" ]; then
+first_xcode="$(command -v xcode-cli 2>/dev/null | tr -s / || true)"
+case "$first_xcode" in "" | "${bin_dir}/xcode-cli") first_xcode= ;; esac
+if [ -n "$first_xcode" ]; then
   shown="$(printf '%sx' "${bin_dir}/xcode-cli" | sed "s/'/'\\\\''/g")"
-  printf "  Another xcode-cli at %s runs first, so run %s'%s'%s to use this one.\\n\\n" "$first_t3" "$bold" "${shown%x}" "$reset"
+  printf "  Another xcode-cli at %s runs first, so run %s'%s'%s to use this one.\\n\\n" "$first_xcode" "$bold" "${shown%x}" "$reset"
 else
   case ":${PATH}:" in
     *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %sxcode-cli%s to use X Code here, or %sxcode-cli up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;

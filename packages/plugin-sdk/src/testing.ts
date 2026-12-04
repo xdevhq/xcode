@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import type * as NodeStream from "node:stream";
 
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
 import JSZip from "jszip";
 
 import {
@@ -36,7 +36,7 @@ export interface WorkerInitializeParams {
   readonly secrets: Readonly<Record<string, string>>;
 }
 
-/** Answers the worker's `t3/context.resolve` requests in place of the T3 server. */
+/** Answers the worker's `xcode/context.resolve` requests in place of the X Code server. */
 export type FakeContextResolver = (
   ref: PluginContextRef,
 ) => PluginCallContextView | null | Promise<PluginCallContextView | null>;
@@ -72,7 +72,7 @@ export function makeWorkerClient(options: {
   readonly input: NodeStream.Readable;
   readonly output: NodeStream.Writable;
   readonly initialize: WorkerInitializeParams;
-  /** Without one, `t3/context.resolve` fails with method-not-found. */
+  /** Without one, `xcode/context.resolve` fails with method-not-found. */
   readonly resolveContext?: FakeContextResolver;
 }): WorkerClient {
   let nextId = 1;
@@ -125,7 +125,8 @@ export function makeWorkerClient(options: {
   const handle = (message: unknown) => {
     if (!isRecord(message)) return;
     if (message.id !== undefined && typeof message.method === "string") {
-      if (message.method === "t3/context.resolve") answerContextResolve(message.id, message.params);
+      if (message.method === "xcode/context.resolve")
+        answerContextResolve(message.id, message.params);
       else
         send({
           jsonrpc: "2.0",
@@ -221,7 +222,7 @@ export function makeWorkerClient(options: {
   };
 }
 
-/** Extracts a packed `.t3plugin` archive (path or bytes) into `dir`. */
+/** Extracts a packed `.xcodeplugin` archive (path or bytes) into `dir`. */
 export async function extractPluginArchive(
   archive: string | Uint8Array,
   dir: string,

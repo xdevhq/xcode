@@ -12,7 +12,7 @@ const projectMcpOAuthClientMetadataPath = "/oauth/project-mcp/client-metadata";
 const encodeJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 /**
- * Adapts the Web-standard OAuth callback service to T3's Effect HTTP router.
+ * Adapts the Web-standard OAuth callback service to X Code's Effect HTTP router.
  * The OAuth service owns validation and state consumption; this layer only
  * performs the request/response conversion and deliberately returns a generic
  * failure page so provider errors cannot be reflected to the browser.

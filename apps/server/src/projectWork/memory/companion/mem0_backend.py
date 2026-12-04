@@ -1,4 +1,4 @@
-"""Derived Mem0 index only. T3 owns extraction, provenance, authorization and receipts.
+"""Derived Mem0 index only. X Code owns extraction, provenance, authorization and receipts.
 
 One invocation owns one namespace under its cross-process lock. Fences are flushed
 before native effects; loss of a fence never reconstructs authority from points.
@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 MAX_BYTES = 16 * 1024 * 1024
 MAX_POINTS = 256
 DIMENSIONS = 0
-COLLECTION = "t3_memory_dense_v1"
+COLLECTION = "xcode_memory_dense_v1"
 TextId = Annotated[StrictStr, Field(min_length=1, max_length=256)]
 Counter = Annotated[StrictInt, Field(ge=0, le=9007199254740991)]
 
@@ -455,7 +455,7 @@ def dispatch(store_dir, request, checkpoint=lambda _: None):
         lock_directory = pathlib.Path(store_dir) / "locks"
         lock_directory.mkdir(parents=True, exist_ok=True)
         with portalocker.Lock(str(lock_directory / (directory.name + ".lock")), timeout=10):
-            fence_path = directory / "t3-index-fences.json"
+            fence_path = directory / "xcode-index-fences.json"
             if directory.exists():
                 fence = read_fence(fence_path, input)
             else:

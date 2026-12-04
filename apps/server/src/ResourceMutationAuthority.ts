@@ -6,7 +6,7 @@ import {
   type ProjectId,
   type ProviderInstanceId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -119,5 +119,5 @@ export const make = Effect.gen(function* () {
 export class ResourceMutationAuthority extends Context.Service<
   ResourceMutationAuthority,
   Effect.Success<typeof make>
->()("t3/ResourceMutationAuthority") {}
+>()("xcode/ResourceMutationAuthority") {}
 export const layer = Layer.effect(ResourceMutationAuthority, make);

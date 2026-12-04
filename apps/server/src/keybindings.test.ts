@@ -1,4 +1,4 @@
-import { KeybindingCommand, KeybindingRule, KeybindingsConfig } from "@t3tools/contracts";
+import { KeybindingCommand, KeybindingRule, KeybindingsConfig } from "@xcode/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { assertFailure } from "@effect/vitest/utils";
@@ -12,8 +12,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
-import * as SharedKeybindings from "@t3tools/shared/keybindings";
-import { KeybindingsConfigError, MAX_KEYBINDINGS_COUNT } from "@t3tools/contracts";
+import * as SharedKeybindings from "@xcode/shared/keybindings";
+import { KeybindingsConfigError, MAX_KEYBINDINGS_COUNT } from "@xcode/contracts";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
 const encodeKeybindingsConfigJson = Schema.encodeEffect(KeybindingsConfigJson);
@@ -23,7 +23,7 @@ const layerKeybindings = () => {
     Layer.provideMerge(
       Layer.fresh(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-keybindings-test-",
+          prefix: "xcode-keybindings-test-",
         }),
       ),
     ),
@@ -880,7 +880,7 @@ it.live("reloads a symlinked keybindings file when its target is edited", () =>
     const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "t3-keybindings-dotfiles-" });
+    const dotfiles = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-keybindings-dotfiles-" });
     const target = path.join(dotfiles, "keybindings.json");
     yield* writeKeybindingsConfig(target, [{ key: "mod+j", command: "terminal.toggle" }]);
     yield* fs.makeDirectory(path.dirname(keybindingsConfigPath), { recursive: true });

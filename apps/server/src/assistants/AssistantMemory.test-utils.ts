@@ -14,7 +14,7 @@ import {
   RunAttemptId,
   type MemoryExtractionResult,
   type MemoryProcessingConfiguration,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ProjectMemoryService,
   ProjectMemoryOwnerAuthority,

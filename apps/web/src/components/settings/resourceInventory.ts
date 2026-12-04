@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
 
 export {
   skillActions,
@@ -6,7 +6,7 @@ export {
   skillEntryId,
   skillKeyCollisions,
   textResourceActions,
-} from "@t3tools/client-runtime/resource-actions";
+} from "@xcode/client-runtime/resource-actions";
 
 /** The one destination a resources view reads and writes; never broadened on failure. */
 export interface ResourceSettingsTarget {

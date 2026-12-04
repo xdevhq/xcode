@@ -1,25 +1,25 @@
-import { ompEvalWorkEntryLabel } from "@t3tools/client-runtime/work-log/presentation";
+import { ompEvalWorkEntryLabel } from "@xcode/client-runtime/work-log/presentation";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
-import { linkRequestTargetName } from "@t3tools/client-runtime/link-request";
-import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
-import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
+} from "@xcode/client-runtime/state/thread-requests";
+import { linkRequestTargetName } from "@xcode/client-runtime/link-request";
+import { turnItemIsWorkspacePreparation } from "@xcode/client-runtime/state/turn-item-presentation";
+import { formatSubagentDisplayTitle } from "@xcode/client-runtime/state/subagent-display";
 import {
   isLiveSubagentTurnItem,
   waitingOnSubagentsLabel,
-} from "@t3tools/client-runtime/state/subagentRuntime";
-import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
+} from "@xcode/client-runtime/state/subagentRuntime";
+import { extractToolActivityPresentation } from "@xcode/client-runtime/work-log/tool-presentation";
 import {
   turnItemDetailRevision,
   turnItemHasDetail,
   turnItemNeedsDetailFetch,
-} from "@t3tools/client-runtime/work-log/item-detail";
+} from "@xcode/client-runtime/work-log/item-detail";
 import {
   commandDisplayText,
   commandProgramName,
-} from "@t3tools/client-runtime/work-log/command-label";
+} from "@xcode/client-runtime/work-log/command-label";
 import {
   commandlessCommandLabel,
   contextCompactionLabel,
@@ -37,14 +37,14 @@ import {
   type WorkLogPresentationEntry,
   type WorkLogToolLifecycleStatus,
   workEntryHiddenByToolCallVisibility,
-} from "@t3tools/client-runtime/work-log/presentation";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+} from "@xcode/client-runtime/work-log/presentation";
+import type { ToolCallVisibility } from "@xcode/contracts/settings";
 import {
-  resolveT3McpToolDefinition,
-  type T3McpToolLogo,
-  type T3McpToolPresentation,
-} from "@t3tools/shared/t3McpToolPresentation";
-import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentationCopy";
+  resolveXcodeMcpToolDefinition,
+  type XcodeMcpToolLogo,
+  type XcodeMcpToolPresentation,
+} from "@xcode/shared/xcodeMcpToolPresentation";
+import { resolveXcodeMcpToolPresentation } from "@xcode/shared/xcodeMcpToolPresentationCopy";
 import type {
   ChatAttachment,
   MessageId,
@@ -60,44 +60,41 @@ import type {
   RunAttemptId,
   ScheduledTaskId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   idleCompactionOf,
   isCompactionCommandMessage,
   isOrchestrationV2WorkActive,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   classifyToolActivity,
   collectToolFilePaths,
   isJavaScriptReplTool,
-} from "@t3tools/shared/toolActivity";
+} from "@xcode/shared/toolActivity";
 import {
   dynamicToolTitle,
   formatReadToolLabel,
   formatSearchToolLabel,
-} from "@t3tools/shared/toolActivityCopy";
-import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
-import { truncate } from "@t3tools/shared/String";
-import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import type { McpAppReference } from "@t3tools/shared/mcpApp";
+} from "@xcode/shared/toolActivityCopy";
+import { claudeResumeCompactionAge } from "@xcode/shared/claudeCompaction";
+import { formatDuration } from "@xcode/shared/orchestrationTimingCopy";
+import { truncate } from "@xcode/shared/String";
+import type { HtmlRenderReference } from "@xcode/shared/htmlRender";
+import type { McpAppReference } from "@xcode/shared/mcpApp";
 import {
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
   sentMessageFromToolItem,
   mcpAppFromToolItem,
-  t3WebSearchDisplayItem,
-} from "@t3tools/shared/toolOutput";
+  xcodeWebSearchDisplayItem,
+} from "@xcode/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react-native";
-import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
+import { runStopReasonLabel } from "@xcode/client-runtime/contract-labels";
 import { m, type MessageResolver } from "../i18n/messages";
-import {
-  IDLE_COMPACTION_TITLES,
-  IDLE_COMPACTING_LABELS,
-} from "@t3tools/client-runtime/user-message";
+import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "@xcode/client-runtime/user-message";
 
 export type PendingApproval = ThreadPendingApproval;
 export type PendingUserInput = ThreadPendingUserInput;
@@ -132,7 +129,7 @@ export interface ThreadFeedActivity {
     | "warning"
     | "wrench"
     | "zap";
-  readonly logo: T3McpToolLogo | null;
+  readonly logo: XcodeMcpToolLogo | null;
   readonly toolLike: boolean;
   readonly prominent: boolean;
   readonly status: "success" | "failure" | "neutral" | null;
@@ -146,7 +143,7 @@ export interface ThreadFeedActivity {
 }
 
 export interface ThreadFeedMessage {
-  readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
+  readonly context?: import("@xcode/contracts").OrchestrationMessageContext | undefined;
   readonly id: MessageId;
   readonly role: "user" | "assistant";
   readonly text: string;
@@ -158,8 +155,8 @@ export interface ThreadFeedMessage {
   readonly creationSource?: OrchestrationV2CreationSource;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly senderThreadId?: ThreadId;
-  readonly linkedSender?: import("@t3tools/contracts").OrchestrationV2LinkedSender;
-  readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
+  readonly linkedSender?: import("@xcode/contracts").OrchestrationV2LinkedSender;
+  readonly idleCompaction?: import("@xcode/contracts").OrchestrationV2IdleCompaction;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly sourceThreadId: ThreadId;
   readonly createdAt: string;
@@ -253,7 +250,7 @@ type ThreadFeedEntryContent =
       readonly summaryKind: ToolGroupSummaryKind;
       readonly toolSurface?: WorkLogPresentationEntry["toolSurface"];
       readonly toolIcon?: WorkLogPresentationEntry["toolIcon"];
-      readonly summaryToolIcon?: "browser" | "device" | "t3-code" | "pull-request";
+      readonly summaryToolIcon?: "browser" | "device" | "xcode" | "pull-request";
       readonly hasFailure: boolean;
       readonly live: boolean;
       readonly shimmer: boolean;
@@ -670,19 +667,19 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
 function itemToolPresentation(
   item: OrchestrationV2TurnItem,
   resolve: MessageResolver,
-): T3McpToolPresentation | null {
+): XcodeMcpToolPresentation | null {
   if (item.type !== "dynamic_tool") {
     return null;
   }
   return (
-    resolveT3McpToolPresentation(item.toolName, item.input, resolve) ??
-    resolveT3McpToolPresentation(item.title, item.input, resolve)
+    resolveXcodeMcpToolPresentation(item.toolName, item.input, resolve) ??
+    resolveXcodeMcpToolPresentation(item.title, item.input, resolve)
   );
 }
 
 function itemSummary(
   item: OrchestrationV2TurnItem,
-  toolPresentation: T3McpToolPresentation | null,
+  toolPresentation: XcodeMcpToolPresentation | null,
   resolve: MessageResolver,
 ): string {
   if (item.type === "notification") return item.summary;
@@ -937,7 +934,7 @@ function toFeedActivity(
   attemptId: RunAttemptId | null,
   resolve: MessageResolver,
 ): ThreadFeedActivity {
-  const item = t3WebSearchDisplayItem(row.item);
+  const item = xcodeWebSearchDisplayItem(row.item);
   const toolPresentation = itemToolPresentation(item, resolve);
   const summary = itemSummary(item, toolPresentation, resolve);
   const detail = item.type === "notification" ? null : itemPreview(item, resolve);
@@ -1064,7 +1061,7 @@ function groupAdjacentActivities(
         item.type === "dynamic_tool" &&
         item.runId !== null &&
         (item.status === "running" || item.status === "completed") &&
-        resolveT3McpToolDefinition(item.toolName)?.summaryAction === "delegate" &&
+        resolveXcodeMcpToolDefinition(item.toolName)?.summaryAction === "delegate" &&
         !workEntryDisplayIndicatesToolFailure(entry.activity.workEntry)
       ) {
         const output = compactDynamicToolOutput(item.output);

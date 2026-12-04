@@ -27,11 +27,11 @@ NodeAssert.equal(
 );
 const repo = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const serverBin = NodePath.resolve(values["server-bin"] ?? "apps/server/dist/bin.mjs");
-const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-omp-installed-"));
+const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-omp-installed-"));
 const stage = NodePath.join(root, "server");
 const native = NodePath.join(root, "native");
 const home = NodePath.join(root, "home");
-const t3Home = NodePath.join(root, "t3");
+const xcodeHome = NodePath.join(root, "xcode");
 const audit = NodePath.join(root, "native-audit.jsonl");
 const children = new Set<NodeChildProcess.ChildProcess>();
 let socket: WebSocket | undefined;
@@ -129,7 +129,7 @@ const events = () =>
 
 try {
   await Promise.all(
-    [stage, native, home, NodePath.join(root, "bin"), NodePath.join(t3Home, "userdata")].map(
+    [stage, native, home, NodePath.join(root, "bin"), NodePath.join(xcodeHome, "userdata")].map(
       (path) => NodeFSP.mkdir(path, { recursive: true }),
     ),
   );
@@ -150,7 +150,7 @@ try {
   await NodeFSP.writeFile(
     NodePath.join(stage, "package.json"),
     JSON.stringify({
-      name: "t3-omp-installed-server",
+      name: "xcode-omp-installed-server",
       private: true,
       type: "module",
       packageManager: "pnpm@12.14.0",
@@ -172,7 +172,7 @@ try {
   await outsideCheckout(stage);
   await outsideCheckout(native);
   const originalHash = await digest(nativeRoot);
-  const bun = values.bun ?? process.env.T3_OMP_PROOF_BUN ?? "bun";
+  const bun = values.bun ?? process.env.XCODEAPP_OMP_PROOF_BUN ?? "bun";
   const actualBun = NodeChildProcess.execFileSync(
     bun,
     ["--no-env-file", "-e", "process.stdout.write(process.execPath)"],
@@ -231,8 +231,8 @@ try {
     XDG_CONFIG_HOME: NodePath.join(home, ".config"),
     XDG_DATA_HOME: NodePath.join(home, ".local/share"),
     XDG_CACHE_HOME: NodePath.join(home, ".cache"),
-    T3CODE_HOME: t3Home,
-    T3CODE_NO_BROWSER: "true",
+    XCODEAPP_HOME: xcodeHome,
+    XCODEAPP_NO_BROWSER: "true",
   };
   const portServer = NodeNet.createServer();
   portServer.listen(0, "127.0.0.1");
@@ -276,14 +276,14 @@ try {
       noBrowser: true,
       port,
       host: "127.0.0.1",
-      t3Home,
+      xcodeHome,
       desktopBootstrapToken: token,
       shellEnvironmentPrepared: true,
       tailscaleServeEnabled: false,
       tailscaleServePort: 443,
     }) + "\n",
   );
-  await awaitFile(NodePath.join(t3Home, "userdata/server-runtime.json"), server);
+  await awaitFile(NodePath.join(xcodeHome, "userdata/server-runtime.json"), server);
   const origin = "http://127.0.0.1:" + port;
   const paired = await fetch(origin + "/api/auth/browser-session", {
     method: "POST",
@@ -398,16 +398,16 @@ try {
       ),
       "Native RPC acknowledgement absent: " + command,
     );
-  const cacheFiles = await files(NodePath.join(t3Home, "caches"));
+  const cacheFiles = await files(NodePath.join(xcodeHome, "caches"));
   NodeAssert.ok(cacheFiles.some((path) => path.endsWith("/preload.ts")));
   NodeAssert.ok(cacheFiles.some((path) => path.endsWith("/runtimeMain.ts")));
   for (const file of cacheFiles.filter((path) => path.endsWith(".ts")))
     NodeAssert.ok(
-      !(await NodeFSP.readFile(file, "utf8")).includes('from "@t3tools/'),
+      !(await NodeFSP.readFile(file, "utf8")).includes('from "@xcode/'),
       "Materialized runtime depends on checkout imports.",
     );
   const usageDirectory = NodePath.join(
-    t3Home,
+    xcodeHome,
     "userdata/provider-omp",
     encodeURIComponent(instanceId),
   );
@@ -488,7 +488,7 @@ try {
   );
   children.delete(server);
   NodeAssert.equal(
-    NodeFS.existsSync(NodePath.join(t3Home, "userdata/server-runtime.json")),
+    NodeFS.existsSync(NodePath.join(xcodeHome, "userdata/server-runtime.json")),
     false,
     "Staged runtime record survived shutdown.",
   );

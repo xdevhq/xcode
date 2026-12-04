@@ -1,0 +1,13 @@
+Pod::Spec.new do |s|
+  s.name = 'XcodeVoiceTranscription'
+  s.version = '1.0.0'
+  s.summary = 'Local recording conversion for X Code dictation.'
+  s.author = 'xcastdev'
+  s.homepage = 'https://github.com/xdevhq/xcode'
+  s.platform = :ios, '18.0'
+  s.source = { :path => '.' }
+  s.static_framework = true
+  s.dependency 'ExpoModulesCore'
+  s.source_files = '*.swift'
+  s.frameworks = 'AudioToolbox'
+end

@@ -4,12 +4,8 @@ import {
   type AssistantRoutineMutationIntent,
   type AssistantRoutineRecord,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
-import {
-  CommandId,
-  type AssistantRoutineReadResult,
-  type ScheduledTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/assistants";
+import { CommandId, type AssistantRoutineReadResult, type ScheduledTaskId } from "@xcode/contracts";
 import { PlusIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -42,7 +38,7 @@ import {
   routineFireStatus,
   routineTimingLabel,
   type RoutineDraft,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AssistantToneBadge } from "./AssistantParts";
 import { newAssistantCommandId, useCursorPages, useMountedRef } from "./useAssistants";
 
@@ -95,7 +91,7 @@ export function AgentRoutines({ context }: { readonly context: AgentContext }) {
   const routines = (list?.routines ?? []).filter((routine) => !routine.deleted);
   // Confirmations are async; actions compare against the newest list, not the one clicked on.
   const latest = useRef(routines);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed routine list to a ref that async confirmations read
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- publishes the committed routine list to a ref that async confirmations read
   useEffect(() => {
     latest.current = routines;
   });

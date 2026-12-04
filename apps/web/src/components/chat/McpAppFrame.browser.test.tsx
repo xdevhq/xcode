@@ -1,9 +1,9 @@
-import { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, TurnItemId } from "@xcode/contracts";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-import { injectMcpAppDocumentBootstrap } from "@t3tools/shared/mcpApp";
+import { injectMcpAppDocumentBootstrap } from "@xcode/shared/mcpApp";
 
 import "~/index.css";
 import type { HostedAssetDocument } from "~/components/files/HostedAssetDocument";

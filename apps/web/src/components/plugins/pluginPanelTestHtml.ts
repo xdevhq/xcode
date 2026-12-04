@@ -1,7 +1,7 @@
 import { vi } from "vite-plus/test";
 
 /**
- * A panel document for browser tests. `script` runs after `t3/initialize` with `call(method,
+ * A panel document for browser tests. `script` runs after `xcode/initialize` with `call(method,
  * params)` (resolves to the JSON-RPC response) and `probe(name, data)` (reports to the test).
  */
 export function pluginPanelTestHtml(script: string, body = ""): string {
@@ -24,7 +24,7 @@ const call = (method, params) => new Promise((resolve) => {
 });
 const probe = (name, data) => parent.postMessage({ probe: name, data }, "*");
 (async () => {
-  const init = await call("t3/initialize", { apiVersion: "1.0" });
+  const init = await call("xcode/initialize", { apiVersion: "1.0" });
   probe("initialized", init.result ?? init.error);
   ${script}
 })();

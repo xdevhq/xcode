@@ -218,11 +218,11 @@ describe("self-hosted relay v1 contracts", () => {
     const link = {
       managementOrigin: "https://relay.tailnet.ts.net:8443",
       relayId: SelfHostedRelayId.make("relay 1"),
-      credential: "t3-pairing-1.relay.0.a+b/c=",
+      credential: "xcode-pairing-1.relay.0.a+b/c=",
     };
     const formatted = formatSelfHostedRelayPairingLink(link);
     expect(formatted).toBe(
-      "https://relay.tailnet.ts.net:8443/#relay=relay+1&pairing=t3-pairing-1.relay.0.a%2Bb%2Fc%3D",
+      "https://relay.tailnet.ts.net:8443/#relay=relay+1&pairing=xcode-pairing-1.relay.0.a%2Bb%2Fc%3D",
     );
     expect(parseSelfHostedRelayPairingLink(`  ${formatted}\n`)).toEqual(link);
     for (const invalid of [

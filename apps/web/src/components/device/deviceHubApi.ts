@@ -7,11 +7,11 @@ import {
   environmentRelayAdmissionRequired,
   fetchEnvironmentResource,
 } from "~/connection/environmentTransport";
-import { captureDeviceScreenshot } from "@t3tools/client-runtime/device/screenshot";
+import { captureDeviceScreenshot } from "@xcode/client-runtime/device/screenshot";
 import { readDeviceEventStream } from "./deviceEventStream";
-import { withDeviceHubQuery } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform } from "@t3tools/contracts";
+import { withDeviceHubQuery } from "@xcode/client-runtime/state/deviceHubAccess";
+import type { DeviceHubAccess } from "@xcode/client-runtime/state/deviceHubAccess";
+import type { DevicePlatform } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 export interface DeviceAxElement {

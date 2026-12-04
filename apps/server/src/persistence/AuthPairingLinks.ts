@@ -1,5 +1,5 @@
 import * as Context from "effect/Context";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { AuthClientMetadata, AuthEnvironmentScopes } from "@t3tools/contracts";
+import { AuthClientMetadata, AuthEnvironmentScopes } from "@xcode/contracts";
 
 import {
   type AuthPairingLinkRepositoryError,
@@ -23,8 +23,6 @@ import {
 export const MCP_APPROVAL_SUBJECT_PREFIX = "mcp-approval:";
 export const PEER_LINK_PAIRING_SUBJECT_PREFIX = `${MCP_APPROVAL_SUBJECT_PREFIX}peer-link:`;
 
-const SqliteFlag = Schema.Literals([0, 1]);
-
 export const AuthPairingLinkRecord = Schema.Struct({
   id: Schema.String,
   credential: Schema.String,
@@ -37,9 +35,6 @@ export const AuthPairingLinkRecord = Schema.Struct({
   expiresAt: Schema.DateTimeUtcFromString,
   consumedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
-  /** Spendable only once `proofKeyThumbprint` is a trusted T3 Connect device. */
-  requiresConnectApproval: SqliteFlag,
-  connectApproved: SqliteFlag,
   requestedClient: Schema.NullOr(Schema.fromJsonString(AuthClientMetadata)),
 });
 export type AuthPairingLinkRecord = typeof AuthPairingLinkRecord.Type;
@@ -97,8 +92,6 @@ const AuthPairingLinkRawDbRow = Schema.Struct({
   expiresAt: Schema.Unknown,
   consumedAt: Schema.Unknown,
   revokedAt: Schema.Unknown,
-  requiresConnectApproval: Schema.Unknown,
-  connectApproved: Schema.Unknown,
   requestedClient: Schema.Unknown,
 });
 
@@ -123,7 +116,7 @@ export class AuthPairingLinkRepository extends Context.Service<
       input: GetAuthPairingLinkByCredentialInput,
     ) => Effect.Effect<Option.Option<AuthPairingLinkRecord>, AuthPairingLinkRepositoryError>;
   }
->()("t3/persistence/AuthPairingLinks/AuthPairingLinkRepository") {}
+>()("xcode/persistence/AuthPairingLinks/AuthPairingLinkRepository") {}
 
 function toPersistenceSqlOrDecodeError(
   sqlOperation: string,
@@ -156,7 +149,6 @@ export const make = Effect.gen(function* () {
           subject,
           label,
           proof_key_thumbprint,
-          requires_connect_approval,
           created_at,
           expires_at,
           consumed_at,
@@ -170,7 +162,6 @@ export const make = Effect.gen(function* () {
           ${input.subject},
           ${input.label},
           ${input.proofKeyThumbprint},
-          0,
           ${input.createdAt},
           ${input.expiresAt},
           NULL,
@@ -206,10 +197,6 @@ export const make = Effect.gen(function* () {
             proof_key_thumbprint IS NULL
             OR proof_key_thumbprint = ${proofKeyThumbprint}
           )
-          AND (
-            requires_connect_approval = 0
-            OR proof_key_thumbprint IN (SELECT proof_key_thumbprint FROM auth_connect_devices)
-          )
           AND (${requestedScopes === undefined ? 1 : 0} OR EXISTS (
             SELECT 1
             FROM json_each(${JSON.stringify(requestedScopes ?? [])}) AS requested
@@ -236,11 +223,6 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           consumed_at AS "consumedAt",
           revoked_at AS "revokedAt",
-          requires_connect_approval AS "requiresConnectApproval",
-          EXISTS (
-            SELECT 1 FROM auth_connect_devices
-            WHERE auth_connect_devices.proof_key_thumbprint = auth_pairing_links.proof_key_thumbprint
-          ) AS "connectApproved",
           requested_client_json AS "requestedClient"
       `,
   });
@@ -262,11 +244,6 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           consumed_at AS "consumedAt",
           revoked_at AS "revokedAt",
-          requires_connect_approval AS "requiresConnectApproval",
-          EXISTS (
-            SELECT 1 FROM auth_connect_devices
-            WHERE auth_connect_devices.proof_key_thumbprint = auth_pairing_links.proof_key_thumbprint
-          ) AS "connectApproved",
           requested_client_json AS "requestedClient"
         FROM auth_pairing_links
         WHERE revoked_at IS NULL
@@ -307,11 +284,6 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           consumed_at AS "consumedAt",
           revoked_at AS "revokedAt",
-          requires_connect_approval AS "requiresConnectApproval",
-          EXISTS (
-            SELECT 1 FROM auth_connect_devices
-            WHERE auth_connect_devices.proof_key_thumbprint = auth_pairing_links.proof_key_thumbprint
-          ) AS "connectApproved",
           requested_client_json AS "requestedClient"
         FROM auth_pairing_links
         WHERE credential = ${credential}

@@ -5,23 +5,20 @@ import {
   handoffRequestDisplay,
   type HandoffRequestItem,
   handoffRequestTarget,
-} from "@t3tools/client-runtime/handoff-request";
-import { linkBatchFailureLabel } from "@t3tools/client-runtime/link-batch";
-import {
-  linkRequestFailureMessage,
-  savedLinkAddresses,
-} from "@t3tools/client-runtime/link-request";
+} from "@xcode/client-runtime/handoff-request";
+import { linkBatchFailureLabel } from "@xcode/client-runtime/link-batch";
+import { linkRequestFailureMessage, savedLinkAddresses } from "@xcode/client-runtime/link-request";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   AuthAccessWriteScope,
   type AuthMcpClientAccess,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type ProjectId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Result from "effect/Result";
 import { T, msg, useGT, useMessages } from "gt-react";
 import { CheckIcon, LockIcon, MinusIcon, MonitorUpIcon } from "lucide-react";

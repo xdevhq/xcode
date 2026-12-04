@@ -21,7 +21,7 @@ import {
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -65,7 +65,7 @@ import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
 import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
@@ -121,7 +121,9 @@ const layerTest = McpHttpServer.layerPreviewToolkit.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provideMerge(McpToolAccessTestkit.liveThreadsLayer),
   Layer.provideMerge(PreviewAutomationBroker.layer),
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-http-server-test-" })),
+  Layer.provideMerge(
+    ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-http-server-test-" }),
+  ),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 const layerPullRequestsTest = McpHttpServer.layerPullRequestsToolkit.pipe(
@@ -295,7 +297,9 @@ it.effect.each([
             }),
           ),
           Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
-          Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-device-mcp-test-" })),
+          Layer.provide(
+            ServerConfig.layerTest(process.cwd(), { prefix: "xcode-device-mcp-test-" }),
+          ),
           Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),
       ),
@@ -321,15 +325,15 @@ it.effect("rejects a metadata-only response when the screenshot is saved", () =>
 const layerRecordingTools = (calls: Array<unknown>) => {
   const RecordingToolkit = Toolkit.make(
     OrchestratorToolkit.tools.delegate_task,
-    OrchestratorToolkit.tools.t3_thread_list,
-    OrchestratorToolkit.tools.t3_thread_read,
-    OrchestratorToolkit.tools.t3_thread_wait,
-    ProjectToolkit.tools.t3_project_list,
-    ProjectToolkit.tools.t3_project_update,
-    ThreadToolkit.tools.t3_queue,
-    PreviewControlsToolkit.tools.t3_preview_list,
-    ProjectToolkit.tools.t3_thread_launch,
-    AssistantRoutineToolkit.tools.t3_assistant_routines_write,
+    OrchestratorToolkit.tools.xcode_thread_list,
+    OrchestratorToolkit.tools.xcode_thread_read,
+    OrchestratorToolkit.tools.xcode_thread_wait,
+    ProjectToolkit.tools.xcode_project_list,
+    ProjectToolkit.tools.xcode_project_update,
+    ThreadToolkit.tools.xcode_queue,
+    PreviewControlsToolkit.tools.xcode_preview_list,
+    ProjectToolkit.tools.xcode_thread_launch,
+    AssistantRoutineToolkit.tools.xcode_assistant_routines_write,
   );
   const record = McpToolAccess.reads((params: unknown) =>
     Effect.sync(() => calls.push(params)).pipe(
@@ -342,15 +346,15 @@ const layerRecordingTools = (calls: Array<unknown>) => {
     RecordingToolkit,
     McpToolAccess.toLayer(RecordingToolkit, {
       delegate_task: record,
-      t3_thread_list: record,
-      t3_thread_read: record,
-      t3_thread_wait: record,
-      t3_project_list: record,
-      t3_project_update: record,
-      t3_queue: record,
-      t3_preview_list: record,
-      t3_thread_launch: record,
-      t3_assistant_routines_write: record,
+      xcode_thread_list: record,
+      xcode_thread_read: record,
+      xcode_thread_wait: record,
+      xcode_project_list: record,
+      xcode_project_update: record,
+      xcode_queue: record,
+      xcode_preview_list: record,
+      xcode_thread_launch: record,
+      xcode_assistant_routines_write: record,
     }),
   ).pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
@@ -372,7 +376,7 @@ const layerRecordingTools = (calls: Array<unknown>) => {
         Layer.mock(ServerSettings.ServerSettingsService)({}),
         Layer.mock(DocumentText.DocumentText)({}),
         Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-http-server-test-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-http-server-test-" }),
         NodeCrypto.layer,
       ),
     ),
@@ -713,11 +717,11 @@ it.effect("decodes null optional arguments the way it decodes omitted ones", () 
   const calls: Array<unknown> = [];
   return Effect.gen(function* () {
     const thread = { threadId: "thread-null-arguments" };
-    yield* callTool("t3_thread_read", thread);
-    yield* callTool("t3_thread_read", { ...thread, afterPosition: null, view: null });
+    yield* callTool("xcode_thread_read", thread);
+    yield* callTool("xcode_thread_read", { ...thread, afterPosition: null, view: null });
     yield* callTool("delegate_task", { task: "Inspect", target: {} });
     yield* callTool("delegate_task", { task: "Inspect", title: null, target: { model: null } });
-    yield* callTool("t3_project_update", { projectId: "project-1", projectIcon: null });
+    yield* callTool("xcode_project_update", { projectId: "project-1", projectIcon: null });
 
     expect(calls).toHaveLength(5);
     expect(calls[1]).toEqual(calls[0]);
@@ -758,10 +762,10 @@ it.effect("rejects arguments a tool does not declare instead of dropping them", 
   const calls: Array<unknown> = [];
   return Effect.gen(function* () {
     const launch = yield* Effect.flip(
-      callTool("t3_thread_launch", { title: "Repro", scratch: true, prompt: "say hi" }),
+      callTool("xcode_thread_launch", { title: "Repro", scratch: true, prompt: "say hi" }),
     );
     const wait = yield* Effect.flip(
-      callTool("t3_thread_wait", { threadId: "thread-excess-arguments", timeout: 5_000 }),
+      callTool("xcode_thread_wait", { threadId: "thread-excess-arguments", timeout: 5_000 }),
     );
 
     expect(calls).toEqual([]);
@@ -776,7 +780,7 @@ it.effect(
     const calls: Array<unknown> = [];
     return Effect.gen(function* () {
       yield* Effect.exit(
-        callTool("t3_thread_launch", {
+        callTool("xcode_thread_launch", {
           title: "Root",
           projectId: "project-1",
           message: "say hi",
@@ -799,13 +803,13 @@ it.effect(
         enabled: false,
         expectedRevision: 0,
       };
-      yield* callTool("t3_assistant_routines_write", runNow);
-      yield* callTool("t3_assistant_routines_write", setEnabled);
-      const refused = yield* callTool("t3_assistant_routines_write", {
+      yield* callTool("xcode_assistant_routines_write", runNow);
+      yield* callTool("xcode_assistant_routines_write", setEnabled);
+      const refused = yield* callTool("xcode_assistant_routines_write", {
         ...runNow,
         bogus: true,
       }).pipe(Effect.flip);
-      const invalidBranch = yield* callTool("t3_assistant_routines_write", {
+      const invalidBranch = yield* callTool("xcode_assistant_routines_write", {
         ...setEnabled,
         expectedRevision: -1,
       }).pipe(Effect.flip);
@@ -819,25 +823,30 @@ it.effect(
 );
 
 it.effect(
-  "clamps t3_thread_read page sizes above their maximum instead of rejecting the call",
+  "clamps xcode_thread_read page sizes above their maximum instead of rejecting the call",
   () => {
     const calls: Array<unknown> = [];
     return Effect.gen(function* () {
       const thread = { threadId: "thread-clamped-arguments" };
       // Codex never shows the model these bounds, so an over-large page must still read.
-      yield* callTool("t3_thread_read", {
+      yield* callTool("xcode_thread_read", {
         ...thread,
         limit: 150,
         runLimit: 80,
         maxCharsPerItem: 60_000,
       });
-      yield* callTool("t3_thread_read", {
+      yield* callTool("xcode_thread_read", {
         ...thread,
         limit: 100,
         runLimit: 50,
         maxCharsPerItem: 20_000,
       });
-      yield* callTool("t3_thread_read", { ...thread, limit: 7, runLimit: 1, maxCharsPerItem: 1 });
+      yield* callTool("xcode_thread_read", {
+        ...thread,
+        limit: 7,
+        runLimit: 1,
+        maxCharsPerItem: 1,
+      });
 
       expect(calls).toEqual([
         { ...thread, limit: 100, runLimit: 50, maxCharsPerItem: 20_000 },
@@ -849,12 +858,12 @@ it.effect(
 );
 
 it.effect.each(["limit", "runLimit", "maxCharsPerItem"])(
-  "still rejects a t3_thread_read %s below its minimum",
+  "still rejects a xcode_thread_read %s below its minimum",
   (field) => {
     const calls: Array<unknown> = [];
     return Effect.gen(function* () {
       // Zero is a different request than one item, so it fails rather than answering another question.
-      const rejected = yield* callTool("t3_thread_read", {
+      const rejected = yield* callTool("xcode_thread_read", {
         threadId: "thread-below-minimum",
         [field]: 0,
       }).pipe(Effect.flip);
@@ -866,10 +875,10 @@ it.effect.each(["limit", "runLimit", "maxCharsPerItem"])(
 );
 
 const clampedListLimits = [
-  { tool: "t3_thread_list", input: { allProjects: true }, maximum: 100 },
-  { tool: "t3_project_list", input: {}, maximum: 100 },
-  { tool: "t3_queue", input: { action: "list" }, maximum: 100 },
-  { tool: "t3_preview_list", input: {}, maximum: 50 },
+  { tool: "xcode_thread_list", input: { allProjects: true }, maximum: 100 },
+  { tool: "xcode_project_list", input: {}, maximum: 100 },
+  { tool: "xcode_queue", input: { action: "list" }, maximum: 100 },
+  { tool: "xcode_preview_list", input: {}, maximum: 50 },
 ];
 
 it.effect.each(clampedListLimits)(
@@ -892,7 +901,7 @@ it("keeps cross-tool routing out of the delegate_task description", () => {
   const description = OrchestratorToolkit.tools.delegate_task.description ?? "";
   expect(description).toContain("Start one child agent with only `task`");
   // Review rounds, follow-ups, and polling are routed in the system text.
-  expect(description).not.toContain("t3_thread_send");
+  expect(description).not.toContain("xcode_thread_send");
   expect(description).not.toContain("Do not poll");
   expect(description).not.toContain("Prefer native");
 });
@@ -934,7 +943,7 @@ it.effect("bounds large ARIA trees without dropping every server locator", () =>
     Effect.gen(function* () {
       const accessibilityTree = Array.from(
         { length: 2_000 },
-        (_, index) => `- button "删除 ${index}" [ref=t3-snapshot-e${index}]`,
+        (_, index) => `- button "删除 ${index}" [ref=xcode-snapshot-e${index}]`,
       ).join("\n");
       const visibleText = Array.from({ length: 700 }, (_, index) => `Row ${index} value`).join(
         "\n",
@@ -951,7 +960,7 @@ it.effect("bounds large ARIA trees without dropping every server locator", () =>
         visibleText: string;
       };
       expect(metadata.visibleText.slice(0, 1_000)).toBe(visibleText.slice(0, 1_000));
-      expect(metadata.accessibilityTree).toContain("[ref=t3-snapshot-e0]");
+      expect(metadata.accessibilityTree).toContain("[ref=xcode-snapshot-e0]");
       expect(metadata.accessibilityTree.length).toBeLessThan(accessibilityTree.length);
       const body = result.content[1];
       expect(Buffer.byteLength(body?.type === "text" ? body.text : "", "utf8")).toBeLessThanOrEqual(
@@ -964,7 +973,7 @@ it.effect("bounds large ARIA trees without dropping every server locator", () =>
 it.effect("keeps the snapshot text under the agent's output ceiling", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const pageText = "/Users/theo/Code/project\nClaude, Codex · 79 threads\n".repeat(600);
+      const pageText = "/Users/riley/Code/project\nClaude, Codex · 79 threads\n".repeat(600);
       const oversized = {
         ...snapshotResult,
         visibleText: pageText,
@@ -1048,7 +1057,7 @@ it.effect("bounds page text made of wide characters before dropping locators", (
     Effect.gen(function* () {
       const accessibilityTree = Array.from(
         { length: 20 },
-        (_, i) => `- button "Button ${i}" [ref=t3-1-e${i}]`,
+        (_, i) => `- button "Button ${i}" [ref=xcode-1-e${i}]`,
       ).join("\n");
       yield* serveSnapshots("mcp-wide-text-client", {
         ...snapshotResult,
@@ -1502,7 +1511,7 @@ it.effect("admits provider and OAuth client credentials and points only clients 
         ),
         Layer.provide(ServerHttp.layerBrowserApiCors),
         Layer.provide(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-origin-test-" }).pipe(
+          ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-origin-test-" }).pipe(
             Layer.provide(NodeServices.layer),
           ),
         ),
@@ -1616,7 +1625,7 @@ it.effect("admits provider and OAuth client credentials and points only clients 
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("lists T3's checklist tool only to sessions issued the checklist capability", () =>
+it.effect("lists X Code's checklist tool only to sessions issued the checklist capability", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const scopeFor = (
@@ -1724,12 +1733,12 @@ it.effect("lists T3's checklist tool only to sessions issued the checklist capab
         });
 
       const piTools = yield* listedTools("piToken");
-      expect(piTools).toContain("t3_checklist");
-      expect(piTools).toContain("t3_view_image");
-      expect(piTools).toContain("t3_web_search");
+      expect(piTools).toContain("xcode_checklist");
+      expect(piTools).toContain("xcode_view_image");
+      expect(piTools).toContain("xcode_web_search");
       expect(piTools).toContain("terminal_spawn");
       expect(yield* listedTools("outsideToken")).toEqual([]);
-      expect(yield* listedTools("claudeToken")).not.toContain("t3_checklist");
+      expect(yield* listedTools("claudeToken")).not.toContain("xcode_checklist");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -1747,7 +1756,7 @@ it.effect("accepts case-insensitive MCP bearer schemes and diagnoses rejected cr
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(ManagedPolicy.layerTest()),
     Layer.provideMerge(ServerEnvironment.layerIdentity),
-    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-auth-header-test-" })),
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-auth-header-test-" })),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
   return Effect.scoped(
@@ -1871,7 +1880,9 @@ it.effect("gives outside clients an upload URL on the origin their request reach
         Layer.provide(
           AssetSigner.layer.pipe(
             Layer.provideMerge(ServerSecretStore.layer),
-            Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-upload-" })),
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-upload-" }),
+            ),
             Layer.provideMerge(DocumentText.layer),
             Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
@@ -1907,7 +1918,7 @@ it.effect("gives outside clients an upload URL on the origin their request reach
                 id: 2,
                 method: "tools/call",
                 params: {
-                  name: "t3_attachment_prepare_upload",
+                  name: "xcode_attachment_prepare_upload",
                   arguments: {
                     upload: {
                       type: "image",
@@ -2061,7 +2072,7 @@ it.effect("hides tools for links and refuses another environment while the beta 
 );
 
 it.effect(
-  "lists t3_view_image only while it is on with a vision model, rooted at the worktree",
+  "lists xcode_view_image only while it is on with a vision model, rooted at the worktree",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2091,7 +2102,7 @@ it.effect(
                 getThreadShell: (id) =>
                   Effect.succeed({
                     ...McpToolAccessTestkit.liveThreadShell(id),
-                    worktreePath: "/repo/.t3/worktrees/feature",
+                    worktreePath: "/repo/.xcode/worktrees/feature",
                   }),
               }),
               Layer.mock(ProjectService.ProjectService)({
@@ -2153,25 +2164,25 @@ it.effect(
         yield* settings.updateSettings({ viewImageToolEnabled: true });
         expect(yield* listed()).toEqual([]);
         yield* settings.updateSettings({ visionModelSelection });
-        expect(yield* listed()).toEqual(["t3_view_image"]);
+        expect(yield* listed()).toEqual(["xcode_view_image"]);
         yield* settings.updateSettings({ viewImageToolEnabled: false });
         expect(yield* listed()).toEqual([]);
 
         yield* settings.updateSettings({ viewImageToolEnabled: true });
         const called = yield* rpc("tools/call", {
-          name: "t3_view_image",
+          name: "xcode_view_image",
           arguments: { instructions: "Name the chart type.", path: "docs/chart.png" },
         });
         expect(called).toMatchObject({
           result: { structuredContent: { description: "A chart." } },
         });
-        expect(roots).toEqual(["/repo/.t3/worktrees/feature"]);
+        expect(roots).toEqual(["/repo/.xcode/worktrees/feature"]);
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect(
-  "lists t3_web_search only while it is on with a model, to harnesses without their own web search",
+  "lists xcode_web_search only while it is on with a model, to harnesses without their own web search",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2299,13 +2310,13 @@ it.effect(
             model: "m",
           },
         });
-        expect(yield* listedFor()).toEqual({ ...nobody, opencodeToken: ["t3_web_search"] });
+        expect(yield* listedFor()).toEqual({ ...nobody, opencodeToken: ["xcode_web_search"] });
         yield* settings.updateSettings({ webSearchToolEnabled: false });
         expect(yield* opencode.listed).toEqual([]);
 
         yield* settings.updateSettings({ webSearchToolEnabled: true });
         const called = yield* opencode.rpc("tools/call", {
-          name: "t3_web_search",
+          name: "xcode_web_search",
           arguments: { query: "Is it out?" },
         });
         expect(called).toMatchObject({
@@ -2336,7 +2347,7 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
         capabilities: new Set(["orchestration"]),
         issuedAt: 1,
       };
-      // Any OAuth client can register under the label `t3 feedback` signs in with.
+      // Any OAuth client can register under the label `xcode-cli feedback` signs in with.
       const cliScope: McpInvocationContext.McpInvocationScope = {
         environmentId,
         requestNamespace: "cliToken",
@@ -2422,29 +2433,29 @@ it.effect("offers agent feedback tools only while the setting is on, to every cl
       // Only provider sessions can search.
       const found = rpc("agentToken", "tools/call", {
         name: "tool_search",
-        arguments: { query: "t3_feedback feedback report" },
+        arguments: { query: "xcode_feedback feedback report" },
       }).pipe(
         Effect.map((body) => body.result?.structuredContent?.tools?.map((tool) => tool.name)),
       );
       const report = (token: string) =>
         rpc(token, "tools/call", {
-          name: "t3_feedback",
+          name: "xcode_feedback",
           arguments: { kind: "bug", subject: "", expected: "a", actual: "b", workaround: "" },
         });
 
       expect(yield* found).toEqual([]);
       for (const token of ["agentToken", "cliToken"]) {
         expect(yield* listed(token)).toEqual([]);
-        // `t3 feedback` turns exactly this answer into the Labs message.
+        // `xcode-cli feedback` turns exactly this answer into the Labs message.
         expect(yield* report(token)).toMatchObject({
-          error: { code: -32602, message: "Tool 't3_feedback' not found" },
+          error: { code: -32602, message: "Tool 'xcode_feedback' not found" },
         });
       }
 
       yield* settings.updateSettings({ agentFeedback: { mode: "on-request" } });
-      expect(yield* found).toEqual(expect.arrayContaining(["t3_feedback"]));
+      expect(yield* found).toEqual(expect.arrayContaining(["xcode_feedback"]));
       for (const token of ["agentToken", "cliToken"]) {
-        expect(yield* listed(token)).toEqual(["t3_feedback"]);
+        expect(yield* listed(token)).toEqual(["xcode_feedback"]);
       }
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
@@ -2645,7 +2656,7 @@ it.effect("admits an MCP request while the thread's forge lookup has not answere
 );
 
 it.effect(
-  "narrows an OAuth client's modes to the T3-Mode-Limit it sends, and never widens them",
+  "narrows an OAuth client's modes to the Xcode-Mode-Limit it sends, and never widens them",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2727,13 +2738,13 @@ it.effect(
             ]),
           ),
         );
-        /** Starts a thread as the client, with `limit` as T3-Mode-Limit; the HTTP status or the outcome. */
+        /** Starts a thread as the client, with `limit` as Xcode-Mode-Limit; the HTTP status or the outcome. */
         const start = (limit: string | undefined, args: Record<string, string> = {}) =>
           Effect.gen(function* () {
             const headers = {
               accept: "application/json, text/event-stream",
               authorization: `Bearer ${clientToken}`,
-              ...(limit === undefined ? {} : { "t3-mode-limit": limit }),
+              ...(limit === undefined ? {} : { "xcode-mode-limit": limit }),
             };
             const initialize = yield* httpClient.post("/mcp", {
               headers,
@@ -2899,7 +2910,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           }),
         ),
         Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
-        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-proxy-test-" })),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-proxy-test-" })),
         Layer.provide(
           Layer.mock(McpSessionRegistry.McpSessionRegistry)({
             resolve: (token) => Effect.succeed(scopes.get(token)),
@@ -2915,7 +2926,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
           const headers = {
             accept: "application/json, text/event-stream",
             authorization: `Bearer ${token}`,
-            ...(exposure === undefined ? {} : { "t3-tool-exposure": exposure }),
+            ...(exposure === undefined ? {} : { "xcode-tool-exposure": exposure }),
           };
           const initialize = yield* httpClient.post("/mcp", {
             headers,

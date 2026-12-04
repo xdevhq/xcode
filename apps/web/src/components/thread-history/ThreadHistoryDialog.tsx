@@ -1,17 +1,17 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   captureHistorySelection,
   historySelectionIsCurrent,
   prepareHistoryFileRetry,
   prepareHistoryMutation,
   type HistorySelection,
-} from "@t3tools/client-runtime/state/thread-history";
+} from "@xcode/client-runtime/state/thread-history";
 import {
   AVAILABILITY_LABELS,
   FILE_STATUS_LABELS,
@@ -29,7 +29,7 @@ import {
   savedEffortLabel,
   type ArchiveDetailView,
   type HistoryAction,
-} from "@t3tools/client-runtime/state/thread-history-presentation";
+} from "@xcode/client-runtime/state/thread-history-presentation";
 import {
   CommandId,
   MessageId,
@@ -40,7 +40,7 @@ import {
   type ThreadHistoryArchiveHeader,
   type ThreadHistoryFileRestoreStatusResult,
   type ThreadHistoryRecoverInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -108,7 +108,7 @@ function ThreadHistoryDialog(props: {
   const [owner] = useState(createHistorySelectionOwner);
   const [cursors, setCursors] = useState<ReadonlyArray<string | undefined>>([undefined]);
   const [selected, setSelected] = useState<HistorySelection | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- activates the committed selection in the history owner that async results check, and releases it
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- activates the committed selection in the history owner that async results check, and releases it
   useEffect(() => {
     owner.activate(selected);
     return () => owner.release();
@@ -389,7 +389,7 @@ function ArchiveDetail(props: {
 
   const { environmentId, threadId, archiveId } = selected;
   // Retained request identities must be loaded before any action can offer a fresh one.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hydrates the archive's retained request identities into the atom registry
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- hydrates the archive's retained request identities into the atom registry
   useEffect(() => {
     void threadHistoryEnvironment.hydrate(registry, { environmentId, threadId, archiveId });
   }, [registry, environmentId, threadId, archiveId]);

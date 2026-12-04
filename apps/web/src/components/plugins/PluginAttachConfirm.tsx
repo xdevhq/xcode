@@ -54,7 +54,7 @@ export function usePluginAttachConfirm(): {
 } {
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
   const settleOnUnmount = useRef<PendingConfirmation["resolve"] | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a request still pending when the host unmounts settles as cancelled
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- a request still pending when the host unmounts settles as cancelled
   useEffect(
     () => () => {
       settleOnUnmount.current?.(false);

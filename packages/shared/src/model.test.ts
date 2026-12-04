@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, type ModelCapabilities } from "@t3tools/contracts";
+import { ProviderInstanceId, type ModelCapabilities } from "@xcode/contracts";
 
 import {
   applyClaudePromptEffortPrefix,
@@ -149,8 +149,8 @@ describe("applyClaudePromptEffortPrefix", () => {
     expect(applyClaudePromptEffortPrefix("Investigate this failure", "ultrathink")).toBe(
       "Ultrathink:\nInvestigate this failure",
     );
-    expect(applyClaudePromptEffortPrefix("/home/theo/app.ts crashed on load", "ultrathink")).toBe(
-      "Ultrathink:\n/home/theo/app.ts crashed on load",
+    expect(applyClaudePromptEffortPrefix("/home/riley/app.ts crashed on load", "ultrathink")).toBe(
+      "Ultrathink:\n/home/riley/app.ts crashed on load",
     );
   });
 });

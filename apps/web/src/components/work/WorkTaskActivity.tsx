@@ -1,4 +1,4 @@
-import { ProjectWorkCommentId, ProjectWorkEvidenceId } from "@t3tools/contracts";
+import { ProjectWorkCommentId, ProjectWorkEvidenceId } from "@xcode/contracts";
 import { useState } from "react";
 
 import { randomUUID } from "../../lib/utils";

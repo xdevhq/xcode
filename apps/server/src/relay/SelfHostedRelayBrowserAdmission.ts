@@ -1,8 +1,8 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Relay handles require cryptographic randomness and hashed lookup.
 import * as NodeCrypto from "node:crypto";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { RELAY_BROWSER_HANDLE_PATTERN } from "@t3tools/contracts/selfHostedRelayHosted";
-import { RelayRuntime } from "@t3tools/relay-core/RelayRuntime";
+import type { EnvironmentId } from "@xcode/contracts";
+import { RELAY_BROWSER_HANDLE_PATTERN } from "@xcode/contracts/selfHostedRelayHosted";
+import { RelayRuntime } from "@xcode/relay-core/RelayRuntime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -56,7 +56,7 @@ export class SelfHostedRelayBrowserAdmission extends Context.Service<
       handle: string,
     ) => Effect.Effect<{ credential: string; signal: AbortSignal }, BrowserAdmissionError>;
   }
->()("t3/relay/SelfHostedRelayBrowserAdmission") {}
+>()("xcode/relay/SelfHostedRelayBrowserAdmission") {}
 
 const make = Effect.gen(function* () {
   const relay = yield* RelayRuntime;

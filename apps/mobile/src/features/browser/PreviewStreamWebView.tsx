@@ -1,9 +1,9 @@
 import { SecureWebView } from "../../native/secureWebView";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import * as Dialog from "../../components/ui/Dialog";
-import previewStreamScript from "@t3tools/mobile-preview-stream";
+import previewStreamScript from "@xcode/mobile-preview-stream";
 import {
   previewStreamControlLabel,
   previewStreamHostSetupMessage,
@@ -12,8 +12,8 @@ import {
   type PreviewStreamFileChooser,
   type PreviewStreamInput,
   type PreviewStreamSelectMenu,
-} from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId, PreviewStreamHostSetup } from "@t3tools/contracts";
+} from "@xcode/client-runtime/preview/server-browser-stream";
+import type { EnvironmentId, PreviewStreamHostSetup } from "@xcode/contracts";
 import {
   useEffectEvent,
   useImperativeHandle,
@@ -179,7 +179,7 @@ export function PreviewStreamWebView({
   const canAnswerFileChooser = fileChooserEnabled && !props.compact && !props.paused;
   const access = (canAnswerFileChooser ? chooserAttempt?.access : null) ?? streamAccess.access;
   const { error, refresh, retryAfter } = streamAccess;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the upload on unmount or blur, including while picture-in-picture keeps the preview mounted
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- aborts the upload on unmount or blur, including while picture-in-picture keeps the preview mounted
   useLayoutEffect(() => {
     if (canAnswerFileChooser) return () => chooserRequest.current?.abort();
   }, [canAnswerFileChooser]);
@@ -421,7 +421,7 @@ function PreviewStreamDocumentView({
   const [selectMenu, setSelectMenu] = useState<PreviewStreamSelectMenu | null>(null);
   const command = (input: PreviewStreamInput) =>
     webView.current?.injectJavaScript(
-      `window.T3PreviewStream?.command(${JSON.stringify(input)}); true;`,
+      `window.XcodePreviewStream?.command(${JSON.stringify(input)}); true;`,
     );
   // Reads here rather than in the screen: a tab switch during the iOS paste prompt unmounts
   // this view and nulls its WebView ref, so the text can never type into another tab.
@@ -442,7 +442,7 @@ function PreviewStreamDocumentView({
     failed.current = true;
     bridge.current?.stop();
     clearBootstrapTimer();
-    webView.current?.injectJavaScript("window.T3PreviewStream?.stop(); true;");
+    webView.current?.injectJavaScript("window.XcodePreviewStream?.stop(); true;");
     onStreamingChange?.(false);
     setControl(null);
     setFileChooser(null);
@@ -461,7 +461,7 @@ function PreviewStreamDocumentView({
     onControl?.(null);
   });
   // The stream lives exactly as long as this view.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the bootstrap timeout and stops the WebView stream when this view unmounts
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts the bootstrap timeout and stops the WebView stream when this view unmounts
   useLayoutEffect(() => {
     active.current = true;
     const view = webView.current;
@@ -476,7 +476,7 @@ function PreviewStreamDocumentView({
       active.current = false;
       bridge.current?.stop();
       bridge.current = null;
-      view?.injectJavaScript("window.T3PreviewStream?.stop(); true;");
+      view?.injectJavaScript("window.XcodePreviewStream?.stop(); true;");
       streamEnded();
     };
   }, [access, verified]);
@@ -493,7 +493,7 @@ function PreviewStreamDocumentView({
     command,
     paste,
     togglePictureInPicture: () =>
-      webView.current?.injectJavaScript("window.T3PreviewStream?.pictureInPicture(); true;"),
+      webView.current?.injectJavaScript("window.XcodePreviewStream?.pictureInPicture(); true;"),
   }));
   const processTerminated = () => {
     if (!active.current || failed.current) return;
@@ -648,7 +648,7 @@ function PreviewStreamDocumentView({
             setSelectMenu((current) => (current?.id === selectMenu.id ? null : current))
           }
         >
-          {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- Sheet content; the sheet keeps its own header handling. */}
+          {/* oxlint-disable-next-line xcode/require-registered-list-scroll -- Sheet content; the sheet keeps its own header handling. */}
           <LegendList
             data={selectMenu.options}
             // The page answers by option index.

@@ -1,5 +1,5 @@
-import type { ScheduledTask, ScheduledTaskWebhookEndpoint } from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import type { ScheduledTask, ScheduledTaskWebhookEndpoint } from "@xcode/contracts";
+import { isLocalLoopbackHost } from "@xcode/shared/hostClassification";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -7,8 +7,6 @@ export interface WebhookAddress {
   readonly address: string;
   readonly copyable: boolean;
   readonly note: string | null;
-  /** The task's former T3 Connect URL; senders still using it must switch to `address`. */
-  readonly retiredUrl: string | null;
 }
 
 /** The environment's own address for the task; a relay URL is shown separately. */
@@ -17,12 +15,11 @@ export function webhookAddress(
   httpBaseUrl: string | null,
   resolve: MFunctionType = mFallback,
 ): WebhookAddress {
-  const retiredUrl = endpoint.retiredUrl ?? null;
   if (endpoint.url !== null) {
-    return { address: endpoint.url, copyable: true, note: null, retiredUrl };
+    return { address: endpoint.url, copyable: true, note: null };
   }
   if (httpBaseUrl === null) {
-    return { address: endpoint.path, copyable: false, note: null, retiredUrl };
+    return { address: endpoint.path, copyable: false, note: null };
   }
   const url = new URL(endpoint.path, httpBaseUrl);
   return {
@@ -35,7 +32,6 @@ export function webhookAddress(
             "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy.",
           ),
         ),
-    retiredUrl,
   };
 }
 

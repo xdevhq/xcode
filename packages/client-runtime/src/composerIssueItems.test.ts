@@ -1,4 +1,4 @@
-import { IssueSearchEntry } from "@t3tools/contracts";
+import { IssueSearchEntry } from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 import {
   composerIssueItems,
@@ -17,7 +17,7 @@ it("inserts the selected typed issue URL without changing surrounding draft text
   const issue = IssueSearchEntry.make({
     number: 123,
     title: "Fix crash",
-    url: "https://github.com/t3tools/t3code/issues/123",
+    url: "https://github.com/northwind/xcode/issues/123",
     state: "open",
   });
   expect(composerIssueItems({ entries: [issue] })[0]).toMatchObject({

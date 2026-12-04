@@ -4,8 +4,8 @@ import {
   ThreadId,
   type ClientSettings,
   type ProjectReadFileResult,
-} from "@t3tools/contracts";
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+} from "@xcode/contracts";
+import { PrimaryConnectionTarget } from "@xcode/client-runtime/connection";
 import { Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import JSZip from "jszip";
@@ -30,14 +30,14 @@ const state = vi.hoisted(() => ({
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
     | null,
-  assetResources: [] as Array<import("@t3tools/contracts").AssetResource>,
+  assetResources: [] as Array<import("@xcode/contracts").AssetResource>,
   mintUrl: vi.fn<() => Promise<string | null>>(),
   browserAssetMints: 0,
   openedBrowserUrls: [] as string[],
   diffWorkersReady: true,
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
+vi.mock(import("@xcode/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
   runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
     state.writeFile(request)) as never,
@@ -104,7 +104,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
   useAssetGrantRefresh: () => mintGrant,
   useAssetUrlState: (
     _environmentId: unknown,
-    resource: import("@t3tools/contracts").AssetResource | null,
+    resource: import("@xcode/contracts").AssetResource | null,
     revision?: string | null,
   ) => {
     if (resource) state.assetResources.push(resource);
@@ -231,12 +231,12 @@ import { PREVIEW_PAGE_ROWS } from "./largeTextProtocol";
 import { PreviewPositionKey } from "./previewPosition";
 import VirtualTablePreview from "./VirtualTablePreview";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
-import { splitMarkdown } from "@t3tools/shared/markdownChunks";
+import { splitMarkdown } from "@xcode/shared/markdownChunks";
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
-  const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
+  const keys = ["xcode.fileExplorerOpen", "xcode.renderMarkdown"];
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
@@ -374,7 +374,7 @@ describe("source file focus", () => {
 
   it("focuses the editor when a file row is clicked or activated with Enter", async () => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     const style = document.createElement("style");
     style.textContent = appCss;
     document.head.append(style);
@@ -708,7 +708,7 @@ describe("source file scroll", () => {
       expectedIncludedLine,
     }) => {
       using _settings = setup();
-      localStorage.setItem("t3code.renderMarkdown", "false");
+      localStorage.setItem("xcode.renderMarkdown", "false");
       const style = document.createElement("style");
       style.textContent = appCss;
       document.head.append(style);
@@ -1023,7 +1023,7 @@ describe("workspace browser preview refresh", () => {
   ])("$label", async ({ relativePath, workspaceMutationId, withFileRevision }) => {
     using _settings = setup();
     using _native = vi.spyOn(navigator, "pdfViewerEnabled", "get").mockReturnValue(true);
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     const isPdf = relativePath.endsWith(".pdf");
     const mediaType = isPdf ? "application/pdf" : "text/html";
     const v1Url = `data:${mediaType},v1`;
@@ -1078,7 +1078,7 @@ describe("workspace large file preview refresh", () => {
     },
   ])("$label", async ({ workspaceMutationId, withFileRevision, assetPath }) => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     state.file = {
       relativePath: "large.md",
       contents: "Initial preview.\n",
@@ -1165,7 +1165,7 @@ describe("workspace image previews", () => {
 describe("workspace image preview refresh", () => {
   it("reloads an open image when workspace files refresh", async () => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     state.file = null;
     const seenRevisions: Array<string | null | undefined> = [];
     state.assetUrlForRevision = (revision) => {
@@ -1574,7 +1574,7 @@ describe("rendered Markdown relative images", () => {
 describe("rendered Markdown image refresh", () => {
   it("re-mints embedded workspace images when workspace files refresh", async () => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     const seenRevisions: Array<string | null | undefined> = [];
     state.assetUrlForRevision = (revision) => {
       seenRevisions.push(revision);
@@ -1600,7 +1600,7 @@ describe("rendered Markdown image refresh", () => {
 describe("large rendered Markdown image refresh", () => {
   it("re-mints embedded workspace images when workspace files refresh", async () => {
     using _settings = setup();
-    localStorage.setItem("t3code.fileExplorerOpen", "true");
+    localStorage.setItem("xcode.fileExplorerOpen", "true");
     const imageRevisions: Array<string | null | undefined> = [];
     state.assetUrlForRevision = (revision) => {
       if (!JSON.stringify(state.assetResources.at(-1)).includes("diagram.png")) {

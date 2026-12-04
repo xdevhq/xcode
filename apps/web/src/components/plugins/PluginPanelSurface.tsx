@@ -4,15 +4,15 @@ import {
   type PluginAttachRequest,
   type PluginBridgeOptions,
   type PluginSaveFile,
-} from "@t3tools/client-runtime/plugins/bridge";
-import type { ClientPluginPanelState } from "@t3tools/client-runtime/plugins/client-packages";
+} from "@xcode/client-runtime/plugins/bridge";
+import type { ClientPluginPanelState } from "@xcode/client-runtime/plugins/client-packages";
 import {
   parsePluginPanelKey,
   pluginPanelKey,
   type PluginPanelKey,
-} from "@t3tools/client-runtime/plugins/commands";
-import { waitForEnvironmentConnection } from "@t3tools/client-runtime/state/connections";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/plugins/commands";
+import { waitForEnvironmentConnection } from "@xcode/client-runtime/state/connections";
+import { runAtomCommand, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import {
   PluginRequestError,
   type EnvironmentId,
@@ -20,8 +20,8 @@ import {
   type PluginId,
   type PluginManifest,
   type PluginSubscriptionEvent,
-} from "@t3tools/contracts";
-import { isHostApiCompatible } from "@t3tools/shared/pluginManifest";
+} from "@xcode/contracts";
+import { isHostApiCompatible } from "@xcode/shared/pluginManifest";
 import * as Schema from "effect/Schema";
 import { Link, useRouter } from "@tanstack/react-router";
 import { PuzzleIcon } from "lucide-react";

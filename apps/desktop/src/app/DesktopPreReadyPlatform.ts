@@ -10,8 +10,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Option from "effect/Option";
 
 import * as Electron from "electron";
-import { startWithLegacyDataHome } from "@t3tools/shared/dataHome";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 import * as DesktopEarlyElectronStartup from "./DesktopEarlyElectronStartup.ts";
 import { trimmedString } from "./DesktopConfig.ts";
@@ -63,11 +62,11 @@ export class DesktopPreReadyElectronOptions extends Context.Service<
     readonly verifiedRoutes: ReadonlyArray<VerifiedRouteEnrollment>;
     readonly relayCredentials?: ReadonlyMap<string, Redacted.Redacted<string>>;
   }
->()("@t3tools/desktop/app/DesktopPreReadyPlatform/DesktopPreReadyElectronOptions") {}
+>()("@xcode/desktop/app/DesktopPreReadyPlatform/DesktopPreReadyElectronOptions") {}
 
 const LinuxDesktopEntryConfig = Config.all({
   xdgDataHome: trimmedString("XDG_DATA_HOME"),
-  launcherPath: trimmedString("T3CODE_DESKTOP_LAUNCHER_PATH"),
+  launcherPath: trimmedString("XCODEAPP_DESKTOP_LAUNCHER_PATH"),
   appImagePath: trimmedString("APPIMAGE"),
   // electron-updater sets this on the AppImage it relaunches after installing an update.
   relaunchedByUpdater: trimmedString("APPIMAGE_SILENT_INSTALL"),
@@ -77,18 +76,11 @@ const LinuxDesktopEntryConfig = Config.all({
 export const make = Effect.gen(function* () {
   const platform = yield* HostProcess.Platform;
   const homeDirectory = yield* HostProcess.HomeDirectory;
-  // Before anything below writes into the data directory and makes it look settled.
-  // Development never copies the live home.
-  const explicitHome = yield* trimmedString("T3CODE_HOME");
-  const devServerUrl = yield* trimmedString("VITE_DEV_SERVER_URL");
-  if (Option.isNone(explicitHome) && Option.isNone(devServerUrl)) {
-    yield* startWithLegacyDataHome(homeDirectory);
-  }
   const linuxDesktopEntryConfig = yield* LinuxDesktopEntryConfig;
-  const verifiedRouteConfig = yield* Config.String("T3CODE_DESKTOP_VERIFIED_ROUTE").pipe(
+  const verifiedRouteConfig = yield* Config.String("XCODEAPP_DESKTOP_VERIFIED_ROUTE").pipe(
     Config.option,
   );
-  const relayCredentialsConfig = yield* Config.String("T3CODE_DESKTOP_RELAY_FORWARDING").pipe(
+  const relayCredentialsConfig = yield* Config.String("XCODEAPP_DESKTOP_RELAY_FORWARDING").pipe(
     Config.option,
   );
   return yield* Effect.sync((): DesktopPreReadyElectronOptions["Service"] => {

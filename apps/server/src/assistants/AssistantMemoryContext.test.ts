@@ -1,6 +1,6 @@
 import { AssistantRepository } from "./AssistantRepository.ts";
 import { input } from "./AssistantTestHelpers.ts";
-import { CommandId, MessageId } from "@t3tools/contracts";
+import { CommandId, MessageId } from "@xcode/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -27,7 +27,7 @@ it.effect("SQL context is bounded and available independently of model or index 
     assert.isAbove(next.memoryEpoch, context.memoryEpoch);
     const sql = yield* SqlClient.SqlClient;
     assert.equal(
-      (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_cleanup WHERE status='pending'`)[0]
+      (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_cleanup WHERE status='pending'`)[0]
         ?.n,
       1,
     );
@@ -84,7 +84,7 @@ it.effect(
         ownerRevision: 0,
       };
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='uncertain',index_json='"old-prepared-vector-payload"' WHERE operation_key=${second.operationKey}`;
+      yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='uncertain',index_json='"old-prepared-vector-payload"' WHERE operation_key=${second.operationKey}`;
       yield* memory.forget(sourceTuple(scope, first.source));
       yield* processing.index(second.operationKey, {
         environmentId: evidence.environmentId,
@@ -108,7 +108,7 @@ it.effect(
         0,
       );
       assert.equal(
-        (yield* sql`SELECT status FROM t3_workflow_v2_memory_processing WHERE operation_key=${second.operationKey}`)[0]
+        (yield* sql`SELECT status FROM xcode_workflow_v2_memory_processing WHERE operation_key=${second.operationKey}`)[0]
           ?.status,
         "stale",
       );

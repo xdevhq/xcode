@@ -12,7 +12,7 @@ import {
   ThreadId,
   ThreadIssueLinkSource,
   TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
@@ -68,7 +68,7 @@ export class IssueTargetIncompleteError extends Schema.TaggedError<IssueTargetIn
   {},
 ) {
   override get message(): string {
-    return "Pass either url, or key (with projectId when not running inside a T3 thread).";
+    return "Pass either url, or key (with projectId when not running inside an X Code thread).";
   }
 }
 
@@ -77,7 +77,7 @@ export class IssueProjectRequiredError extends Schema.TaggedError<IssueProjectRe
   {},
 ) {
   override get message(): string {
-    return "Pass projectId: this MCP client is not running inside a T3 thread.";
+    return "Pass projectId: this MCP client is not running inside an X Code thread.";
   }
 }
 
@@ -86,7 +86,7 @@ export class IssueThreadRequiredError extends Schema.TaggedError<IssueThreadRequ
   {},
 ) {
   override get message(): string {
-    return "Pass threadId: this MCP client is not running inside a T3 thread.";
+    return "Pass threadId: this MCP client is not running inside an X Code thread.";
   }
 }
 

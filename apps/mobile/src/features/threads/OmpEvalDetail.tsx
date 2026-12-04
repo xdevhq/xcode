@@ -1,9 +1,9 @@
-import type { EnvironmentId, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { EnvironmentId, OrchestrationV2TurnItem } from "@xcode/contracts";
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { Button } from "../../components/ui/Button";
 import { useRef, type ComponentRef } from "react";
 import { ScrollView, View } from "react-native";
-import { ompEvalArtifacts, type OmpEvalView } from "@t3tools/client-runtime/work-log/omp-eval";
+import { ompEvalArtifacts, type OmpEvalView } from "@xcode/client-runtime/work-log/omp-eval";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { getMobileTerminalTheme } from "../terminal/terminalTheme";
 import { useMarkdownCodeHighlight } from "./markdownCodeHighlightState";

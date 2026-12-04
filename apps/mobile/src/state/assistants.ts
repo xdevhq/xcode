@@ -1,4 +1,4 @@
-import { createAssistantsEnvironmentAtoms } from "@t3tools/client-runtime/state/assistants";
+import { createAssistantsEnvironmentAtoms } from "@xcode/client-runtime/state/assistants";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

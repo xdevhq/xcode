@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as ContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as Checkpoints from "../orchestration-v2/CheckpointService.ts";
@@ -43,8 +43,8 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-} from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@xcode/contracts";
+import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Stream from "effect/Stream";
 import * as NativeRequests from "../orchestration-v2/RuntimeRequestService.ts";
@@ -105,7 +105,7 @@ const platform = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   Runner.layer.pipe(Layer.provide(NodeServices.layer)),
-  Config.layerTest(process.cwd(), { prefix: "t3-assistant-admission-" }).pipe(
+  Config.layerTest(process.cwd(), { prefix: "xcode-assistant-admission-" }).pipe(
     Layer.provide(NodeServices.layer),
   ),
   Layer.succeed(Environment.ServerEnvironment, {
@@ -204,7 +204,10 @@ const setup = Effect.fn("AssistantAdmissionIntegration.setup")(function* (
     path.join(config.baseDir, "assistants", `${binding.assistantId}.claim`),
     binding.assistantId,
   );
-  yield* fs.writeFileString(path.join(workspaceRoot, ".t3-assistant-owner"), binding.assistantId);
+  yield* fs.writeFileString(
+    path.join(workspaceRoot, ".xcode-assistant-owner"),
+    binding.assistantId,
+  );
   const runner = yield* Runner.ProcessRunner;
   for (const args of [
     ["init", "-q", "--initial-branch=main"],
@@ -490,12 +493,12 @@ it.live(
       const sql = yield* SqlClient.SqlClient;
       const retained = yield* sql<{
         configuration_json: string;
-      }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${home.id}`;
+      }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${home.id}`;
       assert.equal(retained.length, 1);
       const captured = yield* decodeAdmission(retained[0]!.configuration_json);
       assert.deepStrictEqual(captured.configuration, record.detail.configuration);
       assert.deepStrictEqual(captured.snapshot, admitted.owner.configuration.instructionSnapshot);
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_admission_controls`).length, 0);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_admission_controls`).length, 0);
       const ordinary = thread(
         ThreadId.make("ordinary"),
         ProjectId.make("ordinary-project"),
@@ -816,7 +819,7 @@ it.live(
       assert.deepStrictEqual((yield* tasks.list()).tasks, []);
       const sql = yield* SqlClient.SqlClient;
       assert.deepStrictEqual(
-        yield* sql`SELECT * FROM t3_workflow_v2_work_tasks WHERE project_id=${binding.backingProjectId}`,
+        yield* sql`SELECT * FROM xcode_workflow_v2_work_tasks WHERE project_id=${binding.backingProjectId}`,
         [],
       );
     }).pipe(Effect.provide(serviceGuardLayer)),
@@ -978,7 +981,7 @@ it.live(
         "ordinary",
       );
       assert.deepStrictEqual(
-        yield* sql`SELECT * FROM t3_workflow_v2_run_admissions WHERE thread_id=${targetThread}`,
+        yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions WHERE thread_id=${targetThread}`,
         [],
       );
       yield* reconcileWorkBindings();
@@ -1561,7 +1564,7 @@ it.live(
       );
       const sql = yield* SqlClient.SqlClient;
       const admissionRows =
-        yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${childId}`;
+        yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${childId}`;
       assert.equal(admissionRows.length, 1);
       yield* sql`UPDATE orchestration_v2_projection_threads SET project_id=${ordinaryProject},payload_json=json_set(payload_json,'$.projectId',${ordinaryProject},'$.lineage.parentThreadId',NULL,'$.lineage.rootThreadId',${childId},'$.lineage.relationshipToParent',NULL) WHERE thread_id=${childId}`;
       const admission = yield* Admission.RunAdmission;
@@ -1599,7 +1602,7 @@ it.live(
       assert.deepStrictEqual(yield* resources.tools(childId, "stock-session"), []);
       assert.isUndefined(yield* resources.tools(ordinary.id, "ordinary-session"));
       assert.deepStrictEqual(
-        yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${childId}`,
+        yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${childId}`,
         admissionRows,
       );
       assert.equal(
@@ -1713,7 +1716,7 @@ it.live(
       );
       const sql = yield* SqlClient.SqlClient;
       const rowsBefore =
-        yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${childId}`;
+        yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${childId}`;
       const factsBefore = yield* (yield* Projections.ProjectionStoreV2).getThreadRecords(childId, [
         "runs",
         "providerThreads",
@@ -1753,7 +1756,7 @@ it.live(
         lineage: { ...factsBefore.thread.lineage, parentThreadId: null },
       });
       assert.deepStrictEqual(
-        yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${childId}`,
+        yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${childId}`,
         rowsBefore,
       );
     }).pipe(Effect.provide(NativeResources.layer.pipe(Layer.provideMerge(testLayer)))),
@@ -1810,7 +1813,7 @@ it.live(
       const captured = yield* decodeAdmission(
         (yield* sql<{
           configuration_json: string;
-        }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${home.id} AND run_id=${run.id}`)[0]!
+        }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${home.id} AND run_id=${run.id}`)[0]!
           .configuration_json,
       );
       assert.deepStrictEqual(captured.configuration.configuration.modelSelection, modelSelection);

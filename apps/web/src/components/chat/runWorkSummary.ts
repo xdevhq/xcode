@@ -1,9 +1,9 @@
 import {
   RETENTION_LABELS,
   savedEffortLabel,
-} from "@t3tools/client-runtime/state/thread-history-presentation";
-import type { OrchestrationV2Run } from "@t3tools/contracts";
-import { deriveTurnWorkCounts, type TurnWorkCounts } from "@t3tools/shared/turnWorkCounts";
+} from "@xcode/client-runtime/state/thread-history-presentation";
+import type { OrchestrationV2Run } from "@xcode/contracts";
+import { deriveTurnWorkCounts, type TurnWorkCounts } from "@xcode/shared/turnWorkCounts";
 
 export interface RunWorkSummary {
   readonly counts: TurnWorkCounts;

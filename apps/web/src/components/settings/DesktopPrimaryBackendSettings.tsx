@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopPrimaryBackendState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopPrimaryBackendState } from "@xcode/contracts";
 import { ServerIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 

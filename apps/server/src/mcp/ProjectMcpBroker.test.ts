@@ -1,7 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Pins the alias hash independently of the implementation.
 import * as NodeCrypto from "node:crypto";
 import { expect, it } from "@effect/vitest";
-import { McpServerId } from "@t3tools/contracts";
+import { McpServerId } from "@xcode/contracts";
 import { UriTemplate } from "@modelcontextprotocol/sdk/shared/uriTemplate.js";
 import {
   catalogAlias,

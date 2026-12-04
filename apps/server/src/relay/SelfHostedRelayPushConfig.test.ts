@@ -3,8 +3,8 @@ import * as NodeCrypto from "node:crypto";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { RelayPushTransport, type RelayPushRequest } from "@t3tools/relay-core/RelayPush";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { RelayPushTransport, type RelayPushRequest } from "@xcode/relay-core/RelayPush";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -39,7 +39,7 @@ const fixture = Effect.fn("SelfHostedRelayPushConfigTest.fixture")(function* (
   files: Record<string, string> = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-push-config-" });
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-push-config-" });
   const all = {
     "AuthKey.p8": apnsKey,
     "service-account.json": JSON.stringify(serviceAccount),

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
 import {
   McpCatalogOverrideId,
   McpServerId,
@@ -10,7 +10,7 @@ import {
   type McpCatalogTransportInput,
   type ProjectMcpOAuthStatus,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import { MoreHorizontalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -64,7 +64,7 @@ import {
   type McpOverrideFields,
   type McpOverridePatch,
   type McpServerForm,
-} from "@t3tools/client-runtime/mcp-catalog-forms";
+} from "@xcode/client-runtime/mcp-catalog-forms";
 import { matchesResourceQuery, type ResourceSettingsTarget } from "./resourceInventory";
 import { SettingsSection } from "./settingsLayout";
 import { useResourceCommand, type ResourceCommandRunner } from "./useResourceCommand";

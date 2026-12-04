@@ -6,7 +6,7 @@ import {
   type ProjectTeamRecord as TeamRecord,
   type ProjectWorkAttribution,
   type ProjectWorkTeamTransition,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import * as Schema from "effect/Schema";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";

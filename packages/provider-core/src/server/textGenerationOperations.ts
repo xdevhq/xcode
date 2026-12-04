@@ -6,9 +6,9 @@ import {
   type ModelSelection,
   MemoryExtractionResult,
   TextGenerationError,
-} from "@t3tools/contracts";
-import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
-import { extractJsonObject } from "@t3tools/shared/schemaJson";
+} from "@xcode/contracts";
+import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@xcode/shared/git";
+import { extractJsonObject } from "@xcode/shared/schemaJson";
 
 import type { ProviderTextGeneration } from "./textGeneration.ts";
 import {

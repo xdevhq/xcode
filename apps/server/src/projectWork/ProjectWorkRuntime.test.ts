@@ -7,13 +7,13 @@ import {
   ProjectWorkTaskReviseProtectedSpecificationCommand,
   projectWorkPayloadFingerprint,
   projectWorkProtectedRevisionFingerprintPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as TestClock from "effect/testing/TestClock";
 import {
   ProjectWorkCommentId,
   ProjectWorkCommentRead,
   ProjectWorkApprovalId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { assert, it } from "@effect/vitest";
 import {
@@ -23,7 +23,7 @@ import {
   ProjectId,
   ProjectWorkTaskId,
   ProjectWorkTaskCreateCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";

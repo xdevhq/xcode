@@ -1,5 +1,5 @@
 import { makeProjectWorkProjectGuard } from "./ProjectWorkProjectGuard.ts";
-import { EventId, type ProjectTeamRecord, ProjectId } from "@t3tools/contracts";
+import { EventId, type ProjectTeamRecord, ProjectId } from "@xcode/contracts";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";
 import { decodeProjectWorkEvent, readProjectWorkEvents } from "./ProjectWorkEventStore.ts";
 const PROJECT_WORK_CHECKPOINT_VERSION = 1;
@@ -7,7 +7,7 @@ import {
   type ProjectWorkMutationDelta,
   type ProjectWorkWriteResult,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -97,7 +97,7 @@ export interface ProjectWorkRepositoryShape {
 export class ProjectWorkRepository extends Context.Service<
   ProjectWorkRepository,
   ProjectWorkRepositoryShape
->()("t3/projectWork/ProjectWorkRepository") {}
+>()("xcode/projectWork/ProjectWorkRepository") {}
 
 /** Complete internal authority loader; never a bounded public projection read. */
 export const readCurrentState = Effect.fn("ProjectWorkRepository.readCurrentState")(function* (
@@ -106,7 +106,7 @@ export const readCurrentState = Effect.fn("ProjectWorkRepository.readCurrentStat
 ) {
   const rows = yield* sql<Record<string, unknown>>`
       SELECT last_sequence AS lastSequence, state_json AS stateJson
-      FROM t3_workflow_v2_work_reducer_checkpoints
+      FROM xcode_workflow_v2_work_reducer_checkpoints
       WHERE project_id = ${projectId}
       LIMIT 1
     `;
@@ -309,7 +309,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
               actor_kind AS actorKind, actor_id AS actorId,
               source_kind AS sourceKind, source_id AS sourceId,
               result_json AS resultJson
-            FROM t3_workflow_v2_work_command_receipts
+            FROM xcode_workflow_v2_work_command_receipts
             WHERE project_id = ${projectId} AND command_id = ${command.commandId}
           `;
           const priorReceipt = priorReceiptRows[0];
@@ -330,7 +330,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
           }
           const priorCommandRows = yield* sql<Record<string, unknown>>`
             SELECT payload_json AS payloadJson
-            FROM t3_workflow_v2_work_events
+            FROM xcode_workflow_v2_work_events
             WHERE project_id = ${projectId} AND command_id = ${command.commandId}
             ORDER BY sequence ASC
           `;
@@ -460,7 +460,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
           for (const event of events) {
             const payloadJson = yield* encodeJson(event).pipe(Effect.orDie);
             yield* sql`
-            INSERT INTO t3_workflow_v2_work_events (
+            INSERT INTO xcode_workflow_v2_work_events (
               event_id, project_id, event_type, occurred_at, command_id, payload_json
             ) VALUES (
               ${event.eventId}, ${projectId}, ${event.type}, ${event.occurredAt},
@@ -472,7 +472,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
           const normalized = project(next);
           const latestSequenceRows = yield* sql<Record<string, unknown>>`
             SELECT MAX(sequence) AS sequence
-            FROM t3_workflow_v2_work_events
+            FROM xcode_workflow_v2_work_events
             WHERE project_id = ${projectId}
           `;
           const lastAppliedSequence = Number(latestSequenceRows[0]?.sequence ?? 0);
@@ -500,7 +500,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
           );
           const resultJson = yield* encodeJson(writeResult).pipe(Effect.orDie);
           yield* sql`
-            INSERT INTO t3_workflow_v2_work_command_receipts (
+            INSERT INTO xcode_workflow_v2_work_command_receipts (
               project_id, command_id, payload_fingerprint,
               actor_kind, actor_id, source_kind, source_id,
               event_ids_json, created_at, result_json
@@ -552,7 +552,7 @@ const makeProjectWorkRepository = Effect.gen(function* () {
           const committed = yield* Effect.forEach(result.events, (event) =>
             sql<Record<string, unknown>>`
                     SELECT sequence
-                    FROM t3_workflow_v2_work_events
+                    FROM xcode_workflow_v2_work_events
                     WHERE event_id = ${event.eventId}
                     LIMIT 1
                   `.pipe(
@@ -631,7 +631,7 @@ export const appendAdmissionFoundationRecords = Effect.fn(
   const current = yield* readCurrentState(sql, projectId);
   const priorEvents = yield* sql<{
     event_id: string;
-  }>`SELECT event_id FROM t3_workflow_v2_work_events WHERE project_id=${projectId} AND command_id=${`admission:${commandId}`} ORDER BY sequence`;
+  }>`SELECT event_id FROM xcode_workflow_v2_work_events WHERE project_id=${projectId} AND command_id=${`admission:${commandId}`} ORDER BY sequence`;
   const events: Array<ProjectWorkEvent> = records.map((record, index) => ({
     type: "project-work.foundation.recorded",
     eventId: EventId.make(`admission:${projectId}:${commandId}:${priorEvents.length + index}`),
@@ -643,12 +643,12 @@ export const appendAdmissionFoundationRecords = Effect.fn(
   const next = applyProjectWorkEvents(current, events);
   for (const event of events) {
     const payloadJson = yield* encodeAdmissionJson(event);
-    yield* sql`INSERT INTO t3_workflow_v2_work_events(event_id,project_id,event_type,occurred_at,command_id,payload_json)
+    yield* sql`INSERT INTO xcode_workflow_v2_work_events(event_id,project_id,event_type,occurred_at,command_id,payload_json)
       VALUES (${event.eventId},${projectId},${event.type},${now},${`admission:${commandId}`},${payloadJson})`;
   }
   const rows = yield* sql<{
     sequence: number;
-  }>`SELECT MAX(sequence) AS sequence FROM t3_workflow_v2_work_events WHERE project_id = ${projectId}`;
+  }>`SELECT MAX(sequence) AS sequence FROM xcode_workflow_v2_work_events WHERE project_id = ${projectId}`;
   yield* persistProjectWorkState(sql, project(next), projectId, {
     lastAppliedSequence: Number(rows[0]?.sequence ?? 0),
     previousState: project(current),
@@ -659,6 +659,6 @@ export const appendAdmissionFoundationRecords = Effect.fn(
     ...events.map((event) => event.eventId),
   ]);
   const resultJson = yield* encodeAdmissionJson({ revision: next.revision });
-  yield* sql`INSERT INTO t3_workflow_v2_work_command_receipts(project_id,command_id,payload_fingerprint,event_ids_json,created_at,result_json)
+  yield* sql`INSERT INTO xcode_workflow_v2_work_command_receipts(project_id,command_id,payload_fingerprint,event_ids_json,created_at,result_json)
     VALUES (${projectId},${`admission:${commandId}`},${projectWorkCommandFingerprint(records)},${eventIdsJson},${now},${resultJson}) ON CONFLICT(project_id,command_id) DO UPDATE SET event_ids_json=excluded.event_ids_json,result_json=excluded.result_json`;
 });

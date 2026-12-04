@@ -203,7 +203,7 @@ it.live(
           const manifest = yield* service.capture(fixture.input, [fixture.executable]);
           yield* service.prepare({ manifest, runtimeFiles: [fixture.executable] }, Effect.void);
           const sql = yield* SqlClient.SqlClient;
-          yield* sql`UPDATE t3_workflow_v2_verification_jobs SET stage='claimed',claim_id='prior' WHERE job_id=${manifest.jobId}`;
+          yield* sql`UPDATE xcode_workflow_v2_verification_jobs SET stage='claimed',claim_id='prior' WHERE job_id=${manifest.jobId}`;
           const receipt = yield* service.execute(manifest.projectId, manifest.jobId, {
             assertCurrent: () => Effect.void,
             applyEvidence: () => Effect.void,
@@ -299,7 +299,7 @@ it.live("retains the claim before spawn and rolls evidence back when application
           const rows = yield* sql<{
             stage: string;
             claim_id: string;
-          }>`SELECT stage,claim_id FROM t3_workflow_v2_verification_jobs`;
+          }>`SELECT stage,claim_id FROM xcode_workflow_v2_verification_jobs`;
           assert.equal(rows[0]?.stage, "claimed");
           assert.isString(rows[0]?.claim_id);
           claimObserved = true;

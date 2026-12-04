@@ -1,13 +1,13 @@
-import { createThreadHistoryEnvironmentAtoms } from "@t3tools/client-runtime/state/thread-history";
+import { createThreadHistoryEnvironmentAtoms } from "@xcode/client-runtime/state/thread-history";
 import {
   makeHistoryOperationPersistence,
   type HistoryOperationPersistence,
-} from "@t3tools/client-runtime/state/thread-history-storage";
+} from "@xcode/client-runtime/state/thread-history-storage";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { randomUUID } from "~/lib/utils";
 
-const CLIENT_NAMESPACE_KEY = "t3.threadHistory.clientNamespace";
+const CLIENT_NAMESPACE_KEY = "xcode.threadHistory.clientNamespace";
 
 /**
  * Resolved on first use so a blocked localStorage surfaces as a failed hydration,

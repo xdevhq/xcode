@@ -1,11 +1,11 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
-import { TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as Operations from "@t3tools/provider-core/server/textGenerationOperations";
-import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
+import * as Operations from "@xcode/provider-core/server/textGenerationOperations";
+import { ProviderHost } from "@xcode/provider-core/server/ProviderHost";
 import type { OmpSettings } from "../settings.ts";
 import { makeOmpProviderSession } from "./session.ts";
 import { OmpRpcError } from "./rpc.ts";

@@ -12,22 +12,22 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@t3tools/contracts/relay";
-import type { SelfHostedRelayIssuePairingInput } from "@t3tools/contracts/selfHostedRelay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";
+import type { SelfHostedRelayIssuePairingInput } from "@xcode/contracts/selfHostedRelay";
 import {
   RELAY_BROWSER_TICKETS_PATH,
   RELAY_HOSTED_SESSION_HEADER,
   RELAY_HOSTED_SESSION_PATH,
-} from "@t3tools/contracts/selfHostedRelayHosted";
+} from "@xcode/contracts/selfHostedRelayHosted";
 import {
   openRelayMediaDownload,
   RELAY_MEDIA_DOWNLOAD_HEADER,
   RELAY_MEDIA_RANGE_BYTES,
-} from "@t3tools/shared/relayMediaDownload";
-import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@t3tools/contracts/selfHostedRelayForwarding";
-import { RelayForwarding } from "@t3tools/relay-core/RelayForwarding";
-import * as Runtime from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/shared/relayMediaDownload";
+import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@xcode/contracts/selfHostedRelayForwarding";
+import { RelayForwarding } from "@xcode/relay-core/RelayForwarding";
+import * as Runtime from "@xcode/relay-core/RelayRuntime";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -97,7 +97,7 @@ const fixture = Effect.fn("SelfHostedRelayIngressTest.fixture")(function* (
   trustedProxies?: ReadonlyArray<string>,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-adapter-" });
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-adapter-" });
   const homeDirectory = `${directory}/relay`;
   const ports = yield* Effect.scoped(
     Effect.forEach(["ingress", "control", "tunnel", "otherTunnel"], () =>
@@ -572,7 +572,7 @@ it.live(
         url: string | undefined;
       }>();
       const browserClosed = Promise.withResolvers<void>();
-      const forgedCookie = `__Host-t3-relay=${"A".repeat(43)}; Path=/; Secure; HttpOnly`;
+      const forgedCookie = `__Host-xcode-relay=${"A".repeat(43)}; Path=/; Secure; HttpOnly`;
       const uploadStarted = Promise.withResolvers<void>();
       const uploadClosed = Promise.withResolvers<void>();
       let uploadRequests = 0;
@@ -669,7 +669,7 @@ it.live(
         [{ "proxy-authorization": undefined }, 401],
         [{ "proxy-authorization": "Bearer invalid" }, 401],
         [{ "proxy-authorization": `Bearer ${config.otherClient}` }, 403],
-        [{ cookie: "destination=opaque; __Host-t3-relay=ambiguous" }, 400],
+        [{ cookie: "destination=opaque; __Host-xcode-relay=ambiguous" }, 400],
       ];
       for (const [overrides, status] of denials) {
         expect((yield* Effect.promise(() => request(overrides))).status).toBe(status);
@@ -732,11 +732,11 @@ it.live(
       ).toContain("HTTP/1.1 200");
       expect(seen.at(-1)).toMatchObject({ authorization: "Bearer destination", relay: undefined });
 
-      const sessionPath = "/.well-known/t3/relay-browser/session";
+      const sessionPath = "/.well-known/xcode/relay-browser/session";
       const mint = yield* Effect.promise(() =>
         proofRequest(config.ingress, {
           method: "POST",
-          path: "/.well-known/t3/relay-browser/tickets",
+          path: "/.well-known/xcode/relay-browser/tickets",
           headers: {
             host: authority,
             "proxy-authorization": `Bearer ${config.browserClient.credential}`,
@@ -857,7 +857,7 @@ it.live(
       );
       expect(rejectedUpgrade).toContain("HTTP/1.1 401");
       expect(rejectedUpgrade).toContain("destination=rejected; Path=/");
-      expect(rejectedUpgrade).not.toContain("__Host-t3-relay");
+      expect(rejectedUpgrade).not.toContain("__Host-xcode-relay");
 
       const browserSocket = yield* openRaw(config.publicOrigin);
       const browserResponse = Promise.withResolvers<void>();
@@ -879,7 +879,7 @@ it.live(
       const browserReply = yield* Effect.promise(() => browserSocket.received);
       expect(browserReply).toContain("HTTP/1.1 101");
       expect(browserReply).toContain("destination=upgraded; Path=/");
-      expect(browserReply).not.toContain("__Host-t3-relay");
+      expect(browserReply).not.toContain("__Host-xcode-relay");
       const beforeRevoked = seen.length;
       expect((yield* Effect.promise(() => browserRequest())).status).toBe(401);
       expect(seen).toHaveLength(beforeRevoked);
@@ -968,7 +968,7 @@ it.live.each([
         ...(request.headers.cookie === undefined ? {} : { cookie: request.headers.cookie }),
       });
       response
-        .writeHead(200, { "set-cookie": "t3_guest_share=session; Path=/api/guest" })
+        .writeHead(200, { "set-cookie": "xcode_guest_share=session; Path=/api/guest" })
         .end("destination");
     });
     yield* startConnector(config, app, destination);
@@ -1010,12 +1010,14 @@ it.live.each([
       ["POST", "/api/guest/redeem"],
     ];
     for (const [method, path] of guest) {
-      const response = yield* request(method, path, { cookie: "t3_guest_abc=token" });
+      const response = yield* request(method, path, { cookie: "xcode_guest_abc=token" });
       expect(response.status).toBe(200);
-      expect(response.headers["set-cookie"]).toEqual(["t3_guest_share=session; Path=/api/guest"]);
+      expect(response.headers["set-cookie"]).toEqual([
+        "xcode_guest_share=session; Path=/api/guest",
+      ]);
     }
     expect(seen).toEqual(
-      guest.map(([method, url]) => ({ method, url, cookie: "t3_guest_abc=token" })),
+      guest.map(([method, url]) => ({ method, url, cookie: "xcode_guest_abc=token" })),
     );
 
     for (const [method, path] of [
@@ -1243,8 +1245,8 @@ it.live("mints and redeems browser admission locally on the exact HTTPS alias", 
     config.provision();
     yield* startApplication(config);
 
-    const sessionPath = "/.well-known/t3/relay-browser/session";
-    const ticketsPath = "/.well-known/t3/relay-browser/tickets";
+    const sessionPath = "/.well-known/xcode/relay-browser/session";
+    const ticketsPath = "/.well-known/xcode/relay-browser/tickets";
     const host = new URL(config.publicOrigin).host;
     const mint = (credential: string) =>
       proofRequest(config.ingress, {
@@ -1325,7 +1327,7 @@ it.live("mints and redeems browser admission locally on the exact HTTPS alias", 
     expect(redeemed.headers.location).toBeUndefined();
     expect(redeemed.headers["set-cookie"]).toEqual([
       expect.stringMatching(
-        /^__Host-t3-relay=[A-Za-z0-9_-]{43}; Max-Age=900; Path=\/; Secure; HttpOnly; SameSite=Strict$/u,
+        /^__Host-xcode-relay=[A-Za-z0-9_-]{43}; Max-Age=900; Path=\/; Secure; HttpOnly; SameSite=Strict$/u,
       ),
     ]);
     expect((yield* Effect.promise(() => redeem(config.publicOrigin))).status).toBe(401);
@@ -1414,8 +1416,8 @@ it.live.each(["mint", "redeem"] as const)(
       ).pipe(Effect.provideContext(browser), Effect.provide(Layer.mock(RelayForwarding)({})));
 
       const { host: authority, port } = new URL(config.publicOrigin);
-      const sessionPath = "/.well-known/t3/relay-browser/session";
-      const ticketsPath = "/.well-known/t3/relay-browser/tickets";
+      const sessionPath = "/.well-known/xcode/relay-browser/session";
+      const ticketsPath = "/.well-known/xcode/relay-browser/tickets";
       const mintRequest = `POST ${ticketsPath} HTTP/1.1\r\nHost: ${authority}\r\nProxy-Authorization: Bearer ${config.client}\r\nContent-Length: 0\r\n\r\n`;
       let wireRequest = mintRequest;
       if (operation === "redeem") {
@@ -1539,9 +1541,9 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     const config = yield* fixture();
     config.provision();
     const app = yield* startApplication(config);
-    const mintPath = "/.well-known/t3/relay-browser/tickets";
-    const redeemPath = "/.well-known/t3/relay-browser/hosted-session";
-    const sessionHeader = "x-t3-relay-session";
+    const mintPath = "/.well-known/xcode/relay-browser/tickets";
+    const redeemPath = "/.well-known/xcode/relay-browser/hosted-session";
+    const sessionHeader = "x-xcode-relay-session";
     const authority = new URL(config.publicOrigin).host;
     const hostedHeaders = {
       host: authority,
@@ -1598,7 +1600,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     ).toBe(403);
     expect(
       (yield* Effect.promise(() =>
-        preflight("/asset", "GET", "authorization,dpop,range,x-t3-relay-session"),
+        preflight("/asset", "GET", "authorization,dpop,range,x-xcode-relay-session"),
       )).status,
     ).toBe(204);
     expect((yield* Effect.promise(() => mint("https://unapproved.example"))).status).toBe(403);
@@ -1620,7 +1622,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
       ),
     ).toContain("HTTP/1.1 401");
     const redeemed = yield* Effect.promise(() =>
-      redeem(ticket, { cookie: "__Host-t3-relay=ignored" }),
+      redeem(ticket, { cookie: "__Host-xcode-relay=ignored" }),
     );
     expect(redeemed.status).toBe(201);
     expect(redeemed.headers["set-cookie"]).toBeUndefined();
@@ -1639,7 +1641,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
         Layer.provide(ServerSecretStore.layer),
         Layer.provide(ServerEnvironment.layerIdentity),
         Layer.provide(
-          ServerConfig.layerTest(config.directory, { prefix: "t3-hosted-relay-destination-" }),
+          ServerConfig.layerTest(config.directory, { prefix: "xcode-hosted-relay-destination-" }),
         ),
         Layer.provide(NodePlatformCrypto.layer),
       ),
@@ -1678,11 +1680,11 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
         });
         response
           .writeHead(request.url === "/redirect" ? 307 : 206, {
-            "set-cookie": ["destination=ambient; Path=/", "__Host-t3-relay=forged; Path=/"],
+            "set-cookie": ["destination=ambient; Path=/", "__Host-xcode-relay=forged; Path=/"],
             "access-control-allow-origin": "*",
             "access-control-allow-credentials": "true",
             "access-control-expose-headers": "x-private",
-            "t3-relay-admission": "session-required",
+            "xcode-relay-admission": "session-required",
             vary: "Accept-Encoding",
             ...(request.url === "/redirect"
               ? { location: "/trap" }
@@ -1709,7 +1711,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
         request.url === "/selected"
           ? "app.v2"
           : request.url === "/reserved"
-            ? "t3-relay.v1"
+            ? "xcode-relay.v1"
             : request.url === "/unoffered"
               ? "app.other"
               : undefined;
@@ -1730,7 +1732,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
           Object.entries({
             ...hostedHeaders,
             [sessionHeader]: session,
-            cookie: "destination=ambient; __Host-t3-relay=ignored",
+            cookie: "destination=ambient; __Host-xcode-relay=ignored",
             authorization: "Bearer destination",
             dpop: "destination-proof",
             ...(body === undefined ? {} : { "content-length": Buffer.byteLength(body) }),
@@ -1765,7 +1767,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     expect(success.status).toBe(206);
     expect(success.body).toBe("abc");
     expect(success.headers["set-cookie"]).toBeUndefined();
-    expect(success.headers["t3-relay-admission"]).toBeUndefined();
+    expect(success.headers["xcode-relay-admission"]).toBeUndefined();
     expect(success.headers["access-control-allow-credentials"]).toBeUndefined();
     expect(success.headers["access-control-allow-origin"]).toBe(hostedOrigin);
     expect(success.headers["access-control-expose-headers"]?.toLowerCase()).toContain(
@@ -1797,7 +1799,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
       request(target, { [sessionHeader]: "z".repeat(43) }),
     );
     expect(lostSession.status).toBe(401);
-    expect(lostSession.headers["t3-relay-admission"]).toBe("session-required");
+    expect(lostSession.headers["xcode-relay-admission"]).toBe("session-required");
     expect(requests).toHaveLength(2);
 
     const upload = openProofRequest(config.ingress, {
@@ -1821,11 +1823,11 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
 
     const upgrade = (path: string, protocols: string, origin = hostedOrigin) =>
       `GET ${path} HTTP/1.1\r\nHost: ${authority}\r\nOrigin: ${origin}\r\nSec-Fetch-Mode: websocket\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nCookie: ambient=secret\r\nSec-WebSocket-Protocol: ${protocols}\r\n\r\n`;
-    const protocols = `t3-relay.v1, t3-relay.${session}, app.v2`;
+    const protocols = `xcode-relay.v1, xcode-relay.${session}, app.v2`;
     for (const [offer, origin, status] of [
       [protocols, "null", 403],
-      [`${protocols}, t3-relay.v1`, hostedOrigin, 400],
-      ["t3-relay.v1, app.v2", hostedOrigin, 400],
+      [`${protocols}, xcode-relay.v1`, hostedOrigin, 400],
+      ["xcode-relay.v1, app.v2", hostedOrigin, 400],
     ] as const) {
       expect(yield* rawRequest(config.publicOrigin, upgrade("/ws", offer, origin))).toContain(
         `HTTP/1.1 ${status}`,
@@ -1878,7 +1880,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     expect(JSON.parse(authorized.body)).toEqual({ scopes: ["orchestration:read"] });
     const destinationRejection = yield* Effect.promise(destinationRequest);
     expect(destinationRejection.status).toBe(401);
-    expect(destinationRejection.headers["t3-relay-admission"]).toBeUndefined();
+    expect(destinationRejection.headers["xcode-relay-admission"]).toBeUndefined();
 
     const socketProof = auth.key.sign({
       method: "GET",
@@ -1888,7 +1890,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     });
     const socketPath = (ticket: string, proof?: string) =>
       `/destination-auth-ws?wsTicket=${encodeURIComponent(ticket)}${proof ? `&dpop=${encodeURIComponent(proof)}` : ""}`;
-    const relayProtocols = ["t3-relay.v1", `t3-relay.${session}`];
+    const relayProtocols = ["xcode-relay.v1", `xcode-relay.${session}`];
     const socketOptions = {
       ca: relayTls.cert,
       servername: "localhost",
@@ -1947,7 +1949,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
 
     const livePath = "/live?wsTicket=opaque%2Bticket&dpop=proof%2Fvalue";
     const live = yield* openRaw(config.publicOrigin);
-    live.socket.write(upgrade(livePath, `t3-relay.v1, t3-relay.${session}`));
+    live.socket.write(upgrade(livePath, `xcode-relay.v1, xcode-relay.${session}`));
     yield* Effect.promise(() => accepted.promise);
     expect(requests.at(-1)?.target).toBe(livePath);
     expect(requests.at(-1)?.headers["sec-websocket-protocol"]).toBeUndefined();
@@ -1961,7 +1963,7 @@ it.live("admits hosted HTTP and WSS through P3 and the production connector", ()
     ).toBe(204);
     yield* Effect.promise(() => closed.promise);
     const liveResponse = yield* Effect.promise(() => live.received);
-    expect(liveResponse).toContain("sec-websocket-protocol: t3-relay.v1");
+    expect(liveResponse).toContain("sec-websocket-protocol: xcode-relay.v1");
     expect(liveResponse.includes(session)).toBe(false);
     expect((yield* Effect.promise(() => request("/asset"))).status).toBe(401);
     expect((yield* Effect.promise(() => revoke(app.management, config.owner))).status).toBe(204);
@@ -2039,7 +2041,7 @@ it.live("saves a signed file over 256 MiB through both bounded relay lanes", () 
           WorkspacePreviewRevisions.layer,
         ).pipe(
           Layer.provideMerge(
-            ServerConfig.layerTest(root, { prefix: "t3-signed-range-destination-" }),
+            ServerConfig.layerTest(root, { prefix: "xcode-signed-range-destination-" }),
           ),
           Layer.provide(NodePlatformCrypto.layer),
         ),

@@ -4,9 +4,9 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import type * as NodeStream from "node:stream";
 
-import type { PluginRequestErrorReason, PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginRequestErrorReason, PluginSubscriptionEvent } from "@xcode/contracts";
 
-// Mirrors PLUGIN_LIMITS in @t3tools/contracts; the bundled backend cannot import it at runtime.
+// Mirrors PLUGIN_LIMITS in @xcode/contracts; the bundled backend cannot import it at runtime.
 export const PLUGIN_WORKER_LIMITS = {
   maxPayloadBytes: 240 * 1024,
   maxMessageBytes: 256 * 1024,
@@ -165,7 +165,7 @@ const RELATIONSHIPS: ReadonlySet<unknown> = new Set(["fork", "subagent", "chat",
 const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const isNullableId = (value: unknown) => value === null || isId(value);
 
-/** Checks the shape of `PluginCallContext` from @t3tools/contracts. */
+/** Checks the shape of `PluginCallContext` from @xcode/contracts. */
 const readCallContext = (value: unknown): PluginCallContextView | undefined => {
   if (!isRecord(value) || !isNullableId(value.projectId)) return undefined;
   const { thread } = value;
@@ -411,7 +411,7 @@ export function definePluginBackend(
 
   const hostFor = (signal: AbortSignal): PluginHostRequests => ({
     resolveContext: async (ref) => {
-      const result = await requestHost("t3/context.resolve", contextRefParams(ref), signal);
+      const result = await requestHost("xcode/context.resolve", contextRefParams(ref), signal);
       if (result === null || result === undefined) return null;
       const context = readCallContext(result);
       if (context === undefined) throw new Error("The host returned an invalid context.");

@@ -1,4 +1,4 @@
-import type { AssistantSummary, EnvironmentId } from "@t3tools/contracts";
+import type { AssistantSummary, EnvironmentId } from "@xcode/contracts";
 import { StackActions, useNavigation } from "@react-navigation/native";
 
 import { openSettings } from "../settings/settings-navigation";

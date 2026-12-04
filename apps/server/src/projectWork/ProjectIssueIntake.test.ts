@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ProjectWorkTaskId } from "@t3tools/contracts";
+import { ProjectId, ProjectWorkTaskId } from "@xcode/contracts";
 import { mergeIssueObservation } from "./ProjectIssueIntake.ts";
 import { issue, repository, projectId } from "./ProjectIssue.test-utils.ts";
 

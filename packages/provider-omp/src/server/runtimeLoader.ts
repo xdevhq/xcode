@@ -8,7 +8,7 @@ const { plugin, version } = await import(bunModule);
 const root = NodeFS.realpathSync(process.argv[2]!);
 verifyInstallation(root, version);
 plugin({
-  name: "t3-omp-native-policy",
+  name: "xcode-omp-native-policy",
   setup(build: {
     onLoad(options: { filter: RegExp }, callback: (args: { path: string }) => unknown): void;
   }) {

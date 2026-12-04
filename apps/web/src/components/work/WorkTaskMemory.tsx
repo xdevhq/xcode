@@ -1,13 +1,13 @@
 import {
   projectWorkSelectionIsCurrent,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import type {
   CommandId,
   ProjectId,
   ProjectMemorySourceRead,
   ProjectTeamMemorySourceSelector,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 
 import { randomUUID } from "../../lib/utils";
@@ -30,7 +30,7 @@ import {
   sameMemorySelector,
   scannedPageState,
   sharedSourceSelection,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { newCommandId, teamFields, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
 
 const MEMORY_PAGE = 16;

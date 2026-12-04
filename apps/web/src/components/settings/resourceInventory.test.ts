@@ -12,10 +12,10 @@ import {
   ThreadId,
   type ManagedTextResourceSummary,
   type SkillCatalogSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resourceEditorConflict } from "@t3tools/client-runtime/resource-actions";
+import { resourceEditorConflict } from "@xcode/client-runtime/resource-actions";
 
 import {
   matchesResourceQuery,
@@ -104,7 +104,7 @@ describe("skillReloadBaseline", () => {
       scope: "global",
       scopeId: "environment-1",
       origin: "created",
-      ownership: "t3",
+      ownership: "xcode",
       revision: revisionB,
     },
     content: { key: ManagedSkillKey.make("review"), name: "Review", body: "B\n" },

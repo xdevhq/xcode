@@ -4,7 +4,7 @@ import {
   canonicalProjectWorkPayload,
   type ProjectTeamRecord,
   type ProjectWorkTask,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { ProjectWorkState } from "./ProjectWorkPolicy.ts";
 
 import { ProjectWorkPolicyError } from "./ProjectWorkPolicy.ts";

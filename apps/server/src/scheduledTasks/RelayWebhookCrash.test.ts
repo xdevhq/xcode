@@ -11,15 +11,13 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
-  MessageId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ScheduledTaskId,
   ScheduledTaskUpsertInput,
   ThreadId,
-} from "@t3tools/contracts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -41,9 +39,7 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import { migrationManifest, runMigrations } from "../persistence/Migrations.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { runWorkflowFeatureMigrations } from "../persistence/WorkflowFeatureMigrations.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -55,7 +51,6 @@ const projectId = ProjectId.make("project:relay-crash");
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const taskId = ScheduledTaskId.make("scheduled-task:relay-crash");
-const legacyMigrationHead = 98;
 const decodeTaskInput = Schema.decodeEffect(ScheduledTaskUpsertInput);
 
 const Stage = Schema.Literals([
@@ -70,7 +65,6 @@ const Stage = Schema.Literals([
   "direct-window-shared-key",
   "command-committed",
   "reply-lost",
-  "legacy-hosted",
   "filtered",
   "prompt-rejected",
   "coalesced",
@@ -87,17 +81,7 @@ const trackedSpan = (span: Tracer.Span, name: string) =>
   span.parent.value.name === name;
 
 const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
-  const database =
-    stage === "legacy-hosted"
-      ? Layer.effectDiscard(
-          Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient;
-            yield* sql`PRAGMA journal_mode = WAL`;
-            yield* runMigrations({ toMigrationInclusive: legacyMigrationHead });
-            yield* runWorkflowFeatureMigrations().pipe(Effect.orDie);
-          }),
-        ).pipe(Layer.provideMerge(NodeSqliteClient.layer({ filename: dbPath, writerWorker: true })))
-      : Sqlite.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer));
+  const database = Sqlite.layerFromPath(dbPath).pipe(Layer.provide(NodeServices.layer));
   const adapters = ProviderAdapterRegistry.layerFromAdapters([
     {
       instanceId,
@@ -189,49 +173,6 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
       });
     }),
   ).pipe(Layer.provide(runtime));
-  if (stage === "legacy-hosted") {
-    return Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      const now = DateTime.formatIso(yield* DateTime.now);
-      yield* sql`INSERT INTO projection_projects
-            (project_id, title, workspace_root, scripts_json, created_at, updated_at)
-            VALUES (${projectId}, 'Relay crash fixture', ${NodePath.dirname(dbPath)}, '[]', ${now}, ${now})`;
-      yield* sql`INSERT INTO scheduled_tasks
-            (task_id, title, prompt, enabled, schedule_json, project_id, workspace_strategy_json,
-             model_selection_json, runtime_mode, interaction_mode, created_by, creation_source,
-             created_at, updated_at, last_run_status, run_count, webhook_token)
-            VALUES (${taskId}, 'Relay crash fixture', '{{body.value}}', 1, '{"type":"webhook","signature":null}',
-              ${projectId}, '{"type":"root"}', ${JSON.stringify(modelSelection)}, 'full-access',
-              'default', 'user', 'server', ${now}, ${now}, 'succeeded', 1, 'legacy-hosted-fixture-token')`;
-      const threadLaunch = yield* ThreadLaunch.ThreadLaunchService;
-      const legacyDeliveryId = "delivery:relay:first";
-      const fireKey = `${taskId}:webhook:${legacyDeliveryId}`;
-      yield* sql`INSERT INTO scheduled_task_webhook_relay_deliveries
-            (relay_delivery_id, task_id, seen_at) VALUES ('first', ${taskId}, ${now})`;
-      yield* sql`INSERT INTO scheduled_task_webhook_deliveries
-            (delivery_id, task_id, received_at, method, query, headers_json, body, body_bytes,
-             body_truncated, outcome, signature_verified, missing_fields_json)
-            VALUES (${legacyDeliveryId}, ${taskId}, ${now}, 'POST', '', '{}', '{}', 2, 0, 'accepted', 0, '[]')`;
-      yield* threadLaunch.launch({
-        commandId: CommandId.make(`scheduled-task:${fireKey}`),
-        projectId,
-        title: "Relay crash fixture",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        workspaceStrategy: { type: "root" },
-        initialMessage: {
-          messageId: MessageId.make(`scheduled-task-message:${fireKey}`),
-          scheduledTaskId: taskId,
-          text: "legacy delivery",
-          attachments: [],
-        },
-        createdBy: "user",
-        creationSource: "server",
-      });
-      killFixture();
-    }).pipe(Effect.provide(Layer.merge(launch, database)), Effect.orDie);
-  }
   return Effect.scoped(
     Effect.gen(function* () {
       const dispatchFinished = yield* Deferred.make<void>();
@@ -398,7 +339,7 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
               ? {}
               : {
                   relayIssuer: "fixture-relay",
-                  relaySource: scenario === "legacy-hosted" ? "hosted" : "self-hosted",
+                  relaySource: "self-hosted",
                   relayAdmissionCheck: checkWriter,
                   relayDeliveryId,
                 }),
@@ -454,7 +395,7 @@ const runFixture = (dbPath: string, stage: Stage, scenario: Stage) => {
 const fixtureMode = process.argv[2] === "--relay-webhook-fixture";
 if (fixtureMode) {
   const [, , , dbPath, stage, scenario] = process.argv;
-  // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- Standalone subprocess entry point.
+  // oxlint-disable-next-line xcode/no-manual-effect-runtime-in-tests -- Standalone subprocess entry point.
   await Effect.runPromise(
     Effect.gen(function* () {
       const path = yield* decodeDatabasePath(dbPath);
@@ -474,9 +415,6 @@ if (fixtureMode) {
     );
   const readState = (dbPath: string) => {
     using db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
-    const migration = db
-      .prepare("SELECT MAX(migration_id) AS head FROM effect_sql_migrations")
-      .get()?.head;
     const commandIds = db
       .prepare(`SELECT command_id FROM orchestration_command_receipts
         WHERE (command_id LIKE 'scheduled-task:%' OR command_id LIKE 'assistant-routine:%')
@@ -484,14 +422,10 @@ if (fixtureMode) {
       .all()
       .map((row) => row.command_id);
     return {
-      migration,
-      receipts:
-        migration === legacyMigrationHead
-          ? []
-          : db
-              .prepare(`SELECT result_json, work_delivery_id FROM scheduled_task_webhook_relay_receipts
+      receipts: db
+        .prepare(`SELECT result_json, work_delivery_id FROM scheduled_task_webhook_relay_receipts
         ORDER BY relay_delivery_id`)
-              .all(),
+        .all(),
       pending: db.prepare("SELECT 1 FROM scheduled_task_webhook_pending").all().length,
       commands: commandIds.length,
       commandIds,
@@ -504,52 +438,13 @@ if (fixtureMode) {
         WHERE event_type = 'message.updated' AND json_extract(payload_json, '$.role') = 'user'`)
         .get()?.prompt,
       attempts: db.prepare("SELECT run_count FROM scheduled_tasks").get()?.run_count,
-      ...(migration === legacyMigrationHead
-        ? {}
-        : {
-            assistantFire: db
-              .prepare(`SELECT f.command_id, f.dispatched, c.status AS receipt_status
-                FROM t3_workflow_v2_assistant_routine_fires f
-                LEFT JOIN orchestration_command_receipts c ON c.command_id = f.command_id`)
-              .get(),
-          }),
+      assistantFire: db
+        .prepare(`SELECT f.command_id, f.dispatched, c.status AS receipt_status
+          FROM xcode_workflow_v2_assistant_routine_fires f
+          LEFT JOIN orchestration_command_receipts c ON c.command_id = f.command_id`)
+        .get(),
     };
   };
-
-  it("preserves a hosted delivery whose workflow committed before the database upgrade", async () => {
-    const directory = await NodeFSP.mkdtemp(
-      NodePath.join(NodeOS.tmpdir(), "relay-webhook-upgrade-"),
-    );
-    try {
-      const dbPath = NodePath.join(directory, "state.sqlite");
-      await expect(run(dbPath, "legacy-hosted")).rejects.toMatchObject({ signal: "SIGKILL" });
-      expect(readState(dbPath)).toMatchObject({
-        migration: legacyMigrationHead,
-        pending: 0,
-        commands: 1,
-        runs: 1,
-      });
-      await run(dbPath, "recover", "legacy-hosted");
-      expect(readState(dbPath)).toEqual(
-        expect.objectContaining({
-          migration: migrationManifest.at(-1)?.[0],
-          pending: 0,
-          commands: 1,
-          runs: 1,
-          attempts: 1,
-          receipts: [
-            {
-              result_json:
-                '{"_tag":"accepted","deliveryId":"delivery:relay:first","outcome":"accepted"}',
-              work_delivery_id: "delivery:relay:first",
-            },
-          ],
-        }),
-      );
-    } finally {
-      await NodeFSP.rm(directory, { recursive: true, force: true });
-    }
-  });
 
   it.each([
     ["claim-gap", { receipts: 0, pending: 0, commands: 0 }, 1],

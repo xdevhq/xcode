@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { assistantStatus } from "@t3tools/client-runtime/assistant-presentation";
+import { assistantStatus } from "@xcode/client-runtime/assistant-presentation";
 import {
   agentChatTitle,
   agentListRows,
   NO_AGENT_FILTER,
-} from "@t3tools/client-runtime/state/agents-list";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { AssistantSummary, EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/agents-list";
+import { threadRuntimeIsActive } from "@xcode/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
+import type { AssistantSummary, EnvironmentId, EnvironmentMachineKind } from "@xcode/contracts";
 import { memo, use, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -306,7 +306,7 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
             <View className="min-w-0 flex-1 gap-0.5">
               <View className="flex-row items-baseline gap-2">
                 <Text
-                  className={cn("flex-1 text-base font-t3-medium", foreground)}
+                  className={cn("flex-1 text-base font-xcode-medium", foreground)}
                   numberOfLines={1}
                 >
                   {agent.name}
@@ -355,7 +355,7 @@ const HomeAgentRow = memo(function HomeAgentRow(props: {
             opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Text className={cn("text-xs font-t3-medium", appearance.mutedForegroundClassName)}>
+          <Text className={cn("text-xs font-xcode-medium", appearance.mutedForegroundClassName)}>
             {showAll ? "Show fewer" : `Show ${hiddenChats} more`}
           </Text>
         </Pressable>
@@ -406,7 +406,7 @@ function HomeAgentChatRow(props: {
         {working ? (
           <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
         ) : needsYou ? (
-          <Text className="text-xs font-t3-medium text-adaptive-amber-700-300">Needs you</Text>
+          <Text className="text-xs font-xcode-medium text-adaptive-amber-700-300">Needs you</Text>
         ) : (
           <Text className={cn("text-xs", appearance.mutedForegroundClassName)}>
             {relativeTime(props.chat.updatedAt, props.nowMs)}
@@ -440,7 +440,7 @@ function NewAgentRow(props: { readonly pane: "screen" | "sidebar"; readonly onPr
             weight="semibold"
           />
         </View>
-        <Text className="text-base font-t3-medium text-primary-text">New agent</Text>
+        <Text className="text-base font-xcode-medium text-primary-text">New agent</Text>
       </View>
     </RowPressable>
   );

@@ -1,6 +1,6 @@
-import { asProjectTeamRecord, type ProjectWorkScope } from "@t3tools/client-runtime/project-work";
-import { deriveWorkRoster, workRosterComplete } from "@t3tools/client-runtime/project-work-team";
-import type { ProjectTeamRecordRead } from "@t3tools/contracts";
+import { asProjectTeamRecord, type ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import { deriveWorkRoster, workRosterComplete } from "@xcode/client-runtime/project-work-team";
+import type { ProjectTeamRecordRead } from "@xcode/contracts";
 import { useWorkRecords } from "./useWorkRecords";
 import { useWorkRead } from "./useWorkRead";
 import { memberAvatarIdentity } from "./workTeamView";

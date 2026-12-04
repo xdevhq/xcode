@@ -33,7 +33,7 @@ describe("ExecutionEnvironmentDescriptor", () => {
     for (const installation of [
       { kind: "npx" },
       { kind: "npm-global", prefix: "/opt/node" },
-      { kind: "t3-launcher", launcher: "/opt/bin/t3", baseDir: "/data/t3" },
+      { kind: "xcode-launcher", launcher: "/opt/bin/xcode", baseDir: "/data/xcode" },
     ]) {
       expect(
         decodeDescriptor({
@@ -42,7 +42,11 @@ describe("ExecutionEnvironmentDescriptor", () => {
         }).capabilities.serverInstallation,
       ).toEqual(installation);
     }
-    const spaced = { kind: "t3-launcher", launcher: "/opt/bin/t3 ", baseDir: " /data/t3 " };
+    const spaced = {
+      kind: "xcode-launcher",
+      launcher: "/opt/bin/xcode ",
+      baseDir: " /data/xcode ",
+    };
     expect(
       decodeDescriptor({
         ...descriptor,
@@ -52,7 +56,7 @@ describe("ExecutionEnvironmentDescriptor", () => {
     for (const installation of [
       { kind: "future-manager" },
       { kind: "npm-global" },
-      { kind: "t3-launcher", launcher: "t3" },
+      { kind: "xcode-launcher", launcher: "xcode" },
     ]) {
       expect(
         decodeDescriptor({

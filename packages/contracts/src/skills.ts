@@ -58,7 +58,7 @@ export type SkillProjectState = typeof SkillProjectState.Type;
 export const SkillAuthoredOrigin = Schema.Literals(["created", "imported"]);
 export type SkillAuthoredOrigin = typeof SkillAuthoredOrigin.Type;
 
-export const SkillOwnership = Schema.Literals(["t3", "external"]);
+export const SkillOwnership = Schema.Literals(["xcode", "external"]);
 export type SkillOwnership = typeof SkillOwnership.Type;
 
 export const SkillRevisionRef = Schema.Struct({
@@ -68,7 +68,7 @@ export const SkillRevisionRef = Schema.Struct({
 export type SkillRevisionRef = typeof SkillRevisionRef.Type;
 
 /**
- * The portable subset of YAML that T3 preserves in a skill's frontmatter.
+ * The portable subset of YAML that X Code preserves in a skill's frontmatter.
  * Provider-specific keys (for example Claude's `allowed-tools`) remain in
  * this map while the portable `name` and `description` fields stay owned by
  * the managed-skill model.

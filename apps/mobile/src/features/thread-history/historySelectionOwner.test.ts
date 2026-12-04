@@ -1,5 +1,5 @@
-import { captureHistorySelection } from "@t3tools/client-runtime/state/thread-history";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { captureHistorySelection } from "@xcode/client-runtime/state/thread-history";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createHistorySelectionOwner } from "./historySelectionOwner";

@@ -84,7 +84,7 @@ it.live("checks the connected address and does not follow redirects from private
       Layer.provide(
         ConfigProvider.layer(
           ConfigProvider.fromEnv({
-            env: { T3CODE_EXTERNAL_NOTIFICATION_PRIVATE_ORIGINS: localOrigin },
+            env: { XCODEAPP_EXTERNAL_NOTIFICATION_PRIVATE_ORIGINS: localOrigin },
           }),
         ),
       ),

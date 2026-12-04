@@ -1,4 +1,4 @@
-import type { OrchestrationV2PlanArtifact, OrchestrationV2Run, RunId } from "@t3tools/contracts";
+import type { OrchestrationV2PlanArtifact, OrchestrationV2Run, RunId } from "@xcode/contracts";
 
 export type TodoListPlan = Extract<OrchestrationV2PlanArtifact, { readonly kind: "todo_list" }>;
 

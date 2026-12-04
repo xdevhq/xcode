@@ -1,4 +1,4 @@
-import { memoryOwnerEquals, MemoryProcessingConfiguration } from "@t3tools/contracts";
+import { memoryOwnerEquals, MemoryProcessingConfiguration } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,7 +27,7 @@ export class ProjectMemoryConfiguration extends Context.Service<
       configuration: MemoryProcessingConfiguration,
     ) => Effect.Effect<number, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/ProjectMemoryConfiguration") {}
+>()("xcode/projectWork/memory/ProjectMemoryConfiguration") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const environment = yield* Environment.ServerEnvironment;
@@ -39,7 +39,7 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       revision: number;
       deleted: number;
-    }>`SELECT revision,deleted FROM t3_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
+    }>`SELECT revision,deleted FROM xcode_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
     if ((rows[0]?.revision ?? 0) !== scope.ownerRevision || rows[0]?.deleted === 1)
       return yield* new ProjectMemoryError({ reason: "stale" });
   });
@@ -48,7 +48,7 @@ const make = Effect.gen(function* () {
     const row = (yield* sql<{
       payload_json: string;
       revision: number;
-    }>`SELECT payload_json,revision FROM t3_workflow_v2_memory_configuration WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)} AND owner_revision=${scope.ownerRevision}`)[0];
+    }>`SELECT payload_json,revision FROM xcode_workflow_v2_memory_configuration WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)} AND owner_revision=${scope.ownerRevision}`)[0];
     return row
       ? { revision: row.revision, configuration: yield* decode(row.payload_json) }
       : { revision: 0, configuration: {} };
@@ -74,7 +74,7 @@ const make = Effect.gen(function* () {
       if (existing.revision !== expectedRevision)
         return yield* new ProjectMemoryError({ reason: "stale" });
       const rows =
-        yield* sql`INSERT INTO t3_workflow_v2_memory_configuration(environment_id,owner_kind,owner_id,owner_revision,payload_json,revision) VALUES(${scope.environmentId},${scope.owner.kind},${ownerId(scope.owner)},${scope.ownerRevision},${payload},1) ON CONFLICT(environment_id,owner_kind,owner_id,owner_revision) DO UPDATE SET payload_json=excluded.payload_json,revision=revision+1 WHERE revision=${expectedRevision} RETURNING revision`;
+        yield* sql`INSERT INTO xcode_workflow_v2_memory_configuration(environment_id,owner_kind,owner_id,owner_revision,payload_json,revision) VALUES(${scope.environmentId},${scope.owner.kind},${ownerId(scope.owner)},${scope.ownerRevision},${payload},1) ON CONFLICT(environment_id,owner_kind,owner_id,owner_revision) DO UPDATE SET payload_json=excluded.payload_json,revision=revision+1 WHERE revision=${expectedRevision} RETURNING revision`;
       if (rows.length !== 1 || expectedRevision < 0 || !Number.isSafeInteger(expectedRevision))
         return yield* new ProjectMemoryError({ reason: "stale" });
     });

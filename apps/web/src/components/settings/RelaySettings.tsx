@@ -3,12 +3,12 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   selfHostedRelayAccountProblem,
   selfHostedRelayCommandProblem,
   type SelfHostedRelayAccountProblem,
-} from "@t3tools/client-runtime/state/self-hosted-relay-account";
+} from "@xcode/client-runtime/state/self-hosted-relay-account";
 import { useGT } from "gt-react";
 import { useContext, useState, type FormEvent } from "react";
 

@@ -1,21 +1,15 @@
-import {
-  AcpRegistryDriver,
-  type AcpRegistryDriverEnv,
-} from "@t3tools/provider-acp-registry/server";
+import { AcpRegistryDriver, type AcpRegistryDriverEnv } from "@xcode/provider-acp-registry/server";
 import { AntigravityDriver, type AntigravityDriverEnv } from "./Drivers/AntigravityDriver.ts";
 import { ClaudeDriver, type ClaudeDriverEnv } from "./Drivers/ClaudeDriver.ts";
 import { CodexDriver, type CodexDriverEnv } from "./Drivers/CodexDriver.ts";
-import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/server";
-import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
-import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server";
-import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server";
-import { OmpDriver, type OmpAdapterV2DriverEnv } from "@t3tools/provider-omp/server";
-import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server";
-import type {
-  AnyProviderDriver,
-  ProviderUsageReaderEnv,
-} from "@t3tools/provider-core/server/driver";
-import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
+import { CursorDriver, type CursorDriverEnv } from "@xcode/provider-cursor/server";
+import { FxDriver, type FxDriverEnv } from "@xcode/provider-fx/server";
+import { OpenCodeDriver, type OpenCodeDriverEnv } from "@xcode/provider-opencode/server";
+import { MuseDriver, type MuseDriverEnv } from "@xcode/provider-muse/server";
+import { OmpDriver, type OmpAdapterV2DriverEnv } from "@xcode/provider-omp/server";
+import { PiDriver, type PiDriverEnv } from "@xcode/provider-pi/server";
+import type { AnyProviderDriver, ProviderUsageReaderEnv } from "@xcode/provider-core/server/driver";
+import { KiroDriver, type KiroDriverEnv } from "@xcode/provider-kiro/server";
 
 export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv

@@ -3,8 +3,8 @@ import type {
   SkillCatalogSummary,
   SkillContentDetail,
   SkillManagedCatalogSummary,
-} from "@t3tools/contracts";
-import { replaceTextRange } from "@t3tools/shared/composerTrigger";
+} from "@xcode/contracts";
+import { replaceTextRange } from "@xcode/shared/composerTrigger";
 
 import { managedTextResourceMenuItemId } from "./managedTextResources/managedTextResources.ts";
 import { managedResourceScopeKey, type ManagedResourceTarget } from "./state/managedResources.ts";

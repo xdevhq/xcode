@@ -1,6 +1,6 @@
-import { connectT3, T3PluginError } from "@t3tools/plugin-sdk/ui";
+import { connectXcode, XcodePluginError } from "@xcode/plugin-sdk/ui";
 
-void connectT3().then((client) => {
+void connectXcode().then((client) => {
   const output = document.getElementById("output");
   document.getElementById("ping")?.addEventListener("click", async () => {
     try {
@@ -9,7 +9,7 @@ void connectT3().then((client) => {
     } catch (error) {
       if (output !== null) {
         output.textContent =
-          error instanceof T3PluginError ? (error.reason ?? error.message) : String(error);
+          error instanceof XcodePluginError ? (error.reason ?? error.message) : String(error);
       }
     }
   });

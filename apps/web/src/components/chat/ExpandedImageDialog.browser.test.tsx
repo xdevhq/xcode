@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SnapShotSource } from "@t3tools/contracts";
+import type { SnapShotSource } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 

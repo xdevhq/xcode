@@ -47,9 +47,9 @@ describe("rewriteMarkdownFileUriHref", () => {
   it("normalizes file uri hrefs for windows drive paths", () => {
     expect(
       rewriteMarkdownFileUriHref(
-        "file:///D:/Programme/t3code/apps/web/src/components/chat/OpenInPicker.tsx#L69",
+        "file:///D:/Programme/xcode/apps/web/src/components/chat/OpenInPicker.tsx#L69",
       ),
-    ).toBe("D:/Programme/t3code/apps/web/src/components/chat/OpenInPicker.tsx#L69");
+    ).toBe("D:/Programme/xcode/apps/web/src/components/chat/OpenInPicker.tsx#L69");
   });
 
   it("keeps the scheme when only it marks the path as a file", () => {
@@ -82,11 +82,11 @@ describe("relative links inside a rendered host file", () => {
 
 describe("resolveInlineCodeFileLinkMeta", () => {
   it("links bare filenames only when a line suffix marks them as file references", () => {
-    expect(resolveInlineCodeFileLinkMeta("script.ts:10", "/Users/julius/project")).toMatchObject({
-      targetPath: "/Users/julius/project/script.ts:10",
+    expect(resolveInlineCodeFileLinkMeta("script.ts:10", "/Users/morgan/project")).toMatchObject({
+      targetPath: "/Users/morgan/project/script.ts:10",
       line: 10,
     });
-    expect(resolveInlineCodeFileLinkMeta("AGENTS.md", "/Users/julius/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("AGENTS.md", "/Users/morgan/project")).toBeNull();
   });
 
   it("opens a line range at its first line and keeps the range for the label", () => {
@@ -98,30 +98,30 @@ describe("resolveInlineCodeFileLinkMeta", () => {
   });
 
   it("does not treat arbitrary name:digits shapes as files", () => {
-    expect(resolveInlineCodeFileLinkMeta("error:1", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("TODO:12", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("exit:0", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("port:3000", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("port:3000-3010", "/Users/julius/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("error:1", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("TODO:12", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("exit:0", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("port:3000", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("port:3000-3010", "/Users/morgan/project")).toBeNull();
     expect(
-      resolveInlineCodeFileLinkMeta("localhost:3000-3010", "/Users/julius/project"),
+      resolveInlineCodeFileLinkMeta("localhost:3000-3010", "/Users/morgan/project"),
     ).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("http:80", "/Users/julius/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("http:80", "/Users/morgan/project")).toBeNull();
   });
 
   it("ignores hosts, ports, and versions", () => {
-    expect(resolveInlineCodeFileLinkMeta("127.0.0.1:3000", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("localhost:3000", "/Users/julius/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("127.0.0.1:3000", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("localhost:3000", "/Users/morgan/project")).toBeNull();
     expect(
-      resolveInlineCodeFileLinkMeta("example.com/index.html", "/Users/julius/project"),
+      resolveInlineCodeFileLinkMeta("example.com/index.html", "/Users/morgan/project"),
     ).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("example.com:8080", "/Users/julius/project")).toBeNull();
-    expect(resolveInlineCodeFileLinkMeta("10.0.0.1:80:1", "/Users/julius/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("example.com:8080", "/Users/morgan/project")).toBeNull();
+    expect(resolveInlineCodeFileLinkMeta("10.0.0.1:80:1", "/Users/morgan/project")).toBeNull();
     expect(
-      resolveInlineCodeFileLinkMeta("localhost/index.html", "/Users/julius/project"),
+      resolveInlineCodeFileLinkMeta("localhost/index.html", "/Users/morgan/project"),
     ).toBeNull();
     expect(
-      resolveInlineCodeFileLinkMeta("example.uk/index.html", "/Users/julius/project"),
+      resolveInlineCodeFileLinkMeta("example.uk/index.html", "/Users/morgan/project"),
     ).toBeNull();
   });
 });

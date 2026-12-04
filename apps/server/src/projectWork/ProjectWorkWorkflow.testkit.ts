@@ -5,12 +5,12 @@ import {
   ProjectWorkTaskId,
   type ProjectTeamDispatchIntent,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import { RepositoryIdentityResolver } from "../project/RepositoryIdentityResolver.ts";
 import * as HostRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as PullRequests from "../pullRequest/PullRequestService.ts";
@@ -224,7 +224,7 @@ export const runtimeExternalServices = (
     Events.layer.pipe(Layer.provide(harness.layer)),
     NodeCrypto.layer,
     NodeServices.layer,
-    Config.layerTest("/repo", { prefix: "t3-work-runtime-fixture-" }).pipe(
+    Config.layerTest("/repo", { prefix: "xcode-work-runtime-fixture-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
     runner,

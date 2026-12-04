@@ -10,7 +10,7 @@ import {
   ThreadId,
   OrchestrationV2TurnItemJson,
   OrchestrationV2RunJson,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -103,7 +103,7 @@ export class ThreadHistoryRecoveryService extends Context.Service<
       input: Identity,
     ) => Effect.Effect<FileRestoreStatus, HistoryRecoveryError>;
   }
->()("t3/orchestration-v2/ThreadHistoryRecoveryService") {}
+>()("xcode/orchestration-v2/ThreadHistoryRecoveryService") {}
 const decodeRow = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ payload_json: Schema.String })),
 );
@@ -168,7 +168,7 @@ const make = Effect.gen(function* () {
   ) {
     const rows = yield* sql<{
       state: string;
-    }>`SELECT state FROM t3_workflow_v2_history_archives WHERE archive_id=${input.archiveId} AND thread_id=${input.threadId}`;
+    }>`SELECT state FROM xcode_workflow_v2_history_archives WHERE archive_id=${input.archiveId} AND thread_id=${input.threadId}`;
     if (!rows[0] || !["ready", "executing", "completed"].includes(rows[0].state))
       return yield* new HistoryRecoveryError({ reason: "unavailable" });
   });
@@ -199,15 +199,15 @@ const make = Effect.gen(function* () {
     const selected = yield* sql<{
       source_id: string;
       bytes: number;
-    }>`SELECT source_id,sum(length(payload)) AS bytes FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' GROUP BY source_id HAVING sum(length(payload))<=8192 ORDER BY max(source_order) DESC,max(position) DESC LIMIT 20`;
+    }>`SELECT source_id,sum(length(payload)) AS bytes FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' GROUP BY source_id HAVING sum(length(payload))<=8192 ORDER BY max(source_order) DESC,max(position) DESC LIMIT 20`;
     const count = yield* sql<{
       count: number;
-    }>`SELECT count(DISTINCT source_id) AS count FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages'`;
+    }>`SELECT count(DISTINCT source_id) AS count FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages'`;
     const messages = [];
     for (const entry of selected) {
       const fragments = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' AND source_id=${entry.source_id} ORDER BY fragment`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' AND source_id=${entry.source_id} ORDER BY fragment`;
       const row = yield* decodeRow(fragments.map((value) => value.payload).join(""));
       messages.push(yield* decodeMessage(row.payload_json));
     }
@@ -223,19 +223,19 @@ const make = Effect.gen(function* () {
   });
   const assistantContext = Effect.fn("ThreadHistoryRecovery.assistantContext")(function* (
     input: Identity,
-    projectId: import("@t3tools/contracts").ProjectId,
+    projectId: import("@xcode/contracts").ProjectId,
   ) {
     if (Option.isNone(assistantPolicy))
       return yield* new HistoryRecoveryError({ reason: "forbidden" });
     const selected = yield* sql<{
       source_id: string;
-    }>`SELECT source_id FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='turn_items' GROUP BY source_id HAVING sum(length(payload))<=8192 ORDER BY max(CAST(source_order AS INTEGER)) DESC LIMIT 40`;
+    }>`SELECT source_id FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='turn_items' GROUP BY source_id HAVING sum(length(payload))<=8192 ORDER BY max(CAST(source_order AS INTEGER)) DESC LIMIT 40`;
     const evidence: { kind: string; sourceId: string; payload: string }[] = [];
     const items = [];
     for (const source of selected) {
       const fragments = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='turn_items' AND source_id=${source.source_id} ORDER BY fragment`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='turn_items' AND source_id=${source.source_id} ORDER BY fragment`;
       const payload = fragments.map((fragment) => fragment.payload).join("");
       const row = yield* decodeRow(payload);
       items.push(yield* decodeTurnItem(row.payload_json));
@@ -327,12 +327,12 @@ const make = Effect.gen(function* () {
   ) {
     const candidates = yield* sql<{ source_id: string; payload: string }>`
       WITH eligible AS (
-        SELECT source_id FROM t3_workflow_v2_history_archive_rows
+        SELECT source_id FROM xcode_workflow_v2_history_archive_rows
         WHERE archive_id=${input.archiveId} AND kind='runs' GROUP BY source_id
         HAVING sum(length(payload))<=262144
       ), whole AS (
         SELECT source_id,group_concat(payload,'') AS payload,max(CAST(source_order AS INTEGER)) AS ordinal,max(position) AS position
-        FROM (SELECT r.* FROM t3_workflow_v2_history_archive_rows r JOIN eligible e USING(source_id)
+        FROM (SELECT r.* FROM xcode_workflow_v2_history_archive_rows r JOIN eligible e USING(source_id)
           WHERE r.archive_id=${input.archiveId} AND r.kind='runs' ORDER BY r.source_id,r.fragment)
         GROUP BY source_id
       ) SELECT source_id,payload FROM whole WHERE json_extract(payload,'$.thread_id')=${input.threadId}
@@ -354,10 +354,10 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const header = yield* sql<{
             state: string;
-          }>`SELECT state FROM t3_workflow_v2_history_archives WHERE archive_id=${input.archiveId} AND thread_id=${input.threadId} AND state NOT IN ('released','releasing')`;
+          }>`SELECT state FROM xcode_workflow_v2_history_archives WHERE archive_id=${input.archiveId} AND thread_id=${input.threadId} AND state NOT IN ('released','releasing')`;
           if (!header[0]) return yield* new HistoryRecoveryError({ reason: "unavailable" });
           const owned =
-            yield* sql`SELECT 1 FROM t3_workflow_v2_assistants WHERE thread_id=${input.threadId} OR project_id IN (SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id=${input.threadId}) LIMIT 1`;
+            yield* sql`SELECT 1 FROM xcode_workflow_v2_assistants WHERE thread_id=${input.threadId} OR project_id IN (SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id=${input.threadId}) LIMIT 1`;
           const owner = owned.length > 0 ? ("assistant-home" as const) : ("ordinary" as const);
           const unavailable = {
             owner,
@@ -384,7 +384,7 @@ const make = Effect.gen(function* () {
               checkpoint_id: string;
               cwd: string;
               retained_ref: string;
-            }>`SELECT checkpoint_id,cwd,retained_ref FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND commit_oid IS NOT NULL ORDER BY checkpoint_id`;
+            }>`SELECT checkpoint_id,cwd,retained_ref FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND commit_oid IS NOT NULL ORDER BY checkpoint_id`;
             for (const ref of refs) {
               const available = yield* Effect.gen(function* () {
                 if (!(yield* isRestoreIsolated(current, ref.cwd))) return false;
@@ -397,7 +397,7 @@ const make = Effect.gen(function* () {
             }
             const run = yield* archivedSourceRun(input);
             const executing =
-              yield* sql`SELECT 1 FROM t3_workflow_v2_history_archives WHERE thread_id=${input.threadId} AND state='executing' LIMIT 1`;
+              yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archives WHERE thread_id=${input.threadId} AND state='executing' LIMIT 1`;
             return {
               owner,
               contextRestore: true,
@@ -414,7 +414,7 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const current = yield* projections.getThread(input.threadId);
           const owned =
-            yield* sql`SELECT 1 FROM t3_workflow_v2_assistants WHERE thread_id=${input.threadId} OR project_id=${current.projectId} LIMIT 1`;
+            yield* sql`SELECT 1 FROM xcode_workflow_v2_assistants WHERE thread_id=${input.threadId} OR project_id=${current.projectId} LIMIT 1`;
           const ownedRestore = owned.length > 0 && input.mode === "restore";
           const source = yield* guard(input, ownedRestore);
           const recovered = ownedRestore
@@ -444,7 +444,7 @@ const make = Effect.gen(function* () {
             ] as const) {
               const rows = yield* sql<{
                 payload: string;
-              }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind=${kind} AND source_id=${sourceId} ORDER BY fragment`;
+              }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind=${kind} AND source_id=${sourceId} ORDER BY fragment`;
               sourceRows.push({
                 kind,
                 sourceId,
@@ -525,11 +525,11 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const identity = yield* operationFor(input);
           const exists =
-            yield* sql`SELECT 1 FROM t3_workflow_v2_history_archives WHERE archive_id=${identity.archiveId}`;
+            yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archives WHERE archive_id=${identity.archiveId}`;
           if (exists.length === 0) {
             yield* guard(input);
             const retained =
-              yield* sql`SELECT 1 FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND checkpoint_id=${input.checkpointId} AND commit_oid IS NOT NULL LIMIT 1`;
+              yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND checkpoint_id=${input.checkpointId} AND commit_oid IS NOT NULL LIMIT 1`;
             if (retained.length === 0)
               return yield* new HistoryRecoveryError({
                 reason: "unavailable",
@@ -564,7 +564,7 @@ const make = Effect.gen(function* () {
           const refs = yield* sql<{
             cwd: string;
             commit_oid: string;
-          }>`SELECT cwd,commit_oid FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${source.archiveId} AND checkpoint_id=${initial.operation.checkpointId} AND commit_oid IS NOT NULL`;
+          }>`SELECT cwd,commit_oid FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${source.archiveId} AND checkpoint_id=${initial.operation.checkpointId} AND commit_oid IS NOT NULL`;
           const ref = refs[0];
           if (!ref || !checkpoints.matchesCheckpoint)
             return yield* new HistoryRecoveryError({
@@ -574,7 +574,7 @@ const make = Effect.gen(function* () {
             path.resolve(ref.cwd),
             sql.withTransaction(
               Effect.gen(function* () {
-                yield* sql`UPDATE t3_workflow_v2_history_archives SET state=state WHERE 0`;
+                yield* sql`UPDATE xcode_workflow_v2_history_archives SET state=state WHERE 0`;
                 const { operation, state } = yield* readFileOperation(input);
                 if (
                   operation.sourceArchiveId !== initial.operation.sourceArchiveId ||
@@ -613,7 +613,7 @@ const make = Effect.gen(function* () {
           const refs = yield* sql<{
             cwd: string;
             retained_ref: string;
-          }>`SELECT cwd,retained_ref FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND checkpoint_id=${input.checkpointId} AND commit_oid IS NOT NULL`;
+          }>`SELECT cwd,retained_ref FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId} AND checkpoint_id=${input.checkpointId} AND commit_oid IS NOT NULL`;
           const ref = refs[0];
           if (!ref) return yield* new HistoryRecoveryError({ reason: "unavailable" });
           return yield* withWorkspaceLease(
@@ -621,7 +621,7 @@ const make = Effect.gen(function* () {
             Effect.gen(function* () {
               const operation = yield* operationFor(input);
               const exists =
-                yield* sql`SELECT 1 FROM t3_workflow_v2_history_archives WHERE archive_id=${operation.archiveId}`;
+                yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archives WHERE archive_id=${operation.archiveId}`;
               if (exists.length > 0) {
                 const prior = yield* readFileOperation(operation);
                 if (
@@ -655,7 +655,7 @@ const make = Effect.gen(function* () {
               yield* archives.beginExternal(operation);
               yield* sql.withTransaction(
                 Effect.gen(function* () {
-                  yield* sql`UPDATE t3_workflow_v2_history_archives SET state=state WHERE 0`;
+                  yield* sql`UPDATE xcode_workflow_v2_history_archives SET state=state WHERE 0`;
                   const latest = yield* guard(input);
                   if (!(yield* isRestoreIsolated(latest, ref.cwd)))
                     return yield* new HistoryRecoveryError({

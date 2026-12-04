@@ -24,7 +24,7 @@ function certificates(directory: string) {
     "-days",
     "2",
     "-subj",
-    "/CN=T3 disposable route proof CA",
+    "/CN=X Code disposable route proof CA",
     "-keyout",
     "ca.key",
     "-out",
@@ -84,7 +84,7 @@ export function pinnedIdentity(cert: Buffer) {
 
 export async function createRouteProof() {
   const resources = new AsyncDisposableStack();
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-relay-route-proof-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-relay-route-proof-"));
   resources.defer(() => NodeFS.rmSync(directory, { recursive: true, force: true }));
   try {
     const [a, b] = certificates(directory);

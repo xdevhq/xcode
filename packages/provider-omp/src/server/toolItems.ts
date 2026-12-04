@@ -1,11 +1,11 @@
-import { toolOutputImages } from "@t3tools/shared/toolOutput";
+import { toolOutputImages } from "@xcode/shared/toolOutput";
 import {
   makeOmpEvalEnvelope,
   ompEvalTitle,
   normalizeOmpEvalImages,
   readOmpEvalEnvelope,
   boundOmpEvalReplies,
-} from "@t3tools/shared/ompEval";
+} from "@xcode/shared/ompEval";
 import type { NativeRecord } from "./turnController.ts";
 export const nativeObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -118,7 +118,7 @@ export class OmpToolItems {
         (imageChanged || repliesChanged ? 1 : 0);
       output = {
         ...body,
-        t3OmpEval: makeOmpEvalEnvelope({
+        xcodeOmpEval: makeOmpEvalEnvelope({
           revision,
           images: images.map((image, index) => ({ index, mimeType: image.mimeType })),
           attachmentRevision,

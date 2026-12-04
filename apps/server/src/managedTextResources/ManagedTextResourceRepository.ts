@@ -295,7 +295,7 @@ export const makeManagedTextResourceRepository = (
     create: boolean,
   ) => {
     const root = NodePath.resolve(projectRoot);
-    const metadataDirectory = NodePath.join(root, ".t3code");
+    const metadataDirectory = NodePath.join(root, ".xcode");
     const kindDirectory = NodePath.join(metadataDirectory, `${kind}s`);
     if (create) {
       await NodeFSP.mkdir(metadataDirectory, { recursive: true });
@@ -303,7 +303,7 @@ export const makeManagedTextResourceRepository = (
       if (!metadataStat.isDirectory() || metadataStat.isSymbolicLink()) {
         throw new ManagedTextResourceRepositoryError({
           code: "invalid_override",
-          detail: "The project .t3code directory must be a real directory.",
+          detail: "The project .xcode directory must be a real directory.",
         });
       }
       await NodeFSP.mkdir(kindDirectory, { recursive: true });
@@ -311,7 +311,7 @@ export const makeManagedTextResourceRepository = (
       if (!kindStat.isDirectory() || kindStat.isSymbolicLink()) {
         throw new ManagedTextResourceRepositoryError({
           code: "invalid_override",
-          detail: `The project .t3code/${kind}s directory must be a real directory.`,
+          detail: `The project .xcode/${kind}s directory must be a real directory.`,
         });
       }
       return kindDirectory;

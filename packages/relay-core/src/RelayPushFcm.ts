@@ -1,7 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no RS256 signing over a KeyObject.
 import * as NodeCrypto from "node:crypto";
 
-import type { SelfHostedRelayPushFailureReason } from "@t3tools/contracts/selfHostedRelayPush";
+import type { SelfHostedRelayPushFailureReason } from "@xcode/contracts/selfHostedRelayPush";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

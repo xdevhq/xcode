@@ -18,7 +18,7 @@ import {
   SecretRef,
   type McpCatalogWriteInput,
   type McpCatalogDefinition,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as DateTime from "effect/DateTime";
@@ -657,7 +657,7 @@ it.effect.each([
               }),
           transport: {
             type: "stdio",
-            command: "t3-must-not-spawn",
+            command: "xcode-must-not-spawn",
             args: [],
             env: [
               {
@@ -676,7 +676,7 @@ it.effect.each([
 );
 
 it.live.each([
-  { kind: "missing command", expected: "Command not found: t3-missing-mcp-command" },
+  { kind: "missing command", expected: "Command not found: xcode-missing-mcp-command" },
   {
     kind: "SSE GET rejected",
     expected: "HTTP 405 from upstream. The server may need the Streamable HTTP transport.",
@@ -703,7 +703,7 @@ it.live.each([
           scopeId: projectId,
           transport:
             kind === "missing command"
-              ? { type: "stdio", command: "t3-missing-mcp-command", args: [], env: [] }
+              ? { type: "stdio", command: "xcode-missing-mcp-command", args: [], env: [] }
               : {
                   type: "legacy-sse",
                   url: `http://127.0.0.1:${address.port}/sse`,

@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -67,8 +67,8 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
       const env = { ...(options.extendEnv ? inherited : {}), ...options.env };
       let exitCode = 0;
       let stdout = "";
-      if (env.T3_SET === "1") {
-        registry.path = env.T3_PATH ?? "";
+      if (env.XCODEAPP_SET === "1") {
+        registry.path = env.XCODEAPP_PATH ?? "";
         registry.writes += 1;
       } else if (registry.failReads) {
         exitCode = 1;
@@ -211,13 +211,13 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped();
-      const before = yield* commandIn({ home, baseDir: path.join(home, "old-t3"), env });
+      const before = yield* commandIn({ home, baseDir: path.join(home, "old-xcode"), env });
       const link = (yield* before.install).installedPath;
 
-      const after = yield* commandIn({ home, baseDir: path.join(home, "new-t3"), env });
+      const after = yield* commandIn({ home, baseDir: path.join(home, "new-xcode"), env });
       // A first launch leaves another home's command alone; only Install takes it over.
       yield* after.installOnFirstLaunch;
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "xcode-cli"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-xcode", "bin", "xcode-cli"));
       // On PATH, it runs the other home's launcher. Settings offers Install (not Remove, and not
       // "another xcode-cli runs first"), which updates that link in place.
       env.PATH = path.dirname(link!);
@@ -234,11 +234,11 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       yield* fs.writeFileString(path.join(shadow, "xcode-cli"), "#!/bin/sh\n", { mode: 0o755 });
       env.PATH = shadow;
       yield* Effect.flip(after.install);
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-t3", "bin", "xcode-cli"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "old-xcode", "bin", "xcode-cli"));
       // Install takes it over, also with its folder first on PATH.
       env.PATH = path.dirname(link!);
       expect((yield* after.install).installedPath).toBe(link);
-      expect(yield* fs.readLink(link!)).toBe(path.join(home, "new-t3", "bin", "xcode-cli"));
+      expect(yield* fs.readLink(link!)).toBe(path.join(home, "new-xcode", "bin", "xcode-cli"));
       env.PATH = "";
       yield* after.uninstall;
       expect(yield* fs.exists(path.join(home, ".local", "bin", "xcode-cli"))).toBe(false);
@@ -252,13 +252,13 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       yield* fs.writeFileString(path.join(home, "bin", "xcode-cli.staging"), "mine");
       yield* fs.remove(path.join(home, "bin", "xcode-cli"));
       yield* fs.symlink(
-        path.join(home, "old-t3", "bin", "xcode-cli"),
+        path.join(home, "old-xcode", "bin", "xcode-cli"),
         path.join(home, "bin", "xcode-cli"),
       );
       env.PATH = "";
       expect((yield* after.install).installedPath).toBe(path.join(home, "bin", "xcode-cli"));
       expect(yield* fs.readLink(path.join(home, "bin", "xcode-cli"))).toBe(
-        path.join(home, "new-t3", "bin", "xcode-cli"),
+        path.join(home, "new-xcode", "bin", "xcode-cli"),
       );
       expect(yield* fs.exists(path.join(home, ".local", "bin", "xcode-cli"))).toBe(false);
       expect(yield* fs.readFileString(path.join(home, "bin", "xcode-cli.staging"))).toBe("mine");
@@ -405,14 +405,14 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       // A `;` in the folder would split it into two PATH entries, so nothing is written.
       const split = fakePowerShell(userPath);
       const semicolon = yield* commandIn(
-        { home, baseDir: `${home}\\T3;Home`, platform: "win32" },
+        { home, baseDir: `${home}\\X Code;Home`, platform: "win32" },
         split.spawner,
       );
       expect((yield* Effect.flip(semicolon.install)).message).toContain('has a ";"');
       expect(split.registry).toMatchObject({ path: userPath, writes: 0 });
 
-      // An inherited T3_SET=1 never turns a read into a write of the whole PATH.
-      const inherited = fakePowerShell(userPath, { T3_SET: "1", T3_PATH: "C:\\other" });
+      // An inherited XCODEAPP_SET=1 never turns a read into a write of the whole PATH.
+      const inherited = fakePowerShell(userPath, { XCODEAPP_SET: "1", XCODEAPP_PATH: "C:\\other" });
       const reader = yield* commandIn({ home, platform: "win32" }, inherited.spawner);
       yield* reader.install;
       expect(inherited.registry).toMatchObject({ path: `${userPath};${launcherDir}`, writes: 1 });

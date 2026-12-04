@@ -1,5 +1,5 @@
 import { makeProjectWorkProjectGuard } from "./ProjectWorkProjectGuard.ts";
-import { ProjectWorkTaskId, type ProjectWorkRelationship } from "@t3tools/contracts";
+import { ProjectWorkTaskId, type ProjectWorkRelationship } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -172,9 +172,9 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
   // This is also useful for databases upgraded from the P2 migration before
   // the projection writer started maintaining FTS. Normal command/rebuild
   // paths already refresh this table in ProjectWorkProjection.
-  yield* sql`DELETE FROM t3_workflow_v2_work_search_fts WHERE project_id = ${projectId}`;
+  yield* sql`DELETE FROM xcode_workflow_v2_work_search_fts WHERE project_id = ${projectId}`;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'task', task_id, title,
         COALESCE(summary, '') || CASE WHEN specification_json IS NULL THEN '' ELSE ' ' || specification_json END,
@@ -183,17 +183,17 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.state', state)
         END,
         revision
-      FROM t3_workflow_v2_work_tasks WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_tasks WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'criterion', criterion_id, 'Criterion ' || criterion_id, description,
         json_object('taskId', task_id), revision
-      FROM t3_workflow_v2_work_criteria WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_criteria WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'evidence', evidence_id, kind, summary || CASE WHEN detail IS NULL THEN '' ELSE ' ' || detail END,
         CASE WHEN attribution_json IS NULL
@@ -201,10 +201,10 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.criterionId', criterion_id)
         END,
         revision
-      FROM t3_workflow_v2_work_evidence WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_evidence WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'blocker', blocker_id, resolver, reason,
         CASE WHEN attribution_json IS NULL
@@ -212,10 +212,10 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.attention', attention)
         END,
         revision
-      FROM t3_workflow_v2_work_blockers WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_blockers WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'knowledge', knowledge_id, title, body,
         CASE WHEN attribution_json IS NULL
@@ -223,10 +223,10 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.sourceKind', source_kind, '$.sourceId', source_id)
         END,
         revision
-      FROM t3_workflow_v2_work_knowledge WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_knowledge WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'decision', decision_id, title, body,
         CASE WHEN attribution_json IS NULL
@@ -234,10 +234,10 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.state', state)
         END,
         revision
-      FROM t3_workflow_v2_work_decisions WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_decisions WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'comment', comment_id, 'Comment', body,
         CASE WHEN attribution_json IS NULL
@@ -245,10 +245,10 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json(attribution_json), '$.taskId', task_id)
         END,
         revision
-      FROM t3_workflow_v2_work_comments WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_comments WHERE project_id = ${projectId}
     `;
   yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'activity', activity_id, kind, summary || CASE WHEN detail IS NULL THEN '' ELSE ' ' || detail END,
         CASE WHEN attribution_json IS NULL
@@ -256,7 +256,7 @@ const refreshSearchIndex = Effect.fn("ProjectWorkSearch.refreshSearchIndex")(fun
           ELSE json_set(json_set(json(attribution_json), '$.taskId', task_id), '$.attemptId', attempt_id)
         END,
         revision
-      FROM t3_workflow_v2_work_activity WHERE project_id = ${projectId}
+      FROM xcode_workflow_v2_work_activity WHERE project_id = ${projectId}
     `;
 });
 
@@ -274,7 +274,7 @@ export interface ProjectWorkSearchShape {
 }
 
 export class ProjectWorkSearch extends Context.Service<ProjectWorkSearch, ProjectWorkSearchShape>()(
-  "t3/projectWork/ProjectWorkSearch",
+  "xcode/projectWork/ProjectWorkSearch",
 ) {}
 
 const makeProjectWorkSearch = Effect.gen(function* () {
@@ -307,7 +307,7 @@ const makeProjectWorkSearch = Effect.gen(function* () {
         };
       const kinds = normalizeKinds(input);
       const matchClause =
-        ftsQuery === "*" ? sql`` : sql`AND t3_workflow_v2_work_search_fts MATCH ${ftsQuery}`;
+        ftsQuery === "*" ? sql`` : sql`AND xcode_workflow_v2_work_search_fts MATCH ${ftsQuery}`;
       const filters = sql`
       WHERE project_id = ${input.projectId}
         ${matchClause}
@@ -323,7 +323,7 @@ const makeProjectWorkSearch = Effect.gen(function* () {
         const countRows = yield* query(
           sql<Record<string, unknown>>`
           SELECT COUNT(*) AS totalMatched
-          FROM t3_workflow_v2_work_search_fts
+          FROM xcode_workflow_v2_work_search_fts
           ${filters}
         `,
         );
@@ -334,9 +334,9 @@ const makeProjectWorkSearch = Effect.gen(function* () {
             ${
               ftsQuery === "*"
                 ? sql`body`
-                : sql`snippet(t3_workflow_v2_work_search_fts, -1, '[', ']', '…', 16)`
+                : sql`snippet(xcode_workflow_v2_work_search_fts, -1, '[', ']', '…', 16)`
             } AS matchedSnippet
-          FROM t3_workflow_v2_work_search_fts
+          FROM xcode_workflow_v2_work_search_fts
           ${filters}
           ORDER BY ${ftsQuery === "*" ? sql`revision DESC` : sql`rank ASC, revision DESC`},
             record_kind ASC, record_id ASC
@@ -393,7 +393,7 @@ const makeProjectWorkSearch = Effect.gen(function* () {
         SELECT relationship_id AS relationshipId, project_id AS projectId,
           from_task_id AS fromTaskId, to_task_id AS toTaskId, kind,
           revision, created_at AS createdAt, attribution_json AS attributionJson
-        FROM t3_workflow_v2_work_relationships
+        FROM xcode_workflow_v2_work_relationships
         WHERE project_id = ${input.projectId}
           ${kinds.length === 0 ? sql`` : sql`AND kind IN (SELECT value FROM json_each(${json(kinds)}))`}
         ORDER BY from_task_id ASC, to_task_id ASC, kind ASC, relationship_id ASC

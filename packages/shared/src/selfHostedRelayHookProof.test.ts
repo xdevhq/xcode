@@ -1,8 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import { SELF_HOSTED_RELAY_HOOK_PROOF_TYP } from "@t3tools/contracts/selfHostedRelayHooks";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import { SELF_HOSTED_RELAY_HOOK_PROOF_TYP } from "@xcode/contracts/selfHostedRelayHooks";
 import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Jwk from "effect/jose/Jwk";

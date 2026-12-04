@@ -14,9 +14,9 @@ import {
   type PluginSubscriptionEvent,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { packPlugin } from "@t3tools/plugin-sdk/pack";
+} from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { packPlugin } from "@xcode/plugin-sdk/pack";
 import type * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -104,15 +104,15 @@ const installEcho = Effect.fn("test.installEcho")(function* () {
   const root = yield* fileSystem.realPath(
     yield* fileSystem.makeTempDirectoryScoped({
       directory: NodeOS.tmpdir(),
-      prefix: "t3-plugin-worker-",
+      prefix: "xcode-plugin-worker-",
     }),
   );
-  const archive = path.join(root, "echo.t3plugin");
+  const archive = path.join(root, "echo.xcodeplugin");
   yield* Effect.promise(() => packPlugin(ECHO_DIR, archive));
   return yield* Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
     const store = yield* PluginPackageStore.PluginPackageStore;
-    const extension = attachmentFileExtension("echo.t3plugin");
+    const extension = attachmentFileExtension("echo.xcodeplugin");
     const attachmentId = createPendingAttachmentId(extension);
     yield* fileSystem.copyFile(
       archive,
@@ -214,7 +214,7 @@ const rawWorkerStart = Effect.fn("test.rawWorkerStart")(function* (config: {
 }) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const dataDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-plugin-raw-" });
+  const dataDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-plugin-raw-" });
   const entryPath = path.join(dataDir, "raw.cjs");
   yield* fileSystem.writeFileString(entryPath, RAW_WORKER);
   return {
@@ -300,11 +300,11 @@ describe("PluginWorkerSupervisor with the packed echo backend", () => {
       Effect.gen(function* () {
         yield* supervisor.start({
           ...echo.start,
-          prerequisites: [{ executable: "t3-missing-prerequisite-xyz", hint: "Install it." }],
+          prerequisites: [{ executable: "xcode-missing-prerequisite-xyz", hint: "Install it." }],
         });
         const status = yield* supervisor.status(ECHO);
         expect(status.status).toBe("missing-prerequisite");
-        expect(status.detail).toContain("t3-missing-prerequisite-xyz");
+        expect(status.detail).toContain("xcode-missing-prerequisite-xyz");
         expect(status.detail).toContain("Install it.");
         expect(yield* supervisor.logs(ECHO, 10)).toEqual([]);
         expect(yield* reasonOf(supervisor.invoke(ECHO, call("ping")))).toBe("not-running");
@@ -453,7 +453,7 @@ describe("PluginWorkerSupervisor with the packed echo backend", () => {
     ),
   );
 
-  it.live("invoke sends the caller context and the host answers t3/context.resolve", () =>
+  it.live("invoke sends the caller context and the host answers xcode/context.resolve", () =>
     withSupervisor((supervisor) =>
       Effect.gen(function* () {
         yield* supervisor.start(yield* rawWorkerStart({}));
@@ -462,15 +462,15 @@ describe("PluginWorkerSupervisor with the packed echo backend", () => {
         ).toEqual(CALL_CONTEXT);
         const resolve = (method: string, params: unknown) =>
           supervisor.invoke(ECHO, call("resolve", { method, params }));
-        expect(yield* resolve("t3/context.resolve", { projectId: KNOWN_PROJECT })).toEqual({
+        expect(yield* resolve("xcode/context.resolve", { projectId: KNOWN_PROJECT })).toEqual({
           projectId: KNOWN_PROJECT,
           thread: null,
         });
-        expect(yield* resolve("t3/context.resolve", { threadId: "thread-unknown" })).toBeNull();
+        expect(yield* resolve("xcode/context.resolve", { threadId: "thread-unknown" })).toBeNull();
         expect(
-          yield* resolve("t3/context.resolve", { threadId: "t", projectId: KNOWN_PROJECT }),
+          yield* resolve("xcode/context.resolve", { threadId: "t", projectId: KNOWN_PROJECT }),
         ).toMatchObject({ code: -32602 });
-        expect(yield* resolve("t3/unknown", {})).toMatchObject({ code: -32601 });
+        expect(yield* resolve("xcode/unknown", {})).toMatchObject({ code: -32601 });
       }),
     ),
   );
@@ -581,7 +581,7 @@ describe("makeWorkerConnection", () => {
         resolveContext: () => Deferred.await(release).pipe(Effect.as(null)),
       });
       const resolveRequest = (id: string) =>
-        feed({ jsonrpc: "2.0", id, method: "t3/context.resolve", params: { projectId: "p" } });
+        feed({ jsonrpc: "2.0", id, method: "xcode/context.resolve", params: { projectId: "p" } });
       for (let index = 0; index <= PLUGIN_LIMITS.maxPendingRequests; index += 1) {
         yield* resolveRequest(`w${index}`);
       }

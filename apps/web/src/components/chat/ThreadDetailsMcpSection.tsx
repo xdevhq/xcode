@@ -3,14 +3,14 @@ import {
   mcpApplicationSummary,
   mcpSessionToggleOperation,
   type McpCatalogRow,
-} from "@t3tools/client-runtime/mcp-catalog-forms";
+} from "@xcode/client-runtime/mcp-catalog-forms";
 import {
   McpCatalogOverrideId,
   type EnvironmentId,
   type ProjectId,
   type ProviderInstanceId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { PlugIcon } from "lucide-react";
 
 import { randomUUID } from "~/lib/utils";
@@ -84,7 +84,7 @@ export default function ThreadDetailsMcpSection(props: {
       }
     >
       <ul className="m-0 list-none p-0">
-        {/* T3's own server is injected into every provider session; it is not in the catalog. */}
+        {/* X Code's own server is injected into every provider session; it is not in the catalog. */}
         <li
           className={`flex items-center rounded-lg py-1.5 ${THREAD_DETAILS_PANEL_ROW_CONTENT_CLASS}`}
         >

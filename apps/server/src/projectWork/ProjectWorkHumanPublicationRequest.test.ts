@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectWorkRpcError, EnvironmentId, ProjectWorkTask } from "@t3tools/contracts";
+import { ProjectWorkRpcError, EnvironmentId, ProjectWorkTask } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -199,7 +199,7 @@ it.effect("only distinct publication approval can prepare a create request", () 
         foundationRecords: [{ ...decision.gate, gate }],
       };
       const payload = encodeState(state);
-      yield* sql`INSERT INTO t3_workflow_v2_work_reducer_checkpoints(project_id,last_sequence,state_json,updated_at) VALUES('project',0,${payload},${at}) ON CONFLICT(project_id) DO UPDATE SET state_json=excluded.state_json`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_reducer_checkpoints(project_id,last_sequence,state_json,updated_at) VALUES('project',0,${payload},${at}) ON CONFLICT(project_id) DO UPDATE SET state_json=excluded.state_json`;
       const result = yield* authority.prepare(input).pipe(Effect.result);
       assert.equal(result._tag, gate === "publication" ? "Success" : "Failure");
       if (gate !== "publication" && result._tag === "Failure")

@@ -3,7 +3,7 @@ import {
   SkillCatalogListResult,
   ManagedTextResourceCatalogListResult,
   McpCatalogReadResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";

@@ -3,14 +3,14 @@ import * as NodeEvents from "node:events";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import type * as NodeStream from "node:stream";
-import { SelfHostedRelayRevokeEnvironmentInput } from "@t3tools/contracts/selfHostedRelay";
+import { SelfHostedRelayRevokeEnvironmentInput } from "@xcode/contracts/selfHostedRelay";
 import {
   encodeSelfHostedRelayPublisherControlFrame,
   SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER,
   type SelfHostedRelayPublisherControlFrame,
-} from "@t3tools/contracts/selfHostedRelayForwarding";
-import { RelayActivity } from "@t3tools/relay-core/RelayActivity";
-import { RelayForwarding, type RelayForwardingBinding } from "@t3tools/relay-core/RelayForwarding";
+} from "@xcode/contracts/selfHostedRelayForwarding";
+import { RelayActivity } from "@xcode/relay-core/RelayActivity";
+import { RelayForwarding, type RelayForwardingBinding } from "@xcode/relay-core/RelayForwarding";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest } from "effect/http";

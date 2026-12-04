@@ -95,8 +95,8 @@ export function routeOrigin(endpoint: string): string | null {
   }
 }
 
-const storageKey = "t3code.verified-routes.v1";
-const policyKey = "t3code.verified-route-policy.v1";
+const storageKey = "xcode.verified-routes.v1";
+const policyKey = "xcode.verified-route-policy.v1";
 type RoutePolicy = "verified" | "relay";
 const routes = new Map<string, VerifiedRouteEnrollment>();
 const policies = new Map<string, RoutePolicy>();
@@ -232,7 +232,7 @@ export async function supportsVerifiedRoutes(): Promise<boolean> {
   const { requireOptionalNativeModule, Platform } = await import("expo");
   if (Platform.OS !== "ios" && Platform.OS !== "android") return false;
   const native = requireOptionalNativeModule<Record<string, unknown>>(
-    Platform.OS === "ios" ? "T3WebSocket" : "T3VerifiedNetwork",
+    Platform.OS === "ios" ? "XcodeWebSocket" : "XcodeVerifiedNetwork",
   );
   return (
     typeof native?.connectVerified === "function" &&

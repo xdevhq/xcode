@@ -3,7 +3,7 @@ import {
   ProjectTeamDeliveryAcceptanceProof,
   type ProjectWorkCommand,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,7 @@ export class ProjectTeamDeliveryAcceptance extends Context.Service<
       principal: ProjectWorkPrincipal,
     ) => Effect.Effect<ProjectTeamDeliveryAcceptanceProof, Journal.PublicationError>;
   }
->()("t3/projectWork/ProjectTeamDeliveryAcceptance") {}
+>()("xcode/projectWork/ProjectTeamDeliveryAcceptance") {}
 const isPublicationError = Schema.is(Journal.PublicationError);
 const decodeProof = Schema.decodeUnknownEffect(ProjectTeamDeliveryAcceptanceProof);
 const decodeProofJson = Schema.decodeUnknownEffect(

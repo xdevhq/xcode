@@ -1,4 +1,4 @@
-import { makeAccountStore } from "@t3tools/client-runtime/self-hosted-relay";
+import { makeAccountStore } from "@xcode/client-runtime/self-hosted-relay";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Semaphore from "effect/Semaphore";
@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 
 import { MobileSecureStorage } from "../persistence/mobile-secure-storage";
 
-const accountKey = "t3code.self-hosted-relay-account.v1";
+const accountKey = "xcode.self-hosted-relay-account.v1";
 const accountLock = Semaphore.makeUnsafe(1);
 const invalidations = Effect.runSync(PubSub.sliding<void>(1));
 

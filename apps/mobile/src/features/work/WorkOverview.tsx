@@ -3,8 +3,8 @@ import {
   asProjectWorkBriefing,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
-import { recordedTeamConfiguration, pageWindow } from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work";
+import { recordedTeamConfiguration, pageWindow } from "@xcode/client-runtime/project-work-logic";
 import {
   makeMessageAttentionIntent,
   messageActions,
@@ -13,12 +13,12 @@ import {
   supervisionCounts,
   type WorkMessageAction,
   type WorkMessageRecord,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import {
   ProjectWorkAttentionRead,
   type ProjectTeamRecordRead,
   type ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
@@ -339,7 +339,7 @@ function InboxRow(props: {
         <Text
           textRole="footnote"
           numberOfLines={1}
-          className="shrink font-t3-medium text-foreground"
+          className="shrink font-xcode-medium text-foreground"
         >
           {sender?.name ?? "A team member"}
         </Text>
@@ -452,7 +452,7 @@ function MissionRow(props: {
     <View>
       <View className="gap-1.5 px-4 pt-3">
         <View className="flex-row items-start gap-2">
-          <Text textRole="body" className="min-w-0 flex-1 font-t3-medium text-foreground">
+          <Text textRole="body" className="min-w-0 flex-1 font-xcode-medium text-foreground">
             {mission.title}
           </Text>
           <WorkStatusChip state={mission.status} />
@@ -513,7 +513,7 @@ function WorkBrief({ scope }: { readonly scope: ProjectWorkScope }) {
         <View className="gap-1.5 px-4 py-3">
           <View className="flex-row items-center gap-2">
             <SymbolView name="doc.text" size={16} tintColorClassName="accent-icon-muted" />
-            <Text textRole="footnote" className="flex-1 font-t3-medium text-foreground">
+            <Text textRole="footnote" className="flex-1 font-xcode-medium text-foreground">
               Project brief
             </Text>
             {briefing ? (
@@ -621,7 +621,7 @@ export function WorkRosterList(props: {
                 <Text
                   textRole="footnote"
                   numberOfLines={1}
-                  className="font-t3-medium text-foreground"
+                  className="font-xcode-medium text-foreground"
                 >
                   {member.name}
                 </Text>

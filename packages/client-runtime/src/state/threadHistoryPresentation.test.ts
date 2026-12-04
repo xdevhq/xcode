@@ -1,4 +1,4 @@
-import { CheckpointId, ThreadHistoryRpcError, ThreadId } from "@t3tools/contracts";
+import { CheckpointId, ThreadHistoryRpcError, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

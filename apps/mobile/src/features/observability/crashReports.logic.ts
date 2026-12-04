@@ -5,7 +5,7 @@ import {
   SELF_HOSTED_RELAY_CRASH_REPORTS_RETENTION_MS,
   SelfHostedRelayCrashReport,
   type SelfHostedRelayCrashReportKind,
-} from "@t3tools/contracts/selfHostedRelayCrashReports";
+} from "@xcode/contracts/selfHostedRelayCrashReports";
 import * as Schema from "effect/Schema";
 
 /** Reports kept on the device while it cannot send; the newest win. */

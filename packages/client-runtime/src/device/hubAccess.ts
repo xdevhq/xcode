@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 
 export interface DeviceHubAccess {
   readonly environmentId?: EnvironmentId;

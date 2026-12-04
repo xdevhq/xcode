@@ -1,6 +1,6 @@
-import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { imageMimeType } from "@t3tools/shared/image";
-import { videoMimeType } from "@t3tools/shared/video";
+import { formatAttachmentSize } from "@xcode/client-runtime/state/attachments";
+import { imageMimeType } from "@xcode/shared/image";
+import { videoMimeType } from "@xcode/shared/video";
 
 import { m, type MessageResolver } from "../i18n/messages";
 

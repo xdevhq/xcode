@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -24,7 +24,7 @@ const callerRoot = Effect.gen(function* () {
 });
 
 export const layer = McpToolAccess.toLayer(ViewImageToolkit, {
-  t3_view_image: McpToolAccess.readsAsCaller((input) =>
+  xcode_view_image: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const service = yield* ViewImageMcpService.ViewImageMcpService;
       return yield* service.view({

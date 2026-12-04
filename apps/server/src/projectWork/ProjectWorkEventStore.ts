@@ -19,7 +19,7 @@ export const readProjectWorkEvents = Effect.fn("ProjectWorkEventStore.readProjec
   function* (sql: SqlClient.SqlClient, projectId?: string, afterSequence = 0) {
     const rows = yield* sql<Record<string, unknown>>`
     SELECT payload_json AS payloadJson
-    FROM t3_workflow_v2_work_events
+    FROM xcode_workflow_v2_work_events
     ${
       projectId === undefined
         ? afterSequence === 0

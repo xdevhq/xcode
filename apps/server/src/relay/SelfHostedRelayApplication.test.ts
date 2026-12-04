@@ -15,12 +15,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import { fetch } from "undici";
 
-import * as RelayMove from "@t3tools/relay-core/RelayMove";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
-import * as RelayStore from "@t3tools/relay-core/RelayStore";
+import * as RelayMove from "@xcode/relay-core/RelayMove";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
+import * as RelayStore from "@xcode/relay-core/RelayStore";
 import { proofRequest, serveLoopback } from "./fixtures/p1bIngress.testkit.ts";
 import {
   initializeRelayHomeOriginRegistry,
@@ -147,7 +147,7 @@ const listenImpostor = (port: number) =>
 it.live("closes incomplete HTTP connections when the relay layer shuts down", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-socket-" });
+    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-socket-" });
     const scope = yield* Scope.make();
     yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
     let origin: string | undefined;
@@ -194,7 +194,7 @@ it.live("closes incomplete HTTP connections when the relay layer shuts down", ()
 it.live("serves management over TLS only to its configured authority", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-management-" });
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-management-" });
     const { owner, homeDirectory, forwardingConfigPath, ports } = yield* writeForwardingFixture(
       directory,
       EnvironmentId.make("management-environment"),
@@ -290,7 +290,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-move-address-" });
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-move-address-" });
       const environmentId = EnvironmentId.make("moving-environment");
       const {
         owner,
@@ -381,7 +381,7 @@ it.live(
       assert.deepInclude(before, accepted);
 
       const passphrase = "correct horse battery staple";
-      const archive = `${directory}/move.t3relay`;
+      const archive = `${directory}/move.xcoderelay`;
       const destination = `${directory}/standalone`;
       yield* RelayMove.beginMove({ out: archive, passphrase, logN: 14, forwardingConfigPath }).pipe(
         Effect.provide(relayRuntimeLayer({ homeDirectory: source })),
@@ -466,10 +466,10 @@ it.live(
 it.live.each([
   ["moved", "INSERT INTO relay_lifecycle VALUES (1, 'finalized', 'nonce', 'digest', 'key')"],
   ["recovery-pending", "INSERT INTO relay_lifecycle (singleton, state) VALUES (1, 'inactive')"],
-] as const)("a hosting T3 server keeps running when its relay is %s", ([reason, marker]) =>
+] as const)("a hosting X Code server keeps running when its relay is %s", ([reason, marker]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-hosted-" });
+    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-hosted-" });
     yield* RelayRuntime.pipe(
       Effect.flatMap((relay) => relay.bootstrapOwner()),
       Effect.provide(relayRuntimeLayer({ homeDirectory })),

@@ -4,14 +4,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 
 import * as RelayRuntime from "./RelayRuntime.ts";
 
 const makeHome = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-admin-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-admin-"))),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 );
 

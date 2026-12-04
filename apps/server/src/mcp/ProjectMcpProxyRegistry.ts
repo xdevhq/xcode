@@ -1,4 +1,4 @@
-import type { ResolvedMcpCatalogEntry } from "@t3tools/contracts";
+import type { ResolvedMcpCatalogEntry } from "@xcode/contracts";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -30,7 +30,7 @@ export class ProjectMcpProxyRegistry extends Context.Service<
       entry: ResolvedMcpCatalogEntry,
     ) => Effect.Effect<ProjectMcpConnection, ProjectMcpConnectionError, Scope.Scope>;
   }
->()("t3/mcp/ProjectMcpProxyRegistry") {}
+>()("xcode/mcp/ProjectMcpProxyRegistry") {}
 const make = Effect.gen(function* () {
   const secrets = yield* Secrets.ProjectMcpSecretStore;
   const oauth = yield* OAuth.ProjectMcpOAuth;

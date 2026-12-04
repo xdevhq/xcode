@@ -1,11 +1,11 @@
-import { connectionStatusText } from "@t3tools/client-runtime/connection";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { connectionStatusText } from "@xcode/client-runtime/connection";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   resolveEnvironmentMachineKind,
   type EnvironmentId,
   type ServerConfig,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { Keyboard, Pressable, useWindowDimensions, View } from "react-native";
 

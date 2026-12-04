@@ -2,7 +2,7 @@ import {
   type PullRequestCheck,
   PullRequestComment,
   ThreadPullRequestWatch,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { assert, describe, it } from "@effect/vitest";
 
 import {
@@ -1382,7 +1382,7 @@ Review triggered.
 });
 
 describe("pullRequestWatchEndMessage", () => {
-  const url = "https://git.cafe/pingdotgg/t3code/pull/7";
+  const url = "https://git.cafe/northwind/xcode/pull/7";
   const end = (overrides: Partial<Parameters<typeof pullRequestWatchEndMessage>[0]["detail"]>) =>
     pullRequestWatchEndMessage({
       number: 7,
@@ -1394,11 +1394,11 @@ describe("pullRequestWatchEndMessage", () => {
   it("says how the pull request ended, with the merge commit and merger the host reports", () => {
     const merged = end({
       mergeCommitSha,
-      mergedBy: { login: "juliusmarminge", name: null, avatarUrl: null },
+      mergedBy: { login: "morgan", name: null, avatarUrl: null },
     });
     assert.equal(
       merged.text,
-      `Pull request #7 (${url}) was merged into main by juliusmarminge as 3b2f958, so X Code stopped watching it.`,
+      `Pull request #7 (${url}) was merged into main by morgan as 3b2f958, so X Code stopped watching it.`,
     );
     assert.deepEqual(merged.notification, {
       source: { kind: "monitor" },

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { verifiedDocumentCsp } from "@t3tools/shared/verifiedDocumentCsp";
+import { verifiedDocumentCsp } from "@xcode/shared/verifiedDocumentCsp";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -69,9 +69,9 @@ export function framedWebDocument(
 <body><iframe id="app" sandbox="${htmlAttribute(sandbox ?? "allow-scripts allow-forms")}" allow="${htmlAttribute(allow)}"></iframe>
 <script>(function(){var frame=document.getElementById("app"),secret=${scriptLiteral(secret)},loads=0,live=true;
 var send=function(m){var u=navigator.userActivation;window.ReactNativeWebView.postMessage(JSON.stringify({secret:secret,active:!!(u&&u.isActive)&&document.activeElement===frame,message:m}));};
-frame.addEventListener("load",function(){loads+=1;if(loads>1&&live){live=false;send({t3:"navigated"});}});
+frame.addEventListener("load",function(){loads+=1;if(loads>1&&live){live=false;send({xcode:"navigated"});}});
 window.addEventListener("message",function(e){if(live&&e.source===frame.contentWindow)send(e.data);});
-window.__t3McpAppReceive=function(m){live&&frame.contentWindow&&frame.contentWindow.postMessage(m,"*");};
+window.__xcodeMcpAppReceive=function(m){live&&frame.contentWindow&&frame.contentWindow.postMessage(m,"*");};
 ${load}})();</script></body></html>`;
 }
 

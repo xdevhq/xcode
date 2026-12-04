@@ -3,7 +3,7 @@ import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import { runPromise, test, WEB } from "./t3.ts";
+import { runPromise, test, WEB } from "./xcode.ts";
 
 // A complete 120×80 single-frame GIF, large enough for the drawing gesture.
 const GIF =
@@ -12,10 +12,10 @@ const GIF =
 test(
   "Saving an annotated GIF from its open preview downloads a .png file",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
-    const thread = await t3.thread({ project, title: "Image work", messages: ["Start"] });
-    await t3.open(thread);
+  async ({ xcode, app, browser, screen }) => {
+    const project = await xcode.project("demo");
+    const thread = await xcode.thread({ project, title: "Image work", messages: ["Start"] });
+    await xcode.open(thread);
 
     const input = '[data-chat-composer-form] input[type="file"]';
     await browser.locator(input).waitFor({ state: "attached" });

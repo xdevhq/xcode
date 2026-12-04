@@ -5,8 +5,8 @@ import type {
   SkillDeploymentListInput,
   SkillDeploymentTargetSummary,
   ProviderInstanceId,
-} from "@t3tools/contracts";
-import { SkillRpcError } from "@t3tools/contracts";
+} from "@xcode/contracts";
+import { SkillRpcError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";

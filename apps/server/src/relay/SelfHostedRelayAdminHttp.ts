@@ -1,5 +1,5 @@
-import { SELF_HOSTED_RELAY_ADMIN_BACKUP_ROUTE_PREFIX } from "@t3tools/contracts/selfHostedRelayAdmin";
-import { SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER } from "@t3tools/contracts/selfHostedRelayBackup";
+import { SELF_HOSTED_RELAY_ADMIN_BACKUP_ROUTE_PREFIX } from "@xcode/contracts/selfHostedRelayAdmin";
+import { SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER } from "@xcode/contracts/selfHostedRelayBackup";
 import * as Effect from "effect/Effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
@@ -20,7 +20,7 @@ export const layer = HttpRouter.add(
       contentType: "application/octet-stream",
       headers: {
         ...headers,
-        "content-disposition": 'attachment; filename="relay.t3relay"',
+        "content-disposition": 'attachment; filename="relay.xcoderelay"',
         [SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER]: download.digest,
       },
     });

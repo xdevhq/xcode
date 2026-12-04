@@ -1,16 +1,16 @@
-import { type EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { type EnvironmentId, WS_METHODS } from "@xcode/contracts";
 import {
   SelfHostedRelayDeviceId,
   type SelfHostedRelayEnvironmentScope,
   type SelfHostedRelayPermission,
   type SelfHostedRelaySubject,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import type {
   SelfHostedRelayAdminErrorReason,
   SelfHostedRelayAdminGrant,
   SelfHostedRelayAdminReadResult,
   SelfHostedRelayAdminWrite,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
+} from "@xcode/contracts/selfHostedRelayAdmin";
 import * as Effect from "effect/Effect";
 import type { Atom, AtomRegistry } from "effect/reactivity";
 

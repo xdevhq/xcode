@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ManagedSkillKey } from "@t3tools/contracts";
+import { ManagedSkillKey } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -10,7 +10,7 @@ import * as Repository from "./ManagedSkillRepository.ts";
 import { SkillMutationCommitAuthority } from "./SkillMutationCommitAuthority.ts";
 
 const dependencies = Repository.layer.pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-skill-authority-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-skill-authority-" })),
   Layer.provideMerge(NodeServices.layer),
 );
 const denied = () =>
@@ -24,7 +24,7 @@ describe("SkillMutationCommitAuthority", () => {
     Effect.gen(function* () {
       const repository = yield* Repository.ManagedSkillRepository;
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-project-authority-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-project-authority-" });
       const created = yield* repository.createGlobal({
         expectedRevision: 0,
         content: { key: ManagedSkillKey.make("deploy"), name: "Deploy", body: "original" },
@@ -86,7 +86,9 @@ describe("SkillMutationCommitAuthority", () => {
           expectedRevision: 0,
           content: { key: ManagedSkillKey.make("deploy"), name: "Deploy", body: "original" },
         });
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-history-outside-" });
+        const outside = yield* fs.makeTempDirectoryScoped({
+          prefix: "xcode-skill-history-outside-",
+        });
         const historyRoot = `${config.stateDir}/skill-history/${created.manifest.id}`;
         const mutation =
           operation === "delete"

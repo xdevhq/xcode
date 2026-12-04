@@ -1,4 +1,4 @@
-import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
+import { resolvePathLinkTarget } from "@xcode/shared/fileLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -460,9 +460,9 @@ describe("resolvePathLinkTarget", () => {
 
   // regression: #13408 terminal links kept a trailing colon
   it("keeps the line and column of a compiler diagnostic", () => {
-    const [link] = extractTerminalLinks("/Users/julius/project/main.c:10:5: error: expected ';'");
-    expect(resolvePathLinkTarget(link?.text ?? "", "/Users/julius/project")).toBe(
-      "/Users/julius/project/main.c:10:5",
+    const [link] = extractTerminalLinks("/Users/morgan/project/main.c:10:5: error: expected ';'");
+    expect(resolvePathLinkTarget(link?.text ?? "", "/Users/morgan/project")).toBe(
+      "/Users/morgan/project/main.c:10:5",
     );
   });
 

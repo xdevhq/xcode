@@ -1,19 +1,16 @@
 import {
   classifyMarkdownImageSource,
   markdownImageSourceFragment,
-} from "@t3tools/client-runtime/markdown-images";
-import {
-  audioMimeTypeFromExtension,
-  mediaMimeTypeFromExtension,
-} from "@t3tools/shared/mediaPreview";
-import { splitFilePathPosition } from "@t3tools/shared/fileLinks";
-import { parseMarkdownFileLink } from "@t3tools/shared/markdownLinks";
+} from "@xcode/client-runtime/markdown-images";
+import { audioMimeTypeFromExtension, mediaMimeTypeFromExtension } from "@xcode/shared/mediaPreview";
+import { splitFilePathPosition } from "@xcode/shared/fileLinks";
+import { parseMarkdownFileLink } from "@xcode/shared/markdownLinks";
 import {
   mediaFileReference,
   mediaUrlReference,
   mediaReferenceFileName,
-} from "@t3tools/client-runtime/media-reference";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/media-reference";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { normalizeNativeMarkdownUrl, resolveMarkdownLinkPresentation } from "./markdownLinks";
 import { resolveMobileMarkdownMediaSource } from "./markdownMediaSource";
 

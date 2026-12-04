@@ -9,8 +9,8 @@ import {
   HttpClientResponse,
   type HttpClientRequest,
 } from "effect/http";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as TestSourceControlHost from "@xcode/source-control-testing/TestSourceControlHost";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";

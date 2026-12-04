@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>com.xcode.xcode</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>LicenseRef-proprietary</project_license>
   <name>X Code</name>
   <summary>Desktop GUI for coding agents</summary>
   <developer id="io.github.xdevhq">
@@ -18,10 +18,10 @@
       Connect from desktop, web, or mobile to continue working remotely.
     </p>
   </description>
-  <launchable type="desktop-id">t3code.desktop</launchable>
-  <icon type="stock">t3code</icon>
+  <launchable type="desktop-id">xcode.desktop</launchable>
+  <icon type="stock">xcode</icon>
   <provides>
-    <binary>t3code</binary>
+    <binary>xcode</binary>
   </provides>
   <categories>
     <category>Development</category>

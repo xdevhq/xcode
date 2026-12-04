@@ -3,7 +3,7 @@ import {
   ThreadHistoryArchiveIdentity,
   ThreadHistoryRecoverInput,
   ThreadHistoryRestoreFilesInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 export interface HistoryOperationTarget extends ThreadHistoryArchiveIdentity {
@@ -50,7 +50,7 @@ export function makeHistoryOperationPersistence(options: {
   if (options.clientSessionId.length === 0)
     throw new Error("History persistence requires a client session namespace.");
   const key = (target: HistoryOperationTarget) =>
-    `t3:history-operations:v1:${JSON.stringify([options.clientSessionId, target.environmentId, target.threadId, target.archiveId])}`;
+    `xcode:history-operations:v1:${JSON.stringify([options.clientSessionId, target.environmentId, target.threadId, target.archiveId])}`;
   const matches = (target: HistoryOperationTarget, input: ThreadHistoryArchiveIdentity) =>
     target.threadId === input.threadId && target.archiveId === input.archiveId;
   return {

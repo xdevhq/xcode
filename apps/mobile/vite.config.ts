@@ -90,8 +90,8 @@ const babel: {
   ) => Promise<{ code?: string | null; map?: object | null } | null>;
 } = require("@babel/core");
 const babelConfig = require("./babel.config.js")({ cache: () => {} });
-const testPlatform = process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
-const previewStreamScript = "@t3tools/mobile-preview-stream";
+const testPlatform = process.env.XCODEAPP_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios";
+const previewStreamScript = "@xcode/mobile-preview-stream";
 
 // gt-react-native loads react-native and its hooks need <GTProvider>; tests get GT's core set up the way gt-react's initializeGTSPA does, which renders English without a provider.
 const gtTestModule = "\0gt-react-native";
@@ -204,7 +204,7 @@ export default defineConfig({
         test: {
           name,
           include,
-          env: { T3_MOBILE_TEST_PLATFORM: platform },
+          env: { XCODEAPP_MOBILE_TEST_PLATFORM: platform },
           // Native components mock React Native and render through react-dom in these tests.
           environment: "jsdom",
           setupFiles: [

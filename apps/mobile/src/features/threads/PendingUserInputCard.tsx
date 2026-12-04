@@ -1,12 +1,12 @@
 import { Button } from "../../components/ui/Button";
 import { QuestionAttachments } from "./QuestionAttachments";
-import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
-import type { ThreadUserInputQuestion } from "@t3tools/client-runtime/state/thread-requests";
+import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@xcode/contracts";
+import type { ThreadUserInputQuestion } from "@xcode/client-runtime/state/thread-requests";
 import {
   markdownProseDirection,
   textDirection,
   type TextDirection,
-} from "@t3tools/shared/textDirection";
+} from "@xcode/shared/textDirection";
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT } from "gt-react-native";
 import { Platform, Pressable, View } from "react-native";
@@ -26,7 +26,7 @@ import { useLiveThreadLinkLabels } from "../../state/entities";
 import {
   isPendingUserInputOptionSelected,
   type PendingUserInputDraftAnswer,
-} from "@t3tools/client-runtime/state/pending-user-input";
+} from "@xcode/client-runtime/state/pending-user-input";
 import type { PendingUserInput } from "../../lib/threadActivity";
 
 export interface PendingUserInputCardProps {
@@ -137,7 +137,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         return (
           <View key={question.id} className="gap-2 pt-1">
             <Text
-              className="font-t3-bold text-xs uppercase tracking-[1px] text-foreground-muted"
+              className="font-xcode-bold text-xs uppercase tracking-[1px] text-foreground-muted"
               style={proseDirectionStyle(question.header, setDirection)}
             >
               {question.header}
@@ -177,7 +177,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                       <View className="min-w-0 flex-1 gap-0.5">
                         <Text
                           className={cn(
-                            "font-t3-bold text-sm",
+                            "font-xcode-bold text-sm",
                             selected ? "text-foreground" : "text-foreground-secondary",
                           )}
                           style={proseDirectionStyle(option.label, setDirection)}

@@ -6,11 +6,8 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 
-import { EnvironmentId } from "@t3tools/contracts";
-import {
-  SelfHostedRelayDeviceId,
-  type SelfHostedRelayId,
-} from "@t3tools/contracts/selfHostedRelay";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayDeviceId, type SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -79,7 +76,7 @@ const runFixture = (mode: string, home: string, payload: string) => {
 
 if (process.argv[2] === "--relay-move-fixture") {
   const [, , , mode, home, payload] = process.argv;
-  // oxlint-disable-next-line t3code/no-manual-effect-runtime-in-tests -- Standalone subprocess entry point.
+  // oxlint-disable-next-line xcode/no-manual-effect-runtime-in-tests -- Standalone subprocess entry point.
   await Effect.runPromise(Effect.orDie(runFixture(mode!, home!, payload!)));
 } else {
   const { assert, it } = await import("@effect/vitest");
@@ -99,7 +96,7 @@ if (process.argv[2] === "--relay-move-fixture") {
     );
 
   const temporaryDirectory = Effect.acquireRelease(
-    Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-move-"))),
+    Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-move-"))),
     (directory) => Effect.promise(() => NodeFSP.rm(directory, { recursive: true, force: true })),
   );
 
@@ -194,7 +191,7 @@ if (process.argv[2] === "--relay-move-fixture") {
       const root = yield* temporaryDirectory;
       const source = NodePath.join(root, "embedded");
       const destination = NodePath.join(root, "standalone");
-      const archive = NodePath.join(root, "move.t3relay");
+      const archive = NodePath.join(root, "move.xcoderelay");
       const config = yield* writeOperatorConfig(root);
       const { owner, device } = yield* seedSource(source);
 
@@ -332,7 +329,7 @@ if (process.argv[2] === "--relay-move-fixture") {
 
       // Reverse move after destination intake carries the new state to a fresh home.
       const back = NodePath.join(root, "embedded-again");
-      const reverseArchive = NodePath.join(root, "reverse.t3relay");
+      const reverseArchive = NodePath.join(root, "reverse.xcoderelay");
       yield* begin(destination, reverseArchive);
       const reverseRequest = yield* RelayMove.stageMove({
         archive: reverseArchive,
@@ -359,7 +356,7 @@ if (process.argv[2] === "--relay-move-fixture") {
     Effect.gen(function* () {
       const root = yield* temporaryDirectory;
       const source = NodePath.join(root, "source");
-      const archive = NodePath.join(root, "move.t3relay");
+      const archive = NodePath.join(root, "move.xcoderelay");
       const first = NodePath.join(root, "first");
       const second = NodePath.join(root, "second");
       yield* seedSource(source);
@@ -441,7 +438,7 @@ if (process.argv[2] === "--relay-move-fixture") {
     Effect.gen(function* () {
       const root = yield* temporaryDirectory;
       const source = NodePath.join(root, "source");
-      const archive = NodePath.join(root, "move.t3relay");
+      const archive = NodePath.join(root, "move.xcoderelay");
       const destination = NodePath.join(root, "destination");
       const { owner, device } = yield* seedSource(source);
       yield* begin(source, archive);
@@ -453,7 +450,7 @@ if (process.argv[2] === "--relay-move-fixture") {
 
       // Racing on a second source: exactly one of abort and finalize commits.
       const racing = NodePath.join(root, "racing");
-      const racingArchive = NodePath.join(root, "racing.t3relay");
+      const racingArchive = NodePath.join(root, "racing.xcoderelay");
       yield* seedSource(racing);
       yield* begin(racing, racingArchive);
       const racingRequest = yield* RelayMove.stageMove({
@@ -479,7 +476,7 @@ if (process.argv[2] === "--relay-move-fixture") {
       });
       // The source resumes intake: a new hold, an attempt the destination may have admitted,
       // a backup, and then a revocation the backup cannot know about.
-      const backup = NodePath.join(root, "backup.t3relay");
+      const backup = NodePath.join(root, "backup.xcoderelay");
       yield* TestClock.adjust("12 hours");
       yield* withRelay(
         source,
@@ -654,7 +651,11 @@ if (process.argv[2] === "--relay-move-fixture") {
           Layer.build(RelayRuntime.relayRuntimeLayer({ homeDirectory: late })),
           (context) =>
             Effect.provideContext(
-              RelayMove.beginMove({ out: NodePath.join(root, "late.t3relay"), passphrase, logN }),
+              RelayMove.beginMove({
+                out: NodePath.join(root, "late.xcoderelay"),
+                passphrase,
+                logN,
+              }),
               context,
             ),
         ),
@@ -692,7 +693,7 @@ if (process.argv[2] === "--relay-move-fixture") {
           assert.deepInclude(
             yield* Effect.flip(
               RelayMove.beginMove({
-                out: NodePath.join(root, "missing", "move.t3relay"),
+                out: NodePath.join(root, "missing", "move.xcoderelay"),
                 passphrase,
                 logN,
               }),
@@ -727,7 +728,7 @@ if (process.argv[2] === "--relay-move-fixture") {
       const root = yield* temporaryDirectory;
       const source = NodePath.join(root, "source");
       const destination = NodePath.join(root, "destination");
-      const archive = NodePath.join(root, "move.t3relay");
+      const archive = NodePath.join(root, "move.xcoderelay");
       yield* withRelay(
         source,
         Effect.gen(function* () {
@@ -821,7 +822,7 @@ if (process.argv[2] === "--relay-move-fixture") {
     Effect.gen(function* () {
       const root = yield* temporaryDirectory;
       const source = NodePath.join(root, "source");
-      const archive = NodePath.join(root, "move.t3relay");
+      const archive = NodePath.join(root, "move.xcoderelay");
       const destination = NodePath.join(root, "destination");
       const { owner, device } = yield* seedSource(source);
       const config = yield* writeOperatorConfig(root);
@@ -867,7 +868,7 @@ if (process.argv[2] === "--relay-move-fixture") {
       for (const boundary of [0, 2]) {
         const home = NodePath.join(root, `boundary-${boundary}`);
         const from = NodePath.join(root, `boundary-source-${boundary}`);
-        const boundaryArchive = NodePath.join(root, `boundary-${boundary}.t3relay`);
+        const boundaryArchive = NodePath.join(root, `boundary-${boundary}.xcoderelay`);
         const seeded = yield* seedSource(from);
         yield* begin(from, boundaryArchive, NodePath.join(config, "forwarding.json"));
         const boundaryRequest = yield* RelayMove.stageMove({

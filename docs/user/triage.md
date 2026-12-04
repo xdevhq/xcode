@@ -17,4 +17,4 @@ xcode-cli triage --agent codex --model <model-id>
 xcode-cli triage --agent antigravity
 ```
 
-Supports Claude Code, Codex, and standalone Antigravity (`agy` on `PATH` with its own sign-in; T3's managed ACP runtime does not include the standalone terminal CLI).
+Supports Claude Code, Codex, and standalone Antigravity (`agy` on `PATH` with its own sign-in; X Code's managed ACP runtime does not include the standalone terminal CLI).

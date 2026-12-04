@@ -2,8 +2,8 @@ import {
   SelfHostedRelayAccountStore,
   SelfHostedRelayDevices,
   SelfHostedRelayManagementFetch,
-} from "@t3tools/client-runtime/self-hosted-relay";
-import { findErrorTraceId } from "@t3tools/client-runtime/errors";
+} from "@xcode/client-runtime/self-hosted-relay";
+import { findErrorTraceId } from "@xcode/client-runtime/errors";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import Constants from "expo-constants";

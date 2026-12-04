@@ -46,8 +46,8 @@ const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
 it("reserves the built-in catalog gateway's MCP server name", () => {
-  expect(() => decodeServerSettingsPatch({ mcpServers: { t3_catalog: null } })).toThrow(
-    /"t3_catalog" is reserved for X Code/,
+  expect(() => decodeServerSettingsPatch({ mcpServers: { xcode_catalog: null } })).toThrow(
+    /"xcode_catalog" is reserved for X Code/,
   );
   expect(decodeServerSettingsPatch({ mcpServers: { linear: null } }).mcpServers).toEqual({
     linear: null,
@@ -503,14 +503,6 @@ describe("ServerSettings worktree defaults", () => {
     expect(
       encode(decodeServerSettings({ defaultThreadEnvMode: "worktree" })).defaultThreadEnvMode,
     ).toBe("worktree");
-  });
-});
-
-describe("ServerSettings retired T3 Connect keys", () => {
-  it("decodes settings and patches that still carry the device approval switch", () => {
-    const settings = decodeServerSettings({ requireConnectDeviceApproval: true });
-    expect("requireConnectDeviceApproval" in settings).toBe(false);
-    expect(decodeServerSettingsPatch({ requireConnectDeviceApproval: true })).toEqual({});
   });
 });
 

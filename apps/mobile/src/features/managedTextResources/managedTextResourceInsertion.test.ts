@@ -1,13 +1,13 @@
 import type {
   ManagedTextResourceContentGetResult,
   ManagedTextResourceSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   EnvironmentId,
   ManagedTextResourceId,
   ManagedTextResourceKey,
   ManagedTextResourceRevision,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveManagedTextResourceInsertion } from "./managedTextResourceInsertion";

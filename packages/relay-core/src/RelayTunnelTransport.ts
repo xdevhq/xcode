@@ -9,21 +9,21 @@ import {
   RELAY_ADMISSION_HEADER,
   RELAY_ADMISSION_PATH,
   RELAY_ADMISSION_RETIRED,
-} from "@t3tools/contracts/relay";
-import { RELAY_HOSTED_WS_PROTOCOL } from "@t3tools/contracts/selfHostedRelayHosted";
+} from "@xcode/contracts/relay";
+import { RELAY_HOSTED_WS_PROTOCOL } from "@xcode/contracts/selfHostedRelayHosted";
 import {
   SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES,
   SELF_HOSTED_RELAY_HOOK_PROOF_HEADER,
   SelfHostedRelayHookMethod,
   SelfHostedRelayHookRawTarget,
-} from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts/selfHostedRelayHooks";
 import {
   VERIFIED_DOCUMENT_ASSET_PATH,
   verifiedDocumentCsp,
-} from "@t3tools/shared/verifiedDocumentCsp";
+} from "@xcode/shared/verifiedDocumentCsp";
 import * as Schema from "effect/Schema";
 
-export const RELAY_BROWSER_COOKIE = "__Host-t3-relay";
+export const RELAY_BROWSER_COOKIE = "__Host-xcode-relay";
 
 export interface RelayHostedForwardingPolicy {
   readonly clientOrigin: string;
@@ -44,7 +44,7 @@ export function hostedCorsHeaders(clientOrigin: string, vary?: string) {
   };
 }
 
-const PROTOCOL = "t3-relay-http1";
+const PROTOCOL = "xcode-relay-http1";
 const HANDSHAKE_MS = 5_000;
 const RETRY_MS = 1_000;
 const MAX_SLOTS = 64;
@@ -158,9 +158,9 @@ function endToEnd(headers: NodeHttp.IncomingHttpHeaders): NodeHttp.OutgoingHttpH
         name !== "forwarded" &&
         name !== "x-real-ip" &&
         !name.startsWith("x-forwarded-") &&
-        !name.startsWith("x-t3-relay-") &&
+        !name.startsWith("x-xcode-relay-") &&
         name !== SELF_HOSTED_RELAY_HOOK_PROOF_HEADER &&
-        !name.startsWith("t3-relay-"),
+        !name.startsWith("xcode-relay-"),
     ),
   );
 }
@@ -195,7 +195,7 @@ function requestHeaders(
   return headers;
 }
 
-const reservedSetCookie = /(?:^|,)\s*__Host-t3-relay\s*=/u;
+const reservedSetCookie = /(?:^|,)\s*__Host-xcode-relay\s*=/u;
 
 const isRedirect = (status: number) => status >= 300 && status < 400 && status !== 304;
 
@@ -513,7 +513,7 @@ export function makeStaticRelayEdge(options: {
           });
           reply.once("error", () => finish());
           reply.once("end", () => {
-            const outcome = reply.headersDistinct["x-t3-hook-outcome"];
+            const outcome = reply.headersDistinct["x-xcode-hook-outcome"];
             const retryAfter = reply.headersDistinct["retry-after"];
             finish(
               reply.complete && reply.statusCode !== undefined

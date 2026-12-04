@@ -401,7 +401,7 @@ export const VISION_MODEL_DRIVERS: ReadonlySet<string> = new Set(["codex", "open
 /** Drivers whose text generation can run their native web search, for the web search tool. */
 export const WEB_SEARCH_MODEL_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
 
-/** Drivers whose agents search the web themselves, so T3 does not offer them its web search tool. */
+/** Drivers whose agents search the web themselves, so X Code does not offer them its web search tool. */
 export const NATIVE_WEB_SEARCH_DRIVERS: ReadonlySet<string> = new Set([
   "claudeAgent",
   "codex",
@@ -747,7 +747,7 @@ export const ServerEventLoopStall = Schema.Struct({
 });
 export type ServerEventLoopStall = typeof ServerEventLoopStall.Type;
 
-/** The boolean `T3CODE_FEATURE_FLAGS` a server started with. Unset flags are off. */
+/** The boolean `XCODEAPP_FEATURE_FLAGS` a server started with. Unset flags are off. */
 export const ServerFeatureFlags = Schema.Struct({
   secretProviders: Schema.optionalKey(Schema.Boolean),
   tanstackSource: Schema.optionalKey(Schema.Boolean),

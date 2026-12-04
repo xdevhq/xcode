@@ -6,13 +6,13 @@ import * as NodeHttps from "node:https";
 import * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
 import * as NodeTls from "node:tls";
-import { ORCHESTRATION_PROTOCOL_HEADER } from "@t3tools/contracts";
+import { ORCHESTRATION_PROTOCOL_HEADER } from "@xcode/contracts";
 import {
   RELAY_ADMISSION_ACTIVE,
   RELAY_ADMISSION_HEADER,
   RELAY_ADMISSION_PATH,
   RELAY_ADMISSION_RETIRED,
-} from "@t3tools/contracts/relay";
+} from "@xcode/contracts/relay";
 import {
   RELAY_BROWSER_TICKETS_PATH,
   RELAY_HOSTED_SESSION_HEADER,
@@ -22,22 +22,22 @@ import {
   RELAY_HOSTED_WS_PROTOCOL_PREFIX,
   type RelayHostedSessionResponse,
   type RelayHostedTicketResponse,
-} from "@t3tools/contracts/selfHostedRelayHosted";
+} from "@xcode/contracts/selfHostedRelayHosted";
 import {
   isGuestLinkRequest,
   isPublicMcpRequest,
   RelayForwarding,
   type RelayForwardingBinding,
   type RelayForwardingExchange,
-} from "@t3tools/relay-core/RelayForwarding";
+} from "@xcode/relay-core/RelayForwarding";
 import {
   hostedCorsHeaders,
   RELAY_BROWSER_COOKIE,
   type RelayHostedForwardingPolicy,
-} from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/relay-core/RelayTunnelTransport";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { RELAY_MEDIA_DOWNLOAD_HEADER } from "@t3tools/shared/relayMediaDownload";
+import { RELAY_MEDIA_DOWNLOAD_HEADER } from "@xcode/shared/relayMediaDownload";
 
 import {
   HANDLE,
@@ -192,7 +192,7 @@ export function originAdmission(binding: RelayForwardingBinding) {
 
 const inactiveStatus = { retired: 410, unknown: 404, unavailable: 503 } as const;
 
-const browserPath = "/.well-known/t3/relay-browser";
+const browserPath = "/.well-known/xcode/relay-browser";
 const sessionPath = `${browserPath}/session`;
 const browserHeaders = {
   "referrer-policy": "no-referrer",

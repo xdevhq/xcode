@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import type { ExternalNotificationEvent } from "@t3tools/contracts";
+import type { ExternalNotificationEvent } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
@@ -43,7 +43,7 @@ it.effect("signs the exact generic payload while retaining the Home Assistant fi
     const [generic, home] = calls;
     if (!generic || !home) throw new Error("Expected two webhook deliveries");
     const body = yield* Effect.promise(() => generic.arrayBuffer());
-    const signature = generic.headers.get("X-T3-Signature");
+    const signature = generic.headers.get("X-Xcode-Signature");
     expect(signature).toMatch(/^sha256=[0-9a-f]{64}$/);
     const key = yield* Effect.promise(() =>
       crypto.subtle.importKey(
@@ -63,7 +63,7 @@ it.effect("signs the exact generic payload while retaining the Home Assistant fi
       kind: "work-attention",
       test: false,
     });
-    expect(home.headers.has("X-T3-Signature")).toBe(false);
+    expect(home.headers.has("X-Xcode-Signature")).toBe(false);
     expect(yield* Effect.promise(() => home.json())).toEqual({
       environmentId: "env-1",
       environmentName: "Renamed",

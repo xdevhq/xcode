@@ -15,7 +15,7 @@ const passphrase = "correct horse battery staple";
 const logN = 14;
 
 const temporaryDirectory = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-archive-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-archive-"))),
   (directory) => Effect.promise(() => NodeFSP.rm(directory, { recursive: true, force: true })),
 );
 
@@ -65,7 +65,7 @@ const exportFixture = Effect.fn("RelayArchiveTest.exportFixture")(function* (roo
       }),
     );
   });
-  const out = NodePath.join(root, "backup.t3relay");
+  const out = NodePath.join(root, "backup.xcoderelay");
   const owner = yield* withRuntime(
     source,
     Effect.gen(function* () {
@@ -193,7 +193,7 @@ it.effect("rejects damaged, wrong-passphrase and unsupported archives without a 
       ],
     ];
     for (const [label, bytes, secret, reason] of variants) {
-      const archive = NodePath.join(root, `${label.replaceAll(" ", "-")}.t3relay`);
+      const archive = NodePath.join(root, `${label.replaceAll(" ", "-")}.xcoderelay`);
       yield* Effect.promise(() => NodeFSP.writeFile(archive, bytes));
       const homeDirectory = NodePath.join(root, `home-${label.replaceAll(" ", "-")}`);
       const error = yield* Effect.flip(
@@ -214,7 +214,7 @@ it.effect("rejects damaged, wrong-passphrase and unsupported archives without a 
       edited,
       original.subarray(13 + headerLength),
     ]);
-    const reheaderedPath = NodePath.join(root, "reheadered.t3relay");
+    const reheaderedPath = NodePath.join(root, "reheadered.xcoderelay");
     yield* Effect.promise(() => NodeFSP.writeFile(reheaderedPath, reheadered));
     assert.deepInclude(
       yield* Effect.flip(
@@ -266,7 +266,7 @@ it.effect("refuses newer schemas, oversized operator sets and shared restore tar
   Effect.gen(function* () {
     const root = yield* temporaryDirectory;
     const source = NodePath.join(root, "source");
-    const newer = NodePath.join(root, "newer.t3relay");
+    const newer = NodePath.join(root, "newer.xcoderelay");
     const config = NodePath.join(root, "operator");
     yield* Effect.promise(async () => {
       await NodeFSP.mkdir(config, { mode: 0o700 });
@@ -285,7 +285,7 @@ it.effect("refuses newer schemas, oversized operator sets and shared restore tar
         assert.deepInclude(
           yield* Effect.flip(
             RelayArchive.exportArchive({
-              out: NodePath.join(root, "too-many.t3relay"),
+              out: NodePath.join(root, "too-many.xcoderelay"),
               passphrase,
               kind: "backup",
               forwardingConfigPath: NodePath.join(config, "forwarding.json"),

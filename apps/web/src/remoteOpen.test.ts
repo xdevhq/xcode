@@ -5,8 +5,8 @@ import {
   RelayConnectionTarget,
   SshConnectionProfile,
   SshConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { buildRemoteOpenUrl, EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/connection";
+import { buildRemoteOpenUrl, EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -82,7 +82,7 @@ describe("resolveRemoteOpenState", () => {
 
   it("keeps exec behavior for the environment that owns the desktop's X Code home", () => {
     // With Local environment off, a background service on this machine can own the
-    // desktop's home and still be reached through T3 Connect.
+    // desktop's home and still be reached through a relay.
     expect(
       resolveRemoteOpenState({
         target: new RelayConnectionTarget({ environmentId, label: "sol" }),
@@ -276,8 +276,8 @@ describe("remoteFallbackEditors", () => {
 describe("buildRemoteOpenUrl", () => {
   it("roots Windows paths", () => {
     expect(
-      buildRemoteOpenUrl({ editor: "vscode", host: "sol", absolutePath: "C:\\Users\\theo" }),
-    ).toBe("vscode://vscode-remote/ssh-remote+sol/C%3A/Users/theo?windowId=_blank");
+      buildRemoteOpenUrl({ editor: "vscode", host: "sol", absolutePath: "C:\\Users\\riley" }),
+    ).toBe("vscode://vscode-remote/ssh-remote+sol/C%3A/Users/riley?windowId=_blank");
   });
 
   it("keeps a plus in the SSH username through Remote-SSH's authority parsing", () => {
@@ -316,8 +316,8 @@ describe("buildRemoteOpenUrl", () => {
 
   it("drops the Windows drive letter for Zed", () => {
     expect(
-      buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "C:\\Users\\theo" }),
-    ).toBe("zed://ssh/sol/Users/theo");
+      buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "C:\\Users\\riley" }),
+    ).toBe("zed://ssh/sol/Users/riley");
     expect(buildRemoteOpenUrl({ editor: "zed", host: "sol", absolutePath: "/C:/project" })).toBe(
       "zed://ssh/sol/C%3A/project",
     );

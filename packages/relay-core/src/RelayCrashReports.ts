@@ -6,8 +6,8 @@ import {
   SelfHostedRelayCrashReport,
   type SelfHostedRelayCrashReportBatch,
   type SelfHostedRelayCrashReportResult,
-} from "@t3tools/contracts/selfHostedRelayCrashReports";
-import type { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelayCrashReports";
+import type { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -45,7 +45,7 @@ export class RelayCrashReports extends Context.Service<
       batch: Effect.Effect<SelfHostedRelayCrashReportBatch, E>,
     ) => Effect.Effect<SelfHostedRelayCrashReportResult, IngestError | E>;
   }
->()("@t3tools/relay-core/RelayCrashReports") {}
+>()("@xcode/relay-core/RelayCrashReports") {}
 
 const make = Effect.gen(function* () {
   const { sql } = yield* RelayStore;

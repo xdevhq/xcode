@@ -1,5 +1,5 @@
-import type { ProjectWorkScope } from "@t3tools/client-runtime/project-work";
-import { PROJECT_TEAM_PRESETS, type ProjectWorkTaskId } from "@t3tools/contracts";
+import type { ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import { PROJECT_TEAM_PRESETS, type ProjectWorkTaskId } from "@xcode/contracts";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { WorkMemberAvatar } from "./WorkMemberAvatar";
@@ -8,12 +8,12 @@ import { WorkSection, WorkMeta, WorkEmpty } from "./WorkLayout";
 import { WorkRecordsNotice, WorkNotice } from "./WorkNotice";
 import { WorkTaskLink } from "./WorkTaskRefs";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
-import { recordedTeamConfiguration } from "@t3tools/client-runtime/project-work-logic";
+import { recordedTeamConfiguration } from "@xcode/client-runtime/project-work-logic";
 import { PencilIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
-import { workRouteLabel } from "@t3tools/client-runtime/project-work-logic";
+import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 import { workStateLabel } from "./workModel";
 
 const MEMORY_LABELS = { none: "No memory", project: "Project", shared: "Shared" } as const;

@@ -14,8 +14,8 @@ import {
   type AssistantConfiguration,
   type AssistantDetail,
   type AssistantLifecycleInput,
-} from "@t3tools/contracts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@xcode/contracts";
+import { modelSelectionsEqual } from "@xcode/shared/model";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -132,7 +132,7 @@ const make = Effect.gen(function* () {
     ),
   );
   const updateConfiguration = Effect.fn("AssistantRuntime.updateConfiguration")(function* (
-    input: import("@t3tools/contracts").AssistantUpdateConfigurationInput,
+    input: import("@xcode/contracts").AssistantUpdateConfigurationInput,
     sessionId: AuthSessionId,
   ) {
     const { previous, detail } = yield* sql.withTransaction(
@@ -238,7 +238,7 @@ const make = Effect.gen(function* () {
   });
   return {
     create: Effect.fn("AssistantRuntime.create")(function* (
-      input: import("@t3tools/contracts").AssistantCreateInput,
+      input: import("@xcode/contracts").AssistantCreateInput,
       sessionId: AuthSessionId,
     ) {
       yield* authorize(sessionId, true);
@@ -247,20 +247,20 @@ const make = Effect.gen(function* () {
       return detail;
     }),
     resolveThread: Effect.fn("AssistantRuntime.resolveThread")(
-      (input: import("@t3tools/contracts").AssistantResolveThreadInput, sessionId: AuthSessionId) =>
+      (input: import("@xcode/contracts").AssistantResolveThreadInput, sessionId: AuthSessionId) =>
         sql.withTransaction(
           authorize(sessionId, false).pipe(Effect.andThen(ownerRead.resolve(input))),
         ),
     ),
     get: Effect.fn("AssistantRuntime.get")(function* (
-      input: import("@t3tools/contracts").AssistantGetInput,
+      input: import("@xcode/contracts").AssistantGetInput,
       sessionId: AuthSessionId,
     ) {
       yield* authorize(sessionId, false);
       return yield* service.get(input);
     }),
     list: Effect.fn("AssistantRuntime.list")(function* (
-      input: import("@t3tools/contracts").AssistantListInput,
+      input: import("@xcode/contracts").AssistantListInput,
       sessionId: AuthSessionId,
     ) {
       yield* authorize(sessionId, false);
@@ -274,5 +274,5 @@ const make = Effect.gen(function* () {
 export class AssistantRuntime extends Context.Service<
   AssistantRuntime,
   Effect.Success<typeof make>
->()("t3/assistants/AssistantRuntime") {}
+>()("xcode/assistants/AssistantRuntime") {}
 export const layer = Layer.effect(AssistantRuntime, make);

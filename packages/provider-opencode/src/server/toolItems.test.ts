@@ -1,15 +1,15 @@
-import { ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ThreadId, TurnItemId } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 import {
   MAX_TOOL_OUTPUT_IMAGES,
   MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
+} from "@xcode/shared/toolOutput";
 
 import { openCodeToolOutput, openCodeToolTurnItem } from "./toolItems.ts";
 
-const server = "t3-code-thread_1";
+const server = "xcode-thread_1";
 const base = {
   id: TurnItemId.make("item"),
   threadId: ThreadId.make("thread"),
@@ -36,7 +36,7 @@ const project = (name: string, input: Record<string, unknown>) =>
     input,
     output: result,
     completedMetadata: undefined,
-    t3McpServer: server,
+    xcodeMcpServer: server,
   });
 
 describe("openCodeToolOutput", () => {
@@ -75,18 +75,18 @@ describe("openCodeToolOutput", () => {
 });
 
 describe("openCodeToolTurnItem", () => {
-  it("presents this thread's T3 web search, direct or through one Code Mode call", () => {
+  it("presents this thread's X Code web search, direct or through one Code Mode call", () => {
     for (const [name, input] of [
-      [`${server}_t3_web_search`, { query: "latest Node.js" }],
+      [`${server}_xcode_web_search`, { query: "latest Node.js" }],
       [
         "execute",
         {
-          code: `const t = tools["${server}"].t3_web_search; return await t({query:"latest Node.js", instructions:"Cite nodejs.org"});`,
+          code: `const t = tools["${server}"].xcode_web_search; return await t({query:"latest Node.js", instructions:"Cite nodejs.org"});`,
         },
       ],
       [
         "execute",
-        { code: `return tools['${server}'].t3_web_search({ query: 'latest Node.js' });` },
+        { code: `return tools['${server}'].xcode_web_search({ query: 'latest Node.js' });` },
       ],
     ] as const) {
       const item = project(name, input);
@@ -95,7 +95,7 @@ describe("openCodeToolTurnItem", () => {
       ]);
     }
     expect(
-      project("execute", { code: `return tools["${server}"].t3_web_search({query:"q"})` }),
+      project("execute", { code: `return tools["${server}"].xcode_web_search({query:"q"})` }),
     ).toMatchObject({
       title: null,
       results: [
@@ -108,26 +108,28 @@ describe("openCodeToolTurnItem", () => {
   it("leaves any other Code Mode script as execute", () => {
     for (const code of [
       'const hits = await tools.search({ query: "web" }); return hits;',
-      `const hits = await tools.search({ query: "web" }); return tools["${server}"].t3_web_search({ query: "x" });`,
-      `return tools["t3-code-other_thread"].t3_web_search({ query: "x" });`,
-      `return tools["${server}"].t3_web_search({ instructions: "query: 'x'", query: q });`,
-      `return tools["${server}"].t3_web_search(args) // query: "x"`,
-      `const t = tools["${server}"].t3_web_search; await t({ query: "a" }); return t({ query: "b" });`,
-      `const t = tools["${server}"].t3_web_search; return ["a"].map((q) => t({ query: "a" }));`,
-      `for (const q of qs) await tools["${server}"].t3_web_search({ query: "a" });`,
+      `const hits = await tools.search({ query: "web" }); return tools["${server}"].xcode_web_search({ query: "x" });`,
+      `return tools["xcode-other_thread"].xcode_web_search({ query: "x" });`,
+      `return tools["${server}"].xcode_web_search({ instructions: "query: 'x'", query: q });`,
+      `return tools["${server}"].xcode_web_search(args) // query: "x"`,
+      `const t = tools["${server}"].xcode_web_search; await t({ query: "a" }); return t({ query: "b" });`,
+      `const t = tools["${server}"].xcode_web_search; return ["a"].map((q) => t({ query: "a" }));`,
+      `for (const q of qs) await tools["${server}"].xcode_web_search({ query: "a" });`,
     ]) {
       expect(project("execute", { code }).type, code).toBe("dynamic_tool");
     }
-    expect(project("t3-code-other_thread_t3_web_search", { query: "x" }).type).toBe("dynamic_tool");
+    expect(project("xcode-other_thread_xcode_web_search", { query: "x" }).type).toBe(
+      "dynamic_tool",
+    );
     expect(
       openCodeToolTurnItem(
         { ...base, status: "running" },
         {
-          name: `${server}_t3_web_search`,
+          name: `${server}_xcode_web_search`,
           input: { query: "x" },
           output: undefined,
           completedMetadata: undefined,
-          t3McpServer: server,
+          xcodeMcpServer: server,
         },
       ).type,
     ).toBe("dynamic_tool");

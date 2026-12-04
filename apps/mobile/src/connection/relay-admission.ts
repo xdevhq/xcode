@@ -1,4 +1,4 @@
-import type { VerifiedRouteBinding } from "@t3tools/contracts";
+import type { VerifiedRouteBinding } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 
 import {
@@ -15,7 +15,7 @@ export const relayAdmissionHeader = "proxy-authorization";
 
 function credentialKey(origin: string): string {
   const key = btoa(origin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-  return `t3code.relay-admission.v1.${key}`;
+  return `xcode.relay-admission.v1.${key}`;
 }
 
 function validCredential(value: unknown): value is string {

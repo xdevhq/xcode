@@ -9,7 +9,7 @@ import {
   ProjectWorkTaskId,
   ProjectTeamRecord,
   type ProjectTeamWriteIntent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -28,7 +28,7 @@ const seed = Effect.fn("AuthorizationTest.seed")(function* () {
   yield* sql`INSERT INTO orchestration_v2_projection_provider_threads(provider_thread_id,thread_id,provider,provider_session_id,status,updated_at,payload_json) VALUES ('native-thread','thread','codex','session','active',${at},'{}')`;
   yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider,provider_thread_id,status,requested_at,payload_json) VALUES ('run','thread',0,'codex','native-thread','running',${at},'{"activeAttemptId":"attempt"}')`;
   yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,status,payload_json) VALUES ('attempt','thread','run',0,'node','codex','native-thread','running','{}')`;
-  yield* sql`INSERT INTO t3_workflow_v2_run_admissions(admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,run_attempt_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json) VALUES ('admission',${projectId},'binding','root','task','thread','run','attempt',0,0,'start','admitted',0,0,${at},${at},'{}','{}')`;
+  yield* sql`INSERT INTO xcode_workflow_v2_run_admissions(admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,run_attempt_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json) VALUES ('admission',${projectId},'binding','root','task','thread','run','attempt',0,0,'start','admitted',0,0,${at},${at},'{}','{}')`;
   const state = emptyProjectWorkReducerState(projectId);
   const fields = { projectId, revision: 0, generation: 0, updatedAt: at };
   state.foundationRecords = [
@@ -238,7 +238,7 @@ it.effect(
       const state = yield* seed();
       const authorization = yield* Authorization.ProjectTeamAuthorization;
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET generation=1`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET generation=1`;
       const admission = yield* Admission.RunAdmission;
       const resumed = {
         ...admission,
@@ -259,7 +259,7 @@ it.effect(
           .pipe(Effect.provideService(Admission.RunAdmission, resumed)),
         { bindingId: "binding", generation: 0, memberId: "member" },
       );
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET fence=1`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET fence=1`;
       assert.strictEqual(
         (yield* Effect.result(authorization.assertManaged(state, input, principal)))._tag,
         "Failure",

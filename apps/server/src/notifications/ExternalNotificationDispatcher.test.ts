@@ -5,9 +5,9 @@ import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   DEFAULT_SERVER_SETTINGS,
   type ExternalNotificationDestination,
-} from "@t3tools/contracts";
-import { ExternalNotificationError } from "@t3tools/external-notifications/webhook";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@xcode/contracts";
+import { ExternalNotificationError } from "@xcode/external-notifications/webhook";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -111,7 +111,7 @@ it.effect("bounds pending work and durably suppresses duplicate attempts", () =>
     expect(sends).toBe(64);
     const sql = yield* SqlClient.SqlClient;
     expect(
-      (yield* sql`SELECT * FROM t3_workflow_v2_external_notification_occurrences`).length,
+      (yield* sql`SELECT * FROM xcode_workflow_v2_external_notification_occurrences`).length,
     ).toBe(64);
   }).pipe(
     Effect.provide(
@@ -138,7 +138,7 @@ it.effect("isolates a failing destination and never retries an uncertain attempt
     ]);
     const sql = yield* SqlClient.SqlClient;
     expect(
-      yield* sql`SELECT status FROM t3_workflow_v2_external_notification_occurrences ORDER BY destination_id`,
+      yield* sql`SELECT status FROM xcode_workflow_v2_external_notification_occurrences ORDER BY destination_id`,
     ).toEqual([{ status: "uncertain" }, { status: "failed" }, { status: "delivered" }]);
   }).pipe(
     Effect.provide(
@@ -173,7 +173,7 @@ it.effect("preserves delivered and uncertain claims from the previous database s
       [["notification", "thread", "runtime-request:old-request"], "uncertain"],
       [["work-attention", "project", "task", "blocked", 1], "delivered"],
     ] as const) {
-      yield* sql`INSERT INTO t3_workflow_v2_external_notifications (fact_id,destination_id,status)
+      yield* sql`INSERT INTO xcode_workflow_v2_external_notifications (fact_id,destination_id,status)
         VALUES (${JSON.stringify(legacy)},${destination.id},${status})`;
     }
     yield* runWorkflowFeatureMigrations();
@@ -190,7 +190,7 @@ it.effect("preserves delivered and uncertain claims from the previous database s
     expect(sent).toEqual([destination.webhookUrl]);
     expect(
       yield* sql`SELECT environment_id, destination_id, status
-      FROM t3_workflow_v2_external_notification_occurrences`,
+      FROM xcode_workflow_v2_external_notification_occurrences`,
     ).toEqual([{ environment_id: "test-environment", destination_id: "ha", status: "delivered" }]);
   }).pipe(
     Effect.provide(
@@ -379,7 +379,7 @@ it.effect(
           Layer.provideMerge(ServerSecretStore.layer),
           Layer.provideMerge(Sqlite.layerMemory),
           Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3code-notifications-test-" }),
+            ServerConfig.layerTest(process.cwd(), { prefix: "xcode-notifications-test-" }),
           ),
           Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
         ),

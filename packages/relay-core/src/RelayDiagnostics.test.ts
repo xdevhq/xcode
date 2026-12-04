@@ -4,8 +4,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayPermission } from "@t3tools/contracts/selfHostedRelay";
+import { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayPermission } from "@xcode/contracts/selfHostedRelay";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -21,7 +21,7 @@ const environmentB = EnvironmentId.make("environment-b");
 const day = 24 * 60 * 60 * 1_000;
 
 const layer = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-diagnostics-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-diagnostics-"))),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 ).pipe(
   Effect.map((homeDirectory) =>

@@ -3,9 +3,9 @@ import {
   type ContextWindowSnapshot,
   deriveLatestContextWindowSnapshot,
   latestProviderTurnTokenUsage,
-} from "@t3tools/client-runtime/state/context-window";
-import { latestTodoList, type TodoListPlan } from "@t3tools/client-runtime/state/thread-checklist";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/context-window";
+import { latestTodoList, type TodoListPlan } from "@xcode/client-runtime/state/thread-checklist";
+import type { ScopedThreadRef } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 

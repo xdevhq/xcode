@@ -8,7 +8,7 @@ import {
   type ClientPluginStorage,
 } from "./clientPackages.ts";
 import { pluginPanelKey } from "./commands.ts";
-import { EnvironmentId, type PluginId } from "@t3tools/contracts";
+import { EnvironmentId, type PluginId } from "@xcode/contracts";
 
 const converterManifest = (overrides: Record<string, unknown> = {}) => ({
   manifestVersion: 1,
@@ -16,7 +16,7 @@ const converterManifest = (overrides: Record<string, unknown> = {}) => ({
   name: "Converter",
   version: "0.1.0",
   hostApi: "1.0",
-  author: "T3 Tools",
+  author: "northwind",
   ui: {
     panels: [{ id: "converter", title: "Converter", entry: "ui/converter.html" }],
     commands: [{ id: "open", title: "Open Converter", opens: { panel: "converter" } }],
@@ -44,7 +44,7 @@ async function archive(
   files: Record<string, string> = { "ui/converter.html": PANEL_HTML },
 ): Promise<ArrayBuffer> {
   const zip = new JSZip();
-  zip.file("t3-plugin.json", JSON.stringify(manifest));
+  zip.file("xcode-plugin.json", JSON.stringify(manifest));
   for (const [path, contents] of Object.entries(files)) zip.file(path, contents);
   const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

@@ -41,7 +41,7 @@ import {
   type ProjectWorkSource,
   type ProjectWorkDeliveryRequest,
   type ProjectWorkDeliveryResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -106,7 +106,7 @@ export class ProjectWorkGateway extends Context.Service<
       ProjectWorkRpcError
     >;
   }
->()("t3/projectWork/ProjectWorkGateway") {}
+>()("xcode/projectWork/ProjectWorkGateway") {}
 
 const decodeCommand = Schema.decodeUnknownEffect(ProjectWorkCommand);
 const decodeWriteResult = Schema.decodeUnknownEffect(ProjectWorkWriteResult);
@@ -486,7 +486,7 @@ const make = Effect.gen(function* () {
                   } else
                     assertProjectTeamGuidedReplayCurrent(
                       state,
-                      input as import("@t3tools/contracts").ProjectTeamGuidedIntent,
+                      input as import("@xcode/contracts").ProjectTeamGuidedIntent,
                       events,
                     );
                 },

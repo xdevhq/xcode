@@ -1,17 +1,15 @@
-import { EnvironmentHttpApi } from "@t3tools/contracts";
+import { EnvironmentHttpApi } from "@xcode/contracts";
 import {
   SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES,
   SELF_HOSTED_RELAY_HOOK_PROOF_HEADER,
-} from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts/selfHostedRelayHooks";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import type * as Tracer from "effect/Tracer";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import * as HttpTraceContext from "effect/http/HttpTraceContext";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as Metrics from "../observability/Metrics.ts";
@@ -23,7 +21,7 @@ import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 export const WEBHOOK_MAX_BODY_BYTES = SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES;
 
 // The relay records this outcome header.
-const WEBHOOK_OUTCOME_HEADER = "x-t3-hook-outcome";
+const WEBHOOK_OUTCOME_HEADER = "x-xcode-hook-outcome";
 
 const json = (
   status: number,
@@ -74,7 +72,7 @@ export const layer = HttpApiBuilder.group(
         const tooLarge = (error: string) =>
           Metrics.increment(Metrics.webhookDeliveriesTotal, {
             outcome: "body_too_large",
-            source: selfHosted || request.headers["x-t3-relay-delivery-id"] ? "relay" : "direct",
+            source: selfHosted ? "relay" : "direct",
           }).pipe(Effect.as(json(413, { error }, "body_too_large")));
         if (Option.isNone(body)) return yield* tooLarge("body_too_large_or_unreadable");
         if (body.value.byteLength > WEBHOOK_MAX_BODY_BYTES) {
@@ -88,7 +86,7 @@ export const layer = HttpApiBuilder.group(
           readonly relayIssuer: string;
           readonly deliveryId: string;
           readonly receivedAt: string;
-        }>;
+        }> = Option.none();
         if (selfHosted) {
           const verified = yield* relayDeliveryProof
             .verifySelfHosted({
@@ -114,12 +112,9 @@ export const layer = HttpApiBuilder.group(
           }
           relay = Option.some(verified.success);
           headers = verified.success.headers;
-        } else {
-          relay = yield* relayDeliveryProof.verifyHosted({ headers, hookId: params.hookId });
-          if (headers[SELF_HOSTED_RELAY_HOOK_PROOF_HEADER] !== undefined) {
-            const { [SELF_HOSTED_RELAY_HOOK_PROOF_HEADER]: _proof, ...directHeaders } = headers;
-            headers = directHeaders;
-          }
+        } else if (headers[SELF_HOSTED_RELAY_HOOK_PROOF_HEADER] !== undefined) {
+          const { [SELF_HOSTED_RELAY_HOOK_PROOF_HEADER]: _proof, ...directHeaders } = headers;
+          headers = directHeaders;
         }
 
         // Webhook senders do not use cookies, so the request a task reads carries none.
@@ -128,11 +123,6 @@ export const layer = HttpApiBuilder.group(
           headers = withoutCookie;
         }
 
-        // Only the hosted relay supplies T3 Connect trace context.
-        const relayParent =
-          !selfHosted && Option.isSome(relay)
-            ? HttpTraceContext.fromHeaders(request.headers)
-            : Option.none<Tracer.ExternalSpan>();
         if (params.hookId.startsWith(Workflows.HOOK_PREFIX)) {
           if (ManagedPolicy.deniedBy(managedPolicy, "webhookTasks") !== undefined) {
             return json(403, { error: "blocked_by_policy" }, "blocked_by_policy");
@@ -179,11 +169,7 @@ export const layer = HttpApiBuilder.group(
             headers,
             body: body.value,
             bodyText: new TextDecoder().decode(body.value),
-            ...(selfHosted
-              ? { relaySource: "self-hosted" as const }
-              : Option.isSome(relay)
-                ? { relaySource: "hosted" as const }
-                : {}),
+            ...(selfHosted ? { relaySource: "self-hosted" as const } : {}),
             ...(Option.isSome(relay)
               ? {
                   relayIssuer: relay.value.relayIssuer,
@@ -193,9 +179,6 @@ export const layer = HttpApiBuilder.group(
               : {}),
           })
           .pipe(
-            Option.isSome(relayParent)
-              ? (effect) => effect.pipe(Effect.withParentSpan(relayParent.value))
-              : (effect) => effect,
             Effect.catchCause((cause) =>
               Effect.logWarning("Webhook delivery failed").pipe(
                 Effect.annotateLogs({ hookId: params.hookId }),
@@ -220,16 +203,6 @@ export const layer = HttpApiBuilder.group(
             return json(429, { error: result.outcome }, result.outcome);
           case "expired":
             return json(410, { error: "delivery_too_old" }, "expired");
-          case "hosted_retired":
-            return json(
-              410,
-              {
-                error: "hosted_hook_retired",
-                message:
-                  "This T3 Connect hook URL no longer accepts deliveries. Use the task's current webhook URL.",
-              },
-              "hosted_retired",
-            );
           case "error":
             return json(500, { error: "internal_error" }, "error");
         }

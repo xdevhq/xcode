@@ -3,18 +3,18 @@ import { StackActions, useNavigation } from "@react-navigation/native";
 import {
   readPluginArchiveManifest,
   type ClientPluginRecord,
-} from "@t3tools/client-runtime/plugins/client-packages";
+} from "@xcode/client-runtime/plugins/client-packages";
 import { issuedMobileTransferUrl } from "../../lib/verifiedAssetUrl";
 import { requestVerifiedRoute } from "../../native/verifiedNetwork";
-import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
-import { runAttachmentUploadCycle } from "@t3tools/client-runtime/state/attachments";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { attachmentUploadError } from "@xcode/client-runtime/state/attachment-uploads";
+import { runAttachmentUploadCycle } from "@xcode/client-runtime/state/attachments";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   PluginId,
   PluginInstallRecord,
   PluginManifest,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 import { useContext, useState } from "react";
@@ -65,7 +65,12 @@ async function pickPackage(): Promise<PickedPackage | null> {
     const asset = result.canceled ? undefined : result.assets[0];
     if (asset === undefined) return null;
     const bytes = await new File(asset.uri).arrayBuffer();
-    return { uri: asset.uri, name: asset.name || "plugin.t3plugin", size: bytes.byteLength, bytes };
+    return {
+      uri: asset.uri,
+      name: asset.name || "plugin.xcodeplugin",
+      size: bytes.byteLength,
+      bytes,
+    };
   } finally {
     endHandoff();
   }

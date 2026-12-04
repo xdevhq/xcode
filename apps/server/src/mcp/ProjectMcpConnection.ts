@@ -4,7 +4,7 @@ import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import type { ProjectMcpTransport } from "@t3tools/contracts";
+import type { ProjectMcpTransport } from "@xcode/contracts";
 
 import {
   ProjectMcpSecretUnavailableError,
@@ -20,7 +20,7 @@ const isTransportConfigurationError = Schema.is(ProjectMcpTransportConfiguration
 export const connectProjectMcp = async (
   transport: Omit<Transport, "sessionId">,
 ): Promise<Client> => {
-  const client = new Client({ name: "t3-catalog-gateway", version: "1" });
+  const client = new Client({ name: "xcode-catalog-gateway", version: "1" });
   try {
     await client.connect(transport, { timeout: PROJECT_MCP_HANDSHAKE_TIMEOUT_MS });
     return client;

@@ -6,7 +6,7 @@ import { expect, it } from "@effect/vitest";
 import { createUpgradeFixtureRoots } from "./upgradeFixtureRoots.ts";
 
 it("requires an explicit assistant claim and rejects project identity/root theft", () => {
-  const fixtureRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fixture-roots-"));
+  const fixtureRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-fixture-roots-"));
   try {
     const clone = NodePath.join(fixtureRoot, "clone");
     NodeFS.mkdirSync(clone);
@@ -35,8 +35,8 @@ it("requires an explicit assistant claim and rejects project identity/root theft
 });
 
 it("rechecks symlink replacement for assistant claims and existing project roots", () => {
-  const fixtureRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fixture-symlink-"));
-  const outside = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-fixture-outside-"));
+  const fixtureRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-fixture-symlink-"));
+  const outside = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-fixture-outside-"));
   try {
     const clone = NodePath.join(fixtureRoot, "clone");
     NodeFS.mkdirSync(clone);

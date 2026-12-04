@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeHttps from "node:https";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -34,14 +34,14 @@ const pin = (certificate: Buffer) =>
 
 const serveRouteProof = Effect.acquireDisposable(Effect.promise(createRouteProof));
 
-const relayCredential = `t3-session-1.11111111-1111-4111-8111-111111111111.1.${"a".repeat(43)}`;
+const relayCredential = `xcode-session-1.11111111-1111-4111-8111-111111111111.1.${"a".repeat(43)}`;
 const loadRoutes = (routes: ReadonlyArray<object>, origin = canonicalOrigin) =>
   PeerEnrollment.load.pipe(
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnv({
         env: {
-          T3CODE_PEER_ENROLLMENTS: JSON.stringify([
+          XCODEAPP_PEER_ENROLLMENTS: JSON.stringify([
             { environmentId: "peer-test", canonicalOrigin: origin, routes },
           ]),
         },

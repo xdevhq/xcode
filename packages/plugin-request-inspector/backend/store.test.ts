@@ -324,7 +324,7 @@ describe("records", () => {
       const dataDir = NodePath.join(root, "data");
       // Windows has no POSIX mode bits; there the stores still open over an existing directory.
       const expectPrivate = () => {
-        // oxlint-disable-next-line t3code/no-global-process-runtime -- The store under test reads the real host platform.
+        // oxlint-disable-next-line xcode/no-global-process-runtime -- The store under test reads the real host platform.
         if (process.platform === "win32") return;
         expect(NodeFS.statSync(dataDir).mode & 0o777).toBe(0o700);
       };

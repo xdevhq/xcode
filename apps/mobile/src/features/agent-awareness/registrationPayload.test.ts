@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("./capabilities", () => ({ supportsAgentAwarenessPush: () => true }));
@@ -10,7 +10,7 @@ import {
 
 const ios = {
   platform: "ios",
-  bundleId: "com.example.t3",
+  bundleId: "com.example.xcode",
   apsEnvironment: "production",
   iosMajorVersion: 18,
   notificationPermissionGranted: true,
@@ -42,7 +42,7 @@ describe("makeSelfHostedRelayDeviceRegistration", () => {
       },
       push: {
         platform: "ios",
-        bundleId: "com.example.t3",
+        bundleId: "com.example.xcode",
         apsEnvironment: "production",
         iosMajorVersion: 18,
         liveActivityProtocol: 1,
@@ -78,7 +78,7 @@ describe("makeSelfHostedRelayDeviceRegistration", () => {
   it("maps Android permission to granted or denied and keeps the FCM token either way", () => {
     const android = {
       platform: "android",
-      appId: "com.example.t3",
+      appId: "com.example.xcode",
       apiLevel: 34,
       notificationPermissionGranted: false,
       fcmToken: "fcm-1",
@@ -86,7 +86,7 @@ describe("makeSelfHostedRelayDeviceRegistration", () => {
     const denied = makeSelfHostedRelayDeviceRegistration({ preferences: undefined, push: android });
     expect(denied.push).toEqual({
       platform: "android",
-      appId: "com.example.t3",
+      appId: "com.example.xcode",
       apiLevel: 34,
       notificationPermission: "denied",
       fcmToken: "fcm-1",

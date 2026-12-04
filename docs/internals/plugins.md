@@ -2,7 +2,7 @@
 
 > For maintainers. Using X Code? See [docs/user/plugins.md](../user/plugins.md).
 
-A plugin is a `.t3plugin` zip with a manifest, optional panel HTML, and an optional
+A plugin is a `.xcodeplugin` zip with a manifest, optional panel HTML, and an optional
 single-file CommonJS backend. Contracts: [`plugins.ts`](../../packages/contracts/src/plugins.ts).
 Manifest rules: [`pluginManifest.ts`](../../packages/shared/src/pluginManifest.ts). Host:
 [`PluginService.ts`](../../apps/server/src/plugins/PluginService.ts) and
@@ -75,7 +75,7 @@ gateway, so an agent cannot claim another thread's context. The context rides on
 params as an optional field, so old backends ignore it and new backends run on old hosts.
 
 A plugin that must act on an explicit thread or project id (linking a resource to another chat)
-cannot trust the id, so the worker asks the host with the `t3/context.resolve` request, which
+cannot trust the id, so the worker asks the host with the `xcode/context.resolve` request, which
 the supervisor answers from the same projection lookup. Worker request ids are strings so they
 never collide with the host's numeric ids. Subscriptions carry no context; a panel reads its
 caller first and subscribes with explicit ids.

@@ -12,7 +12,7 @@ import {
   ProjectWorkAttribution,
   type ProjectWorkWriteIntent,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -133,7 +133,7 @@ export class ProjectTeamReviewFreshness extends Context.Service<
       reviewBindingId: string,
     ) => Effect.Effect<ReviewSnapshot, ProjectTeamReviewError>;
   }
->()("t3/projectWork/ProjectTeamReviewFreshness") {}
+>()("xcode/projectWork/ProjectTeamReviewFreshness") {}
 const snapshotJson = Schema.fromJsonString(ReviewSnapshot);
 const proposalJson = Schema.fromJsonString(
   Schema.Struct({ report: ProjectTeamGuidedIntent, attribution: ProjectWorkAttribution }),
@@ -173,7 +173,7 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       snapshot_json: string;
       snapshot_hash: string;
-    }>`SELECT snapshot_json,snapshot_hash FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${projectId} AND review_binding_id=${reviewBindingId}`;
+    }>`SELECT snapshot_json,snapshot_hash FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${projectId} AND review_binding_id=${reviewBindingId}`;
     const row = rows[0];
     if (row === undefined) return yield* fail("missing");
     const snapshot = yield* decodeSnapshot(row.snapshot_json);
@@ -325,12 +325,12 @@ const make = Effect.gen(function* () {
     yield* assertCurrent(state, snapshot);
     const existing = yield* sql<{
       snapshot_hash: string;
-    }>`SELECT snapshot_hash FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewer.recordId}`;
+    }>`SELECT snapshot_hash FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewer.recordId}`;
     if (existing[0] !== undefined) {
       if (existing[0].snapshot_hash !== reviewDigest(snapshot)) return yield* fail("stale");
       return snapshot;
     }
-    yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash) VALUES(${environmentId},${state.projectId},${reviewer.recordId},${yield* encodeSnapshot(snapshot)},${reviewDigest(snapshot)})`;
+    yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash) VALUES(${environmentId},${state.projectId},${reviewer.recordId},${yield* encodeSnapshot(snapshot)},${reviewDigest(snapshot)})`;
     return snapshot;
   }, boundary);
   const reviewerFor = Effect.fn("ProjectTeamReviewFreshness.reviewerFor")(function* (
@@ -363,7 +363,7 @@ const make = Effect.gen(function* () {
       return yield* fail("incomplete");
     const dispatch = yield* sql<{
       dispatch_id: string;
-    }>`SELECT dispatch_id FROM t3_workflow_v2_team_dispatches WHERE project_id=${state.projectId} AND binding_id=${b.recordId} AND generation=${b.generation}`;
+    }>`SELECT dispatch_id FROM xcode_workflow_v2_team_dispatches WHERE project_id=${state.projectId} AND binding_id=${b.recordId} AND generation=${b.generation}`;
     if (dispatch.length !== 1) return yield* fail("incomplete");
     const snapshot = yield* read(state.projectId, b.recordId);
     if (
@@ -625,10 +625,10 @@ const make = Effect.gen(function* () {
     const encoded = yield* encodeProof(proof);
     const prior = yield* sql<{
       completion_json: string | null;
-    }>`SELECT completion_json FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId}`;
+    }>`SELECT completion_json FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId}`;
     if (prior[0]?.completion_json !== null && prior[0]?.completion_json !== encoded)
       return yield* fail("stale");
-    yield* sql`UPDATE t3_workflow_v2_team_reviews SET completion_json=${encoded} WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId} AND completion_json IS NULL`;
+    yield* sql`UPDATE xcode_workflow_v2_team_reviews SET completion_json=${encoded} WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId} AND completion_json IS NULL`;
     return proof;
   }, boundary);
   const propose = Effect.fn("ProjectTeamReviewFreshness.propose")(function* (
@@ -651,10 +651,10 @@ const make = Effect.gen(function* () {
     const encoded = yield* Schema.encodeEffect(proposalJson)({ report, attribution });
     const row = (yield* sql<{
       proposal_json: string | null;
-    }>`SELECT proposal_json FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId}`)[0];
+    }>`SELECT proposal_json FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId}`)[0];
     if (row === undefined || (row.proposal_json !== null && row.proposal_json !== encoded))
       return yield* fail("stale");
-    yield* sql`UPDATE t3_workflow_v2_team_reviews SET proposal_json=${encoded} WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId} AND proposal_json IS NULL`;
+    yield* sql`UPDATE xcode_workflow_v2_team_reviews SET proposal_json=${encoded} WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${b.recordId} AND proposal_json IS NULL`;
   }, boundary);
   const completeRetained = Effect.fn("ProjectTeamReviewFreshness.completeRetained")(function* (
     state: ProjectWorkReducerState,
@@ -664,7 +664,7 @@ const make = Effect.gen(function* () {
     yield* transaction;
     const row = (yield* sql<{
       proposal_json: string | null;
-    }>`SELECT proposal_json FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewBindingId}`)[0];
+    }>`SELECT proposal_json FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewBindingId}`)[0];
     if (row?.proposal_json == null) return yield* fail("missing");
     const proposal = yield* Schema.decodeEffect(proposalJson)(row.proposal_json);
     if (proposal.report.type !== "project-team.assignment.report") return yield* fail("invalid");
@@ -685,7 +685,7 @@ const make = Effect.gen(function* () {
       return yield* fail("incomplete");
     const row = (yield* sql<{
       completion_json: string | null;
-    }>`SELECT completion_json FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewBindingId}`)[0];
+    }>`SELECT completion_json FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND review_binding_id=${reviewBindingId}`)[0];
     if (row?.completion_json == null) return yield* fail("incomplete");
     const proof = yield* decodeProof(row.completion_json);
     if (
@@ -738,7 +738,7 @@ const make = Effect.gen(function* () {
   ) {
     const rows = yield* sql<{
       binding_id: string;
-    }>`SELECT binding_id FROM t3_workflow_v2_team_dispatches WHERE project_id=${state.projectId} AND dispatch_id=${dispatchId}`;
+    }>`SELECT binding_id FROM xcode_workflow_v2_team_dispatches WHERE project_id=${state.projectId} AND dispatch_id=${dispatchId}`;
     if (rows.length !== 1) return yield* fail("missing");
     const result = yield* completed(state, rows[0]!.binding_id);
     if (result.proof.provenance.dispatchId !== dispatchId) return yield* fail("stale");

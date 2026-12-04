@@ -14,7 +14,7 @@ import {
   TerminalReadInput,
   TerminalReadResult,
   TerminalToolError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 

@@ -6,7 +6,7 @@ import {
   type ProjectWorkAttribution,
   type ProjectWorkCommand,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { ProjectWorkPolicyError } from "./ProjectWorkPolicy.ts";
 import { projectTeamDerivedRecordId } from "./ProjectTeamPolicy.ts";

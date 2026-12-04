@@ -13,8 +13,7 @@ count as product use.
   or owner from a user's OpenAI, Claude, or other provider account, even hashed: users did not sign
   in to those to be identified by X Code.
 - **Resolve owners at query time.** `install.owner_observed` links installs to owners (the client
-  device). The `connect` source names a T3 Connect account and appears only in events from versions
-  that had it.
+  device).
 - **Hash everywhere with [one helper](../../packages/shared/src/telemetryId.ts).** Clients and
   servers hash with the same SHA-256 helper so IDs correlate; the server accepts only hashes from
   clients.
@@ -46,11 +45,11 @@ count as product use.
   the handler fails, so [`ToolFailures.ts`](../../apps/server/src/mcp/ToolFailures.ts) carries it
   to `mcp.tool.invoked` and to feedback; reading it from the result reports `unknown`.
 - Delivery ([`AnalyticsService.ts`](../../apps/server/src/telemetry/AnalyticsService.ts)) has no
-  default ingest: it sends nothing unless `T3CODE_TELEMETRY_KEY` and `T3CODE_TELEMETRY_HOST` are
+  default ingest: it sends nothing unless `XCODEAPP_TELEMETRY_KEY` and `XCODEAPP_TELEMETRY_HOST` are
   both set. It attaches a UUID per event, backs off on failure, and drops batches after bounded retries so a stuck batch
   cannot loop forever.
 - Dev-runner servers and servers on CI runners disable telemetry (and relay tracing) by default so
   they do not inflate install counts. CI detection is `isCiEnvironment` in
   [`otelEnvironment.ts`](../../packages/shared/src/otelEnvironment.ts). An explicit
-  `T3CODE_TELEMETRY_ENABLED=true` overrides both defaults; a managed policy that denies telemetry
+  `XCODEAPP_TELEMETRY_ENABLED=true` overrides both defaults; a managed policy that denies telemetry
   overrides everything.

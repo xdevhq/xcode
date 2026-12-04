@@ -1,4 +1,4 @@
-import { ProjectWorkEvidence } from "@t3tools/contracts";
+import { ProjectWorkEvidence } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));

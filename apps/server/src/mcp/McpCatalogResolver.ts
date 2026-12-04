@@ -6,7 +6,7 @@ import {
   type McpCatalogScope,
   type ProviderInstanceId,
   type ResolvedMcpCatalogEntry,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type ProviderSessionMcpCatalogMode = "live" | "restart-required" | "unsupported";
 

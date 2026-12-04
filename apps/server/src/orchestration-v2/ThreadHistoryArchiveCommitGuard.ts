@@ -3,7 +3,7 @@ import {
   ProjectId,
   OrchestrationV2AppThreadJson,
   OrchestrationV2RunJson,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -25,7 +25,7 @@ export class HistoryArchiveCommitGuard extends Context.Reference<
       }>;
     }
   | undefined
->("t3/orchestration-v2/HistoryArchiveCommitGuard", { defaultValue: () => undefined }) {}
+>("xcode/orchestration-v2/HistoryArchiveCommitGuard", { defaultValue: () => undefined }) {}
 
 // Runs inside EventSink's writer transaction, so release cannot invalidate a verified source before its command commits.
 export const validateHistoryArchiveCommit = Effect.fn("ThreadHistoryArchive.validateCommit")(
@@ -35,7 +35,7 @@ export const validateHistoryArchiveCommit = Effect.fn("ThreadHistoryArchive.vali
     const sql = yield* SqlClient.SqlClient;
     const archives = yield* sql<{
       state: string;
-    }>`SELECT state FROM t3_workflow_v2_history_archives WHERE archive_id=${guard.archiveId} AND thread_id=${guard.threadId}`;
+    }>`SELECT state FROM xcode_workflow_v2_history_archives WHERE archive_id=${guard.archiveId} AND thread_id=${guard.threadId}`;
     if (!archives[0] || !["ready", "executing", "completed"].includes(archives[0].state))
       return yield* new HistoryArchiveError({ reason: "conflict" });
     const current = yield* sql<{
@@ -65,7 +65,7 @@ export const validateHistoryArchiveCommit = Effect.fn("ThreadHistoryArchive.vali
     for (const row of guard.rows) {
       const fragments = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${guard.archiveId} AND kind=${row.kind} AND source_id=${row.sourceId} ORDER BY fragment`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${guard.archiveId} AND kind=${row.kind} AND source_id=${row.sourceId} ORDER BY fragment`;
       if (fragments.map((fragment) => fragment.payload).join("") !== row.payload)
         return yield* new HistoryArchiveError({ reason: "conflict" });
     }

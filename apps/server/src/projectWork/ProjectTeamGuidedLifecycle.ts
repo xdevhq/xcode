@@ -12,7 +12,7 @@ import {
   type ProjectTeamGuidedIntent,
   type ProjectWorkCommand,
   type ProjectWorkTask,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   projectWorkEventIdFor,
   type ProjectWorkEvent,

@@ -1,4 +1,4 @@
-import { createSourceControlWorkspaceAtoms } from "@t3tools/client-runtime/state/source-control-workspace";
+import { createSourceControlWorkspaceAtoms } from "@xcode/client-runtime/state/source-control-workspace";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

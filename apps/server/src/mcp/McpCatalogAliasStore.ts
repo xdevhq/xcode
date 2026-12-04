@@ -1,4 +1,4 @@
-import { McpServerId, type McpCatalogSessionId } from "@t3tools/contracts";
+import { McpServerId, type McpCatalogSessionId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -34,7 +34,7 @@ export class McpCatalogAliasStore extends Context.Service<
       aliases: CatalogAliases,
     ) => Effect.Effect<void, McpCatalogAliasStoreError>;
   }
->()("t3/mcp/McpCatalogAliasStore") {}
+>()("xcode/mcp/McpCatalogAliasStore") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -43,7 +43,7 @@ const make = Effect.gen(function* () {
     read: Effect.fn("McpCatalogAliasStore.read")(function* (id) {
       const rows = yield* sql<{
         readonly aliases_json: string;
-      }>`SELECT aliases_json FROM t3_workflow_v2_mcp_catalog_aliases WHERE catalog_session_id=${id}`;
+      }>`SELECT aliases_json FROM xcode_workflow_v2_mcp_catalog_aliases WHERE catalog_session_id=${id}`;
       if (!rows[0]) return undefined;
       // An unreadable row would fail every apply; the next write replaces it.
       const stored = yield* decode(rows[0].aliases_json).pipe(
@@ -63,7 +63,7 @@ const make = Effect.gen(function* () {
         byServer: [...aliases.byServer],
         issued: [...aliases.issued],
       });
-      yield* sql`INSERT INTO t3_workflow_v2_mcp_catalog_aliases(catalog_session_id,aliases_json) VALUES(${id},${json}) ON CONFLICT(catalog_session_id) DO UPDATE SET aliases_json=excluded.aliases_json`;
+      yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_aliases(catalog_session_id,aliases_json) VALUES(${id},${json}) ON CONFLICT(catalog_session_id) DO UPDATE SET aliases_json=excluded.aliases_json`;
     }, fail),
   });
 });

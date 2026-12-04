@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import * as Runtime from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId } from "@xcode/contracts";
+import * as Runtime from "@xcode/relay-core/RelayRuntime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -56,7 +56,7 @@ const provideAdmission = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-browser-" });
+    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-browser-" });
     return yield* test.pipe(
       Effect.provide(
         BrowserAdmission.layer.pipe(

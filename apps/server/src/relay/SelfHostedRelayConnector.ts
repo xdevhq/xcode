@@ -3,13 +3,13 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
 import * as NodeTls from "node:tls";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import {
   decodeSelfHostedRelayPublisherControlFrame,
   SELF_HOSTED_RELAY_PUBLISHER_CONTROL_MAX_FRAME_BYTES,
   SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER,
-} from "@t3tools/contracts/selfHostedRelayForwarding";
-import { connectStaticRelayTunnel } from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/contracts/selfHostedRelayForwarding";
+import { connectStaticRelayTunnel } from "@xcode/relay-core/RelayTunnelTransport";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -22,7 +22,7 @@ import * as ServerActivation from "../serverActivation.ts";
 import type { SelfHostedRelayConnectorConfig } from "./SelfHostedRelayForwardingConfig.ts";
 
 export class SelfHostedRelayHookBaseUrl extends Context.Reference<string | null>(
-  "t3/relay/SelfHostedRelayHookBaseUrl",
+  "xcode/relay/SelfHostedRelayHookBaseUrl",
   { defaultValue: () => null },
 ) {}
 
@@ -48,7 +48,7 @@ export class SelfHostedRelayConnectorError extends Schema.TaggedError<
 }) {
   override get message(): string {
     return this.reason === "conflicting_configuration"
-      ? "T3CODE_RELAY_CONNECTOR_CONFIG and T3CODE_STATIC_RELAY_PROOF_CONFIG cannot be combined."
+      ? "XCODEAPP_RELAY_CONNECTOR_CONFIG and XCODEAPP_STATIC_RELAY_PROOF_CONFIG cannot be combined."
       : `Self-hosted relay connector failed (${this.reason}).`;
   }
 }

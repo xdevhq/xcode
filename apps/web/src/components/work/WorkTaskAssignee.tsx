@@ -1,5 +1,5 @@
-import type { ProjectWorkTaskRead } from "@t3tools/contracts";
-export { taskMember } from "@t3tools/client-runtime/project-work-team";
+import type { ProjectWorkTaskRead } from "@xcode/contracts";
+export { taskMember } from "@xcode/client-runtime/project-work-team";
 import { UserRoundIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";

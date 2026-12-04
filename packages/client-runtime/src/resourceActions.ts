@@ -6,7 +6,7 @@ import type {
   SkillCatalogSummary,
   SkillContentDetail,
   SkillDeploymentTargetSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 /** Where an editor acts: environment-wide, one project, or one thread's session overlay. */
 export interface ResourceActionContext {

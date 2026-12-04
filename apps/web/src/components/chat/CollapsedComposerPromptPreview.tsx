@@ -1,8 +1,8 @@
-import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills";
-import type { ServerProviderSkill } from "@t3tools/contracts";
-import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import { fileDisplayName } from "@t3tools/shared/path";
+import { isProviderSkillUserInvocable } from "@xcode/client-runtime/providerSkills";
+import type { ServerProviderSkill } from "@xcode/contracts";
+import { assistantCitationLabel } from "@xcode/shared/assistantCitations";
+import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { fileDisplayName } from "@xcode/shared/path";
 import {
   CircleDashedIcon,
   ImageIcon,

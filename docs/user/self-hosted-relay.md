@@ -10,18 +10,18 @@ The relay sees the traffic it forwards, so run it on a machine you trust.
 
 ## Choose where it runs
 
-**Inside a T3 server.** Start the server with `--relay`:
+**Inside an X Code server.** Start the server with `--relay`:
 
 ```bash
 xcode-cli serve --relay
 ```
 
 For the [background service](./background-service.md), set
-`T3CODE_RELAY_ENABLED=true` in `service.env` and run `xcode-cli service restart`. For
+`XCODEAPP_RELAY_ENABLED=true` in `service.env` and run `xcode-cli service restart`. For
 the desktop app, export the same variable in your shell profile on macOS and
 Linux, or set it as a user environment variable on Windows, then restart the
 app. The relay keeps its data in `relay` under the X Code home and runs only while
-that server runs. `--relay-port` or `T3CODE_RELAY_PORT` picks its loopback port;
+that server runs. `--relay-port` or `XCODEAPP_RELAY_PORT` picks its loopback port;
 by default the system picks one. The server makes itself the relay's owner, so
 **Settings → Relay** on that environment can administer it right away.
 
@@ -29,9 +29,9 @@ by default the system picks one. The server makes itself the relay's owner, so
 database, so it suits an always-on machine such as a small VPS or a home server:
 
 ```bash
-xcode-cli relay bootstrap-owner --home-dir ~/t3-relay > owner.json
+xcode-cli relay bootstrap-owner --home-dir ~/xcode-relay > owner.json
 chmod 600 owner.json
-xcode-cli relay serve --home-dir ~/t3-relay --port 8480
+xcode-cli relay serve --home-dir ~/xcode-relay --port 8480
 ```
 
 Run `bootstrap-owner` once, before the first `serve`, while the relay is
@@ -73,7 +73,7 @@ to export backups from Settings. From then on, issue every other pairing from
 On loopback alone, only that machine can use the relay. Phones, browsers and
 other environments reach it through HTTPS listeners described in a forwarding
 manifest. Pass it with `xcode-cli relay serve --forwarding-config <path>`, or set
-`T3CODE_RELAY_FORWARDING_CONFIG=<path>` for a relay inside a T3 server, then
+`XCODEAPP_RELAY_FORWARDING_CONFIG=<path>` for a relay inside an X Code server, then
 restart the relay.
 
 ```json
@@ -137,7 +137,7 @@ restart the relay.
 Relative paths resolve from the manifest's folder. Key files must be readable
 only by the relay's user. Each environment also needs a connector manifest that
 points at the relay's control and tunnel listeners; set its path in
-`T3CODE_RELAY_CONNECTOR_CONFIG` for that environment's server. It names the
+`XCODEAPP_RELAY_CONNECTOR_CONFIG` for that environment's server. It names the
 same environment ID and origins, pins the relay's certificate fingerprints, and
 holds the environment's publisher credential: redeem an **Environment** pairing
 from **Settings → Relay → Relay access** for that environment and save the
@@ -148,8 +148,8 @@ Every public origin in `bindings` belongs to one environment for good. With the
 relay stopped, reserve it first:
 
 ```bash
-xcode-cli relay origin init --home-dir ~/t3-relay
-xcode-cli relay origin register --home-dir ~/t3-relay \
+xcode-cli relay origin init --home-dir ~/xcode-relay
+xcode-cli relay origin register --home-dir ~/xcode-relay \
   --origin https://laptop.relay.example.com --environment-id <environment id>
 ```
 
@@ -309,7 +309,7 @@ to upload, is closed.
 The relay sends iOS and Android push itself; no hosted service is involved. It
 needs your provider credentials in a push manifest: an APNs key (`.p8`) from a
 paid Apple Developer team and a Firebase service account. Pass the manifest with
-`--push-config` or `T3CODE_RELAY_PUSH_CONFIG` and restart the relay. **Push
+`--push-config` or `XCODEAPP_RELAY_PUSH_CONFIG` and restart the relay. **Push
 delivery** in **Settings → Relay** shows whether APNs and FCM are configured.
 
 Apple and Google deliver only to apps signed for those credentials, so phones
@@ -349,7 +349,7 @@ The relay never checks the task's token or signature; the environment does. See
 Export an encrypted archive of the stopped relay:
 
 ```bash
-xcode-cli relay export --home-dir ~/t3-relay --out relay-backup.t3relay \
+xcode-cli relay export --home-dir ~/xcode-relay --out relay-backup.xcoderelay \
   --passphrase-file passphrase.txt \
   --forwarding-config forwarding.json --push-config push.json
 ```
@@ -365,8 +365,8 @@ Relay backup** with **Export**.
 ## Restore after losing a relay
 
 ```bash
-xcode-cli relay restore --home-dir ~/t3-relay-restored --archive relay-backup.t3relay
-xcode-cli relay recovery activate --home-dir ~/t3-relay-restored > owner.json
+xcode-cli relay restore --home-dir ~/xcode-relay-restored --archive relay-backup.xcoderelay
+xcode-cli relay recovery activate --home-dir ~/xcode-relay-restored > owner.json
 ```
 
 `restore` needs a new, empty relay home and leaves the relay inactive. A backup
@@ -383,14 +383,14 @@ then:
 
 ```bash
 # Source: freeze the relay and write a move archive.
-xcode-cli relay move begin --home-dir ~/t3-relay --out relay-move.t3relay \
+xcode-cli relay move begin --home-dir ~/xcode-relay --out relay-move.xcoderelay \
   --forwarding-config forwarding.json --push-config push.json
 # Destination: stage it in a new, empty home. Save the printed JSON as request.json.
-xcode-cli relay move stage --home-dir ~/t3-relay --archive relay-move.t3relay
+xcode-cli relay move stage --home-dir ~/xcode-relay --archive relay-move.xcoderelay
 # Source: fence it for this destination. Save the printed JSON as receipt.json.
-xcode-cli relay move finalize --home-dir ~/t3-relay --request request.json
+xcode-cli relay move finalize --home-dir ~/xcode-relay --request request.json
 # Destination: verify the receipt and activate.
-xcode-cli relay move activate --home-dir ~/t3-relay --receipt receipt.json
+xcode-cli relay move activate --home-dir ~/xcode-relay --receipt receipt.json
 ```
 
 Then start the relay on the destination. A finalized source must stay stopped.
@@ -401,27 +401,8 @@ proves the same relay identity. Direct webhook URLs keep working either way.
 
 ### Roll back
 
-Before `move finalize`, run `xcode-cli relay move abort --home-dir ~/t3-relay` on the
+Before `move finalize`, run `xcode-cli relay move abort --home-dir ~/xcode-relay` on the
 source to cancel the move and start the relay there again. After activation,
 the old home cannot be restarted. To go back, move the relay again from the
 destination to a new, empty home on the original machine. That carries over the
 work the destination accepted, so nothing is dropped or run twice.
-
-## Upgrading from T3 Connect
-
-T3 Connect, its sign-in and its managed tunnel are gone. Updating X Code keeps
-every saved environment:
-
-- Environments with a direct route keep using it.
-- An environment you reached only through T3 Connect shows **Needs re-pair** in
-  **Settings → Environments**. Choose **Pair directly** to pair it over the LAN,
-  Tailscale or another address, or **Use a relay** to reach it through your own
-  relay.
-- An older app still connects to an updated environment over direct routes.
-  Update the app to use a relay.
-
-Webhook tasks keep their direct URL. The old T3 Connect URL answers `410 Gone`
-for requests that arrive after you update; the task editor shows the old URL
-next to the current one until you update senders. Requests T3 Connect had
-already accepted, including held ones, are still delivered for 25 hours after
-the update.

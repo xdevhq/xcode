@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, EnvironmentId, AssistantId } from "@t3tools/contracts";
+import { ProjectId, EnvironmentId, AssistantId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Memory from "./ProjectMemoryService.ts";
 import { memoryHash, sourceTuple } from "./ProjectMemoryRepository.ts";

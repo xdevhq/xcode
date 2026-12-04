@@ -1,8 +1,5 @@
-import {
-  openRelayMediaDownload,
-  RELAY_MEDIA_DOWNLOAD_MS,
-} from "@t3tools/shared/relayMediaDownload";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { openRelayMediaDownload, RELAY_MEDIA_DOWNLOAD_MS } from "@xcode/shared/relayMediaDownload";
+import type { EnvironmentId } from "@xcode/contracts";
 
 import { verifyPreviewIssuer } from "../../browser/readVerifiedPreviewAsset";
 import { requiresDesktopRelayTransport } from "../../connection/environmentTransport";

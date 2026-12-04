@@ -5,8 +5,8 @@ import * as NodePath from "node:path";
 
 import * as NodeSqlite from "node:sqlite";
 import { it as effectIt } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import * as RelayRuntime from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId } from "@xcode/contracts";
+import * as RelayRuntime from "@xcode/relay-core/RelayRuntime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vite-plus/test";
 
@@ -21,7 +21,7 @@ const origin = "https://environment.example.test";
 const environment = "environment-one";
 
 function setup() {
-  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-relay-origins-"));
+  const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-relay-origins-"));
   return {
     home,
     authority: NodePath.join(home, "origins.sqlite"),

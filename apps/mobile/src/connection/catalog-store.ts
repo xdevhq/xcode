@@ -2,11 +2,11 @@ import {
   ConnectionCatalogDocument,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
-} from "@t3tools/client-runtime/platform";
+} from "@xcode/client-runtime/platform";
 import {
   BearerConnectionProfile,
   ConnectionTransientError,
-} from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/connection";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react-native";
 import * as Schema from "effect/Schema";
@@ -22,8 +22,8 @@ import {
   verifiedRouteFor,
 } from "./verified-route";
 
-export const CONNECTION_CATALOG_KEY = "t3code.connection-catalog.v1";
-export const LEGACY_CONNECTIONS_KEY = "t3code.connections";
+export const CONNECTION_CATALOG_KEY = "xcode.connection-catalog.v1";
+export const LEGACY_CONNECTIONS_KEY = "xcode.connections";
 
 // Connection runtimes in this process write the same SecureStore key.
 const catalogLock = Semaphore.makeUnsafe(1);

@@ -1,4 +1,4 @@
-import { ProjectId, ProjectIssueIdentity, ProjectIssueIntake } from "@t3tools/contracts";
+import { ProjectId, ProjectIssueIdentity, ProjectIssueIntake } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -45,7 +45,7 @@ const sameIssue = (a: ProjectIssueIdentity, b: ProjectIssueIdentity) =>
   a.issueNodeId === b.issueNodeId &&
   a.number === b.number;
 
-/** Merge only external content; linked T3 work and generation always come from the existing record. */
+/** Merge only external content; linked X Code work and generation always come from the existing record. */
 export const mergeIssueObservation = (
   input: unknown,
 ):

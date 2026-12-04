@@ -68,7 +68,7 @@ const TAB_TITLES = {
   threads: msg("Chats", { $context: "navigation tab, list of chat threads" }),
 };
 
-const NativeNavigation = requireNativeView<NativeNavigationProps>("T3WorkspaceNavigation");
+const NativeNavigation = requireNativeView<NativeNavigationProps>("XcodeWorkspaceNavigation");
 
 function nativeColor(value: string) {
   const color = processColor(value);

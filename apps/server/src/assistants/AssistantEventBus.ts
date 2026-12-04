@@ -1,4 +1,4 @@
-import type { AssistantGetInput } from "@t3tools/contracts";
+import type { AssistantGetInput } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,7 +12,7 @@ export class AssistantEventBus extends Context.Service<
     readonly publish: (scope: AssistantGetInput) => Effect.Effect<void>;
     readonly subscribe: Effect.Effect<Stream.Stream<AssistantGetInput>, never, Scope.Scope>;
   }
->()("t3/assistants/AssistantEventBus") {}
+>()("xcode/assistants/AssistantEventBus") {}
 
 const make = Effect.gen(function* () {
   // Every hint invalidates the bounded page, so dropping intermediate IDs is safe.

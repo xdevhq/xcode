@@ -4,11 +4,11 @@ import * as NodeReadline from "node:readline";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayIssuePairingInput } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayDirectoryPublication } from "@t3tools/contracts/selfHostedRelayDirectory";
-import * as RelayDirectory from "@t3tools/relay-core/RelayDirectory";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayIssuePairingInput } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayDirectoryPublication } from "@xcode/contracts/selfHostedRelayDirectory";
+import * as RelayDirectory from "@xcode/relay-core/RelayDirectory";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -32,7 +32,9 @@ const auth = (credential: string) => ({ authorization: `Bearer ${credential}` })
 
 const prepareRelay = Effect.fn("SelfHostedRelayDirectoryHttpTest.prepareRelay")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-directory-http-" });
+  const homeDirectory = yield* fs.makeTempDirectoryScoped({
+    prefix: "xcode-relay-directory-http-",
+  });
   const { owner, reader, publisher } = yield* Effect.gen(function* () {
     const relay = yield* RelayRuntime;
     const owner = yield* relay.bootstrapOwner();

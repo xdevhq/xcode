@@ -192,11 +192,11 @@ export interface OmpMcpEndpoint {
 }
 export interface AuthorizedMcpTools {
   readonly tools: readonly CatalogTool[];
-  /** Tools listed by T3's own endpoint, whose authority does not depend on the catalog. */
-  readonly t3ToolNames: ReadonlySet<string>;
-  /** T3 tools annotated read-only; catalog servers' annotations are not trusted. */
-  readonly readOnlyT3ToolNames: ReadonlySet<string>;
-  /** False when the catalog endpoint failed; T3's own tools are still available. */
+  /** Tools listed by X Code's own endpoint, whose authority does not depend on the catalog. */
+  readonly xcodeToolNames: ReadonlySet<string>;
+  /** X Code tools annotated read-only; catalog servers' annotations are not trusted. */
+  readonly readOnlyXcodeToolNames: ReadonlySet<string>;
+  /** False when the catalog endpoint failed; X Code's own tools are still available. */
   readonly catalogInstalled: boolean;
   readonly catalogError?: unknown;
   callTool(
@@ -206,7 +206,7 @@ export interface AuthorizedMcpTools {
     onProgress?: Progress,
   ): Promise<unknown>;
 }
-/** T3's own tools live on `endpoint`, catalog servers and plugins on `catalogEndpoint`. */
+/** X Code's own tools live on `endpoint`, catalog servers and plugins on `catalogEndpoint`. */
 export async function connectAuthorizedMcpTools(
   config: OmpMcpEndpoint & { readonly catalogEndpoint?: string | undefined },
   signal: AbortSignal,
@@ -220,14 +220,14 @@ export async function connectAuthorizedMcpTools(
     await client.connect(signal);
     return { client, tools: await client.listTools(signal) };
   };
-  const t3 = await list(config.endpoint);
-  const tools = [...t3.tools];
-  const t3ToolNames = new Set(t3.tools.map((tool) => tool.name));
-  const readOnlyT3ToolNames = new Set(
-    t3.tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
+  const xcode = await list(config.endpoint);
+  const tools = [...xcode.tools];
+  const xcodeToolNames = new Set(xcode.tools.map((tool) => tool.name));
+  const readOnlyXcodeToolNames = new Set(
+    xcode.tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
   );
-  const routes = new Map(t3.tools.map((tool) => [tool.name, t3.client]));
-  if (routes.size !== t3.tools.length) throw new Error("Invalid or duplicate MCP catalog tool");
+  const routes = new Map(xcode.tools.map((tool) => [tool.name, xcode.client]));
+  if (routes.size !== xcode.tools.length) throw new Error("Invalid or duplicate MCP catalog tool");
   let catalogInstalled = true;
   let catalogError: unknown;
   if (config.catalogEndpoint && config.catalogEndpoint !== config.endpoint) {
@@ -246,8 +246,8 @@ export async function connectAuthorizedMcpTools(
   }
   return {
     tools,
-    t3ToolNames,
-    readOnlyT3ToolNames,
+    xcodeToolNames,
+    readOnlyXcodeToolNames,
     catalogInstalled,
     ...(catalogInstalled ? {} : { catalogError }),
     callTool: async (name, args, callSignal, onProgress) => {
@@ -370,7 +370,7 @@ export class AuthorizedMcpClient {
       {
         protocolVersion: this.protocolVersion,
         capabilities: {},
-        clientInfo: { name: "t3-omp", version: "1" },
+        clientInfo: { name: "xcode-omp", version: "1" },
       },
       signal,
     );

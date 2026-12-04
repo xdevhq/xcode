@@ -2,7 +2,7 @@ import type {
   ProjectMcpCredentialDraft,
   ProjectMcpTransport,
   ProjectMcpTransportDraft,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 const credentialIdentityChanged = (
   previous: { readonly id: string },

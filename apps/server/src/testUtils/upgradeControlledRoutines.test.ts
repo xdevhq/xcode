@@ -13,7 +13,7 @@ import { ControlledProviderTranscript, controlledResponse } from "./upgradeContr
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
@@ -21,7 +21,7 @@ import * as Environment from "../environment/ServerEnvironment.ts";
 import * as AssistantRepository from "../assistants/AssistantRepository.ts";
 import { configuration } from "../assistants/AssistantTestHelpers.ts";
 import { controlledProviderId, controlledProviderModel } from "./upgradeControlledProviders.ts";
-import { EnvironmentId, CommandId } from "@t3tools/contracts";
+import { EnvironmentId, CommandId } from "@xcode/contracts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
 import { upgradeValidationBaseRuntime } from "./upgradeValidationRuntime.ts";
@@ -45,7 +45,7 @@ import {
   AuthSessionId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ControlledRoutineIsolation,
   layerControlledRoutineIsolation,
@@ -54,7 +54,7 @@ import { layerControlledRoutines } from "./controlledRoutines.ts";
 
 it.live("runs and recovers real assistant routines without mutating copied scheduler rows", () =>
   Effect.gen(function* () {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-controlled-routine-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-controlled-routine-"));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
     );
@@ -206,7 +206,7 @@ it.live("runs and recovers real assistant routines without mutating copied sched
 
       // A lost post-commit acknowledgment is recovered by reconstructing the real service on its owned connection.
       yield* sql`UPDATE scheduled_tasks SET last_run_status='running' WHERE task_id=${taskId}`;
-      yield* sql`UPDATE t3_workflow_v2_assistant_routine_fires SET dispatched=0 WHERE fire_key=${firstFire.fireKey}`;
+      yield* sql`UPDATE xcode_workflow_v2_assistant_routine_fires SET dispatched=0 WHERE fire_key=${firstFire.fireKey}`;
       const context = yield* Effect.context<Layer.Services<typeof ScheduledTasks.layer>>();
       yield* Layer.build(Layer.fresh(ScheduledTasks.layer)).pipe(Effect.provideContext(context));
       const recovered = (yield* routines.fires({ ...scope, taskId }))[0]!;

@@ -1,4 +1,4 @@
-import type { VcsStatusResult } from "@t3tools/contracts";
+import type { VcsStatusResult } from "@xcode/contracts";
 import { assert, describe, it } from "vite-plus/test";
 
 import { resolveChangesTotals } from "./changesTotals.ts";

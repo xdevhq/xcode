@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import { agentsPinnedFirst } from "@t3tools/client-runtime/state/agents-list";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId } from "@t3tools/contracts";
+import { agentsPinnedFirst } from "@xcode/client-runtime/state/agents-list";
+import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
+import { EnvironmentId } from "@xcode/contracts";
 import { useMemo } from "react";
 
 import { steadyNavigationThreadShellsAtom } from "../../../state/threads";

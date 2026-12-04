@@ -22,9 +22,9 @@ export function BrandMark(props: { readonly compact?: boolean; readonly stageLab
       <XCodeMark height={iconSize} />
       <View className="gap-1">
         <View className="flex-row items-center gap-2">
-          <Text className="text-lg font-t3-bold tracking-[-0.4px] text-foreground">X Code</Text>
+          <Text className="text-lg font-xcode-bold tracking-[-0.4px] text-foreground">X Code</Text>
           <View className="rounded-full bg-subtle px-2 py-1">
-            <Text className="text-3xs font-t3-bold tracking-[1.1px] uppercase text-foreground-muted">
+            <Text className="text-3xs font-xcode-bold tracking-[1.1px] uppercase text-foreground-muted">
               {stageLabel}
             </Text>
           </View>

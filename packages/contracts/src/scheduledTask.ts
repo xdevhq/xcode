@@ -230,8 +230,6 @@ export const ScheduledTaskWebhookEndpoint = Schema.Struct({
   path: TrimmedNonEmptyString,
   url: Schema.NullOr(TrimmedNonEmptyString),
   relayUrl: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
-  /** The task's former T3 Connect URL, which no longer accepts deliveries. */
-  retiredUrl: Schema.optional(TrimmedNonEmptyString),
   hasSecret: Schema.Boolean,
 });
 export type ScheduledTaskWebhookEndpoint = typeof ScheduledTaskWebhookEndpoint.Type;

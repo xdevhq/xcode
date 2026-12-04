@@ -1,4 +1,4 @@
-import { EventId } from "@t3tools/contracts";
+import { EventId } from "@xcode/contracts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -17,7 +17,7 @@ it.effect("SQL recall remains current without any model or index and retraction 
     assert.equal((yield* Effect.result(memory.capture(captureInput())))._tag, "Failure");
     const sql = yield* SqlClient.SqlClient;
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_cleanup WHERE status='pending'`)[0]
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_cleanup WHERE status='pending'`)[0]
         ?.count,
       1,
     );
@@ -54,7 +54,7 @@ it.effect("owner deletion retains cleanup identity and invalidates current sourc
     );
     const sql = yield* SqlClient.SqlClient;
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_cleanup`)[0]?.count,
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_cleanup`)[0]?.count,
       1,
     );
   }).pipe(Effect.provide(layer)),
@@ -70,12 +70,12 @@ it.effect("rejects wrong implicit owner revision before touching sources or clea
     );
     const sql = yield* SqlClient.SqlClient;
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_sources WHERE status='current'`)[0]
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_sources WHERE status='current'`)[0]
         ?.count,
       1,
     );
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_cleanup`)[0]?.count,
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_cleanup`)[0]?.count,
       0,
     );
   }).pipe(Effect.provide(layer)),

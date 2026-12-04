@@ -1,4 +1,4 @@
-import type { SkillAction, TextResourceAction } from "@t3tools/client-runtime/resource-actions";
+import type { SkillAction, TextResourceAction } from "@xcode/client-runtime/resource-actions";
 import {
   ManagedSkillKey,
   ManagedTextResourceBody,
@@ -33,7 +33,7 @@ import {
   type SkillSessionResetInput,
   type SkillSessionSetEnabledInput,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 export {
@@ -50,7 +50,7 @@ export {
   textResourceActions,
   managedTextResourceScopeLabel,
   describeResourceFailure,
-} from "@t3tools/client-runtime/resource-actions";
+} from "@xcode/client-runtime/resource-actions";
 
 /**
  * Environment-wide and project resources, or one thread's overlays. A thread

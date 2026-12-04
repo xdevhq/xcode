@@ -10,9 +10,9 @@ import * as ResourceAuthority from "./ResourceMutationAuthority.ts";
 import * as IssueSearch from "./sourceControl/IssueSearchService.ts";
 import * as ProjectTerminals from "./terminal/ProjectTerminalService.ts";
 import * as ProjectWorkRuntime from "./projectWork/ProjectWorkRuntime.ts";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
 import * as DatabaseMigrationProgress from "./persistence/DatabaseMigrationProgress.ts";
-import { SELF_HOSTED_RELAY_HOOK_INGRESS_PATH } from "@t3tools/contracts/selfHostedRelayHooks";
+import { SELF_HOSTED_RELAY_HOOK_INGRESS_PATH } from "@xcode/contracts/selfHostedRelayHooks";
 import * as AssetSigner from "./assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./assets/WorkspacePreviewRevisions.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
@@ -29,9 +29,9 @@ import * as NodeHttp from "node:http";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentHttpApi, type RepositoryIdentity } from "@t3tools/contracts";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { EnvironmentHttpApi, type RepositoryIdentity } from "@xcode/contracts";
+import * as FeatureFlags from "@xcode/shared/FeatureFlags";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -94,15 +94,15 @@ import * as ProviderUsageAnalytics from "./telemetry/ProviderUsageAnalytics.ts";
 import * as ModelManifest from "./provider/ModelManifest.ts";
 import * as ResetCreditCoordinator from "./provider/resetCreditCoordinator.ts";
 import * as EventNdjsonLogger from "./provider/EventNdjsonLogger.ts";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderSecretInputs from "@t3tools/provider-core/server/ProviderSecretInputs";
-import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRuntime";
-import * as OpenCodeServerLedger from "@t3tools/provider-opencode/server/OpenCodeServerLedger";
+import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
+import * as OpenCodeRuntime from "@xcode/provider-opencode/server/OpenCodeRuntime";
+import * as OpenCodeServerLedger from "@xcode/provider-opencode/server/OpenCodeServerLedger";
 import * as ProviderHostLive from "./provider/ProviderHostLive.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
-import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
@@ -172,7 +172,7 @@ import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as ProviderUsageLimitsIngestion from "./provider/ProviderUsageLimitsIngestion.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as ProjectFaviconResolver from "./project/ProjectFaviconResolver.ts";
-import * as T3ProjectFileLoader from "./project/T3ProjectFileLoader.ts";
+import * as XcodeProjectFileLoader from "./project/XcodeProjectFileLoader.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
@@ -195,7 +195,7 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
 import * as PullRequestReadCache from "./pullRequest/PullRequestReadCache.ts";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as Observability from "./observability/Observability.ts";
@@ -218,15 +218,11 @@ import * as WebhookRoute from "./scheduledTasks/webhookRoute.ts";
 import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
-import {
-  ScheduledTaskHostedHookRetirement,
-  ScheduledTaskWebhookOrigin,
-} from "./scheduledTasks/ScheduledTaskService.ts";
+import { ScheduledTaskWebhookOrigin } from "./scheduledTasks/ScheduledTaskService.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentAuthPolicy from "./auth/EnvironmentAuthPolicy.ts";
 import * as GuestHttp from "./guest/http.ts";
 import { GuestLinkHost } from "./guest/GuestShareService.ts";
-import * as HostedConnectRetirement from "./upgrade/HostedConnectRetirement.ts";
 import * as LinkThreadHttp from "./peer/linkThreadHttp.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as DesktopAppUpdate from "./desktopUpdate/DesktopAppUpdate.ts";
@@ -243,9 +239,9 @@ import * as ResourceMonitorBinary from "./resourceTelemetry/ResourceMonitorBinar
 import * as ProcessGroupMetrics from "./resourceTelemetry/ProcessGroupMetrics.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as AntigravityUsage from "./provider/Drivers/AntigravityUsage.ts";
-import { MuseUsageHome } from "@t3tools/provider-muse/server";
-import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAccountReader";
-import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
+import { MuseUsageHome } from "@xcode/provider-muse/server";
+import * as CursorAccountReader from "@xcode/provider-cursor/server/CursorAccountReader";
+import * as CursorUsageAccounts from "@xcode/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
@@ -265,14 +261,14 @@ import { makePersistedServerRuntimeState } from "./serverRuntimeState.ts";
 import { closeNonPrivateNetworkConnections, loopbackUrlHostForAddress } from "./startupAccess.ts";
 import * as OrchestrationHttp from "./orchestration-v2/http.ts";
 import * as ProjectHttp from "./project/http.ts";
-import * as NetService from "@t3tools/shared/Net";
+import * as NetService from "@xcode/shared/Net";
 import {
   disableTailscaleServe,
   ensureTailscaleServe,
   readTailscaleServeRootHolder,
   readTailscaleServeRoutesTo,
   readTailscaleStatus,
-} from "@t3tools/tailscale";
+} from "@xcode/tailscale";
 import * as ServerActivation from "./serverActivation.ts";
 
 // Escaped MCP handoff provenance can exceed find-my-way's 100-character segment default.
@@ -388,14 +384,16 @@ export const layerApplicationHttpServer = Layer.unwrap(
     if (config.privateNetworkOnly) {
       runSync(closeNonPrivateNetworkConnections(server));
     }
-    const connectorPath = yield* Config.String("T3CODE_RELAY_CONNECTOR_CONFIG").pipe(Config.option);
+    const connectorPath = yield* Config.String("XCODEAPP_RELAY_CONNECTOR_CONFIG").pipe(
+      Config.option,
+    );
     let hookAuthority: typeof RelayDeliveryProof.SelfHostedRelayHookAuthority.Service = null;
     let selfHostedRelayHookBaseUrl: string | null = null;
     let guestLinkHost: string | null = null;
     let selfHostedActivityFeed: SelfHostedActivityPublisher.SelfHostedActivityFeedShape | null =
       null;
     if (Option.isSome(connectorPath)) {
-      const proofPath = yield* Config.String("T3CODE_STATIC_RELAY_PROOF_CONFIG").pipe(
+      const proofPath = yield* Config.String("XCODEAPP_STATIC_RELAY_PROOF_CONFIG").pipe(
         Config.option,
       );
       if (Option.isSome(proofPath)) {
@@ -648,7 +646,7 @@ const layerWorkspace = Layer.mergeAll(
 
 const layerProjectFaviconResolver = ProjectFaviconResolver.layer.pipe(
   Layer.provide(WorkspacePaths.layer),
-  Layer.provide(T3ProjectFileLoader.layer),
+  Layer.provide(XcodeProjectFileLoader.layer),
 );
 
 const layerServerEnvironment = ServerEnvironment.layer.pipe(Layer.provide(ServerSecretStore.layer));
@@ -667,24 +665,13 @@ const layerAuth = EnvironmentAuth.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
 );
 
-const layerScheduledTaskWebhookOrigin = Layer.effectContext(
+const layerScheduledTaskWebhookOrigin = Layer.effect(
+  ScheduledTaskWebhookOrigin,
   Effect.gen(function* () {
     const selfHostedRelayHookBaseUrl = yield* SelfHostedRelayConnector.SelfHostedRelayHookBaseUrl;
-    const retirement = (yield* HostedConnectRetirement.HostedConnectRetirement).retiredHooks;
-    const origin = retirement.pipe(
-      Effect.map((retiredHostedHooks) => ({
-        relayHookBaseUrl: null,
-        selfHostedRelayHookBaseUrl,
-        ...(Option.isSome(retiredHostedHooks)
-          ? { retiredHostedHooks: retiredHostedHooks.value }
-          : {}),
-      })),
-    );
-    return Context.make(ScheduledTaskWebhookOrigin, origin).pipe(
-      Context.add(ScheduledTaskHostedHookRetirement, retirement),
-    );
+    return Effect.succeed({ relayHookBaseUrl: null, selfHostedRelayHookBaseUrl });
   }),
-).pipe(Layer.provide(HostedConnectRetirement.layer.pipe(Layer.provide(ServerSecretStore.layer))));
+);
 
 const layerMcpCatalogRuntime = McpCatalogApplicationService.layer.pipe(
   Layer.provideMerge(

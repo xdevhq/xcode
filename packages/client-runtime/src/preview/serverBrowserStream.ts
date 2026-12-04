@@ -8,7 +8,7 @@ import {
   type PreviewAssetStreamPresentation,
   type PreviewStreamHostSetup,
   type PreviewViewportSetting,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -294,7 +294,7 @@ function oversizedMcpReply(data: unknown): string | undefined {
   return encodeWidgetMessage({
     jsonrpc: "2.0",
     id: data.id,
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- JSON-RPC error for the MCP app, not shown as UI
+    // oxlint-disable-next-line xcode/no-untranslated-copy -- JSON-RPC error for the MCP app, not shown as UI
     error: { code: -32000, message: "MCP app response exceeds 1 MiB." },
   });
 }
@@ -679,7 +679,7 @@ export const previewStreamHostSetupMessage = (
     case "root":
       return resolve(
         msg(
-          "This server runs as root, so its browser's sandbox can't start. Run the server as a non-root user, or start it with T3CODE_SERVER_BROWSER_SANDBOX=0 to disable the sandbox:",
+          "This server runs as root, so its browser's sandbox can't start. Run the server as a non-root user, or start it with XCODEAPP_SERVER_BROWSER_SANDBOX=0 to disable the sandbox:",
         ),
       );
   }

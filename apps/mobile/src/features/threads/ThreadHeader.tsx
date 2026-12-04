@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useState } from "react";
 import { Platform } from "react-native";
 import { useGT, useMessages } from "gt-react-native";

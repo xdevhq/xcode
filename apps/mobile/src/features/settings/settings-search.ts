@@ -1,4 +1,4 @@
-import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
+import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@xcode/shared/paletteSearch";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -146,7 +146,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg("install plugin", { $context: "settings search keyword" }),
     msg("panels", { $context: "settings search keyword" }),
     msg("backend", { $context: "settings search keyword" }),
-    "t3plugin",
+    "xcodeplugin",
   ],
   SettingsProviderAccounts: [
     msg("provider accounts", { $context: "settings search keyword" }),

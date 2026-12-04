@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import type { PluginChatTargets } from "@t3tools/plugin-sdk/ui";
+import type { PluginChatTargets } from "@xcode/plugin-sdk/ui";
 
 import { isInvalidHostPatternDetail, NSS_DETAILS } from "../../backend/refusals.ts";
 import type { ViewDefinition } from "../app/nav.ts";

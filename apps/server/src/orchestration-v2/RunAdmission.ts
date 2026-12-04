@@ -1,4 +1,4 @@
-import type { ModelSelection, ProviderOptionSelections } from "@t3tools/contracts";
+import type { ModelSelection, ProviderOptionSelections } from "@xcode/contracts";
 import type {
   NodeId,
   OrchestrationV2DomainEvent,
@@ -10,7 +10,7 @@ import type {
   RunAttemptId,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -135,12 +135,12 @@ export class RunAdmission extends Context.Service<
   {
     readonly validatePhysical?: (threadId: ThreadId) => Effect.Effect<void, RunAdmissionError>;
     readonly guardEvents?: (input: {
-      readonly commandId: import("@t3tools/contracts").CommandId;
+      readonly commandId: import("@xcode/contracts").CommandId;
       readonly commandType: string;
       readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
     }) => Effect.Effect<void, RunAdmissionError>;
     readonly guardProject?: (input: {
-      readonly commandId: import("@t3tools/contracts").CommandId;
+      readonly commandId: import("@xcode/contracts").CommandId;
       readonly projectId: ProjectId;
       readonly commandType: string;
     }) => Effect.Effect<void, RunAdmissionError>;
@@ -185,7 +185,7 @@ export class RunAdmission extends Context.Service<
      */
     readonly committedPublication: (commandId: string) => Effect.Effect<Effect.Effect<void>>;
   }
->()("t3/orchestration-v2/RunAdmission") {}
+>()("xcode/orchestration-v2/RunAdmission") {}
 
 /** Used only by compositions which intentionally have no ownership domains installed. */
 export const layerOrdinary = Layer.succeed(

@@ -2,7 +2,7 @@ import type {
   DesktopRuntimeInfo,
   DesktopUpdateReleaseNote,
   DesktopUpdateState,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 function nextStatusAfterDownloadFailure(
   currentState: DesktopUpdateState,

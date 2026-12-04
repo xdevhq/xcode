@@ -13,18 +13,18 @@ import {
   type DestinationDraft,
   type DestinationEditorDraft,
   updateDestinationEditorDraft,
-} from "@t3tools/client-runtime/external-notification-presentation";
+} from "@xcode/client-runtime/external-notification-presentation";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   type EnvironmentId,
   type ExternalNotificationDestination,
   type ExternalNotificationSettings,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useContext, useState } from "react";

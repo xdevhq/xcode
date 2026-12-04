@@ -5,7 +5,7 @@ import {
   ProjectId,
   SkillContentHash,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   composeInstructionSnapshot,
   type CompositionInput,

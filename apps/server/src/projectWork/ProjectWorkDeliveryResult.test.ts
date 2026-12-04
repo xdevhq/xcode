@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { ProjectWorkDeliveryResult } from "@t3tools/contracts";
+import { ProjectWorkDeliveryResult } from "@xcode/contracts";
 import { publicDeliveryResult } from "./ProjectWorkDeliveryGateway.ts";
 import { publicationHash } from "./ProjectWorkPublicationJournal.ts";
 import { operation, confirmation } from "./ProjectWorkPublication.testkit.ts";

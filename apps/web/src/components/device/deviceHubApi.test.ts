@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  EnvironmentId,
-  type DesktopRelayEvent,
-  type DesktopRelayExchange,
-} from "@t3tools/contracts";
+import { EnvironmentId, type DesktopRelayEvent, type DesktopRelayExchange } from "@xcode/contracts";
 import { readDeviceEventStream } from "./deviceEventStream";
 import {
   appendDeviceEventLog,

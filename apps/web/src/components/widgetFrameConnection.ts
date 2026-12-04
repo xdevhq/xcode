@@ -1,4 +1,4 @@
-import type { PreviewAssetWidgetConnection } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type { PreviewAssetWidgetConnection } from "@xcode/client-runtime/preview/server-browser-stream";
 
 export function listenToWidgetFrame(
   frame: HTMLIFrameElement,

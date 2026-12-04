@@ -1,4 +1,4 @@
-import { AssistantId, EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { AssistantId, EnvironmentId, ProjectId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

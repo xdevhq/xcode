@@ -10,7 +10,7 @@ import {
   type AssistantRoutineWriteResult,
   type AuthSessionId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -150,7 +150,7 @@ const make = Effect.gen(function* () {
       yield* sql`SELECT project_id FROM projection_projects WHERE project_id=${record.detail.summary.binding.backingProjectId} AND workspace_root=${record.workspaceRoot} AND deleted_at IS NULL`;
     if (project.length !== 1) return yield* new AssistantError({ reason: "forbidden" });
     const rows =
-      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id=r.provider_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_provider_sessions s ON s.provider_session_id=p.provider_session_id JOIN t3_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.provider_session_id=${caller.providerSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
+      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id=r.provider_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_provider_sessions s ON s.provider_session_id=p.provider_session_id JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.provider_session_id=${caller.providerSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
     if (rows.length !== 1) return yield* new AssistantError({ reason: "forbidden" });
   });
   return {
@@ -231,7 +231,7 @@ export class AssistantRoutineGateway extends Context.Service<
       caller: { threadId: ThreadId; providerSessionId: string },
     ) => Effect.Effect<AssistantRoutineWriteResult, AssistantError>;
   }
->()("t3/assistants/AssistantRoutineGateway") {}
+>()("xcode/assistants/AssistantRoutineGateway") {}
 export const layer = Layer.effect(
   AssistantRoutineGateway,
   make.pipe(

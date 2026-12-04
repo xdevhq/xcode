@@ -1,5 +1,5 @@
-import { asProjectWorkTask, type ProjectWorkScope } from "@t3tools/client-runtime/project-work";
-import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@t3tools/contracts";
+import { asProjectWorkTask, type ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@xcode/contracts";
 import { CheckIcon } from "lucide-react";
 
 import { cn } from "../../lib/utils";

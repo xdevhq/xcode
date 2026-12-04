@@ -5,7 +5,7 @@ import {
   ManagedTextResourceRevision,
   ProjectId,
   type ManagedTextResourceSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -5,7 +5,7 @@ import {
   ProjectTeamTaskMembership,
   ProjectWorkTaskId,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { projectTeamRouteMatches } from "./ProjectTeamPolicy.ts";

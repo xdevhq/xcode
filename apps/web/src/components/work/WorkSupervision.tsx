@@ -2,9 +2,9 @@ import {
   asProjectTeamRecord,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import type { ReactNode } from "react";
-import type { ProjectTeamRecordRead, ProjectWorkTaskId } from "@t3tools/contracts";
+import type { ProjectTeamRecordRead, ProjectWorkTaskId } from "@xcode/contracts";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -20,7 +20,7 @@ import {
   supervisionCounts,
   type WorkMessageAction,
   type WorkMessageRecord,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { WorkTaskLink } from "./WorkTaskRefs";
 import { WorkStatus, WorkStatusGlyph } from "./WorkStatus";
 import { WorkMemberAvatar } from "./WorkMemberAvatar";

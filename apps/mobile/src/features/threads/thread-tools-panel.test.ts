@@ -1,4 +1,4 @@
-import type { ProjectScript } from "@t3tools/contracts";
+import type { ProjectScript } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { TerminalMenuSession } from "../terminal/terminalMenu";

@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Verification fingerprints host-owned files without a provider runtime dependency.
 import * as NodeCrypto from "node:crypto";
-import { canonicalProjectWorkPayload } from "@t3tools/contracts";
+import { canonicalProjectWorkPayload } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { verificationError } from "./ProjectWorkVerificationError.ts";
 
@@ -110,7 +110,7 @@ export const captureVerificationExecutable = Effect.fn("ProjectWorkVerification.
 export const supportedVerificationRuntimeFiles = Effect.fn(
   "ProjectWorkVerification.supportedRuntimeFiles",
 )(function* (
-  command: import("@t3tools/contracts").ProjectVerificationCommandSelection,
+  command: import("@xcode/contracts").ProjectVerificationCommandSelection,
   worktree: string,
 ) {
   return yield* Effect.tryPromise({

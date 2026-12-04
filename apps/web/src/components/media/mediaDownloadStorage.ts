@@ -1,6 +1,6 @@
 import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 
-const DIRECTORY = "t3-media-downloads";
+const DIRECTORY = "xcode-media-downloads";
 const UUID = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const TEMP_FILE = new RegExp(`^(\\d{1,16})-${UUID}-${UUID}\\.part$`);
 const MAX_RETAINED_FILES = 4;

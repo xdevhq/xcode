@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -31,7 +31,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       Effect.provideService(HostProcess.Environment, { PATH: input.path ?? "", ...input.env }),
     );
 
-  const pathWithT3 = Effect.gen(function* () {
+  const pathWithXcode = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const bin = yield* fs.makeTempDirectoryScoped();
@@ -41,18 +41,18 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
   it.effect("keeps a user-installed Node reachable when the command runs under sudo", () =>
     Effect.gen(function* () {
-      const npx = "/home/theo/.npm/_npx/abc/node_modules/xcode-cli/dist/bin.mjs";
+      const npx = "/home/riley/.npm/_npx/abc/node_modules/xcode-cli/dist/bin.mjs";
       expect(yield* rootCommand({ node: "/usr/bin/node", entry: npx })).toBe(
         "sudo npx xcode-cli browser setup",
       );
       expect(
-        yield* rootCommand({ node: "/home/theo/.nvm/versions/node/v24/bin/node", entry: npx }),
+        yield* rootCommand({ node: "/home/riley/.nvm/versions/node/v24/bin/node", entry: npx }),
       ).toBe('sudo env "PATH=$PATH" npx xcode-cli browser setup');
       expect(
         yield* rootCommand({
-          node: "/home/theo/.local/node/bin/node",
-          entry: "/home/theo/.local/lib/node_modules/xcode-cli/dist/bin.mjs",
-          path: yield* pathWithT3,
+          node: "/home/riley/.local/node/bin/node",
+          entry: "/home/riley/.local/lib/node_modules/xcode-cli/dist/bin.mjs",
+          path: yield* pathWithXcode,
         }),
       ).toBe('sudo env "PATH=$PATH" xcode-cli browser setup');
     }),
@@ -60,23 +60,23 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
   it.effect("keeps the arguments, so root runs setup on the same X Code home", () =>
     Effect.gen(function* () {
-      const args = ["--base-dir", "/srv/t3 home"];
+      const args = ["--base-dir", "/srv/xcode home"];
       expect(
         yield* rootCommand({
-          node: "/home/theo/.local/node/bin/node",
-          entry: "/home/theo/.local/lib/node_modules/xcode-cli/dist/bin.mjs",
-          path: yield* pathWithT3,
+          node: "/home/riley/.local/node/bin/node",
+          entry: "/home/riley/.local/lib/node_modules/xcode-cli/dist/bin.mjs",
+          path: yield* pathWithXcode,
           args,
         }),
-      ).toBe(`sudo env "PATH=$PATH" xcode-cli browser setup --base-dir '/srv/t3 home'`);
+      ).toBe(`sudo env "PATH=$PATH" xcode-cli browser setup --base-dir '/srv/xcode home'`);
       expect(
         yield* rootCommand({
-          node: "/opt/t3/xcode-cli",
-          entry: "/opt/t3/xcode-cli",
+          node: "/opt/xcode/xcode-cli",
+          entry: "/opt/xcode/xcode-cli",
           executable: true,
           args,
         }),
-      ).toBe("sudo /opt/t3/xcode-cli browser setup --base-dir '/srv/t3 home'");
+      ).toBe("sudo /opt/xcode/xcode-cli browser setup --base-dir '/srv/xcode home'");
     }),
   );
 
@@ -89,15 +89,15 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
       yield* fs.writeFileString(shim, "#!/bin/sh\n", { mode: 0o755 });
       const desktop = {
-        node: "/tmp/.mount_T3abc/t3code",
-        entry: "/tmp/.mount_T3abc/resources/app.asar/apps/server/dist/bin.mjs",
-        env: { T3CODE_CLI_PATH: shim },
+        node: "/tmp/.mount_X-Codeabc/xcode",
+        entry: "/tmp/.mount_X-Codeabc/resources/app.asar/apps/server/dist/bin.mjs",
+        env: { XCODEAPP_CLI_PATH: shim },
       };
 
       expect(yield* rootCommand(desktop)).toBe(`sudo '${shim}' browser setup`);
 
       // An unrelated `xcode-cli` on PATH, such as an older npm global, is another install's CLI.
-      expect(yield* rootCommand({ ...desktop, path: yield* pathWithT3 })).toBe(
+      expect(yield* rootCommand({ ...desktop, path: yield* pathWithXcode })).toBe(
         `sudo '${shim}' browser setup`,
       );
 
@@ -110,21 +110,21 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
 
       expect(
         yield* rootCommand({
-          node: "/opt/t3/xcode-cli",
-          entry: "/opt/t3/xcode-cli",
+          node: "/opt/xcode/xcode-cli",
+          entry: "/opt/xcode/xcode-cli",
           executable: true,
         }),
-      ).toBe("sudo /opt/t3/xcode-cli browser setup");
+      ).toBe("sudo /opt/xcode/xcode-cli browser setup");
 
       // A standalone executable started directly (systemd, no launcher) is still this install.
       expect(
         yield* rootCommand({
-          node: "/opt/t3/xcode-cli",
-          entry: "/opt/t3/xcode-cli",
+          node: "/opt/xcode/xcode-cli",
+          entry: "/opt/xcode/xcode-cli",
           executable: true,
-          path: yield* pathWithT3,
+          path: yield* pathWithXcode,
         }),
-      ).toBe("sudo /opt/t3/xcode-cli browser setup");
+      ).toBe("sudo /opt/xcode/xcode-cli browser setup");
 
       // A global npm launcher runs the downloaded executable; PATH's `xcode-cli` is that launcher.
       const prefix = path.join(home, "npm");
@@ -139,16 +139,16 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
       yield* fs.symlink(npmLauncher, path.join(prefix, "bin/xcode-cli"));
       expect(
         yield* rootCommand({
-          node: "/home/theo/.t3/runtime/versions/1.0.0/xcode-cli",
-          entry: "/home/theo/.t3/runtime/versions/1.0.0/xcode-cli",
+          node: "/home/riley/.xcode/runtime/versions/1.0.0/xcode-cli",
+          entry: "/home/riley/.xcode/runtime/versions/1.0.0/xcode-cli",
           executable: true,
           path: path.join(prefix, "bin"),
-          env: { T3CODE_NPM_LAUNCHER_PATH: npmLauncher },
+          env: { XCODEAPP_NPM_LAUNCHER_PATH: npmLauncher },
         }),
       ).toBe('sudo env "PATH=$PATH" xcode-cli browser setup');
 
       expect(
-        yield* rootCommand({ ...desktop, env: { T3CODE_CLI_PATH: path.join(home, "gone") } }),
+        yield* rootCommand({ ...desktop, env: { XCODEAPP_CLI_PATH: path.join(home, "gone") } }),
       ).toBe('sudo env "PATH=$PATH" xcode-cli browser setup');
     }),
   );
@@ -163,7 +163,7 @@ it.layer(NodeServices.layer)("host CLI commands", (it) => {
       const shim = path.join(home, "xcode-cli.cmd");
       yield* fs.writeFileString(shim, "@echo off\r\n");
       const hostCommand = (platform: NodeJS.Platform, env: Record<string, string>) =>
-        resolveHostCliCommand("doctor", ["--base-dir", "C:\\Users\\Jane Doe\\.t3"]).pipe(
+        resolveHostCliCommand("doctor", ["--base-dir", "C:\\Users\\Jane Doe\\.xcode"]).pipe(
           Effect.provideService(
             HostProcess.ExecutablePath,
             "C:\\Program Files\\X Code\\xcode-cli.exe",
@@ -176,23 +176,26 @@ it.layer(NodeServices.layer)("host CLI commands", (it) => {
           Effect.provideService(HostProcess.Platform, platform),
           Effect.provideService(HostProcess.Environment, { PATH: "", ...env }),
         );
-      expect((yield* hostCommand("win32", { T3CODE_CLI_PATH: shim })).command).toBe(
-        `& "${shim}" doctor "--base-dir" "C:\\Users\\Jane Doe\\.t3"`,
+      expect((yield* hostCommand("win32", { XCODEAPP_CLI_PATH: shim })).command).toBe(
+        `& "${shim}" doctor "--base-dir" "C:\\Users\\Jane Doe\\.xcode"`,
       );
       expect((yield* hostCommand("win32", {})).command).toBe(
-        'xcode-cli doctor "--base-dir" "C:\\Users\\Jane Doe\\.t3"',
+        'xcode-cli doctor "--base-dir" "C:\\Users\\Jane Doe\\.xcode"',
       );
       expect(
-        (yield* resolveHostCliCommand("doctor", ["--base-dir", "C:\\T3\\\u201CArchive\u201D"]).pipe(
+        (yield* resolveHostCliCommand("doctor", [
+          "--base-dir",
+          "C:\\X Code\\\u201CArchive\u201D",
+        ]).pipe(
           Effect.provideService(HostProcess.Platform, "win32"),
           Effect.provideService(HostProcess.Environment, { PATH: "" }),
           Effect.provideService(HostProcess.ExecutablePath, "C:\\xcode-cli.exe"),
           Effect.provideService(HostProcess.Arguments, ["C:\\xcode-cli.exe", "C:\\bin.mjs"]),
           Effect.provideService(HostProcess.IsExecutable, false),
         )).command,
-      ).toBe('xcode-cli doctor "--base-dir" "C:\\T3\\\u201C\u201CArchive\u201D\u201D"');
-      expect((yield* hostCommand("linux", { T3CODE_CLI_PATH: shim })).command).toMatch(
-        / doctor --base-dir 'C:\\Users\\Jane Doe\\\.t3'$/,
+      ).toBe('xcode-cli doctor "--base-dir" "C:\\X Code\\\u201C\u201CArchive\u201D\u201D"');
+      expect((yield* hostCommand("linux", { XCODEAPP_CLI_PATH: shim })).command).toMatch(
+        / doctor --base-dir 'C:\\Users\\Jane Doe\\\.xcode'$/,
       );
     }),
   );
@@ -210,7 +213,7 @@ it.layer(NodeServices.layer)("host CLI commands", (it) => {
             Effect.provideService(HostProcess.ExecutablePath, "/usr/bin/node"),
             Effect.provideService(HostProcess.Arguments, [
               "/usr/bin/node",
-              "/opt/t3/lib/node_modules/xcode-cli/dist/bin.mjs",
+              "/opt/xcode/lib/node_modules/xcode-cli/dist/bin.mjs",
             ]),
             Effect.provideService(HostProcess.IsExecutable, false),
             Effect.provideService(HostProcess.Platform, "linux"),
@@ -238,14 +241,14 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped();
-      const executable = path.join(root, ".t3/runtime/versions/1.0.0/xcode-cli");
+      const executable = path.join(root, ".xcode/runtime/versions/1.0.0/xcode-cli");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
       yield* fs.writeFileString(executable, "");
       for (const [relative, kind] of [
         ["npm/_npx/hash/node_modules/xcode-cli/dist/bin.mjs", "npx"],
         ["npm/_npx/hash/node_modules/xcode-cli/bin/xcode-cli.mjs", "npx"],
         ["pnpm/dlx/hash/node_modules/xcode-cli/dist/bin.mjs", "pnpm-dlx"],
-        [".bun/install/cache/t3/dist/bin.mjs", "bunx"],
+        [".bun/install/cache/xcode/dist/bin.mjs", "bunx"],
       ] as const) {
         const entry = path.join(root, relative);
         yield* fs.makeDirectory(path.dirname(entry), { recursive: true });
@@ -254,14 +257,14 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
           path.join(path.dirname(entry), "../package.json"),
           `{"name":"xcode-cli","version":"${packageJson.version}","bin":{"xcode-cli":"./bin/xcode-cli.mjs"}}`,
         );
-        const launchedBy = entry.endsWith("t3.mjs");
+        const launchedBy = entry.endsWith("xcode.mjs");
         const installation = yield* resolveServerInstallation.pipe(
           Effect.provideService(HostProcess.Arguments, [launchedBy ? executable : "node", entry]),
           Effect.provideService(HostProcess.ExecutablePath, executable),
           Effect.provideService(HostProcess.IsExecutable, launchedBy),
           Effect.provideService(
             HostProcess.Environment,
-            launchedBy ? { T3CODE_NPM_LAUNCHER_PATH: entry } : {},
+            launchedBy ? { XCODEAPP_NPM_LAUNCHER_PATH: entry } : {},
           ),
         );
         expect(installation).toEqual({ kind });
@@ -308,7 +311,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const prefix = path.join(root, "bunx-tools");
       const packageRoot = path.join(prefix, "lib/node_modules/xcode-cli");
       const launcher = path.join(packageRoot, "bin/xcode-cli.mjs");
-      const executable = path.join(root, ".t3/runtime/versions/1.0.0/xcode-cli");
+      const executable = path.join(root, ".xcode/runtime/versions/1.0.0/xcode-cli");
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
       yield* fs.makeDirectory(path.join(prefix, "bin"));
@@ -320,7 +323,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
         Effect.provideService(HostProcess.Arguments, [executable, executable]),
         Effect.provideService(HostProcess.IsExecutable, true),
         Effect.provideService(HostProcess.Platform, "linux"),
-        Effect.provideService(HostProcess.Environment, { T3CODE_NPM_LAUNCHER_PATH: launcher }),
+        Effect.provideService(HostProcess.Environment, { XCODEAPP_NPM_LAUNCHER_PATH: launcher }),
       );
       for (const [version, expected] of [
         ["0.0.1", null],
@@ -341,16 +344,16 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       const path = yield* Path.Path;
       const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       // The install script's launcher names ~/.xcode, which here links to a home elsewhere.
-      const executable = path.join(root, "data/t3/runtime/versions/1.0.0/xcode-cli");
+      const executable = path.join(root, "data/xcode/runtime/versions/1.0.0/xcode-cli");
       const launcher = path.join(root, "bin/xcode-cli");
-      const copy = path.join(root, "bin/t3-copy");
+      const copy = path.join(root, "bin/xcode-copy");
       yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
       yield* fs.writeFileString(executable, "", { mode: 0o755 });
       yield* fs.writeFileString(copy, "", { mode: 0o755 });
-      yield* fs.symlink(path.join(root, "data/t3"), path.join(root, ".t3"));
-      yield* fs.symlink(path.join(root, ".t3/runtime/versions/1.0.0/xcode-cli"), launcher);
-      // Earlier PATH entries hold a directory and a non-executable file named t3.
+      yield* fs.symlink(path.join(root, "data/xcode"), path.join(root, ".xcode"));
+      yield* fs.symlink(path.join(root, ".xcode/runtime/versions/1.0.0/xcode-cli"), launcher);
+      // Earlier PATH entries hold a directory and a non-executable file named xcode.
       yield* fs.makeDirectory(path.join(root, "shadow-dir/xcode-cli"), { recursive: true });
       yield* fs.makeDirectory(path.join(root, "shadow-file"));
       yield* fs.writeFileString(path.join(root, "shadow-file/xcode-cli"), "");
@@ -364,10 +367,10 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
           Effect.provideService(HostProcess.HomeDirectory, root),
           Effect.provideService(HostProcess.Platform, "linux"),
         );
-      const baseDir = path.join(root, ".t3");
+      const baseDir = path.join(root, ".xcode");
 
-      expect(yield* resolve("xcode-cli")).toEqual({ kind: "t3-launcher", launcher, baseDir });
-      expect(yield* resolve(launcher)).toEqual({ kind: "t3-launcher", launcher, baseDir });
+      expect(yield* resolve("xcode-cli")).toEqual({ kind: "xcode-launcher", launcher, baseDir });
+      expect(yield* resolve(launcher)).toEqual({ kind: "xcode-launcher", launcher, baseDir });
       expect(yield* resolve(executable)).toBeNull();
       expect(yield* resolve(copy)).toBeNull();
 
@@ -375,11 +378,11 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.remove(launcher);
       yield* fs.writeFileString(
         launcher,
-        posixLauncherScript(path.join(root, ".t3/runtime/versions/1.0.0/xcode-cli")),
+        posixLauncherScript(path.join(root, ".xcode/runtime/versions/1.0.0/xcode-cli")),
         { mode: 0o755 },
       );
       expect(yield* resolve(executable, path.join(root, "bin"))).toEqual({
-        kind: "t3-launcher",
+        kind: "xcode-launcher",
         launcher,
         baseDir,
       });
@@ -394,7 +397,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       for (const relative of [
         "project/node_modules/xcode-cli/dist/bin.mjs",
         "project/apps/server/dist/bin.mjs",
-        ".t3/runtime/0.0.45/xcode-cli",
+        ".xcode/runtime/0.0.45/xcode-cli",
         "missing/dist/bin.mjs",
       ]) {
         const entry = path.join(root, relative);

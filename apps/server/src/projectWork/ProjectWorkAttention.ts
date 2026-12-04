@@ -7,7 +7,7 @@ import {
   type ProjectWorkAttentionSummary,
   type ProjectWorkTaskId,
   ProjectTeamAvatar,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -326,7 +326,7 @@ const readProjectWorkActivity = Effect.fn("ProjectWorkAttention.readActivity")(f
       SUM(state = 'in-review') AS inReview,
       SUM(state = 'completed' AND completed_at >= ${weekAgo}) AS doneThisWeek,
       MAX(updated_at) AS lastChangedAt
-    FROM t3_workflow_v2_work_tasks
+    FROM xcode_workflow_v2_work_tasks
     WHERE ${sql.in("project_id", projectIds)}
     GROUP BY project_id
   `;
@@ -334,7 +334,7 @@ const readProjectWorkActivity = Effect.fn("ProjectWorkAttention.readActivity")(f
     SELECT project_id AS projectId, task_id AS taskId, title, state, updated_at AS updatedAt,
       json_extract(assignee_json, '$.id') AS assigneeId,
       json_extract(assignee_json, '$.displayName') AS assigneeName
-    FROM t3_workflow_v2_work_tasks
+    FROM xcode_workflow_v2_work_tasks
     WHERE ${sql.in("project_id", projectIds)} AND state IN ('in-progress','in-review')
     ORDER BY updated_at DESC, task_id
     LIMIT ${ACTIVE_LIMIT}
@@ -343,7 +343,7 @@ const readProjectWorkActivity = Effect.fn("ProjectWorkAttention.readActivity")(f
     SELECT project_id AS projectId, task_id AS taskId, title, state, updated_at AS updatedAt,
       json_extract(assignee_json, '$.id') AS assigneeId,
       json_extract(assignee_json, '$.displayName') AS assigneeName
-    FROM t3_workflow_v2_work_tasks
+    FROM xcode_workflow_v2_work_tasks
     WHERE ${sql.in("project_id", projectIds)}
       AND state NOT IN ('in-progress','in-review') AND updated_at >= ${weekAgo}
     ORDER BY updated_at DESC, task_id
@@ -351,7 +351,7 @@ const readProjectWorkActivity = Effect.fn("ProjectWorkAttention.readActivity")(f
   `;
   const bindings = yield* sql<ActivityBindingRow>`
     SELECT task_id AS taskId, json_extract(payload_json, '$.memberId') AS memberId
-    FROM t3_workflow_v2_team_records
+    FROM xcode_workflow_v2_team_records
     WHERE ${sql.in("project_id", projectIds)} AND kind = 'run-binding' AND task_id IS NOT NULL
       AND json_extract(payload_json, '$.status') IN ('reserved','running','stopping')
   `;
@@ -359,12 +359,12 @@ const readProjectWorkActivity = Effect.fn("ProjectWorkAttention.readActivity")(f
     SELECT record_id AS recordId, json_extract(payload_json, '$.name') AS name,
       json_extract(payload_json, '$.avatar') AS avatarJson,
       json_extract(payload_json, '$.roleRevisionId') AS roleRevisionId
-    FROM t3_workflow_v2_team_records
+    FROM xcode_workflow_v2_team_records
     WHERE ${sql.in("project_id", projectIds)} AND kind = 'member'
   `;
   const roles = yield* sql<ActivityRoleRow>`
     SELECT record_id AS recordId, json_extract(payload_json, '$.role') AS role
-    FROM t3_workflow_v2_team_records
+    FROM xcode_workflow_v2_team_records
     WHERE ${sql.in("project_id", projectIds)} AND kind = 'role-revision'
   `;
   return deriveProjectWorkActivity({ counts, active, recent, bindings, members, roles });
@@ -382,23 +382,23 @@ export const readProjectWorkAttention = Effect.fn("ProjectWorkAttention.read")(f
       spec_revision AS specRevision,
       json_extract(approval_json, '$.specRevision') AS approvedSpecRevision,
       failure_kind AS failureKind, updated_at AS updatedAt
-    FROM t3_workflow_v2_work_tasks
+    FROM xcode_workflow_v2_work_tasks
     WHERE ${sql.in("project_id", projectIds)}
       AND state IN ('in-review','blocked','failed','specified','draft','ready','in-progress')
   `;
   const attention = yield* sql<AttentionRow>`
     SELECT project_id AS projectId, task_id AS taskId, reason, detail
-    FROM t3_workflow_v2_work_attention
+    FROM xcode_workflow_v2_work_attention
     WHERE ${sql.in("project_id", projectIds)} AND resolved_at IS NULL
   `;
   const blockers = yield* sql<AttentionBlockerRow>`
     SELECT project_id AS projectId, blocker_id AS blockerId, task_id AS taskId, reason, resolver
-    FROM t3_workflow_v2_work_blockers
+    FROM xcode_workflow_v2_work_blockers
     WHERE ${sql.in("project_id", projectIds)} AND resolved_at IS NULL
   `;
   const decisions = yield* sql<AttentionDecisionRow>`
     SELECT project_id AS projectId, decision_id AS decisionId, title, updated_at AS updatedAt
-    FROM t3_workflow_v2_work_decisions
+    FROM xcode_workflow_v2_work_decisions
     WHERE ${sql.in("project_id", projectIds)} AND state = 'proposed'
   `;
   const records = yield* sql<AttentionRecordRow>`
@@ -408,7 +408,7 @@ export const readProjectWorkAttention = Effect.fn("ProjectWorkAttention.read")(f
       json_extract(payload_json, '$.body') AS body,
       json_extract(payload_json, '$.gate') AS gate,
       json_extract(payload_json, '$.updatedAt') AS updatedAt
-    FROM t3_workflow_v2_team_records
+    FROM xcode_workflow_v2_team_records
     WHERE ${sql.in("project_id", projectIds)}
       AND kind IN ('question','message','gate')
       AND json_extract(payload_json, '$.status') IN

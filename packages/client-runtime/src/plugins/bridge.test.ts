@@ -6,7 +6,7 @@ import {
   ThreadId,
   PluginRequestError,
   type PluginSubscriptionEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -25,7 +25,7 @@ const baseManifest = {
   name: "Echo",
   version: "1.0.0",
   hostApi: "1.0",
-  author: "T3",
+  author: "X Code",
   ui: {
     panels: [{ id: "main", title: "Echo", entry: "ui/main.html" }],
     commands: [{ id: "open", title: "Open Echo", opens: { panel: "main" } }],
@@ -137,7 +137,7 @@ function setup(
     bridge.receive({ jsonrpc: "2.0", id, method, params }, activated);
     return response;
   };
-  const initialize = () => request("t3/initialize", { apiVersion: "1.0" });
+  const initialize = () => request("xcode/initialize", { apiVersion: "1.0" });
   const notifications = (method: string) =>
     sent.filter((message) => message.method === method && message.id === undefined);
 
@@ -165,18 +165,18 @@ const errorOf = (response: Record<string, unknown>) =>
   response.error as { code: number; message: string; data?: { reason?: string } };
 
 describe("makePluginBridge", () => {
-  it("refuses requests before t3/initialize", async () => {
+  it("refuses requests before xcode/initialize", async () => {
     const { request } = setup();
-    const response = await request("t3/state.get");
+    const response = await request("xcode/state.get");
     expect(errorOf(response).code).toBe(-32002);
   });
 
   it("initialize accepts a 1.0 panel and reports the host's apiVersion and context", async () => {
     const { request, bridge, notifications, setTheme } = setup();
-    const refused = await request("t3/initialize", { apiVersion: "2.0" });
+    const refused = await request("xcode/initialize", { apiVersion: "2.0" });
     expect(errorOf(refused).data?.reason).toBe("incompatible-host-api");
 
-    const response = await request("t3/initialize", { apiVersion: "1.0" });
+    const response = await request("xcode/initialize", { apiVersion: "1.0" });
     expect(response.result).toEqual({
       apiVersion: `${PLUGIN_HOST_API.major}.${PLUGIN_HOST_API.minor}`,
       pluginId: "echo",
@@ -186,10 +186,10 @@ describe("makePluginBridge", () => {
     });
 
     bridge.updateHostContext();
-    expect(notifications("t3/hostContext.changed")).toHaveLength(0);
+    expect(notifications("xcode/hostContext.changed")).toHaveLength(0);
     setTheme("light");
     bridge.updateHostContext();
-    expect(notifications("t3/hostContext.changed").map((message) => message.params)).toEqual([
+    expect(notifications("xcode/hostContext.changed").map((message) => message.params)).toEqual([
       { hostContext: context("light") },
     ]);
   });
@@ -206,7 +206,7 @@ describe("makePluginBridge", () => {
     });
     await initialize();
 
-    const huge = await request("t3/backend.call", {
+    const huge = await request("xcode/backend.call", {
       operation: "ping",
       input: { text: "x".repeat(PLUGIN_LIMITS.maxMessageBytes) },
     });
@@ -214,9 +214,9 @@ describe("makePluginBridge", () => {
     expect(calls).toHaveLength(0);
 
     const pending = Array.from({ length: PLUGIN_LIMITS.maxPendingRequests }, () =>
-      request("t3/backend.call", { operation: "ping", input: {} }),
+      request("xcode/backend.call", { operation: "ping", input: {} }),
     );
-    const overflow = await request("t3/backend.call", { operation: "ping", input: {} });
+    const overflow = await request("xcode/backend.call", { operation: "ping", input: {} });
     expect(errorOf(overflow).message).toBe("Too many requests in flight.");
     expect(calls).toHaveLength(PLUGIN_LIMITS.maxPendingRequests);
 
@@ -236,7 +236,7 @@ describe("makePluginBridge", () => {
       },
     });
     await initialize();
-    const response = await request("t3/backend.call", { operation: "ping", input: {} });
+    const response = await request("xcode/backend.call", { operation: "ping", input: {} });
     expect(response.result).toBeUndefined();
     expect(errorOf(response).data?.reason).toBe("too-large");
   });
@@ -245,7 +245,7 @@ describe("makePluginBridge", () => {
     const { backend: _backend, ...clientOnly } = baseManifest;
     const { request, initialize } = setup({ manifest: clientOnly });
     await initialize();
-    const response = await request("t3/backend.call", { operation: "ping", input: {} });
+    const response = await request("xcode/backend.call", { operation: "ping", input: {} });
     expect(errorOf(response).data?.reason).toBe("unknown-operation");
   });
 
@@ -259,10 +259,10 @@ describe("makePluginBridge", () => {
       },
     });
     await initialize();
-    const undeclared = await request("t3/backend.call", { operation: "pong", input: {} });
+    const undeclared = await request("xcode/backend.call", { operation: "pong", input: {} });
     expect(errorOf(undeclared).data?.reason).toBe("unknown-operation");
 
-    const failed = await request("t3/backend.call", { operation: "ping", input: {} });
+    const failed = await request("xcode/backend.call", { operation: "ping", input: {} });
     expect(errorOf(failed)).toEqual({
       code: -32000,
       message: "This plugin was updated. Reload the panel.",
@@ -273,16 +273,16 @@ describe("makePluginBridge", () => {
   it("state.set rejects values whose JSON exceeds maxPayloadBytes", async () => {
     const { request, initialize } = setup();
     await initialize();
-    const response = await request("t3/state.set", {
+    const response = await request("xcode/state.set", {
       value: "x".repeat(PLUGIN_LIMITS.maxPayloadBytes),
     });
     expect(errorOf(response).data?.reason).toBe("too-large");
 
     for (const value of [new ArrayBuffer(20 * 1024 * 1024), new Map([["a", 1]]), new Set([1])]) {
-      const cloned = await request("t3/state.set", { value });
+      const cloned = await request("xcode/state.set", { value });
       expect(errorOf(cloned).code).toBe(-32600);
     }
-    expect((await request("t3/state.get")).result).toBeNull();
+    expect((await request("xcode/state.get")).result).toBeNull();
   });
 
   it("a host callback that throws synchronously answers with an error and frees its slot", async () => {
@@ -300,27 +300,27 @@ describe("makePluginBridge", () => {
     });
     await initialize();
     for (let call = 0; call <= PLUGIN_LIMITS.maxPendingRequests; call += 1) {
-      const response = await request("t3/backend.call", { operation: "ping", input: {} });
+      const response = await request("xcode/backend.call", { operation: "ping", input: {} });
       expect(errorOf(response).message).toBe("adapter exploded");
     }
 
-    const subscribed = await request("t3/backend.subscribe", { topic: "ticks", params: {} });
+    const subscribed = await request("xcode/backend.subscribe", { topic: "ticks", params: {} });
     expect(errorOf(subscribed).message).toBe("adapter exploded");
     bridge.hostReconnected();
-    expect(notifications("t3/backend.event")).toHaveLength(0);
+    expect(notifications("xcode/backend.event")).toHaveLength(0);
   });
 
   it("state.get returns the stored value with the version that wrote it", async () => {
     const { request, initialize, setStored } = setup();
     await initialize();
     setStored({ value: { tab: "requests" }, version: "0.9.0" });
-    expect((await request("t3/state.get")).result).toEqual({
+    expect((await request("xcode/state.get")).result).toEqual({
       value: { tab: "requests" },
       version: "0.9.0",
     });
 
-    expect((await request("t3/state.set", { value: { tab: "replay" } })).result).toEqual({});
-    expect((await request("t3/state.get")).result).toEqual({
+    expect((await request("xcode/state.set", { value: { tab: "replay" } })).result).toEqual({});
+    expect((await request("xcode/state.get")).result).toEqual({
       value: { tab: "replay" },
       version: "1.0.0",
     });
@@ -329,10 +329,10 @@ describe("makePluginBridge", () => {
   it("backend.event forwards snapshot revision and cursor unchanged", async () => {
     const { request, initialize, subscriptions, notifications } = setup();
     await initialize();
-    const undeclared = await request("t3/backend.subscribe", { topic: "other", params: {} });
+    const undeclared = await request("xcode/backend.subscribe", { topic: "other", params: {} });
     expect(errorOf(undeclared).data?.reason).toBe("unknown-operation");
 
-    const response = await request("t3/backend.subscribe", {
+    const response = await request("xcode/backend.subscribe", {
       topic: "ticks",
       params: { every: 1 },
     });
@@ -348,14 +348,14 @@ describe("makePluginBridge", () => {
       cursor: "c-3",
     };
     subscriptions[0]!.onEvent(snapshot);
-    expect(notifications("t3/backend.event").map((message) => message.params)).toEqual([
+    expect(notifications("xcode/backend.event").map((message) => message.params)).toEqual([
       { subscriptionId, event: snapshot },
     ]);
 
-    await request("t3/backend.unsubscribe", { subscriptionId });
+    await request("xcode/backend.unsubscribe", { subscriptionId });
     expect(subscriptions[0]!.unsubscribe).toHaveBeenCalledOnce();
     subscriptions[0]!.onEvent({ type: "batch", items: [], revision: "r-8" });
-    expect(notifications("t3/backend.event")).toHaveLength(1);
+    expect(notifications("xcode/backend.event")).toHaveLength(1);
   });
 
   it("chat.attach without user activation is refused", async () => {
@@ -363,14 +363,14 @@ describe("makePluginBridge", () => {
     await initialize();
     const attachment = { kind: "text", text: "hello", expectedChatTargetKey: "thread-1" };
 
-    const refused = await request("t3/chat.attach", attachment, false);
+    const refused = await request("xcode/chat.attach", attachment, false);
     expect(errorOf(refused)).toMatchObject({
       code: -32000,
       message: "Attaching was blocked. Wait a few seconds, then click or tap in the panel again.",
     });
     expect(attach).not.toHaveBeenCalled();
 
-    const accepted = await request("t3/chat.attach", attachment, true);
+    const accepted = await request("xcode/chat.attach", attachment, true);
     expect(accepted.result).toEqual({ outcome: "inserted" });
     expect(attach).toHaveBeenCalledWith(attachment, true);
   });
@@ -385,7 +385,7 @@ describe("makePluginBridge", () => {
     };
     const withoutReference = setup();
     await withoutReference.initialize();
-    const refused = await withoutReference.request("t3/chat.attach", reference, true);
+    const refused = await withoutReference.request("xcode/chat.attach", reference, true);
     expect(errorOf(refused).data?.reason).toBe("capability-denied");
     expect(withoutReference.attach).not.toHaveBeenCalled();
 
@@ -393,14 +393,14 @@ describe("makePluginBridge", () => {
       manifest: { ...baseManifest, capabilities: ["chat.attach", "chat.reference"] },
     });
     await withReference.initialize();
-    const accepted = await withReference.request("t3/chat.attach", reference, true);
+    const accepted = await withReference.request("xcode/chat.attach", reference, true);
     expect(accepted.result).toEqual({ outcome: "inserted" });
 
     for (const invalid of [
       { ...reference, label: "x".repeat(201) },
       { ...reference, locator: { " ": "42" } },
     ]) {
-      const response = await withReference.request("t3/chat.attach", invalid, true);
+      const response = await withReference.request("xcode/chat.attach", invalid, true);
       expect(errorOf(response).code).toBe(-32602);
     }
     expect(withReference.attach).toHaveBeenCalledOnce();
@@ -409,12 +409,12 @@ describe("makePluginBridge", () => {
   it("a closed event and dispose each cancel the host subscription once", async () => {
     const { request, initialize, subscriptions, bridge, sent, notifications } = setup();
     await initialize();
-    await request("t3/backend.subscribe", { topic: "ticks", params: {} });
-    await request("t3/backend.subscribe", { topic: "ticks", params: { fast: true } });
+    await request("xcode/backend.subscribe", { topic: "ticks", params: {} });
+    await request("xcode/backend.subscribe", { topic: "ticks", params: { fast: true } });
 
     subscriptions[0]!.onEvent({ type: "closed", reason: "worker-failed" });
     expect(subscriptions[0]!.unsubscribe).toHaveBeenCalledOnce();
-    expect(notifications("t3/backend.event")).toHaveLength(1);
+    expect(notifications("xcode/backend.event")).toHaveLength(1);
 
     bridge.dispose();
     expect(subscriptions.map((subscription) => subscription.unsubscribe.mock.calls.length)).toEqual(
@@ -428,11 +428,11 @@ describe("makePluginBridge", () => {
   it("hostReconnected re-subscribes live subscriptions and forwards a resync event first", async () => {
     const { request, initialize, subscriptions, bridge, notifications } = setup();
     await initialize();
-    const response = await request("t3/backend.subscribe", { topic: "ticks", params: { a: 1 } });
+    const response = await request("xcode/backend.subscribe", { topic: "ticks", params: { a: 1 } });
     const { subscriptionId } = response.result as { subscriptionId: string };
 
     bridge.hostReconnected();
-    expect(notifications("t3/backend.event").map((message) => message.params)).toEqual([
+    expect(notifications("xcode/backend.event").map((message) => message.params)).toEqual([
       { subscriptionId, event: { type: "resync" } },
     ]);
     expect(subscriptions[0]!.unsubscribe).toHaveBeenCalledOnce();
@@ -449,7 +449,7 @@ describe("makePluginBridge", () => {
       cursor: null,
     };
     subscriptions[1]!.onEvent(fresh);
-    expect(notifications("t3/backend.event").map((message) => message.params)).toEqual([
+    expect(notifications("xcode/backend.event").map((message) => message.params)).toEqual([
       { subscriptionId, event: { type: "resync" } },
       { subscriptionId, event: fresh },
     ]);
@@ -459,7 +459,7 @@ describe("makePluginBridge", () => {
     {
       name: "file.save.begin without the capability",
       capabilities: ["chat.attach"],
-      method: "t3/file.save.begin",
+      method: "xcode/file.save.begin",
       params: { name: "a.har", mimeType: "application/json", size: 2 },
       activated: true,
       reason: "capability-denied",
@@ -467,7 +467,7 @@ describe("makePluginBridge", () => {
     {
       name: "file.save.begin without activation",
       capabilities: ["file.save"],
-      method: "t3/file.save.begin",
+      method: "xcode/file.save.begin",
       params: { name: "a.har", mimeType: "application/json", size: 2 },
       activated: false,
       message: "Saving was blocked. Wait a few seconds, then click or tap in the panel again.",
@@ -475,7 +475,7 @@ describe("makePluginBridge", () => {
     {
       name: "file.save.begin over maxSaveBytes",
       capabilities: ["file.save"],
-      method: "t3/file.save.begin",
+      method: "xcode/file.save.begin",
       params: { name: "a.har", mimeType: "application/json", size: PLUGIN_LIMITS.maxSaveBytes + 1 },
       activated: true,
       reason: "too-large",
@@ -483,7 +483,7 @@ describe("makePluginBridge", () => {
     {
       name: "clipboard.write without the capability",
       capabilities: ["file.save"],
-      method: "t3/clipboard.write",
+      method: "xcode/clipboard.write",
       params: { text: "hi" },
       activated: true,
       reason: "capability-denied",
@@ -491,7 +491,7 @@ describe("makePluginBridge", () => {
     {
       name: "clipboard.write without activation",
       capabilities: ["clipboard.write"],
-      method: "t3/clipboard.write",
+      method: "xcode/clipboard.write",
       params: { text: "hi" },
       activated: false,
       message: "Copying was blocked. Wait a few seconds, then click or tap in the panel again.",
@@ -499,7 +499,7 @@ describe("makePluginBridge", () => {
     {
       name: "file.pick without the capability",
       capabilities: ["file.save"],
-      method: "t3/file.pick",
+      method: "xcode/file.pick",
       params: {},
       activated: true,
       reason: "capability-denied",
@@ -507,7 +507,7 @@ describe("makePluginBridge", () => {
     {
       name: "file.pick without activation",
       capabilities: ["file.pick"],
-      method: "t3/file.pick",
+      method: "xcode/file.pick",
       params: {},
       activated: false,
       message:
@@ -516,7 +516,7 @@ describe("makePluginBridge", () => {
     {
       name: "clipboard.write over maxPayloadBytes",
       capabilities: ["clipboard.write"],
-      method: "t3/clipboard.write",
+      method: "xcode/clipboard.write",
       params: { text: "é".repeat(PLUGIN_LIMITS.maxPayloadBytes / 2 + 1) },
       activated: true,
       reason: "too-large",
@@ -541,14 +541,14 @@ describe("makePluginBridge", () => {
     await initialize();
     const begin = async (size: number | undefined, name = "../exports/a.har") => {
       const response = await request(
-        "t3/file.save.begin",
+        "xcode/file.save.begin",
         { name, mimeType: "application/json", ...(size === undefined ? {} : { size }) },
         true,
       );
       return (response.result as { saveId: string }).saveId;
     };
     const append = (saveId: string, text: string) =>
-      request("t3/file.save.append", { saveId, base64: btoa(text) });
+      request("xcode/file.save.append", { saveId, base64: btoa(text) });
 
     const abandoned = await begin(3);
     await append(abandoned, "ab");
@@ -556,24 +556,24 @@ describe("makePluginBridge", () => {
     expect(errorOf(await append(abandoned, "c")).code).toBe(-32602);
     expect((await append(overrun, "ab")).result).toEqual({});
     expect(errorOf(await append(overrun, "cd")).code).toBe(-32602);
-    expect(errorOf(await request("t3/file.save.commit", { saveId: overrun })).code).toBe(-32602);
+    expect(errorOf(await request("xcode/file.save.commit", { saveId: overrun })).code).toBe(-32602);
 
     const short = await begin(3);
     await append(short, "ab");
-    expect(errorOf(await request("t3/file.save.commit", { saveId: short })).message).toBe(
+    expect(errorOf(await request("xcode/file.save.commit", { saveId: short })).message).toBe(
       "The file is 2 bytes, not 3.",
     );
 
     const aborted = await begin(3);
     await append(aborted, "ab");
-    expect((await request("t3/file.save.abort", { saveId: aborted })).result).toEqual({});
+    expect((await request("xcode/file.save.abort", { saveId: aborted })).result).toEqual({});
     expect(errorOf(await append(aborted, "c")).code).toBe(-32602);
     expect(saveFile).not.toHaveBeenCalled();
 
     const saved = await begin(5);
     await append(saved, "he");
     await append(saved, "llo");
-    expect((await request("t3/file.save.commit", { saveId: saved })).result).toEqual({
+    expect((await request("xcode/file.save.commit", { saveId: saved })).result).toEqual({
       outcome: "saved",
     });
     expect(saveFile).toHaveBeenCalledOnce();
@@ -588,7 +588,7 @@ describe("makePluginBridge", () => {
 
     const unsized = await begin(undefined);
     await append(unsized, "hi");
-    expect((await request("t3/file.save.commit", { saveId: unsized })).result).toEqual({
+    expect((await request("xcode/file.save.commit", { saveId: unsized })).result).toEqual({
       outcome: "saved",
     });
 
@@ -596,10 +596,12 @@ describe("makePluginBridge", () => {
     const fullChunk = btoa("x".repeat(PLUGIN_LIMITS.maxBodyChunkBytes));
     const chunks = PLUGIN_LIMITS.maxSaveBytes / PLUGIN_LIMITS.maxBodyChunkBytes;
     for (let index = 0; index < chunks; index += 1) {
-      await request("t3/file.save.append", { saveId: tooLarge, base64: fullChunk });
+      await request("xcode/file.save.append", { saveId: tooLarge, base64: fullChunk });
     }
     expect(errorOf(await append(tooLarge, "x")).data?.reason).toBe("too-large");
-    expect(errorOf(await request("t3/file.save.commit", { saveId: tooLarge })).code).toBe(-32602);
+    expect(errorOf(await request("xcode/file.save.commit", { saveId: tooLarge })).code).toBe(
+      -32602,
+    );
     expect(saveFile).toHaveBeenCalledTimes(2);
   });
 
@@ -618,9 +620,9 @@ describe("makePluginBridge", () => {
       manifest: { ...baseManifest, capabilities: ["file.save"] },
     });
     await initialize();
-    const begun = await request("t3/file.save.begin", { name, mimeType: "" }, true);
+    const begun = await request("xcode/file.save.begin", { name, mimeType: "" }, true);
     const saveId = (begun.result as { saveId: string }).saveId;
-    await request("t3/file.save.commit", { saveId });
+    await request("xcode/file.save.commit", { saveId });
     expect(saveFile.mock.calls[0]![0].name).toBe(expected);
   });
 
@@ -629,7 +631,9 @@ describe("makePluginBridge", () => {
       manifest: { ...baseManifest, capabilities: ["clipboard.write"] },
     });
     await initialize();
-    expect((await request("t3/clipboard.write", { text: "Cookie: a=1" }, true)).result).toEqual({});
+    expect((await request("xcode/clipboard.write", { text: "Cookie: a=1" }, true)).result).toEqual(
+      {},
+    );
     expect(writeClipboard).toHaveBeenCalledWith("Cookie: a=1");
   });
 
@@ -638,11 +642,11 @@ describe("makePluginBridge", () => {
       manifest: { ...baseManifest, capabilities: ["file.pick"] },
     });
     await initialize();
-    expect((await request("t3/file.pick", {}, true)).result).toEqual({
+    expect((await request("xcode/file.pick", {}, true)).result).toEqual({
       path: "/home/user/captures/session.mitm",
     });
     pickFile.mockResolvedValueOnce(null);
-    expect((await request("t3/file.pick", {}, true)).result).toEqual({ path: null });
+    expect((await request("xcode/file.pick", {}, true)).result).toEqual({ path: null });
   });
 
   it("chat.targets.list passes the query and caps each list at maxChatTargets", async () => {
@@ -669,7 +673,7 @@ describe("makePluginBridge", () => {
       },
     });
     await initialize();
-    const listed = (await request("t3/chat.targets.list", { query: "api" })).result as {
+    const listed = (await request("xcode/chat.targets.list", { query: "api" })).result as {
       threads: ReadonlyArray<unknown>;
       projects: ReadonlyArray<unknown>;
     };
@@ -677,9 +681,9 @@ describe("makePluginBridge", () => {
       PLUGIN_LIMITS.maxChatTargets,
       PLUGIN_LIMITS.maxChatTargets,
     ]);
-    await request("t3/chat.targets.list");
+    await request("xcode/chat.targets.list");
     expect(queries).toEqual(["api", ""]);
-    const tooLong = await request("t3/chat.targets.list", { query: "x".repeat(257) });
+    const tooLong = await request("xcode/chat.targets.list", { query: "x".repeat(257) });
     expect(errorOf(tooLong).code).toBe(-32602);
   });
 
@@ -690,7 +694,9 @@ describe("makePluginBridge", () => {
       overrides: { chatTargets },
     });
     await initialize();
-    expect(errorOf(await request("t3/chat.targets.list")).data?.reason).toBe("capability-denied");
+    expect(errorOf(await request("xcode/chat.targets.list")).data?.reason).toBe(
+      "capability-denied",
+    );
     expect(chatTargets).not.toHaveBeenCalled();
   });
 });
@@ -718,7 +724,7 @@ describe("selectPluginChatTargets", () => {
       threads: [
         thread("t1", "Fix login", "2026-01-01"),
         thread("t2", "Proxy setup", "2026-01-03"),
-        thread("t3", "Deleted", "2026-01-04", { deletedAt: "2026-01-05" }),
+        thread("xcode", "Deleted", "2026-01-04", { deletedAt: "2026-01-05" }),
         thread("t4", "Other env", "2026-01-04", { environmentId: "env-2" }),
         thread("t5", "Archived thread", "2026-01-04", { archivedAt: "2026-01-05" }),
         thread("t6", "In archived project", "2026-01-04", { projectId: ProjectId.make("p2") }),

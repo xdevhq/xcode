@@ -1,4 +1,4 @@
-import { projectWorkPayloadFingerprint } from "@t3tools/contracts";
+import { projectWorkPayloadFingerprint } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import type {
   ProjectTeamRecord,
@@ -18,7 +18,7 @@ import type {
   ProjectWorkAttribution,
   ProjectWorkActor,
   ProjectWorkResultInvalidation,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 const ProjectWorkPolicyFailureCode = Schema.Literals([
   "unknown-task",

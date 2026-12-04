@@ -1,4 +1,4 @@
-import { EnvironmentId, type ServerSelfUpdateCapability } from "@t3tools/contracts";
+import { EnvironmentId, type ServerSelfUpdateCapability } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -282,7 +282,7 @@ describe("describeUpdateEverything", () => {
       ],
       skipped: [
         { environmentId: id("manual"), label: "alvin", reason: "needs a manual update" },
-        { environmentId: id("offline"), label: "TheoRoom", reason: "not connected" },
+        { environmentId: id("offline"), label: "RileyRoom", reason: "not connected" },
       ],
     });
 
@@ -293,7 +293,7 @@ describe("describeUpdateEverything", () => {
       ["Mainbook WSL", "this-app", null, []],
       ["bb-1", "server", null, ["Codex", "Claude"]],
       ["alvin", null, "needs a manual update", ["Claude"]],
-      ["TheoRoom", null, "not connected", []],
+      ["RileyRoom", null, "not connected", []],
     ]);
   });
 });

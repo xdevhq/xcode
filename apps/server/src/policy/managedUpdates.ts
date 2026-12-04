@@ -1,4 +1,4 @@
-import { managedUpdatesMessage, type ManagedPolicyDocument } from "@t3tools/contracts";
+import { managedUpdatesMessage, type ManagedPolicyDocument } from "@xcode/contracts";
 
 /**
  * The update mirror the policy sends updates to, or `undefined` for the public releases. It wins

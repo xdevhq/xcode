@@ -4,33 +4,33 @@ A signed build is an iOS or Android binary with its owner's Apple team, Firebase
 
 ## Inputs
 
-| Variable                              | Effect                                                                                                        |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `T3CODE_IOS_TEAM_ID`                  | Apple team that signs the app and its widget extension. Must be push-enabled (a paid Apple Developer team).   |
-| `T3CODE_IOS_BUNDLE_ID`                | App bundle ID. The widget extension and App Group derive from it (`<id>.widgets`, `group.<id>`).              |
-| `T3CODE_IOS_APS_ENVIRONMENT`          | `development` or `production` for the `aps-environment` entitlement. Defaults to the variant's mode.          |
-| `T3CODE_ANDROID_APPLICATION_ID`       | Android package name.                                                                                         |
-| `T3CODE_ANDROID_GOOGLE_SERVICES_FILE` | Absolute path to the owner's `google-services.json`.                                                          |
-| `T3CODE_ANDROID_FIREBASE_PROJECT_ID`  | Optional guard. Config fails unless the Google services file has this `project_id` and registers the package. |
-| `T3CODE_MOBILE_UPDATES_URL`           | Optional `https://` update manifest URL that the owner controls. OTA updates stay off without it.             |
-| `T3CODE_EXPO_OWNER`                   | Optional Expo account that owns the EAS project.                                                              |
-| `T3CODE_EAS_PROJECT_ID`               | Optional EAS project ID, needed for EAS builds and submissions.                                               |
-| `EXPO_PUBLIC_OTLP_TRACES_URL`         | Optional OTLP traces endpoint. Mobile tracing stays off without it.                                           |
+| Variable                                | Effect                                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `XCODEAPP_IOS_TEAM_ID`                  | Apple team that signs the app and its widget extension. Must be push-enabled (a paid Apple Developer team).   |
+| `XCODEAPP_IOS_BUNDLE_ID`                | App bundle ID. The widget extension and App Group derive from it (`<id>.widgets`, `group.<id>`).              |
+| `XCODEAPP_IOS_APS_ENVIRONMENT`          | `development` or `production` for the `aps-environment` entitlement. Defaults to the variant's mode.          |
+| `XCODEAPP_ANDROID_APPLICATION_ID`       | Android package name.                                                                                         |
+| `XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE` | Absolute path to the owner's `google-services.json`.                                                          |
+| `XCODEAPP_ANDROID_FIREBASE_PROJECT_ID`  | Optional guard. Config fails unless the Google services file has this `project_id` and registers the package. |
+| `XCODEAPP_MOBILE_UPDATES_URL`           | Optional `https://` update manifest URL that the owner controls. OTA updates stay off without it.             |
+| `XCODEAPP_EXPO_OWNER`                   | Optional Expo account that owns the EAS project.                                                              |
+| `XCODEAPP_EAS_PROJECT_ID`               | Optional EAS project ID, needed for EAS builds and submissions.                                               |
+| `EXPO_PUBLIC_OTLP_TRACES_URL`           | Optional OTLP traces endpoint. Mobile tracing stays off without it.                                           |
 
 The APNs topic is the bundle ID, and the relay must send to the APNs host that matches the chosen `aps-environment`. Provider credentials (the APNs key and the FCM service account) belong on the relay only.
 
-The Personal Team build (`T3CODE_IOS_PERSONAL_TEAM=1`, see the [mobile README](../../apps/mobile/README.md)) keeps its reduced capabilities: no widget or share extension, no `aps-environment`, no Sign in with Apple. It rejects the team, bundle ID and APNs inputs above.
+The Personal Team build (`XCODEAPP_IOS_PERSONAL_TEAM=1`, see the [mobile README](../../apps/mobile/README.md)) keeps its reduced capabilities: no widget or share extension, no `aps-environment`, no Sign in with Apple. It rejects the team, bundle ID and APNs inputs above.
 
 Example, from `apps/mobile`:
 
 ```sh
 APP_VARIANT=production \
-T3CODE_IOS_TEAM_ID=ABCDE12345 \
-T3CODE_IOS_BUNDLE_ID=com.example.t3code \
-T3CODE_IOS_APS_ENVIRONMENT=production \
-T3CODE_ANDROID_APPLICATION_ID=com.example.t3code \
-T3CODE_ANDROID_GOOGLE_SERVICES_FILE=/abs/path/google-services.json \
-T3CODE_ANDROID_FIREBASE_PROJECT_ID=example-push \
+XCODEAPP_IOS_TEAM_ID=ABCDE12345 \
+XCODEAPP_IOS_BUNDLE_ID=com.example.xcode \
+XCODEAPP_IOS_APS_ENVIRONMENT=production \
+XCODEAPP_ANDROID_APPLICATION_ID=com.example.xcode \
+XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE=/abs/path/google-services.json \
+XCODEAPP_ANDROID_FIREBASE_PROJECT_ID=example-push \
 vp run ios:release
 ```
 
@@ -47,11 +47,11 @@ The relay sends push only when it has a push manifest. Without one, devices stil
     "teamId": "ABCDE12345",
     "keyId": "KEY1234567",
     "keyPath": "AuthKey_KEY1234567.p8",
-    "bundleIds": ["com.example.t3code"]
+    "bundleIds": ["com.example.xcode"]
   },
   "fcm": {
     "serviceAccountPath": "firebase-service-account.json",
-    "appIds": ["com.example.t3code"]
+    "appIds": ["com.example.xcode"]
   }
 }
 ```
@@ -60,7 +60,7 @@ The relay sends push only when it has a push manifest. Without one, devices stil
 - `fcm`: the Firebase service account JSON key for the project in the build's `google-services.json`, and every Android package the relay may send to.
 - Either section can be omitted. Relative paths resolve from the manifest's directory. The relay refuses sends to a bundle ID or package the manifest does not list.
 
-Pass the manifest with `xcode-cli relay serve --push-config <path>` for a standalone relay, or set `T3CODE_RELAY_PUSH_CONFIG=<path>` for the relay embedded in a T3 server started with `--relay`. Restart the relay after changing it. Include the manifest and its key files in relay backups.
+Pass the manifest with `xcode-cli relay serve --push-config <path>` for a standalone relay, or set `XCODEAPP_RELAY_PUSH_CONFIG=<path>` for the relay embedded in an X Code server started with `--relay`. Restart the relay after changing it. Include the manifest and its key files in relay backups.
 
 ## Reaching the relay from devices
 
@@ -113,7 +113,7 @@ Simulated sends never satisfy these checks. Use a bundled release build, not a d
 
 ### AC-5c: push-enabled iPhone
 
-Needs a build signed with `T3CODE_IOS_TEAM_ID`. Until one exists, this check and its entitlement inspection stay pending.
+Needs a build signed with `XCODEAPP_IOS_TEAM_ID`. Until one exists, this check and its entitlement inspection stay pending.
 
 1. Inspect the artifact as above. The relay's APNs topic and host must match the bundle ID and `aps-environment`.
 2. Enable alerts and Live Activities, then lock the phone. Run a real agent turn in one environment. A real APNs alert arrives for approval, input, completion and failure as configured.

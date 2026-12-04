@@ -3,9 +3,9 @@ import type {
   ServerConfig,
   ServerInstallation,
   ServerSelfUpdateCapability,
-} from "@t3tools/contracts";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+} from "@xcode/contracts";
+import type { ServerUpdateState } from "@xcode/client-runtime/state/server";
+import { compareSemverVersions, parseSemver } from "@xcode/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 
@@ -19,7 +19,7 @@ export interface VersionMismatch {
   readonly hint: string;
 }
 
-const VERSION_MISMATCH_DISMISSALS_STORAGE_KEY = "t3code:version-mismatch-dismissals:v1";
+const VERSION_MISMATCH_DISMISSALS_STORAGE_KEY = "xcode:version-mismatch-dismissals:v1";
 
 const dismissedServerUpdateFailures = new WeakSet<ServerUpdateState>();
 
@@ -99,9 +99,9 @@ export function manualServerUpdateCommand(
   targetVersion: string,
   installation?: ServerInstallation,
 ): string {
-  if (installation?.kind === "t3-launcher") {
+  if (installation?.kind === "xcode-launcher") {
     const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-    // An inherited T3CODE_HOME would otherwise send the update to a home the launcher is not in.
+    // An inherited XCODEAPP_HOME would otherwise send the update to a home the launcher is not in.
     return `${quote(installation.launcher)} update --base-dir ${quote(installation.baseDir)} ${targetVersion}`;
   }
   return `xcode-cli update ${targetVersion}`;

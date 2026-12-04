@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/external-notifications",
+  "name": "@xcode/external-notifications",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
+    "@xcode/contracts": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

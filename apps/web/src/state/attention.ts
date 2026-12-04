@@ -1,8 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type AttentionEntry, workAttentionFor } from "@t3tools/client-runtime/state/attention";
-import type { WorkHome } from "@t3tools/client-runtime/state/work-home";
-import { createWorkAttentionAtoms } from "@t3tools/client-runtime/state/work-attention";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { type AttentionEntry, workAttentionFor } from "@xcode/client-runtime/state/attention";
+import type { WorkHome } from "@xcode/client-runtime/state/work-home";
+import { createWorkAttentionAtoms } from "@xcode/client-runtime/state/work-attention";
+import type { EnvironmentId, ProjectId } from "@xcode/contracts";
 
 import { environmentSummaries } from "./presentation";
 import { environmentProjects } from "./projects";

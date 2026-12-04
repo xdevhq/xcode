@@ -3,8 +3,8 @@ import {
   ThreadHistoryRpcError,
   type EnvironmentId,
   type ThreadId,
-} from "@t3tools/contracts";
-import type * as History from "@t3tools/contracts";
+} from "@xcode/contracts";
+import type * as History from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

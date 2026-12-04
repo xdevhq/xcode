@@ -3,7 +3,7 @@ import type {
   SkillCatalogListInput,
   SkillCatalogListResult,
   SkillCatalogSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 const EMPTY_SCOPE = "-";
 

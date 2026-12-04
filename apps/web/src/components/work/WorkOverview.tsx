@@ -2,8 +2,8 @@ import {
   asProjectTeamRecord,
   asProjectWorkBriefing,
   type ProjectWorkScope,
-} from "@t3tools/client-runtime/project-work";
-import { ProjectWorkAttentionRead, type ProjectWorkTaskId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-work";
+import { ProjectWorkAttentionRead, type ProjectWorkTaskId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { useState } from "react";
 
@@ -19,7 +19,7 @@ import { WorkTeamRail } from "./WorkTeamRoster";
 import { useWorkRead } from "./useWorkRead";
 import { useWorkPage } from "./useWorkRecords";
 import type { WorkWriter } from "./useWorkWriter";
-import { pageWindow } from "@t3tools/client-runtime/project-work-logic";
+import { pageWindow } from "@xcode/client-runtime/project-work-logic";
 import { isMissionRecord, type WorkMissionRecord } from "./workModel";
 
 const isAttention = Schema.is(ProjectWorkAttentionRead);

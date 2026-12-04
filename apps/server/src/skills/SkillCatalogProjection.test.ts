@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { SkillCatalogListResult } from "@t3tools/contracts";
+import { SkillCatalogListResult } from "@xcode/contracts";
 import type {
   ManagedSkillId,
   ManagedSkillKey,
   ProviderInstanceId,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import type { SkillCatalogSnapshot } from "./SkillCatalogIndex.ts";
 import { projectSkillCatalog } from "./SkillCatalogProjection.ts";

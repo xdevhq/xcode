@@ -5,8 +5,8 @@ import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
+import { writeFileStringAtomically } from "@xcode/shared/atomicWrite";
+import { hashTelemetryId } from "@xcode/shared/telemetryId";
 import * as ServerConfig from "../config.ts";
 
 /** Who an install belongs to: `device` is a client device that connected. */

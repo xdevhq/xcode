@@ -1,4 +1,4 @@
-import type { EnvironmentId, MemoryOwner } from "@t3tools/contracts";
+import type { EnvironmentId, MemoryOwner } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
@@ -18,7 +18,7 @@ export const makeAssistantMemoryRecipientMetadata = Effect.gen(function* () {
       const retained = (yield* sql<{
         revision: number;
         deleted: number;
-      }>`SELECT revision,deleted FROM t3_workflow_v2_memory_owners WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)}`)[0];
+      }>`SELECT revision,deleted FROM xcode_workflow_v2_memory_owners WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)}`)[0];
       if (retained?.deleted === 1) return yield* new ProjectMemoryError({ reason: "stale" });
       if (input.owner.kind === "assistant") {
         const record = yield* repository.get({

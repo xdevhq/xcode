@@ -3,8 +3,8 @@ import {
   AGENT_AVATAR_TONES,
   generateAgentAvatar,
   switchAgentAvatarMode,
-} from "@t3tools/client-runtime/project-work";
-import type { ProjectIconColor, ProjectTeamAvatar } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-work";
+import type { ProjectIconColor, ProjectTeamAvatar } from "@xcode/contracts";
 import { CheckIcon, PlayIcon, ShuffleIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";

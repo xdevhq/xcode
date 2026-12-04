@@ -1,12 +1,12 @@
 import {
   prepareProjectWorkRecoveredDelivery,
   projectWorkScopeKey,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import type {
   ProjectTeamIntegrationSourceRef,
   ProjectWorkDeliveryRequest,
   ProjectWorkDeliveryResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 
 import { Badge } from "../ui/badge";
@@ -39,7 +39,7 @@ import {
   type WorkDeliverySource,
   type WorkDeliveryTrack,
   type WorkRecoveryItem,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { guidedFields, newCommandId, type WorkTaskSurface } from "./workTaskSurface";
 
 /**

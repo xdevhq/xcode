@@ -1,4 +1,4 @@
-import { McpDefinitionId, McpServerId, ProviderInstanceId } from "@t3tools/contracts";
+import { McpDefinitionId, McpServerId, ProviderInstanceId } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import {
@@ -6,7 +6,7 @@ import {
   McpCatalogProviderLimitExceededError,
   type McpCatalogDefinition,
   type McpCatalogOverride,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   resolveProjectCatalog,
   resolveSessionCatalog,

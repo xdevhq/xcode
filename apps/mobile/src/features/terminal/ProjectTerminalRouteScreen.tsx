@@ -1,6 +1,6 @@
-import { runAtomCommand, type AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand, type AtomCommandResult } from "@xcode/client-runtime/state/runtime";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import {
   applyProjectTerminalAttachEvent,
   describeProjectTerminalFailure,
@@ -10,12 +10,12 @@ import {
   isProjectTerminalViewLive,
   projectTerminalStatusLabel,
   type ProjectTerminalViewState,
-} from "@t3tools/client-runtime/project-terminal-view";
+} from "@xcode/client-runtime/project-terminal-view";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId, ProjectId, type ProjectTerminalDockSummary } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/runtime";
+import { EnvironmentId, ProjectId, type ProjectTerminalDockSummary } from "@xcode/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -148,7 +148,7 @@ function ProjectTerminalPane({
     setStreamError,
   );
   // A reconnect marker means this reader missed output; reattaching yields a fresh snapshot.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A reconnect marker reattaches the external terminal stream.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- A reconnect marker reattaches the external terminal stream.
   useEffect(() => {
     if (state.phase === "reconnecting") registry.refresh(attachAtom);
   }, [state.phase, attachAtom, registry]);

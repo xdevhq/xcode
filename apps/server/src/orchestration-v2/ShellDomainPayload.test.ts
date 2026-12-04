@@ -11,7 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -280,21 +280,21 @@ const populateAndRead = Effect.fn("ShellDomainPayloadTest.populateAndRead")(func
     100,
   );
   assert.equal(
-    (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_assistants WHERE provisioning_state='ready'`)[0]
+    (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_assistants WHERE provisioning_state='ready'`)[0]
       ?.n,
     OWNER_COUNT,
   );
   assert.equal(
-    (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_work_tasks`)[0]?.n,
+    (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_work_tasks`)[0]?.n,
     OWNER_COUNT + 1,
   );
   assert.equal(
-    (yield* sql`SELECT body FROM t3_workflow_v2_work_comments WHERE comment_id='WORK_DETAIL-0'`)[0]
+    (yield* sql`SELECT body FROM xcode_workflow_v2_work_comments WHERE comment_id='WORK_DETAIL-0'`)[0]
       ?.body,
     "PRIVATE_WORK_DETAIL ".repeat(repetitions),
   );
   assert.equal(
-    (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_sources WHERE status='current' AND owner_kind='project'`)[0]
+    (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_sources WHERE status='current' AND owner_kind='project'`)[0]
       ?.n,
     OWNER_COUNT,
   );

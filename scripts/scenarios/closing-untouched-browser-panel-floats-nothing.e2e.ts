@@ -1,14 +1,14 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./xcode.ts";
 
 test(
   "Closing the right panel on a Browser tab that never navigated floats nothing",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo");
-    const thread = await t3.thread({ project, title: "Untouched browser", messages: ["first"] });
-    await t3.open(thread);
+  async ({ xcode, app, browser, screen }) => {
+    const project = await xcode.project("demo");
+    const thread = await xcode.thread({ project, title: "Untouched browser", messages: ["first"] });
+    await xcode.open(thread);
 
     await screen.getByRole("button", "Toggle right panel").tap();
     await screen.getByRole("button", "Browser B").tap();

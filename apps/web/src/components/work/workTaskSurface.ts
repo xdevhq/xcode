@@ -2,12 +2,12 @@ import {
   projectWorkSelectionIsCurrent,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   CommandId,
   type ProjectTeamRecordRead,
   type ProjectWorkTaskContext,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 
 import { randomUUID } from "../../lib/utils";

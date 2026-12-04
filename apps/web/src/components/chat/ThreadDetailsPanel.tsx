@@ -1,4 +1,4 @@
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { ThreadStructure } from "@xcode/client-runtime/state/models";
 import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
@@ -8,11 +8,11 @@ import type {
   ServerProvider,
   ThreadId,
   UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { formatDiffCount } from "@xcode/client-runtime/diff-count";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
+import { isScratchProject } from "@xcode/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { type EnvMode } from "../BranchToolbar.logic";

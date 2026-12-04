@@ -54,8 +54,8 @@ describe("PreviewAutomationStatus", () => {
 
 describe("PreviewAutomationUploadInput", () => {
   it("keeps trailing whitespace in upload paths", () => {
-    expect(decodeUploadInput({ paths: ["/tmp/t3-upload/report.txt "] }).paths).toEqual([
-      "/tmp/t3-upload/report.txt ",
+    expect(decodeUploadInput({ paths: ["/tmp/xcode-upload/report.txt "] }).paths).toEqual([
+      "/tmp/xcode-upload/report.txt ",
     ]);
     expect(() => decodeUploadInput({ paths: [""] })).toThrow();
   });

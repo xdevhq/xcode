@@ -1,9 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The HTTPS edge reads its own SQLite authority outside the T3 runtime.
+// @effect-diagnostics nodeBuiltinImport:off -- The HTTPS edge reads its own SQLite authority outside the X Code runtime.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeURL from "node:url";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 export type RelayOriginAdmission =
   | { readonly status: "unknown" }

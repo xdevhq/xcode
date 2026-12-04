@@ -16,7 +16,7 @@ A managed policy lets an administrator set defaults, lock settings, and restrict
 {
   "schemaVersion": 1,
   "organization": "Example Corp",
-  "supportUrl": "https://it.example.com/t3",
+  "supportUrl": "https://it.example.com/xcode",
   "settings": {
     "defaultRuntimeMode": { "value": "approval-required", "locked": false },
     "enableAgentBrowserAccess": { "value": false, "locked": true }
@@ -41,8 +41,8 @@ Use **one** source per machine (having both a native policy and a policy file pr
 | **Windows** | GPO template or `Policy` (`REG_SZ`) under `HKLM\SOFTWARE\Policies\XCode\XCode` | `C:\Program Files\XCode\policy.json`             |
 | **Linux**   | —                                                                              | `/etc/xcode/policy.json`                         |
 
-- **macOS profile**: Generate `macos/t3code.mobileconfig` with `xcode-cli policy templates <dir> --policy policy.json` (or `plutil -convert xml1 -o com.xcode.xcode.plist policy.json`). Deploy as a single device profile (profiles cannot represent `null`; use a policy file if needed).
-- **Windows GPO**: Generate `windows/t3code.admx` and `windows/en-US/t3code.adml` with `xcode-cli policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → X Code**, set **Organization**, run `gpupdate /target:computer /force`, and restart X Code.
+- **macOS profile**: Generate `macos/xcode.mobileconfig` with `xcode-cli policy templates <dir> --policy policy.json` (or `plutil -convert xml1 -o com.xcode.xcode.plist policy.json`). Deploy as a single device profile (profiles cannot represent `null`; use a policy file if needed).
+- **Windows GPO**: Generate `windows/xcode.admx` and `windows/en-US/xcode.adml` with `xcode-cli policy templates <dir>`, import into `PolicyDefinitions`/Intune under **Computer Configuration → Administrative Templates → X Code**, set **Organization**, run `gpupdate /target:computer /force`, and restart X Code.
 - **Windows registry**: Set `Policy` (`REG_SZ`) to single-line JSON (do not mix with GPO template values).
 
 ## Check what the server loaded
@@ -88,7 +88,7 @@ Key constraints:
         }
       }
     },
-    "updates": { "mode": "auto", "feedUrl": "https://updates.example.com/t3code/" }
+    "updates": { "mode": "auto", "feedUrl": "https://updates.example.com/xcode/" }
   }
 }
 ```
@@ -104,14 +104,13 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 `clients` allows any subset of `desktop`, `local-browser`, and `remote` (keep `desktop` on desktop machines).
 
 - Omitting `remote` restricts the server to loopback, revokes paired devices, disables LAN/Tailscale Serve, and refuses startup if a Tailscale Serve route still forwards to X Code (or if a legacy service has LAN enabled—run `xcode-cli up --no-lan`).
-- The `connect` limit and the **Allow T3 Connect** template setting have no effect, since T3 Connect was removed.
 
 ### Other capabilities
 
 - `webhookTasks: false`: Disables scheduled-task and workflow webhooks.
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding (streams tabs instead).
-- `worktreeLayoutCommands: false`: Disables `t3.json` `worktreeLayout` `create`/`remove` commands.
+- `worktreeLayoutCommands: false`: Disables `xcode.json` `worktreeLayout` `create`/`remove` commands.
 - `telemetry: false`: Disables product usage data and relay tracing for the server, desktop app, and server-opened browsers (does not control mobile).
 
 ### Providers
@@ -122,7 +121,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 ### Updates
 
 - `mode`: `"auto"` or `"off"` (when updates are managed externally).
-- `feedUrl`: Custom update mirror matching GitHub Release layout (`latest*.yml` and installers at root; `t3-*` archives and `SHA256SUMS` under `v<version>/`).
+- `feedUrl`: Custom update mirror matching GitHub Release layout (`latest*.yml` and installers at root; `xcode-*` archives and `SHA256SUMS` under `v<version>/`).
 
 ## What a policy does not cover
 

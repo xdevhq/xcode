@@ -58,7 +58,7 @@ export async function startNativeRuntime(root: string, config: RuntimeConfig) {
     throw new Error("Owned native session workspace mismatch");
   }
   if (config.forkEntry !== undefined) {
-    manager.branchWithSummary(config.forkEntry, "", { kind: "t3_owned_branch" });
+    manager.branchWithSummary(config.forkEntry, "", { kind: "xcode_owned_branch" });
     const { createInterruptedToolResults } = await importNative(root, "session/exit-diagnostics");
     for (const message of createInterruptedToolResults(manager.getBranch(), "fork"))
       manager.appendMessage(message);
@@ -211,7 +211,7 @@ export async function startNativeRuntime(root: string, config: RuntimeConfig) {
 }
 
 if (import.meta.main) {
-  const configPath = process.env.T3_OMP_RUNTIME_CONFIG;
+  const configPath = process.env.XCODEAPP_OMP_RUNTIME_CONFIG;
   if (!configPath) throw new Error("Missing session-scoped OMP launch configuration");
   const config = JSON.parse(await NodeFSP.readFile(configPath, "utf8"));
   const runtime = await startNativeRuntime(

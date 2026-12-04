@@ -3,7 +3,7 @@ import * as NodeEvents from "node:events";
 import type * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
-import { GUEST_PAGE_PATH, GUEST_ROUTE_PREFIX, type EnvironmentId } from "@t3tools/contracts";
+import { GUEST_PAGE_PATH, GUEST_ROUTE_PREFIX, type EnvironmentId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -156,7 +156,7 @@ export class RelayForwarding extends Context.Service<
       signal?: AbortSignal,
     ) => Effect.Effect<RelayTunnelHookResponse, RelayInputError | RelayForwardingUnavailableError>;
   }
->()("@t3tools/relay-core/RelayForwarding") {}
+>()("@xcode/relay-core/RelayForwarding") {}
 
 const runExchange = Effect.fnUntraced(function* (
   edge: Edge,

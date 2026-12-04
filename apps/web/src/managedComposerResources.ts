@@ -1,4 +1,4 @@
-export { resolveManagedTextResourceInsertion } from "@t3tools/client-runtime/managedTextResources";
+export { resolveManagedTextResourceInsertion } from "@xcode/client-runtime/managedTextResources";
 export {
   composerTriggerTokenEnd,
   createComposerInsertionGuard,
@@ -10,4 +10,4 @@ export {
   managedTextMenuItems,
   type ManagedSkillMenuItem,
   type ManagedTextMenuItem,
-} from "@t3tools/client-runtime/composer-managed-resources";
+} from "@xcode/client-runtime/composer-managed-resources";

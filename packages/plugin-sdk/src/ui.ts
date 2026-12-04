@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import type { PluginRequestErrorReason, PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginRequestErrorReason, PluginSubscriptionEvent } from "@xcode/contracts";
 
 // The oldest bridge this SDK speaks; a plugin's manifest `hostApi` says what it needs.
 const PLUGIN_BRIDGE_API_VERSION = "1.0";
@@ -54,7 +54,7 @@ export interface PluginStoredState {
   readonly version: string;
 }
 
-export interface T3PluginClient {
+export interface XcodePluginClient {
   /** The bridge version the host reported, such as "1.1". */
   readonly hostApi: string;
   readonly context: PluginHostContext;
@@ -93,13 +93,13 @@ export interface T3PluginClient {
 }
 
 // @effect-diagnostics-next-line extendsNativeError:off - plugin UI code catches this outside any Effect runtime.
-export class T3PluginError extends Error {
+export class XcodePluginError extends Error {
   readonly code: number;
   /** Set when the host refused with a PluginRequestError. */
   readonly reason: PluginRequestErrorReason | undefined;
   constructor(code: number, message: string, reason?: PluginRequestErrorReason) {
     super(message);
-    this.name = "T3PluginError";
+    this.name = "XcodePluginError";
     this.code = code;
     this.reason = reason;
   }
@@ -133,15 +133,15 @@ async function* once(bytes: Uint8Array): AsyncIterable<Uint8Array> {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-let connection: Promise<T3PluginClient> | undefined;
+let connection: Promise<XcodePluginClient> | undefined;
 
-/** Connects this panel to the T3 host bridge. Repeated calls share one connection. */
-export function connectT3(): Promise<T3PluginClient> {
+/** Connects this panel to the X Code host bridge. Repeated calls share one connection. */
+export function connectXcode(): Promise<XcodePluginClient> {
   connection ??= connect();
   return connection;
 }
 
-function connect(): Promise<T3PluginClient> {
+function connect(): Promise<XcodePluginClient> {
   const host = window.parent;
   let nextId = 1;
   const pending = new Map<
@@ -165,12 +165,12 @@ function connect(): Promise<T3PluginClient> {
   };
 
   const handleNotification = (method: string, params: Record<string, unknown>) => {
-    if (method === "t3/hostContext.changed" && isRecord(params.hostContext)) {
+    if (method === "xcode/hostContext.changed" && isRecord(params.hostContext)) {
       context = params.hostContext as unknown as PluginHostContext;
       for (const listener of contextListeners) listener(context);
       return;
     }
-    if (method === "t3/backend.event" && typeof params.subscriptionId === "string") {
+    if (method === "xcode/backend.event" && typeof params.subscriptionId === "string") {
       if (!isRecord(params.event)) return;
       const event = params.event as unknown as PluginSubscriptionEvent;
       const listener = subscriptions.get(params.subscriptionId);
@@ -198,7 +198,7 @@ function connect(): Promise<T3PluginClient> {
     if (isRecord(data.error)) {
       const errorData = isRecord(data.error.data) ? data.error.data : {};
       waiter.reject(
-        new T3PluginError(
+        new XcodePluginError(
           typeof data.error.code === "number" ? data.error.code : -32603,
           typeof data.error.message === "string" ? data.error.message : "Request failed.",
           typeof errorData.reason === "string"
@@ -214,7 +214,7 @@ function connect(): Promise<T3PluginClient> {
   const unsubscribe = (subscriptionId: string) => {
     subscriptions.delete(subscriptionId);
     closing.add(subscriptionId);
-    void request("t3/backend.unsubscribe", { subscriptionId })
+    void request("xcode/backend.unsubscribe", { subscriptionId })
       .catch(() => {})
       .finally(() => closing.delete(subscriptionId));
   };
@@ -226,7 +226,7 @@ function connect(): Promise<T3PluginClient> {
   ) => {
     let subscriptionId: string | undefined;
     let cancelled = false;
-    void request("t3/backend.subscribe", { topic, params }).then(
+    void request("xcode/backend.subscribe", { topic, params }).then(
       (result) => {
         if (!isRecord(result) || typeof result.subscriptionId !== "string") return;
         const id = result.subscriptionId;
@@ -269,13 +269,13 @@ function connect(): Promise<T3PluginClient> {
       chunks = data.chunks;
     }
     // Begin before reading anything, while the click still counts.
-    const begun = await request("t3/file.save.begin", {
+    const begun = await request("xcode/file.save.begin", {
       name,
       mimeType,
       ...(size === undefined ? {} : { size }),
     });
     if (!isRecord(begun) || typeof begun.saveId !== "string") {
-      throw new T3PluginError(-32603, "The host did not start the save.");
+      throw new XcodePluginError(-32603, "The host did not start the save.");
     }
     const saveId = begun.saveId;
     try {
@@ -283,28 +283,28 @@ function connect(): Promise<T3PluginClient> {
       for await (const chunk of inChunks(chunks())) {
         sent += chunk.length;
         if (size !== undefined && sent > size) {
-          throw new T3PluginError(-32602, `The file is larger than ${size} bytes.`);
+          throw new XcodePluginError(-32602, `The file is larger than ${size} bytes.`);
         }
-        await request("t3/file.save.append", { saveId, base64: toBase64(chunk) });
+        await request("xcode/file.save.append", { saveId, base64: toBase64(chunk) });
       }
       if (size !== undefined && sent !== size) {
-        throw new T3PluginError(-32602, `The file is ${sent} bytes, not ${size}.`);
+        throw new XcodePluginError(-32602, `The file is ${sent} bytes, not ${size}.`);
       }
-      const committed = await request("t3/file.save.commit", { saveId });
+      const committed = await request("xcode/file.save.commit", { saveId });
       return isRecord(committed) && committed.outcome === "saved" ? "saved" : "cancelled";
     } catch (error) {
-      void request("t3/file.save.abort", { saveId }).catch(() => {});
+      void request("xcode/file.save.abort", { saveId }).catch(() => {});
       throw error;
     }
   };
 
-  return request("t3/initialize", { apiVersion: PLUGIN_BRIDGE_API_VERSION }).then((result) => {
+  return request("xcode/initialize", { apiVersion: PLUGIN_BRIDGE_API_VERSION }).then((result) => {
     if (!isRecord(result) || !isRecord(result.hostContext)) {
-      throw new T3PluginError(-32603, "The host did not return a host context.");
+      throw new XcodePluginError(-32603, "The host did not return a host context.");
     }
     context = result.hostContext as unknown as PluginHostContext;
     const hostApi = typeof result.apiVersion === "string" ? result.apiVersion : context.apiVersion;
-    const client: T3PluginClient = {
+    const client: XcodePluginClient = {
       hostApi,
       get context() {
         return context as PluginHostContext;
@@ -315,22 +315,22 @@ function connect(): Promise<T3PluginClient> {
       },
       state: {
         get: async () => {
-          const stored = await request("t3/state.get", {});
+          const stored = await request("xcode/state.get", {});
           return isRecord(stored) && typeof stored.version === "string"
             ? { value: stored.value, version: stored.version }
             : null;
         },
         set: async (value) => {
-          await request("t3/state.set", { value });
+          await request("xcode/state.set", { value });
         },
       },
-      call: (operation, input = {}) => request("t3/backend.call", { operation, input }),
+      call: (operation, input = {}) => request("xcode/backend.call", { operation, input }),
       subscribe,
       openSurface: async (contributionId) => {
-        await request("t3/surface.open", { contributionId });
+        await request("xcode/surface.open", { contributionId });
       },
       attach: async (attachRequest) => {
-        const result = await request("t3/chat.attach", {
+        const result = await request("xcode/chat.attach", {
           ...attachRequest,
           expectedChatTargetKey:
             attachRequest.expectedChatTargetKey ?? context?.chatTarget?.key ?? null,
@@ -339,14 +339,17 @@ function connect(): Promise<T3PluginClient> {
       },
       saveFile,
       copyText: async (text) => {
-        await request("t3/clipboard.write", { text });
+        await request("xcode/clipboard.write", { text });
       },
       pickFile: async () => {
-        const result = await request("t3/file.pick", {});
+        const result = await request("xcode/file.pick", {});
         return isRecord(result) && typeof result.path === "string" ? result.path : null;
       },
       listChatTargets: async (query) => {
-        const targets = await request("t3/chat.targets.list", query === undefined ? {} : { query });
+        const targets = await request(
+          "xcode/chat.targets.list",
+          query === undefined ? {} : { query },
+        );
         return isRecord(targets) &&
           Array.isArray(targets.threads) &&
           Array.isArray(targets.projects)

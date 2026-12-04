@@ -1,7 +1,7 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { ProjectWorkClientRead } from "@t3tools/client-runtime/state/project-work";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ProjectWorkClientRead } from "@xcode/client-runtime/state/project-work";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import type { EnvironmentId } from "@xcode/contracts";
 
 import { projectWorkEnvironment } from "../../state/projectWork";
 

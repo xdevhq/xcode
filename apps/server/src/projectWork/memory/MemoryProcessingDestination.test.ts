@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AssistantId, EnvironmentId } from "@t3tools/contracts";
+import { AssistantId, EnvironmentId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

@@ -1,5 +1,5 @@
 import * as AtomReact from "@effect/atom-react";
-import { verifiedDocumentCsp } from "@t3tools/shared/verifiedDocumentCsp";
+import { verifiedDocumentCsp } from "@xcode/shared/verifiedDocumentCsp";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import * as NodeVM from "node:vm";
 import { expect, it, vi } from "vite-plus/test";
@@ -158,7 +158,7 @@ it.each([
       expect(document.html).toContain(`content="${relayPolicy}"`);
       if (documentPolicy) {
         expect(document.html).toContain(documentPolicy);
-        expect(document.html).not.toContain("t3VerifiedResource");
+        expect(document.html).not.toContain("xcodeVerifiedResource");
         expect(document.resourceAccess).toBeUndefined();
         expect(transport).toHaveBeenCalledOnce();
       } else if (policy === serverSandbox) {
@@ -179,12 +179,12 @@ it.each([
         expect(document.html.indexOf("script-src 'none'")).toBeLessThan(
           document.html.indexOf("run()"),
         );
-        expect(document.html).not.toContain("t3VerifiedResource");
+        expect(document.html).not.toContain("xcodeVerifiedResource");
         expect(document).toMatchObject({ resourceAccess: undefined });
       } else if (policy) {
         expect(document.html).toContain(`content="${policy}"`);
         expect(document.html.indexOf(policy)).toBeLessThan(document.html.indexOf("<script>"));
-        expect(document.html).not.toContain("t3VerifiedResource");
+        expect(document.html).not.toContain("xcodeVerifiedResource");
       } else {
         expect(document.html.indexOf(relayPolicy)).toBeLessThan(
           document.html.indexOf("window.fetch"),
@@ -247,7 +247,7 @@ it("relays scoped native resource replies to the sandboxed document and rejects 
   const scriptBody = (document: string) => /<script>([\s\S]*)<\/script>/.exec(document)?.[1] ?? "";
   NodeVM.runInContext(scriptBody(outerHtml), outer);
   expect(frame.srcdoc).toBe(html);
-  const request = { t3VerifiedResource: "read", id: 1, reference: "media/cover.png" };
+  const request = { xcodeVerifiedResource: "read", id: 1, reference: "media/cover.png" };
   outerEvents.get("message")?.({ source: {}, data: request });
   receiveNative(JSON.stringify({ secret: "forged", message: request }));
   expect(transport).not.toHaveBeenCalled();
@@ -279,7 +279,7 @@ it("forwards a verified dependency as a cancellable native GET", () => {
     .mockReturnValue(pending.promise);
   const scope = createVerifiedWebResourceScope(workspaceIssuer, () => {}, workspaceHtmlResources);
   scope.receive({
-    t3VerifiedResource: "load",
+    xcodeVerifiedResource: "load",
     id: 1,
     reference: "../media/cover.png",
     stylesheet: `${workspacePrefix}styles/main.css`,
@@ -288,7 +288,7 @@ it("forwards a verified dependency as a cancellable native GET", () => {
   expect(url).toBe(`${workspacePrefix}media/cover.png`);
   expect(options?.method).toBe("GET");
   expect(options?.signal?.aborted).toBe(false);
-  scope.receive({ t3VerifiedResource: "cancel", id: 1 });
+  scope.receive({ xcodeVerifiedResource: "cancel", id: 1 });
   expect(options?.signal?.aborted).toBe(true);
   pending.resolve(null);
   scope.stop();
@@ -359,8 +359,8 @@ function runWorkspaceStylesheet(
     window: {
       ReactNativeWebView: {
         postMessage(message: string) {
-          const { t3VerifiedResource, id, reference, stylesheet } = JSON.parse(message);
-          if (t3VerifiedResource === "cancel") {
+          const { xcodeVerifiedResource, id, reference, stylesheet } = JSON.parse(message);
+          if (xcodeVerifiedResource === "cancel") {
             cancelled.resolve(id);
             return;
           }
@@ -373,7 +373,7 @@ function runWorkspaceStylesheet(
             : null;
           queueMicrotask(() =>
             NodeVM.runInContext(
-              `window.__t3VerifiedResource(${id},${JSON.stringify(value)})`,
+              `window.__xcodeVerifiedResource(${id},${JSON.stringify(value)})`,
               context,
             ),
           );

@@ -7,7 +7,7 @@ import {
   ProjectTeamTaskMembership,
   type ProjectTeamIntegrationSource,
   ProjectTeamReviewCompletionProof,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -223,7 +223,7 @@ it.live("qualifies ordered source references and refuses moved heads or foreign 
           status: "active",
         }),
       );
-      yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${source.reviewDispatchId},${JSON.stringify(snapshot)},'hash','{}')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${source.reviewDispatchId},${JSON.stringify(snapshot)},'hash','{}')`;
       const ownPage = yield* service.read(f.state, {
         integrationTaskId: ownTask.taskId,
         offset: 0,
@@ -235,9 +235,9 @@ it.live("qualifies ordered source references and refuses moved heads or foreign 
       expect(parentPage.ownSource).toBeUndefined();
       expect(parentPage.candidates[0]?.source).toEqual(source);
       for (let index = 0; index < 65; index++) {
-        yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${`foreign-${index}`},${JSON.stringify({ ...snapshot, source: { ...snapshot.source, taskId: "foreign-task" } })},'hash','{}')`;
+        yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${`foreign-${index}`},${JSON.stringify({ ...snapshot, source: { ...snapshot.source, taskId: "foreign-task" } })},'hash','{}')`;
       }
-      yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},'z-stale-first',${JSON.stringify(snapshot)},'hash','{}')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},'z-stale-first',${JSON.stringify(snapshot)},'hash','{}')`;
       const fallback = yield* service.read(f.state, {
         integrationTaskId: ownTask.taskId,
         offset: 0,
@@ -245,7 +245,7 @@ it.live("qualifies ordered source references and refuses moved heads or foreign 
       });
       expect(fallback.ownSource?.source).toEqual(source);
       for (let index = 0; index < 65; index++)
-        yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${`z-stale-${index}`},${JSON.stringify(snapshot)},'hash','{}')`;
+        yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},${`z-stale-${index}`},${JSON.stringify(snapshot)},'hash','{}')`;
       const capped = yield* service.read(f.state, {
         integrationTaskId: ownTask.taskId,
         offset: 0,
@@ -253,7 +253,7 @@ it.live("qualifies ordered source references and refuses moved heads or foreign 
       });
       expect(capped.ownSource).toBeUndefined();
       expect(capped.ownSourceNextCursor).toBeDefined();
-      yield* sql`INSERT INTO t3_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},'z-stale-new-before-cursor',${JSON.stringify(snapshot)},'hash','{}')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_team_reviews(environment_id,project_id,review_binding_id,snapshot_json,snapshot_hash,completion_json) VALUES(${environmentId},${projectId},'z-stale-new-before-cursor',${JSON.stringify(snapshot)},'hash','{}')`;
       const continued = yield* service.read(f.state, {
         integrationTaskId: ownTask.taskId,
         offset: 0,

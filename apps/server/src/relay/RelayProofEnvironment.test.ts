@@ -9,7 +9,7 @@ import {
   AuthMcpApprovalRedirect,
   AuthMcpRegisteredClient,
   AuthMcpTokenResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -28,7 +28,7 @@ import {
   parseRelayProofEnvironment,
 } from "./RelayProofEnvironment.ts";
 import * as SelfHostedRelayConnector from "./SelfHostedRelayConnector.ts";
-import { makeStaticRelayEdge } from "@t3tools/relay-core/RelayTunnelTransport";
+import { makeStaticRelayEdge } from "@xcode/relay-core/RelayTunnelTransport";
 
 const config = {
   environmentId: "proof-environment",
@@ -129,7 +129,7 @@ it.live.each(["static proof", "production connector", "production connector with
             {
               method: request.method,
               path: request.url,
-              headers: { ...request.headers, "x-t3-proof-terminator-token": terminatorToken },
+              headers: { ...request.headers, "x-xcode-proof-terminator-token": terminatorToken },
             },
             (upstream) => {
               response.writeHead(upstream.statusCode ?? 502, upstream.headers);
@@ -199,7 +199,7 @@ it.live.each(["static proof", "production connector", "production connector with
             Effect.provideService(
               ConfigProvider.ConfigProvider,
               ConfigProvider.fromEnv({
-                env: { T3CODE_STATIC_RELAY_PROOF_CONFIG: "/proof/config.json" },
+                env: { XCODEAPP_STATIC_RELAY_PROOF_CONFIG: "/proof/config.json" },
               }),
             ),
             Effect.provide(
@@ -264,7 +264,7 @@ it.live.each(["static proof", "production connector", "production connector with
         "x-forwarded-proto": "https",
         "x-forwarded-host": "untrusted.test",
         forwarded: "proto=https;host=untrusted.test",
-        "x-t3-proof-terminator-token": "0".repeat(64),
+        "x-xcode-proof-terminator-token": "0".repeat(64),
       };
       const routePath = "/route-probe?key=value";
       const rawRoute = yield* send(listenerUrl + routePath, { headers: rawHeaders });

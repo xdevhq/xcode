@@ -9,9 +9,9 @@ import {
   ProjectScript,
   ProjectTrackedFolders,
   ThreadEnvMode,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -111,7 +111,7 @@ export class ProjectStoreV2 extends Context.Service<
       readonly projectIds?: ReadonlyArray<ProjectId>;
     }) => Effect.Effect<ReadonlyArray<OrchestrationProjectShell>, ProjectStoreV2Error>;
   }
->()("t3/orchestration-v2/ProjectStore/ProjectStoreV2") {}
+>()("xcode/orchestration-v2/ProjectStore/ProjectStoreV2") {}
 
 /** @public */
 export const make = Effect.gen(function* () {
@@ -146,7 +146,7 @@ export const make = Effect.gen(function* () {
         p.updated_at AS "updatedAt",
         p.deleted_at AS "deletedAt"
       FROM projection_projects p
-      LEFT JOIN t3_workflow_v2_assistants a
+      LEFT JOIN xcode_workflow_v2_assistants a
         ON a.environment_id = ${environmentId} AND a.project_id = p.project_id
       WHERE ${sql.and([
         sql`p.deleted_at IS NULL`,

@@ -1,4 +1,4 @@
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
 
 export type ReplayState = "pending" | "completed" | "failed" | "unknown";
 

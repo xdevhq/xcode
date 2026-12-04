@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 type CatalogContext = {

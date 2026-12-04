@@ -6,14 +6,14 @@ import {
   isLearned,
   pairedBearerRoute,
   routeHttpBaseUrl,
-} from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/connection";
 import {
   createAtomCommandScheduler,
   createRuntimeCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import { EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/runtime";
+import { EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
-import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import { resolveRemotePairingTarget } from "@xcode/shared/remote";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";

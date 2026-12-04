@@ -34,7 +34,7 @@ export function pluginOuterDocument(document: PluginPanelDocument, secret: strin
 var post=function(e){window.ReactNativeWebView.postMessage(JSON.stringify(e));};
 frame.addEventListener("load",function(){loads+=1;if(loads>1&&live){live=false;post({secret:secret,navigated:true});}});
 window.addEventListener("message",function(e){if(!live||e.source!==frame.contentWindow)return;var u=navigator.userActivation;post({secret:secret,active:!!(u&&u.isActive)&&document.activeElement===frame,message:e.data});});
-window.__t3PluginReceive=function(m){live&&frame.contentWindow&&frame.contentWindow.postMessage(m,"*");};
+window.__xcodePluginReceive=function(m){live&&frame.contentWindow&&frame.contentWindow.postMessage(m,"*");};
 ${load}})();</script></body></html>`;
 }
 

@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   ThreadId,
   type ContextMenuItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -94,7 +94,7 @@ vi.mock("../localApi", () => ({
     },
   }),
 }));
-vi.mock("@t3tools/client-runtime/state/project-grouping", () => ({
+vi.mock("@xcode/client-runtime/state/project-grouping", () => ({
   deriveLogicalProjectKeyFromSettings: () => "logical-project",
   derivePhysicalProjectKey: () => "physical-project",
   selectProjectGroupingSettings: () => ({}),

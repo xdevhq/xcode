@@ -1,5 +1,5 @@
-import type { ThreadHistoryRecoverInput } from "@t3tools/contracts";
-import type * as History from "@t3tools/contracts";
+import type { ThreadHistoryRecoverInput } from "@xcode/contracts";
+import type * as History from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -34,7 +34,7 @@ export class ThreadHistoryService extends Context.Service<
       input: typeof History.ThreadHistoryReconcileInput.Type,
     ) => Effect.Effect<typeof History.ThreadHistoryReconcileResult.Type, RecoveryError>;
   }
->()("t3/orchestration-v2/ThreadHistoryService") {}
+>()("xcode/orchestration-v2/ThreadHistoryService") {}
 
 const make = Effect.gen(function* () {
   const archive = yield* Archive.ThreadHistoryArchiveService;

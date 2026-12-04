@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { PluginReferenceContextRecord, PluginResolvedReference } from "@t3tools/contracts";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import type { PluginReferenceContextRecord, PluginResolvedReference } from "@xcode/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { PuzzleIcon } from "lucide-react";
 import { useState } from "react";

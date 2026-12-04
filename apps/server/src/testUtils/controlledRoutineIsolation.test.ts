@@ -6,7 +6,7 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
 import { upgradeValidationBaseRuntime } from "./upgradeValidationRuntime.ts";
@@ -17,7 +17,7 @@ import {
 
 it.live("shadows copied running schedules and every webhook table on reads and transactions", () =>
   Effect.gen(function* () {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-routine-isolation-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-routine-isolation-"));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
     );

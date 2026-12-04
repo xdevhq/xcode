@@ -19,9 +19,9 @@ await NodeFSP.writeFile(
 const { endpoint } = JSON.parse(
   await NodeFSP.readFile(NodePath.join(root, ".task-cache.json"), "utf8"),
 );
-const token = process.env.T3_TASK_CACHE_READ_TOKEN;
+const token = process.env.XCODEAPP_TASK_CACHE_READ_TOKEN;
 if (!token || token.length < 32) throw new Error("Missing task-cache read credential");
-const credentialFile = NodePath.join(NodeOS.homedir(), ".config/t3-task-cache/credentials.json");
+const credentialFile = NodePath.join(NodeOS.homedir(), ".config/xcode-task-cache/credentials.json");
 await NodeFSP.mkdir(NodePath.dirname(credentialFile), { recursive: true, mode: 0o700 });
 await NodeFSP.writeFile(
   credentialFile,
@@ -32,7 +32,7 @@ const githubEnv = process.env.GITHUB_ENV;
 if (!githubEnv) throw new Error("Missing GitHub Actions environment file");
 const directory = process.env.RUNNER_TEMP;
 if (!directory) throw new Error("Missing GitHub Actions temporary directory");
-const shellSetup = NodePath.join(directory, "t3-task-cache.sh");
+const shellSetup = NodePath.join(directory, "xcode-task-cache.sh");
 const quote = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") + "'";
 const preload = NodeURL.pathToFileURL(NodePath.join(root, "infra/task-cache/src/preload.mjs")).href;
 // GitHub prohibits NODE_OPTIONS in GITHUB_ENV; bash exports it to task subprocesses instead.

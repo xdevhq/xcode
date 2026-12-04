@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
-import { createModelSelection } from "@t3tools/shared/model";
+import { ProviderInstanceId } from "@xcode/contracts";
+import { createModelSelection } from "@xcode/shared/model";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -163,7 +163,7 @@ it.effect("extracts facts through the configured native Pi model", () =>
     assert.deepEqual(result, { facts });
     assert.deepEqual(
       pi.received.find((record) => record["type"] === "set_model"),
-      { id: "t3-1", type: "set_model", provider: "demo", modelId: "demo-model" },
+      { id: "xcode-1", type: "set_model", provider: "demo", modelId: "demo-model" },
     );
     assert.notInclude(encodeJsonLine(pi.received), "private-native-token");
   }).pipe(Effect.scoped),

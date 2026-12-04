@@ -2,8 +2,8 @@ import {
   asProjectWorkTask,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
-import { ProjectWorkTaskId, type ProjectWorkTaskRead } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-work";
+import { ProjectWorkTaskId, type ProjectWorkTaskRead } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import {
   ChevronRightIcon,
@@ -49,7 +49,7 @@ import {
   type WorkTaskCounts,
   type WorkTaskFilter,
   type WorkTaskGroupId,
-} from "@t3tools/client-runtime/project-work-team";
+} from "@xcode/client-runtime/project-work-team";
 
 const DELIVERABLES = {
   code: "Code change",
@@ -71,7 +71,7 @@ const GROUP_DOT: Record<WorkTaskGroupId, string> = {
   done: "bg-success",
 };
 
-const COLLAPSED_GROUPS_KEY = "t3code:work:collapsed-task-groups";
+const COLLAPSED_GROUPS_KEY = "xcode:work:collapsed-task-groups";
 const GroupIds = Schema.Array(Schema.String);
 const DEFAULT_COLLAPSED_GROUPS: ReadonlyArray<string> = ["done"];
 

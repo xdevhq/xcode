@@ -8,7 +8,7 @@ import {
   type ProjectTeamReviewCompletionProof,
   type ProjectTeamReviewResolutionProof,
   type ProjectWorkAttribution,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { ProjectWorkEvent, ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import type { ReviewSnapshot } from "./ProjectTeamReviewFreshness.ts";
 import { ProjectWorkPolicyError } from "./ProjectWorkPolicy.ts";

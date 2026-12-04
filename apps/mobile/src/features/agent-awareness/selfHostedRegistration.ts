@@ -1,14 +1,14 @@
-import type { SelfHostedRelayDeviceAccount } from "@t3tools/client-runtime/self-hosted-relay";
+import type { SelfHostedRelayDeviceAccount } from "@xcode/client-runtime/self-hosted-relay";
 import type {
   SelfHostedRelayDeviceRegistration,
   SelfHostedRelayRegisterDeviceInput,
-} from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayActivityView } from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayActivityView } from "@xcode/contracts/selfHostedRelayActivity";
 import type {
   SelfHostedRelayPushPreferences,
   SelfHostedRelayRegisterLiveActivityInput,
   SelfHostedRelayRegisterLiveActivityResult,
-} from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayPush";
 
 import type { AgentActivityWidgetSource } from "../../widgets/agentActivityWidgetTimeline";
 import {

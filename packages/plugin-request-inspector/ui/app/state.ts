@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import { T3PluginError, type T3PluginClient } from "@t3tools/plugin-sdk/ui";
+import { XcodePluginError, type XcodePluginClient } from "@xcode/plugin-sdk/ui";
 
 import { fill, h, type HeaderPairs, isRecord, messageOf } from "../dom.ts";
 import type { NavSlot } from "./nav.ts";
@@ -159,7 +159,7 @@ export interface ReplayEntryInput {
 export const CHUNK_BYTES = 131072;
 
 export const explainCallFailure = (error: unknown) => {
-  if (error instanceof T3PluginError && error.reason === "not-running") {
+  if (error instanceof XcodePluginError && error.reason === "not-running") {
     return `${error.message} Check its status in Settings → Plugins; it may be missing mitmdump.`;
   }
   return messageOf(error);
@@ -265,7 +265,7 @@ export interface Persistence {
   readonly now: () => Promise<boolean>;
 }
 
-export const createPersistence = (client: T3PluginClient, stored: unknown): Persistence => {
+export const createPersistence = (client: XcodePluginClient, stored: unknown): Persistence => {
   const restored: Record<string, unknown> = {};
   if (isRecord(stored) && stored.v === 1) {
     for (const [key, value] of Object.entries(stored)) if (key !== "v") restored[key] = value;
@@ -333,7 +333,7 @@ export interface ProxiesFeed {
 }
 
 export interface App {
-  readonly client: T3PluginClient;
+  readonly client: XcodePluginClient;
   /** The nav slot on screen. Setting it switches views. */
   readonly view: Signal<NavSlot>;
   readonly notices: Notices;

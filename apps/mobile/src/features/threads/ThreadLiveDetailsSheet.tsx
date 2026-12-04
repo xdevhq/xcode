@@ -1,20 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   isProjectTerminalRunning,
   projectTerminalStatusLabel,
-} from "@t3tools/client-runtime/project-terminal-view";
-import { formatContextWindowTokens } from "@t3tools/client-runtime/state/context-window";
-import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
+} from "@xcode/client-runtime/project-terminal-view";
+import { formatContextWindowTokens } from "@xcode/client-runtime/state/context-window";
+import { formatWorkingDurationLabel } from "@xcode/client-runtime/state/models";
 import {
   countThreadDetailsStatuses,
   type ThreadDetailsStatusCounts,
-} from "@t3tools/client-runtime/state/thread-details";
+} from "@xcode/client-runtime/state/thread-details";
 import {
   presentPendingBackgroundWork,
   type PendingBackgroundWorkItem,
-} from "@t3tools/client-runtime/state/thread-execution";
+} from "@xcode/client-runtime/state/thread-execution";
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
@@ -23,9 +23,9 @@ import {
   type OrchestrationV2PlanStep,
   type OrchestrationV2Subagent,
   type ProjectId,
-} from "@t3tools/contracts";
-import { formatDuration } from "@t3tools/shared/orchestrationTiming";
-import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
+} from "@xcode/contracts";
+import { formatDuration } from "@xcode/shared/orchestrationTiming";
+import { getTerminalLabel } from "@xcode/shared/terminalLabels";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
@@ -190,11 +190,11 @@ function ThreadDetailsHeader(props: {
           <Text
             textRole="body"
             numberOfLines={1}
-            className="min-w-0 shrink font-t3-semibold text-foreground"
+            className="min-w-0 shrink font-xcode-semibold text-foreground"
           >
             {model.shortLabel}
             {model.summary ? (
-              <Text className="font-t3-medium text-foreground-muted"> · {model.summary}</Text>
+              <Text className="font-xcode-medium text-foreground-muted"> · {model.summary}</Text>
             ) : null}
           </Text>
         </View>
@@ -222,7 +222,7 @@ function TurnSection(props: { readonly target: LiveDetailsTarget }) {
         <View className="size-2 rounded-full bg-adaptive-blue-500-400" />
         <Text
           textRole="body"
-          className="shrink font-t3-medium tabular-nums text-foreground"
+          className="shrink font-xcode-medium tabular-nums text-foreground"
           numberOfLines={1}
         >
           {title}
@@ -294,13 +294,13 @@ function ContextSection(props: { readonly target: LiveDetailsTarget; readonly on
             <View className="absolute inset-0">
               <ContextRing percent={percentage} size={56} stroke={5} dangerAt={90} />
             </View>
-            <Text className="text-sm font-t3-semibold tabular-nums text-foreground">
+            <Text className="text-sm font-xcode-semibold tabular-nums text-foreground">
               {percent}%
             </Text>
           </View>
         ) : null}
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text textRole="body" className="font-t3-semibold tabular-nums text-foreground">
+          <Text textRole="body" className="font-xcode-semibold tabular-nums text-foreground">
             {maxTokens !== null
               ? `${formatContextWindowTokens(usage.usedTokens)} of ${formatContextWindowTokens(maxTokens).toUpperCase()} tokens`
               : `${formatContextWindowTokens(usage.usedTokens)} tokens used`}
@@ -337,7 +337,7 @@ function ContextSection(props: { readonly target: LiveDetailsTarget; readonly on
               <Text textRole="footnote" className="text-foreground-muted" numberOfLines={1}>
                 {entry.label}
               </Text>
-              <Text textRole="footnote" className="font-t3-medium tabular-nums text-foreground">
+              <Text textRole="footnote" className="font-xcode-medium tabular-nums text-foreground">
                 {formatContextWindowTokens(entry.value)}
               </Text>
             </View>
@@ -463,7 +463,7 @@ function AgentsSection(props: {
                   type="monochrome"
                   weight="semibold"
                 />
-                <Text className="text-xs font-t3-medium tabular-nums text-danger-foreground">
+                <Text className="text-xs font-xcode-medium tabular-nums text-danger-foreground">
                   {unseenFailedKeys.length} failed
                 </Text>
               </Pressable>
@@ -500,7 +500,7 @@ function AgentsSection(props: {
                   className="min-h-11 flex-row items-center gap-2 border-t border-border-subtle active:opacity-70"
                 >
                   <SymbolView name="plus" size={13} tintColorClassName="accent-icon-muted" />
-                  <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
+                  <Text textRole="footnote" className="font-xcode-medium text-foreground-muted">
                     Show {Math.min(hiddenPrevious, 12)} more
                   </Text>
                 </Pressable>
@@ -748,7 +748,7 @@ function ChecklistSection(props: {
               onPress={() => void clear()}
               className="min-h-8 justify-center px-1 active:opacity-60"
             >
-              <Text textRole="footnote" className="font-t3-medium text-primary-text">
+              <Text textRole="footnote" className="font-xcode-medium text-primary-text">
                 Clear
               </Text>
             </Pressable>
@@ -1006,7 +1006,7 @@ function ProcessRow(props: {
           />
         </View>
         <View className="min-w-0 flex-1">
-          <Text className="font-t3-medium text-sm text-foreground" numberOfLines={1}>
+          <Text className="font-xcode-medium text-sm text-foreground" numberOfLines={1}>
             {props.title}
           </Text>
           <Text className="text-xs text-foreground-muted" numberOfLines={1}>

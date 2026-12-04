@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import type { ManagedSkillContent, ManagedSkillKey } from "@t3tools/contracts";
+import type { ManagedSkillContent, ManagedSkillKey } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -138,7 +138,7 @@ export const readNativeSkillForImport = Effect.fn("readNativeSkillForImport")(fu
       if (!skill) throw fail("invalid_native_skill", "The native package has no SKILL.md.");
       const parsed = parsePortableSkillDocument(new TextDecoder().decode(skill.bytes));
       const assets = files.filter(
-        (file) => file.relativePath !== SKILL_BODY_FILE && file.relativePath !== "t3-skill.json",
+        (file) => file.relativePath !== SKILL_BODY_FILE && file.relativePath !== "xcode-skill.json",
       );
       return {
         content: {

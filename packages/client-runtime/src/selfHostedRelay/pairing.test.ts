@@ -4,7 +4,7 @@ import {
   SelfHostedRelayDeviceId,
   SelfHostedRelayGrantId,
   SelfHostedRelayId,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";

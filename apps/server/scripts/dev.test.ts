@@ -7,7 +7,7 @@ import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
 
 import { afterEach, expect, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -17,7 +17,7 @@ afterEach(async () => {
 it.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
   "restarts when a populated directory is moved into src",
   async () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-dev-watch-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-dev-watch-"));
     NodeFS.mkdirSync(NodePath.join(root, "scripts"));
     NodeFS.mkdirSync(NodePath.join(root, "src"));
     NodeFS.mkdirSync(NodePath.join(root, "incoming"));

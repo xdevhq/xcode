@@ -1,6 +1,6 @@
 import { assert, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import {
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
@@ -9,7 +9,7 @@ import {
   ProviderInstanceId,
   type McpCatalogSessionId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -19,7 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   McpProviderSessions,
   layer as sessionsLayer,
-} from "@t3tools/provider-core/server/McpProviderSessions";
+} from "@xcode/provider-core/server/McpProviderSessions";
 import { McpCatalogApplicationService, layer } from "./McpCatalogApplicationService.ts";
 import { McpCatalogService, layer as catalogLayer } from "./McpCatalogService.ts";
 import {

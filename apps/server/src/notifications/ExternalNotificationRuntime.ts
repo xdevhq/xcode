@@ -3,7 +3,7 @@ import type {
   OrchestrationV2Notification,
   ProjectWorkAttentionRead,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -52,7 +52,7 @@ const attentionCause = (
 export class ExternalNotificationRuntime extends Context.Service<
   ExternalNotificationRuntime,
   { readonly start: Effect.Effect<void, never, Scope.Scope> }
->()("t3/notifications/ExternalNotificationRuntime") {}
+>()("xcode/notifications/ExternalNotificationRuntime") {}
 
 const messageEventType = {
   completed: "completion",

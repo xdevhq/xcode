@@ -8,7 +8,7 @@ import {
   EnvironmentHttpApi,
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
 import * as FileSystem from "effect/FileSystem";
@@ -48,7 +48,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServer from "effect/http/HttpServer";
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as NetService from "@t3tools/shared/Net";
+import * as NetService from "@xcode/shared/Net";
 import * as ServerHttp from "../http.ts";
 import { layerFixtureFilesystem } from "./upgradeFixtureFilesystem.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -77,7 +77,7 @@ import * as ServerBrowser from "../preview/ServerBrowser.ts";
 import * as OrchestrationEvents from "../persistence/OrchestrationEventStore.ts";
 import * as ThreadViewers from "../orchestration-v2/ThreadViewers.ts";
 import * as WorkspacePreviewRevisions from "../assets/WorkspacePreviewRevisions.ts";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import * as FeatureFlags from "@xcode/shared/FeatureFlags";
 import {
   makeClientApplicationRoutes,
   layerClientWebSocketRoutes,

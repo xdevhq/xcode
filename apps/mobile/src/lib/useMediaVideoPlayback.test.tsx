@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import type { VideoSource } from "expo-video";
 import type { AppStateStatus } from "react-native";
 import { expect, it, vi } from "vite-plus/test";
-import { EnvironmentId, ThreadId, type AssetResource } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type AssetResource } from "@xcode/contracts";
 import { enrollVerifiedRoute, markVerificationRequired } from "../connection/verified-route";
 import type { downloadAttachmentForPreview } from "./attachmentDownload";
 

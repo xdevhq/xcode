@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useMessages } from "gt-react";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { ProjectWorkScope } from "@t3tools/client-runtime/project-work";
-import type { EnvironmentId, ProjectId, ProjectWorkTaskId } from "@t3tools/contracts";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
+import type { ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import type { EnvironmentId, ProjectId, ProjectWorkTaskId } from "@xcode/contracts";
 
 import { isElectron } from "../../env";
 import {

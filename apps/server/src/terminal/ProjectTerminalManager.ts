@@ -21,7 +21,7 @@ import {
   type ProjectTerminalWriteInput,
   type TerminalReadInput,
   type TerminalReadResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
@@ -29,9 +29,9 @@ import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Clock from "effect/Clock";
 import * as FileSystem from "effect/FileSystem";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { AgentScope } from "@t3tools/shared/AgentScope";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
+import { AgentScope } from "@xcode/shared/AgentScope";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 import type {
   ProjectTerminalPersistence,
   ProjectTerminalRecord,
@@ -288,7 +288,7 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
             const launch = yield* agentScope.wrap({
               command: input.command ?? options.shell(),
               args: input.args ?? [],
-              name: `t3-project-terminal-${session.record.terminal.generation}`,
+              name: `xcode-project-terminal-${session.record.terminal.generation}`,
               survivesRestart: true,
               shared: true,
               env,

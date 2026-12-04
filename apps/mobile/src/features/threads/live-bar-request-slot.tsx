@@ -44,13 +44,13 @@ export function LiveRequestSlot(props: {
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              <Text className="font-t3-bold text-xs text-warning-foreground">
+              <Text className="font-xcode-bold text-xs text-warning-foreground">
                 {props.summary.label}
               </Text>
               {props.summary.kind.length > 0 ? ` · ${props.summary.kind}` : ""}
             </Text>
             <Text
-              className="font-t3-medium text-sm text-foreground"
+              className="font-xcode-medium text-sm text-foreground"
               numberOfLines={props.expanded ? 3 : 2}
             >
               {props.summary.title}

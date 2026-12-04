@@ -1,7 +1,7 @@
 import {
   historySelectionIsCurrent,
   type HistorySelection,
-} from "@t3tools/client-runtime/state/thread-history";
+} from "@xcode/client-runtime/state/thread-history";
 
 /**
  * Owned by the History surface, not the keyed archive view, so it outlives a detail

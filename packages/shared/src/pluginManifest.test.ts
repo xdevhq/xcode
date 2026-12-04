@@ -1,4 +1,4 @@
-import { PLUGIN_LIMITS } from "@t3tools/contracts";
+import { PLUGIN_LIMITS } from "@xcode/contracts";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -19,7 +19,7 @@ const clientOnly = {
   name: "Converter",
   version: "1.0.0",
   hostApi: "1.0",
-  author: "T3 Tools",
+  author: "northwind",
   ui: {
     panels: [{ id: "main", title: "Converter", entry: "panels/main.html" }],
     commands: [{ id: "open", title: "Open converter", opens: { panel: "main" } }],
@@ -279,16 +279,16 @@ describe("plugin tool names", () => {
 describe("plugin resource uris", () => {
   it("round-trips a resource uri and rejects malformed ones", () => {
     const uri = pluginResourceUri("request-inspector", "recent_requests");
-    expect(uri).toBe("t3-plugin://request-inspector/recent_requests");
+    expect(uri).toBe("xcode-plugin://request-inspector/recent_requests");
     expect(parsePluginResourceUri(uri)).toEqual({
       pluginId: "request-inspector",
       name: "recent_requests",
     });
     for (const bad of [
-      "t3-plugin://a/x",
-      "t3-plugin://ab/",
-      "t3-plugin://ab/x/y",
-      "t3-plugin://ab/X",
+      "xcode-plugin://a/x",
+      "xcode-plugin://ab/",
+      "xcode-plugin://ab/x/y",
+      "xcode-plugin://ab/X",
       "ui://ab/x",
     ]) {
       expect(parsePluginResourceUri(bad)).toBeUndefined();

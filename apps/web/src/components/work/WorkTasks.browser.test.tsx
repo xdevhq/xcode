@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
@@ -9,8 +9,8 @@ vi.mock("./WorkTaskDetail", () => ({ WorkTaskDetail: () => null }));
 vi.mock("../../state/projectWork", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
   const { Schema } = await import("effect");
-  const { ProjectWorkTaskRead } = await import("@t3tools/contracts");
-  const { normalizeProjectWorkPage } = await import("@t3tools/client-runtime/state/project-work");
+  const { ProjectWorkTaskRead } = await import("@xcode/contracts");
+  const { normalizeProjectWorkPage } = await import("@xcode/client-runtime/state/project-work");
   const decodeTask = Schema.decodeUnknownSync(ProjectWorkTaskRead);
   const tasks = Array.from({ length: 70 }, (_, index) =>
     decodeTask({

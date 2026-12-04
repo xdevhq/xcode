@@ -12,7 +12,7 @@ import type {
   ProjectTeamMemorySourceSelector,
   MemoryOwner,
   ProjectMemorySourceRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 type Kind<K extends ProjectTeamRecordRead["kind"]> = Extract<
   ProjectTeamRecordRead,

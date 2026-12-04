@@ -21,7 +21,7 @@ const BACKEND_MANIFEST = {
   name: "Fixture",
   version: "1.0.0",
   hostApi: "1.0",
-  author: "T3 Tools",
+  author: "northwind",
   backend: {
     entry: "backend/index.cjs",
     operations: [],
@@ -38,7 +38,7 @@ const PANEL_MANIFEST = {
   name: "Fixture",
   version: "1.0.0",
   hostApi: "1.0",
-  author: "T3 Tools",
+  author: "northwind",
   ui: { panels: [{ id: "main", title: "Main", entry: "ui/main.html" }], commands: [] },
   capabilities: [],
 };
@@ -53,7 +53,7 @@ const writeFixture = async (files: Record<string, string>) => {
 };
 
 const packEcho = async () => {
-  const out = NodePath.join(await tempDir("out"), "echo.t3plugin");
+  const out = NodePath.join(await tempDir("out"), "echo.xcodeplugin");
   await packPlugin(ECHO_DIR, out);
   return { out, zip: await JSZip.loadAsync(await NodeFSP.readFile(out)) };
 };
@@ -67,17 +67,17 @@ const entryNames = (zip: JSZip) =>
 describe("packPlugin", () => {
   it("refuses a panel HTML with a relative script src", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(PANEL_MANIFEST),
+      "xcode-plugin.json": JSON.stringify(PANEL_MANIFEST),
       "ui/main.html": '<html><body><script src="./main.js"></script></body></html>',
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).rejects.toThrow(
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).rejects.toThrow(
       /relative reference "\.\/main\.js"/,
     );
   });
 
   it("refuses an invalid manifest with the decoder's message", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify({
+      "xcode-plugin.json": JSON.stringify({
         ...PANEL_MANIFEST,
         ui: {
           ...PANEL_MANIFEST.ui,
@@ -86,22 +86,22 @@ describe("packPlugin", () => {
       }),
       "ui/main.html": "<html><body></body></html>",
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).rejects.toThrow(
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).rejects.toThrow(
       'Invalid plugin manifest: command "open" opens undeclared panel "x"',
     );
   });
 
-  it("produces a zip with t3-plugin.json at the root and inlined panel", async () => {
+  it("produces a zip with xcode-plugin.json at the root and inlined panel", async () => {
     const { zip } = await packEcho();
-    const manifest = JSON.parse((await zip.file("t3-plugin.json")?.async("string")) ?? "null");
+    const manifest = JSON.parse((await zip.file("xcode-plugin.json")?.async("string")) ?? "null");
     expect(manifest).toMatchObject({ id: "echo", version: "0.1.0" });
     const html = (await zip.file("ui/echo.html")?.async("string")) ?? "";
-    expect(html).toMatch(/<script>[\s\S]*t3\/initialize[\s\S]*<\/script>\s*<\/body>/);
+    expect(html).toMatch(/<script>[\s\S]*xcode\/initialize[\s\S]*<\/script>\s*<\/body>/);
   });
 
-  it("bundles the echo backend, including @t3tools/plugin-sdk/backend, into one .cjs whose only requires are node builtins", async () => {
+  it("bundles the echo backend, including @xcode/plugin-sdk/backend, into one .cjs whose only requires are node builtins", async () => {
     const { zip } = await packEcho();
-    expect(entryNames(zip)).toEqual(["backend/index.cjs", "t3-plugin.json", "ui/echo.html"]);
+    expect(entryNames(zip)).toEqual(["backend/index.cjs", "ui/echo.html", "xcode-plugin.json"]);
     const code = (await zip.file("backend/index.cjs")?.async("string")) ?? "";
     expect(code).toContain("definePluginBackend");
     const requires = [...code.matchAll(/\brequire\(\s*([^)]*?)\s*\)/g)].map((match) => match[1]);
@@ -114,20 +114,20 @@ describe("packPlugin", () => {
 
   it("refuses a backend that imports an unresolvable package", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(BACKEND_MANIFEST),
-      "backend/index.ts": 'import "definitely-not-a-package-t3";\n',
+      "xcode-plugin.json": JSON.stringify(BACKEND_MANIFEST),
+      "backend/index.ts": 'import "definitely-not-a-package-xcode";\n',
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).rejects.toThrow(
-      /definitely-not-a-package-t3/,
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).rejects.toThrow(
+      /definitely-not-a-package-xcode/,
     );
   });
 
   it("refuses a backend that requires a computed path", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(BACKEND_MANIFEST),
+      "xcode-plugin.json": JSON.stringify(BACKEND_MANIFEST),
       "backend/index.ts": "const name = process.argv[2] ?? 'x';\nrequire(name);\n",
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).rejects.toThrow(
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).rejects.toThrow(
       /loads a computed path through require \(at `.*require\(name\)/,
     );
   });
@@ -150,24 +150,24 @@ describe("packPlugin", () => {
     ['void import(process.argv[2] ?? "x");\n', /computed path/],
   ])("refuses a backend bundle that reaches a module loader: %s", async (source, message) => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(BACKEND_MANIFEST),
+      "xcode-plugin.json": JSON.stringify(BACKEND_MANIFEST),
       "backend/index.ts": source,
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).rejects.toThrow(message);
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).rejects.toThrow(message);
   });
 
   it("allows require, module and loader names inside strings and comments", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(BACKEND_MANIFEST),
+      "xcode-plugin.json": JSON.stringify(BACKEND_MANIFEST),
       "backend/index.ts":
         'import * as fs from "node:fs";\n// require("x") module.constructor._load\nconsole.log(fs.constants, "require(name) createRequire process.dlopen", typeof require, typeof module);\n',
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).resolves.toBeUndefined();
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).resolves.toBeUndefined();
   });
 
   it("allows loader-named properties and require uses that load nothing", async () => {
     const dir = await writeFixture({
-      "t3-plugin.json": JSON.stringify(BACKEND_MANIFEST),
+      "xcode-plugin.json": JSON.stringify(BACKEND_MANIFEST),
       "backend/index.ts": [
         "class Store { _load() { return { dlopen: 1, mainModule: 2, createRequire: 3 }; } }",
         'const hooks = (process as any).mainModule?.require?.("node:async_hooks");',
@@ -175,12 +175,12 @@ describe("packPlugin", () => {
         'console.log(require.resolve("node:fs"), process.env["HOME"], (process as any).mainModule?.filename);',
       ].join("\n"),
     });
-    await expect(packPlugin(dir, NodePath.join(dir, "out.t3plugin"))).resolves.toBeUndefined();
+    await expect(packPlugin(dir, NodePath.join(dir, "out.xcodeplugin"))).resolves.toBeUndefined();
   });
 
   it("embeds an imported .txt asset in the .cjs, and the archive lists exactly the manifest, panel HTML, and backend entry", async () => {
     const { out, zip } = await packEcho();
-    expect(entryNames(zip)).toEqual(["backend/index.cjs", "t3-plugin.json", "ui/echo.html"]);
+    expect(entryNames(zip)).toEqual(["backend/index.cjs", "ui/echo.html", "xcode-plugin.json"]);
     const code = (await zip.file("backend/index.cjs")?.async("string")) ?? "";
     expect(code).toContain("Hello from the echo plugin.");
 

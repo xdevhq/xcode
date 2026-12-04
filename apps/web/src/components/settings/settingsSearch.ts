@@ -1,13 +1,13 @@
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
-import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@xcode/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { EnvironmentConnectionPhase } from "@xcode/client-runtime/connection";
 import {
   sourceControlClients,
   type SourceControlDefinition,
-} from "@t3tools/client-runtime/source-control-clients";
-import { DEFAULT_KEYBINDINGS } from "@t3tools/shared/keybindings";
+} from "@xcode/client-runtime/source-control-clients";
+import { DEFAULT_KEYBINDINGS } from "@xcode/shared/keybindings";
 import * as Schema from "effect/Schema";
 import { decodeMsg, msg, useMessages } from "gt-react";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
@@ -961,7 +961,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Submodules"),
     to: "/settings/worktrees",
     scope: "project-defaults",
-    searchTerms: [msg("git submodule init recursive top-level none worktree t3.json")],
+    searchTerms: [msg("git submodule init recursive top-level none worktree xcode.json")],
   },
   {
     id: "start-from-origin",
@@ -1039,7 +1039,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("View image tool"),
     to: "/settings/threads",
     searchTerms: [
-      msg("t3_view_image screenshot picture vision describe agents models can't see images"),
+      msg("xcode_view_image screenshot picture vision describe agents models can't see images"),
     ],
   },
   {
@@ -1115,7 +1115,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     agentFeedbackOnly: true,
     searchTerms: [
-      msg("report bug problem t3 team send feedback agents tools automatic when i ask"),
+      msg("report bug problem xcode team send feedback agents tools automatic when i ask"),
     ],
   },
   {
@@ -1500,7 +1500,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Actions"),
     to: "/settings/projects",
     scope: "project-defaults",
-    searchTerms: [msg("commands scripts setup run dev server checkout worktree t3.json import")],
+    searchTerms: [msg("commands scripts setup run dev server checkout worktree xcode.json import")],
   },
   {
     id: "project-repositories",

@@ -2,13 +2,13 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   destinationsPatch,
   type DestinationDraft,
-} from "@t3tools/client-runtime/external-notification-presentation";
+} from "@xcode/client-runtime/external-notification-presentation";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   RELAY_PAIRING_PERMISSIONS,
   type RelayPairingKind,
@@ -18,23 +18,23 @@ import {
   relayPairingSubject,
   type SelfHostedRelayAdminProblem,
   selfHostedRelayAdminProblem,
-} from "@t3tools/client-runtime/state/self-hosted-relay-admin";
+} from "@xcode/client-runtime/state/self-hosted-relay-admin";
 import {
   type EnvironmentId,
   type ExternalNotificationSettings,
   resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   type SelfHostedRelayEnvironmentScope,
   SelfHostedRelayPermission,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import type {
   SelfHostedRelayAdminGrant,
   SelfHostedRelayAdminIssuedPairing,
   SelfHostedRelayAdminLink,
   SelfHostedRelayAdminRead,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
-import type { SelfHostedRelayExternalDestination } from "@t3tools/contracts/selfHostedRelayNotifications";
+} from "@xcode/contracts/selfHostedRelayAdmin";
+import type { SelfHostedRelayExternalDestination } from "@xcode/contracts/selfHostedRelayNotifications";
 import { useGT } from "gt-react";
 import { ChevronDownIcon, CopyIcon } from "lucide-react";
 import { useContext, useState, type FormEvent, type ReactNode } from "react";
@@ -1277,7 +1277,7 @@ function RelayBackupSection({
     // The single-use URL streams the archive from the environment; nothing is held in memory.
     const anchor = document.createElement("a");
     anchor.href = result.relativeUrl;
-    anchor.download = `relay-${link.relayId}.t3relay`;
+    anchor.download = `relay-${link.relayId}.xcoderelay`;
     anchor.click();
     setPassphrase("");
     setStarted(true);

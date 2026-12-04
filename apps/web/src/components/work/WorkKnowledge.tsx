@@ -3,7 +3,7 @@ import {
   asProjectWorkKnowledge,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   ProjectWorkDecisionId,
   ProjectWorkKnowledgeId,
@@ -11,7 +11,7 @@ import {
   type ProjectWorkActorRead,
   type ProjectWorkDecisionRead,
   type ProjectWorkKnowledgeRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   BookPlusIcon,
   BotIcon,
@@ -45,7 +45,7 @@ import { WorkField, WorkFormStatus, WorkMeta, WorkRow } from "./WorkLayout";
 import { WorkNotice, WorkPager, WorkRecordsNotice } from "./WorkNotice";
 import { workWriteBlockedReason } from "./useWorkRead";
 import { useWorkPage, useWorkRecords, workRecordsBlockedReason } from "./useWorkRecords";
-import { knowledgeLineage } from "@t3tools/client-runtime/project-work-logic";
+import { knowledgeLineage } from "@xcode/client-runtime/project-work-logic";
 import type { WorkWriter } from "./useWorkWriter";
 import { workStateLabel } from "./workModel";
 import { WorkStatusGlyph } from "./WorkStatus";

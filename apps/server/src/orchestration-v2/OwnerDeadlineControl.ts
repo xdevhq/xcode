@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import { CommandId } from "@t3tools/contracts";
+import { CommandId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -25,7 +25,7 @@ export class OwnerDeadlineStop extends Context.Service<
       readonly commandId: CommandId;
     }) => Effect.Effect<void, OwnerDeadlineControlError>;
   }
->()("t3/orchestration-v2/OwnerDeadlineControl/OwnerDeadlineStop") {}
+>()("xcode/orchestration-v2/OwnerDeadlineControl/OwnerDeadlineStop") {}
 
 export class OwnerDeadlineControl extends Context.Service<
   OwnerDeadlineControl,
@@ -34,7 +34,7 @@ export class OwnerDeadlineControl extends Context.Service<
       control: OwnerDeadlineControlPayload,
     ) => Effect.Effect<{ readonly rescheduleAt?: string }, OwnerDeadlineControlError>;
   }
->()("t3/orchestration-v2/OwnerDeadlineControl") {}
+>()("xcode/orchestration-v2/OwnerDeadlineControl") {}
 
 export const layer = Layer.effect(
   OwnerDeadlineControl,

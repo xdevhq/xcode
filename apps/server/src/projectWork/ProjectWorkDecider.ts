@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import {
   ProjectTeamRecord as ProjectTeamRecordSchema,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import {
   EventId,
@@ -32,7 +32,7 @@ import {
   type ProjectWorkDecision,
   type ProjectWorkComment,
   type ProjectWorkAttention,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import {
   assertProjectWorkAttribution,
@@ -347,20 +347,20 @@ export type ProjectWorkEvent =
     })
   | (EventBase & {
       readonly type: "project-work.decision.accepted";
-      readonly decisionId: import("@t3tools/contracts").ProjectWorkDecisionId;
+      readonly decisionId: import("@xcode/contracts").ProjectWorkDecisionId;
       readonly acceptedAt: string;
       readonly attribution?: ProjectWorkAttribution;
     })
   | (EventBase & {
       readonly type: "project-work.decision.rejected";
-      readonly decisionId: import("@t3tools/contracts").ProjectWorkDecisionId;
+      readonly decisionId: import("@xcode/contracts").ProjectWorkDecisionId;
       readonly reason: string;
       readonly rejectedAt: string;
       readonly attribution?: ProjectWorkAttribution;
     })
   | (EventBase & {
       readonly type: "project-work.decision.superseded";
-      readonly decisionId: import("@t3tools/contracts").ProjectWorkDecisionId;
+      readonly decisionId: import("@xcode/contracts").ProjectWorkDecisionId;
       readonly replacement: ProjectWorkDecision;
       readonly supersededAt: string;
       readonly attribution?: ProjectWorkAttribution;

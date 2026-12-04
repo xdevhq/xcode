@@ -4,8 +4,8 @@ import type {
   ModelSelection,
   ProviderInstanceId,
   RuntimeMode,
-} from "@t3tools/contracts";
-import type { ClientSettings } from "@t3tools/contracts/settings";
+} from "@xcode/contracts";
+import type { ClientSettings } from "@xcode/contracts/settings";
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";

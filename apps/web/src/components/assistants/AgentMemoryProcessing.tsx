@@ -2,8 +2,8 @@ import {
   assistantSelectionIsCurrent,
   prepareAssistantMemoryMutation,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
-import type { MemoryProcessingConfiguration } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/assistants";
+import type { MemoryProcessingConfiguration } from "@xcode/contracts";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";
@@ -32,7 +32,7 @@ import {
   type ExtractionProvider,
   type ProcessingDraft,
   type ProcessingRouteDraft as RouteDraft,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 
 interface Session {
   readonly selected: AssistantSelection;

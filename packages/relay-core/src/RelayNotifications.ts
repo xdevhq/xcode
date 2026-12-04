@@ -10,26 +10,26 @@ import {
   type ExternalNotificationTestEvent,
   type ExternalNotificationTestResult,
   SECRET_REDACTED,
-} from "@t3tools/contracts";
-import { ExternalNotificationDestination as DestinationFields } from "@t3tools/contracts/settings";
+} from "@xcode/contracts";
+import { ExternalNotificationDestination as DestinationFields } from "@xcode/contracts/settings";
 import {
   SelfHostedRelayEnrolledEnvironment,
   type SelfHostedRelayPrincipal,
-} from "@t3tools/contracts/selfHostedRelay";
-import { SELF_HOSTED_RELAY_ACTIVITY_OCCURRENCE_FRESHNESS_MS } from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelay";
+import { SELF_HOSTED_RELAY_ACTIVITY_OCCURRENCE_FRESHNESS_MS } from "@xcode/contracts/selfHostedRelayActivity";
 import {
   SELF_HOSTED_RELAY_MAX_EXTERNAL_DESTINATIONS,
   SelfHostedRelayDestinationEnvironments,
   SelfHostedRelayExternalDestination,
   type SelfHostedRelayDiagnosticReason,
   type SelfHostedRelayExternalDestinationList,
-} from "@t3tools/contracts/selfHostedRelayNotifications";
+} from "@xcode/contracts/selfHostedRelayNotifications";
 import {
   type ExternalNotificationClaim,
   type ExternalNotificationDeliveryStatus,
   makeExternalNotificationDispatcher,
-} from "@t3tools/external-notifications/dispatcher";
-import type { ExternalNotificationError } from "@t3tools/external-notifications/webhook";
+} from "@xcode/external-notifications/dispatcher";
+import type { ExternalNotificationError } from "@xcode/external-notifications/webhook";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -68,7 +68,7 @@ export class RelayNotificationTransport extends Context.Service<
       event: ExternalNotificationEvent | ExternalNotificationTestEvent,
     ) => Effect.Effect<void, ExternalNotificationError>;
   }
->()("@t3tools/relay-core/RelayNotifications/RelayNotificationTransport") {}
+>()("@xcode/relay-core/RelayNotifications/RelayNotificationTransport") {}
 
 type OperationError = Effect.Error<ReturnType<RelayRuntime["Service"]["authorize"]>>;
 
@@ -102,7 +102,7 @@ export class RelayNotifications extends Context.Service<
       occurrence: RelayActivityOccurrence,
     ) => Effect.Effect<void, RelayStorageError>;
   }
->()("@t3tools/relay-core/RelayNotifications") {}
+>()("@xcode/relay-core/RelayNotifications") {}
 
 const fields = DestinationFields.fields;
 const StoredDestination = Schema.Struct({

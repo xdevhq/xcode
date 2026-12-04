@@ -1,4 +1,4 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import {
@@ -82,11 +82,11 @@ export function ThreadToolsPanel(props: ThreadToolsPanelProps) {
     ...useOpenPreviews(props.environmentId, props.threadId, props.tools.hasThread),
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the one-shot Reanimated slide-in when the panel mounts
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts the one-shot Reanimated slide-in when the panel mounts
   useEffect(() => {
     offset.set(withSpring(0, OPEN_SPRING));
   }, [offset]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the dismiss fallback timer on unmount
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- clears the dismiss fallback timer on unmount
   useEffect(
     () => () => {
       if (dismissFallback.current !== null) clearTimeout(dismissFallback.current);
@@ -186,7 +186,7 @@ export function ThreadToolsPanel(props: ThreadToolsPanelProps) {
               <AppText
                 accessibilityRole="header"
                 textRole="headline"
-                className="flex-1 font-t3-bold text-foreground"
+                className="flex-1 font-xcode-bold text-foreground"
               >
                 Tools
               </AppText>

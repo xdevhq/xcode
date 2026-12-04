@@ -4,8 +4,8 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
   type AtomCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import type { AssistantId, EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/runtime";
+import type { AssistantId, EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { randomUUID } from "../../lib/utils";
 import { assistantsEnvironment } from "../../state/assistants";
 import { useEnvironmentQuery } from "../../state/query";
-import { describeAssistantFailure } from "@t3tools/client-runtime/assistant-presentation";
+import { describeAssistantFailure } from "@xcode/client-runtime/assistant-presentation";
 
 export const ROSTER_LIMIT = 100;
 
@@ -100,7 +100,7 @@ export function useCursorPages() {
 /** False once the component is gone, so a late response can't act on a closed form. */
 export function useMountedRef() {
   const mounted = useRef(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmount guard read by late async responses
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- unmount guard read by late async responses
   useEffect(() => {
     mounted.current = true;
     return () => {

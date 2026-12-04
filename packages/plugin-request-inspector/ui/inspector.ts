@@ -1,5 +1,5 @@
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
-import { connectT3, type PluginHostContext } from "@t3tools/plugin-sdk/ui";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
+import { connectXcode, type PluginHostContext } from "@xcode/plugin-sdk/ui";
 
 import { mountNav, navStyles, type NavSlot, type ViewDefinition } from "./app/nav.ts";
 import { createProxiesFeed } from "./app/proxies.ts";
@@ -65,7 +65,7 @@ const hostToolsStyles = `
 }
 `;
 
-void connectT3().then(async (client) => {
+void connectXcode().then(async (client) => {
   applyContext(client.context);
   const feed = createProxiesFeed(client);
   let lastContextKey = contextKey(client.context);

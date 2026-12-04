@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 import {
   IssueTrackerAccountId,
   IssueTrackerKind,
@@ -10,18 +10,18 @@ import {
   SourceControlProviderKind,
   type OrchestrationProjectShell,
   type ProjectId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   IssueTrackerError,
   type IssueTrackerApi,
   type StandaloneIssueTrackerApi,
   type TrackerIssueDetail,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import { IssueTrackerAccount } from "@t3tools/source-control-core/server/IssueTrackerHost";
+} from "@xcode/source-control-core/server/IssueTracker";
+import { IssueTrackerAccount } from "@xcode/source-control-core/server/IssueTrackerHost";
 
 import { PersistenceSqlError } from "../persistence/Errors.ts";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
-import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
+import { normalizeGitRemoteUrl } from "@xcode/shared/git";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -37,13 +37,13 @@ function fakeStandaloneTracker(
 ): StandaloneIssueTrackerApi {
   return {
     ...fakeTracker({
-      getViewer: () => Effect.succeed("usr_julius"),
+      getViewer: () => Effect.succeed("usr_morgan"),
       getIssue: (input) =>
         Effect.succeed({
           ...issue(input.key),
           url: `https://linear.app/acme/issue/${input.key}/canonical-title`,
           displayKey: input.key,
-          viewer: "usr_julius",
+          viewer: "usr_morgan",
         }),
       ...overrides,
     }),
@@ -68,7 +68,7 @@ function fakeStandaloneTracker(
         ? null
         : { host: "linear.app", workspace, scope: "ENG", key: "ENG-1" };
     },
-    probeCredential: () => Effect.succeed({ account: "julius", scopes: [] }),
+    probeCredential: () => Effect.succeed({ account: "morgan", scopes: [] }),
   };
 }
 
@@ -119,7 +119,7 @@ function issue(key: string, updatedAt = "2026-07-02T00:00:00Z"): TrackerIssueDet
     labels: [],
     commentCount: 0,
     body: "",
-    viewer: "julius",
+    viewer: "morgan",
     viewerPermissions: { setState: true, comment: true, edit: true, labels: true, assignees: true },
     states: [],
     comments: [],
@@ -144,7 +144,7 @@ function fakeTracker(overrides: Partial<IssueTrackerApi> = {}): IssueTrackerApi 
       events: true,
       search: true,
     },
-    getViewer: () => Effect.succeed("julius"),
+    getViewer: () => Effect.succeed("morgan"),
     listIssues: () => Effect.succeed({ items: [], nextCursor: null }),
     getIssue: (input) => Effect.succeed(issue(input.key)),
     getComments: () => Effect.succeed({ comments: [], nextCursor: null }),
@@ -590,7 +590,7 @@ describe("IssueService", () => {
         host: "github.com",
         involvement: "assigned",
       });
-      expect(narrowed.viewers).toEqual({ "github.com": "julius" });
+      expect(narrowed.viewers).toEqual({ "github.com": "morgan" });
       expect(narrowed.entries.every((entry) => entry.host === "github.com")).toBe(true);
       expect(narrowed.trackers.map((tracker) => tracker.host)).toEqual([
         "github.com",

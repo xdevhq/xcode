@@ -1,4 +1,4 @@
-import type { AssistantListInput, AssistantListResult, AuthSessionId } from "@t3tools/contracts";
+import type { AssistantListInput, AssistantListResult, AuthSessionId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -16,7 +16,7 @@ export class AssistantRosterStream extends Context.Service<
       sessionId: AuthSessionId,
     ) => Stream.Stream<AssistantListResult, AssistantError>;
   }
->()("t3/assistants/AssistantRosterStream") {}
+>()("xcode/assistants/AssistantRosterStream") {}
 
 const make = Effect.gen(function* () {
   const activity = yield* AssistantActivity;

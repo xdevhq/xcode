@@ -4,9 +4,9 @@ import {
   assistantStatus,
   routineScheduleLabel,
   type AssistantTone,
-} from "@t3tools/client-runtime/assistant-presentation";
-import type { AssistantId, EnvironmentId } from "@t3tools/contracts";
-import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
+} from "@xcode/client-runtime/assistant-presentation";
+import type { AssistantId, EnvironmentId } from "@xcode/contracts";
+import { formatDuration } from "@xcode/shared/usageLimitsCopy";
 import { useNavigate } from "@tanstack/react-router";
 import { BotIcon, BrainIcon, CalendarClockIcon } from "lucide-react";
 

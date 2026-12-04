@@ -3,7 +3,7 @@ import { installVerifiedViewerTransport } from "../../lib/verifiedViewer.browser
 import {
   createDeviceStreamClient,
   type DeviceScreenSize,
-} from "@t3tools/client-runtime/device/stream";
+} from "@xcode/client-runtime/device/stream";
 
 import type { DeviceStreamConfiguration } from "./device-stream-document";
 

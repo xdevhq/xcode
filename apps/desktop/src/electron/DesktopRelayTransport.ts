@@ -7,7 +7,7 @@ import * as NodeTls from "node:tls";
 import WebSocket from "ws";
 import * as Redacted from "effect/Redacted";
 
-import type { DesktopRelayHeaders } from "@t3tools/contracts";
+import type { DesktopRelayHeaders } from "@xcode/contracts";
 import {
   DESKTOP_RELAY_HTTP_LIMIT,
   DESKTOP_RELAY_SOCKET_LIMIT,
@@ -20,7 +20,7 @@ import type { VerifiedRouteEnrollment } from "./VerifiedRoute.ts";
 const connectTimeout = 15_000;
 const idleTimeout = 90_000;
 const responseBlocked =
-  /^(?:connection|keep-alive|proxy-.*|transfer-encoding|upgrade|trailer|te|set-cookie2?|location|refresh|alt-svc|x-t3-relay-session|access-control-.*)$/i;
+  /^(?:connection|keep-alive|proxy-.*|transfer-encoding|upgrade|trailer|te|set-cookie2?|location|refresh|alt-svc|x-xcode-relay-session|access-control-.*)$/i;
 const unavailable = () => new Error("Desktop relay transport failed.");
 
 export interface DesktopRelayTransport {

@@ -1,4 +1,4 @@
-import { readMjpegFrames } from "@t3tools/client-runtime/device/stream";
+import { readMjpegFrames } from "@xcode/client-runtime/device/stream";
 
 export { readMjpegFrames };
 

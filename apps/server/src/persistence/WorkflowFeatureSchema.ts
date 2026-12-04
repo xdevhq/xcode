@@ -36,8 +36,8 @@ export interface WorkflowFeatureMigration {
 
 export const workflowFeatureLedger: WorkflowFeatureObject = {
   type: "table",
-  name: "t3_workflow_v2_migrations",
-  sql: `CREATE TABLE t3_workflow_v2_migrations (
+  name: "xcode_workflow_v2_migrations",
+  sql: `CREATE TABLE xcode_workflow_v2_migrations (
     migration_id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -70,7 +70,7 @@ export const workflowFeatureMigrations: ReadonlyArray<WorkflowFeatureMigration> 
 ];
 
 export const isWorkflowFeatureName = (name: string) =>
-  name.toLowerCase().startsWith("t3_workflow_v2_");
+  name.toLowerCase().startsWith("xcode_workflow_v2_");
 
 // Token boundaries and string literal case matter; SQL keyword/identifier case does not.
 export const normalizeWorkflowSchemaSql = (sql: string) =>

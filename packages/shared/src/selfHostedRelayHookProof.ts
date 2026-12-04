@@ -1,10 +1,10 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_HOOK_PROOF_TYP,
   SelfHostedRelayHookDeliveryProof,
   type SelfHostedRelayHookMethod,
-} from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts/selfHostedRelayHooks";
 import * as Clock from "effect/Clock";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
@@ -89,7 +89,7 @@ export const signSelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.si
       {
         version: 1,
         iss: input.relayId,
-        aud: `t3-env:${input.environmentId}`,
+        aud: `xcode-env:${input.environmentId}`,
         sub: input.environmentId,
         iat: now,
         exp: now + proofLifetimeSeconds,
@@ -129,7 +129,7 @@ export const verifySelfHostedRelayHookDelivery = Effect.fn("selfHostedRelayHook.
       token: input.token,
       publicKey: input.publicKey,
       issuer: input.relayId,
-      audience: `t3-env:${input.environmentId}`,
+      audience: `xcode-env:${input.environmentId}`,
       typ: SELF_HOSTED_RELAY_HOOK_PROOF_TYP,
     }).pipe(
       Effect.mapError((cause) =>

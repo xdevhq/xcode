@@ -10,14 +10,14 @@ import {
   type ProviderInstanceId,
   type ResolvedMcpCatalogEntry,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   parsePluginResourceUri,
   parsePluginToolName,
   pluginAgentTools,
   pluginResourceUri,
   pluginToolPolicyKey,
-} from "@t3tools/shared/pluginManifest";
+} from "@xcode/shared/pluginManifest";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
@@ -94,7 +94,7 @@ export interface McpCatalogGatewayShape {
   readonly revokeAll: Effect.Effect<void>;
 }
 export class McpCatalogGateway extends Context.Service<McpCatalogGateway, McpCatalogGatewayShape>()(
-  "t3/mcp/McpCatalogGateway",
+  "xcode/mcp/McpCatalogGateway",
 ) {}
 interface Generation {
   readonly session: McpCatalogGatewaySession;
@@ -168,7 +168,7 @@ const makeServer = (
   inflight: Map<RequestId, AbortController>,
 ) => {
   const server = new Server(
-    { name: "t3-catalog", version: "1" },
+    { name: "xcode-catalog", version: "1" },
     { capabilities: { tools: {}, resources: {}, prompts: {} } },
   );
   // Each HTTP request gets its own Server, so a cancel notification arrives on a different

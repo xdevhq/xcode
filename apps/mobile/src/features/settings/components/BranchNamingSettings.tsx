@@ -1,5 +1,5 @@
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { BranchNamingMode, type ServerSettingsPatch } from "@t3tools/contracts";
+import { BranchNamingMode, type ServerSettingsPatch } from "@xcode/contracts";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { View } from "react-native";
 
@@ -59,7 +59,7 @@ export function BranchNamingSettings(props: {
   const saveDrafts = useEffectEvent(() =>
     send({ ...take("branchNamePrefix"), ...take("branchNameInstructions") }),
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves unsent branch naming drafts to server settings when the section unmounts
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- saves unsent branch naming drafts to server settings when the section unmounts
   useEffect(() => () => saveDrafts(), []);
   return (
     <SettingsSection
@@ -120,7 +120,7 @@ export function BranchNamingSettings(props: {
               props.instructions === null
                 ? gt("Mixed. Enter instructions for all selected targets.")
                 : gt("Use {prefix} followed by the issue ID and a short description.", {
-                    prefix: "julius/",
+                    prefix: "morgan/",
                   })
             }
             editable={!props.disabled.instructions}

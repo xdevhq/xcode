@@ -1,13 +1,13 @@
-import { assistantStatus } from "@t3tools/client-runtime/assistant-presentation";
-import { assistantHomeTarget } from "@t3tools/client-runtime/state/assistants";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
+import { assistantStatus } from "@xcode/client-runtime/assistant-presentation";
+import { assistantHomeTarget } from "@xcode/client-runtime/state/assistants";
+import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/models";
+import { threadRuntimeIsActive } from "@xcode/client-runtime/state/models";
 import type {
   AssistantSummary,
   EnvironmentId,
   EnvironmentMachineKind,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { AgentAvatar } from "../assistants/AgentAvatar";
 import * as Schema from "effect/Schema";
@@ -22,11 +22,11 @@ import {
 } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import { openCommandPalette } from "~/commandPaletteBus";
 import { useThreadActions } from "~/hooks/useThreadActions";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -82,13 +82,13 @@ import {
   environmentsWithAgents,
   NO_AGENT_FILTER,
   toggleAgentFilterValue,
-} from "@t3tools/client-runtime/state/agents-list";
+} from "@xcode/client-runtime/state/agents-list";
 import { SidebarScopeRowIcon } from "./SidebarScopeRowIcon";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 import { RelativeTimeLabel } from "./SidebarThreadRow";
 
 const VISIBLE_CHATS = 5;
-const COLLAPSED_AGENTS_KEY = "t3code:sidebar:collapsed-agents";
+const COLLAPSED_AGENTS_KEY = "xcode:sidebar:collapsed-agents";
 const CollapsedAgents = Schema.Array(Schema.String);
 
 /** The sidebar's Agents view: each agent's home and its chats, across environments. */

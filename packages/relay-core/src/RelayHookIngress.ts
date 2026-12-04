@@ -1,7 +1,7 @@
 import {
   isSelfHostedRelayHookApplicationHeader,
   SelfHostedRelayHookMethod,
-} from "@t3tools/contracts/selfHostedRelayHooks";
+} from "@xcode/contracts/selfHostedRelayHooks";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -75,7 +75,7 @@ export class RelayHookIngress extends Context.Service<
     readonly receive: (request: RelayHookRequest) => Effect.Effect<RelayHookIngressResult>;
     readonly dispatchDue: () => Effect.Effect<number | null, RelayStorageError>;
   }
->()("@t3tools/relay-core/RelayHookIngress") {}
+>()("@xcode/relay-core/RelayHookIngress") {}
 
 const maxBodyBytes = 1_048_576;
 const maxHeaderBytes = 32 * 1_024;

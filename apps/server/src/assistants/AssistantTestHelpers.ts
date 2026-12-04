@@ -1,5 +1,5 @@
-import { AssistantConfiguration, AssistantCreateInput, EnvironmentId } from "@t3tools/contracts";
-import * as NodeSqlite from "@t3tools/shared/nodeSqliteClient";
+import { AssistantConfiguration, AssistantCreateInput, EnvironmentId } from "@xcode/contracts";
+import * as NodeSqlite from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

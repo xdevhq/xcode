@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -83,7 +83,7 @@ it.effect(
       assert.equal((yield* repo.get(summary)).detail.summary.provisioningState, "needs-repair");
       const sql = yield* SqlClient.SqlClient;
       const collision =
-        yield* sql`INSERT INTO t3_workflow_v2_assistants SELECT environment_id,'another',project_id,'another-thread',owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,'another-command',payload_json FROM t3_workflow_v2_assistants`.pipe(
+        yield* sql`INSERT INTO xcode_workflow_v2_assistants SELECT environment_id,'another',project_id,'another-thread',owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,'another-command',payload_json FROM xcode_workflow_v2_assistants`.pipe(
           Effect.result,
         );
       assert.equal(collision._tag, "Failure");

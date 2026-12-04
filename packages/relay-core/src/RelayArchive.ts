@@ -5,8 +5,8 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -49,7 +49,7 @@ export class RelayArchiveError extends Schema.TaggedError<RelayArchiveError>()(
   }
 }
 
-const magic = Buffer.from("T3RELAYA", "ascii");
+const magic = Buffer.from("XCRELAYA", "ascii");
 const formatVersion = 1;
 const chunkBytes = 1 << 20;
 const tagBytes = 16;
@@ -68,7 +68,7 @@ const maxConfigTotalBytes = 16 * 1024 * 1024;
 
 const base64Url = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]+$/u));
 const RelayArchiveHeader = Schema.Struct({
-  format: Schema.Literal("t3-relay-archive"),
+  format: Schema.Literal("xcode-relay-archive"),
   kind: Schema.Literals(["backup", "move"]),
   relayId: SelfHostedRelayId,
   generation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -165,7 +165,7 @@ async function writeArchiveFile(
   const salt = NodeCrypto.randomBytes(16);
   const noncePrefix = NodeCrypto.randomBytes(8);
   const header: RelayArchiveHeader = {
-    format: "t3-relay-archive",
+    format: "xcode-relay-archive",
     kind: input.kind,
     relayId: input.relayId,
     generation: input.generation,
@@ -471,7 +471,7 @@ const originsDirectory = (home: string) => `${home}.origins`;
  * connection, so it is consistent with held hook deliveries and receipts.
  */
 export const exportArchive = Effect.fn("RelayArchive.export")(function* (input: {
-  /** Defaults to a fresh `<home>/.export-<id>.t3relay` the caller removes after use. */
+  /** Defaults to a fresh `<home>/.export-<id>.xcoderelay` the caller removes after use. */
   readonly out?: string;
   readonly passphrase: string;
   readonly kind: "backup" | "move";
@@ -487,7 +487,7 @@ export const exportArchive = Effect.fn("RelayArchive.export")(function* (input: 
   const operatorFiles = input.operatorFiles ?? (yield* collectOperatorFiles(input));
   const createdAt = DateTime.formatIso(yield* DateTime.now);
   const temporary = NodePath.join(store.homeDirectory, `.export-${NodeCrypto.randomUUID()}`);
-  const out = input.out ?? `${temporary}.t3relay`;
+  const out = input.out ?? `${temporary}.xcoderelay`;
   return yield* Effect.acquireUseRelease(
     Effect.tryPromise({
       try: () => makeDirectorySynced(temporary),

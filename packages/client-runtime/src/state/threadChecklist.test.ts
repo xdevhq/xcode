@@ -1,4 +1,4 @@
-import { NodeId, PlanId, RunId, ThreadId } from "@t3tools/contracts";
+import { NodeId, PlanId, RunId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { checklistProgressByRun, latestTodoList, type TodoListPlan } from "./threadChecklist.ts";

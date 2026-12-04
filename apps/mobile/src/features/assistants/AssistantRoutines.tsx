@@ -4,8 +4,8 @@ import {
   type AssistantRoutineMutationIntent,
   type AssistantRoutineRecord,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
-import type { AssistantRoutineReadResult, ScheduledTaskId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/assistants";
+import type { AssistantRoutineReadResult, ScheduledTaskId } from "@xcode/contracts";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 
@@ -27,7 +27,7 @@ import {
   routineFireStatus,
   routineTimingLabel,
   type RoutineDraft,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AgentInput, TONE_PREFIX } from "./AssistantParts";
 import { agentBlockedReason, type MobileAgentContext } from "./assistantContext";
 import { newAssistantCommandId, useCursorPages, useMountedRef } from "./useAssistants";
@@ -81,7 +81,7 @@ export function AgentRoutinesSection({ context }: { readonly context: MobileAgen
       : null;
   const routines = (list?.routines ?? []).filter((routine) => !routine.deleted);
   const latest = useRef(routines);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- async confirmations read the latest committed routines, not the ones they closed over
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- async confirmations read the latest committed routines, not the ones they closed over
   useEffect(() => {
     latest.current = routines;
   });

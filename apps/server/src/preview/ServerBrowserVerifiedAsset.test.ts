@@ -4,7 +4,7 @@ import * as NodeTls from "node:tls";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Crypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
-import { EnvironmentId, PreviewTabId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, PreviewTabId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -36,7 +36,7 @@ const dependencies = Layer.mergeAll(
     installed: Effect.succeedSome(chromium.executablePath()),
   }),
 ).pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-verified-asset-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-verified-asset-" })),
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, Crypto.layer)),
 );
 const layer = ServerBrowser.layer.pipe(Layer.provideMerge(dependencies));
@@ -139,14 +139,14 @@ it.live(
 
       const enroll = (httpsOrigin: string, id = environmentId) =>
         vi.stubEnv(
-          "T3CODE_SERVER_BROWSER_VERIFIED_ROUTE",
+          "XCODEAPP_SERVER_BROWSER_VERIFIED_ROUTE",
           JSON.stringify({
             environmentId: id,
             httpsOrigin,
             leafSpkiSha256: pin,
           }),
         );
-      vi.stubEnv("T3CODE_SERVER_BROWSER_SANDBOX", "0");
+      vi.stubEnv("XCODEAPP_SERVER_BROWSER_SANDBOX", "0");
       enroll(proof.alpha.origin);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -269,7 +269,7 @@ it.live(
         enroll(proof.alpha.origin);
         NodeTls.setDefaultCACertificates(trusted);
         expect((yield* open(signed("report.html"))).status).toMatchObject({ _tag: "LoadFailed" });
-        vi.stubEnv("T3CODE_SERVER_BROWSER_VERIFIED_ROUTE", undefined);
+        vi.stubEnv("XCODEAPP_SERVER_BROWSER_VERIFIED_ROUTE", undefined);
         expect((yield* manager.list({ threadId })).verifiedAssetOrigin).toBeUndefined();
         const missingEnrollment = yield* manager
           .open({

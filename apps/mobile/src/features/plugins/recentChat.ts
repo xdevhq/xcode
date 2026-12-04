@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useFocusEffect } from "@react-navigation/native";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { useCallback } from "react";
 

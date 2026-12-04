@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/provider-omp",
+  "name": "@xcode/provider-omp",
   "private": true,
   "type": "module",
   "exports": {
@@ -27,17 +27,17 @@
     "generate:runtime-assets": "node scripts/generate-runtime-assets.ts"
   },
   "dependencies": {
-    "@t3tools/contracts": "workspace:*",
-    "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
+    "@xcode/contracts": "workspace:*",
+    "@xcode/provider-core": "workspace:*",
+    "@xcode/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@oh-my-pi/pi-coding-agent": "18.16.0",
-    "@t3tools/provider-testing": "workspace:*",
     "@types/node": "catalog:",
+    "@xcode/provider-testing": "workspace:*",
     "vite-plus": "catalog:"
   }
 }

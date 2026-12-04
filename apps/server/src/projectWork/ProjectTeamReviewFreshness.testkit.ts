@@ -16,7 +16,7 @@ import {
   ProjectTeamTaskMembership,
   ProjectVerificationJobManifest,
   type ProjectWorkAttribution,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -44,7 +44,7 @@ const decodeUnknownSyncProjectVerificationJobManifest = Schema.decodeUnknownSync
   ProjectVerificationJobManifest,
 );
 export function fixture() {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-review-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-review-"));
   const git = (...args: string[]) =>
     NodeChildProcess.execFileSync("git", ["-C", directory, ...args], { encoding: "utf8" }).trim();
   git("init", "-q", "-b", "source");
@@ -266,7 +266,7 @@ export function fixture() {
 }
 export const table = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`CREATE TABLE IF NOT EXISTS t3_workflow_v2_team_reviews(environment_id TEXT NOT NULL,project_id TEXT NOT NULL,review_binding_id TEXT NOT NULL,snapshot_json TEXT NOT NULL,snapshot_hash TEXT NOT NULL,proposal_json TEXT,completion_json TEXT,PRIMARY KEY(environment_id,project_id,review_binding_id))`;
-  yield* sql`INSERT INTO t3_workflow_v2_team_dispatches(dispatch_id,project_id,task_id,binding_id,thread_id,generation,fingerprint,request_json,assignment,result_json,stage,created_at,updated_at) VALUES('review-dispatch',${projectId},${reviewTaskId},'review-binding','review-thread',1,'unused','{}','unused','{}','observed',${at},${at})`;
+  yield* sql`CREATE TABLE IF NOT EXISTS xcode_workflow_v2_team_reviews(environment_id TEXT NOT NULL,project_id TEXT NOT NULL,review_binding_id TEXT NOT NULL,snapshot_json TEXT NOT NULL,snapshot_hash TEXT NOT NULL,proposal_json TEXT,completion_json TEXT,PRIMARY KEY(environment_id,project_id,review_binding_id))`;
+  yield* sql`INSERT INTO xcode_workflow_v2_team_dispatches(dispatch_id,project_id,task_id,binding_id,thread_id,generation,fingerprint,request_json,assignment,result_json,stage,created_at,updated_at) VALUES('review-dispatch',${projectId},${reviewTaskId},'review-binding','review-thread',1,'unused','{}','unused','{}','observed',${at},${at})`;
   return sql;
 });

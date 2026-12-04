@@ -4,8 +4,8 @@ import {
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   ProviderInstanceId,
   type ServerSettings as ServerSettingsSchema,
-} from "@t3tools/contracts";
-import type { ImageDescriptionInput } from "@t3tools/provider-core/server/textGeneration";
+} from "@xcode/contracts";
+import type { ImageDescriptionInput } from "@xcode/provider-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -23,13 +23,13 @@ const visionModelSelection = {
   model: "gpt-5.4-mini",
 };
 
-/** A workspace with T3's data dir inside it, an image outside it, and the service over both. */
+/** A workspace with X Code's data dir inside it, an image outside it, and the service over both. */
 const setup = (settings: Partial<ServerSettingsSchema> = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const sandbox = yield* fs.realPath(
-      yield* fs.makeTempDirectoryScoped({ prefix: "t3-view-image-" }),
+      yield* fs.makeTempDirectoryScoped({ prefix: "xcode-view-image-" }),
     );
     const root = path.join(sandbox, "repo");
     const outside = path.join(sandbox, "outside");
@@ -48,7 +48,7 @@ const setup = (settings: Partial<ServerSettingsSchema> = {}) =>
       ViewImageMcpService.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            ServerConfig.layerTest(root, path.join(root, ".t3")),
+            ServerConfig.layerTest(root, path.join(root, ".xcode")),
             ServerSettings.layerTest({
               viewImageToolEnabled: true,
               visionModelSelection,
@@ -104,30 +104,32 @@ it.effect("sends a workspace image and the instructions to the vision model", ()
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("refuses paths outside the workspace, T3's own data, and files that are not images", () =>
-  Effect.gen(function* () {
-    const { outside, internal, calls, view } = yield* setup();
-    const refusals = {
-      "../outside/secret.png": "outside this thread's workspace",
-      [`${outside}/secret.png`]: "outside this thread's workspace",
-      "docs/link.png": "outside this thread's workspace",
-      [internal]: "X Code's own data",
-      "missing.png": "No file at",
-      docs: "is not a file",
-      "notes.txt": "is not a PNG, JPEG, WebP or GIF image",
-      "renamed.png": "is not a PNG, JPEG, WebP or GIF image",
-      "huge.png": "larger than the 10 MiB limit",
-    };
-    for (const [requested, message] of Object.entries(refusals)) {
-      const failure = yield* Effect.flip(view(requested));
-      expect({ requested, code: failure.code, message: failure.message }).toEqual({
-        requested,
-        code: "invalid_request",
-        message: expect.stringContaining(message),
-      });
-    }
-    expect(calls).toEqual([]);
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+it.effect(
+  "refuses paths outside the workspace, X Code's own data, and files that are not images",
+  () =>
+    Effect.gen(function* () {
+      const { outside, internal, calls, view } = yield* setup();
+      const refusals = {
+        "../outside/secret.png": "outside this thread's workspace",
+        [`${outside}/secret.png`]: "outside this thread's workspace",
+        "docs/link.png": "outside this thread's workspace",
+        [internal]: "X Code's own data",
+        "missing.png": "No file at",
+        docs: "is not a file",
+        "notes.txt": "is not a PNG, JPEG, WebP or GIF image",
+        "renamed.png": "is not a PNG, JPEG, WebP or GIF image",
+        "huge.png": "larger than the 10 MiB limit",
+      };
+      for (const [requested, message] of Object.entries(refusals)) {
+        const failure = yield* Effect.flip(view(requested));
+        expect({ requested, code: failure.code, message: failure.message }).toEqual({
+          requested,
+          code: "invalid_request",
+          message: expect.stringContaining(message),
+        });
+      }
+      expect(calls).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("fails clearly while the tool is off or has no vision model", () =>

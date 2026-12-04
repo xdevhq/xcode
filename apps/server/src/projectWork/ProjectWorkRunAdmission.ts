@@ -13,8 +13,8 @@ import {
   RunId,
   ThreadId,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
-import { freezeInstructionSnapshot } from "@t3tools/provider-core/server/instructionSnapshot";
+} from "@xcode/contracts";
+import { freezeInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
 import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import type * as SqlError from "effect/sql/SqlError";
@@ -236,7 +236,7 @@ const make = Effect.gen(function* () {
   const resourceComposition = yield* Effect.serviceOption(ResourceInstructionComposition);
   const eventBus = yield* Effect.serviceOption(ProjectWorkEventBus.ProjectWorkEventBus);
   const rowsForThread = (threadId: string) =>
-    sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE thread_id = ${threadId} ORDER BY generation DESC`;
+    sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE thread_id = ${threadId} ORDER BY generation DESC`;
   const storedThread = (threadId: string) =>
     sql<ThreadRow>`SELECT project_id,archived_at,deleted_at,payload_json,json_extract(payload_json,'$.worktreePath') AS worktree_path FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}`;
   const bindingFor = Effect.fn("ProjectWorkRunAdmission.bindingFor")(function* (
@@ -245,7 +245,7 @@ const make = Effect.gen(function* () {
   ) {
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_team_records WHERE kind = 'run-binding' AND json_extract(payload_json,'$.threadId')=${threadId}`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_team_records WHERE kind = 'run-binding' AND json_extract(payload_json,'$.threadId')=${threadId}`;
     const bindings = (yield* decodeBindings(rows.map((row) => row.payload_json))).filter(
       (binding) =>
         binding.threadId === threadId &&
@@ -369,7 +369,7 @@ const make = Effect.gen(function* () {
         break;
       }
       const parent: Row | undefined =
-        (yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE admission_id=${current.parent_admission_id}`)[0];
+        (yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE admission_id=${current.parent_admission_id}`)[0];
       const lineage = yield* decodeLineage(thread.payload_json);
       if (
         parent === undefined ||
@@ -399,7 +399,7 @@ const make = Effect.gen(function* () {
     const control = controlFor(row);
     if (control !== undefined) {
       const payloadJson = yield* encodeJson(control);
-      yield* sql`INSERT INTO t3_workflow_v2_admission_controls(control_id,admission_id,payload_json) VALUES (${control.controlId},${row.admission_id},${payloadJson}) ON CONFLICT(control_id) DO NOTHING`;
+      yield* sql`INSERT INTO xcode_workflow_v2_admission_controls(control_id,admission_id,payload_json) VALUES (${control.controlId},${row.admission_id},${payloadJson}) ON CONFLICT(control_id) DO NOTHING`;
     }
   });
   const checkRetainedOwner = Effect.fn("ProjectWorkRunAdmission.checkRetainedOwner")(function* (
@@ -413,7 +413,7 @@ const make = Effect.gen(function* () {
     const latest = yield* sql<{
       binding_id: string;
       root_id: string;
-    }>`SELECT binding_id,root_id FROM t3_workflow_v2_run_admissions WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
+    }>`SELECT binding_id,root_id FROM xcode_workflow_v2_run_admissions WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
     if (
       expected.threadId !== threadId ||
       retained === undefined ||
@@ -491,7 +491,7 @@ const make = Effect.gen(function* () {
       inherited.parent_admission_id !== null
     ) {
       const retainedParent =
-        (yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE admission_id=${inherited.parent_admission_id}`)[0];
+        (yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE admission_id=${inherited.parent_admission_id}`)[0];
       if (retainedParent === undefined || retainedParent.thread_id !== lineageParent)
         return denied("owner-target-lineage-mismatch");
     }
@@ -579,7 +579,7 @@ const make = Effect.gen(function* () {
           return denied("managed-resource-authority-changed");
         const catalog = yield* sql<{
           revision: number;
-        }>`SELECT revision FROM t3_workflow_v2_skill_catalog_revision WHERE id=1`;
+        }>`SELECT revision FROM xcode_workflow_v2_skill_catalog_revision WHERE id=1`;
         if (catalog[0]?.revision !== input.preparedResources.catalogRevision)
           return denied("managed-resource-revision-changed");
       }
@@ -590,7 +590,7 @@ const make = Effect.gen(function* () {
           : { instructionSnapshot: input.preparedResources.snapshot }),
       };
       const payload = yield* encodeConfiguration(nextConfiguration);
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET snapshot_json=${payload} WHERE admission_id=${existing.admission_id}`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET snapshot_json=${payload} WHERE admission_id=${existing.admission_id}`;
       yield* appendAdmissionFoundationRecords(
         sql,
         binding.projectId,
@@ -635,7 +635,7 @@ const make = Effect.gen(function* () {
         const generation = existing.generation + 1;
         const controlId = `workflow-owner-deadline:${existing.admission_id}:${generation}`;
         const lane = `workflow-owner-control:${existing.root_id}:${existing.admission_id}:${generation}`;
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET command_id=${input.commandId},generation=${generation},run_attempt_id=${input.runAttemptId ?? existing.run_attempt_id},phase='admitted',control_id=${controlId},control_thread_id=${lane} WHERE admission_id=${existing.admission_id}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET command_id=${input.commandId},generation=${generation},run_attempt_id=${input.runAttemptId ?? existing.run_attempt_id},phase='admitted',control_id=${controlId},control_thread_id=${lane} WHERE admission_id=${existing.admission_id}`;
         const next = {
           ...existing,
           command_id: input.commandId,
@@ -649,7 +649,7 @@ const make = Effect.gen(function* () {
         return admitted(next);
       }
       if (input.operation === "promote")
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET phase='admitted' WHERE admission_id=${existing.admission_id}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET phase='admitted' WHERE admission_id=${existing.admission_id}`;
       return admitted(existing);
     }
     const source =
@@ -703,12 +703,12 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.isSuccess);
     if (!authorized) return denied("owner-authority-revoked");
     const prior =
-      yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE binding_id=${rootBinding.recordId} ORDER BY generation DESC LIMIT 1`;
+      yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE binding_id=${rootBinding.recordId} ORDER BY generation DESC LIMIT 1`;
     const workLineage = workTaskLineage(state, rootBinding.taskId);
     if (workLineage === undefined) return denied("owner-target-lineage-mismatch");
     const rootTaskId = workLineage.rootTaskId;
     const rootHistory =
-      yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE project_id=${projectId} AND root_task_id=${rootTaskId} AND phase <> 'prepared' ORDER BY root_deadline ASC LIMIT 1`;
+      yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE project_id=${projectId} AND root_task_id=${rootTaskId} AND phase <> 'prepared' ORDER BY root_deadline ASC LIMIT 1`;
     const retainedRoot = rootHistory[0];
     const rootLimits = source === undefined ? retainedRoot : source;
     const retainedLimits =
@@ -754,7 +754,7 @@ const make = Effect.gen(function* () {
       inherited?.depth ?? (parent === undefined ? policy.frozen.delegationDepth : parent.depth + 1);
     if (depth > policy.frozen.maximumDelegationDepth) return denied("delegation-depth-exceeded");
     const active =
-      yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE phase IN ('queued','admitted','launched','stopping')`;
+      yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE phase IN ('queued','admitted','launched','stopping')`;
     if (input.operation !== "bind-thread") {
       if (
         active.length >= policy.frozen.environmentModelCalls ||
@@ -880,7 +880,7 @@ const make = Effect.gen(function* () {
         return denied("managed-resource-authority-changed");
       const current = yield* sql<{
         revision: number;
-      }>`SELECT revision FROM t3_workflow_v2_skill_catalog_revision WHERE id=1`;
+      }>`SELECT revision FROM xcode_workflow_v2_skill_catalog_revision WHERE id=1`;
       if (current[0]?.revision !== prepared.catalogRevision)
         return denied("managed-resource-revision-changed");
       composedSnapshot = prepared.snapshot;
@@ -946,7 +946,7 @@ const make = Effect.gen(function* () {
       native_terminal: 0,
     };
     if (Date.parse(expiresAt) <= now) return { _tag: "expired", owner: ownerFor(row) };
-    yield* sql`INSERT INTO t3_workflow_v2_run_admissions ${sql.insert(row)}`;
+    yield* sql`INSERT INTO xcode_workflow_v2_run_admissions ${sql.insert(row)}`;
     yield* retainControl(row);
     if (input.runId !== undefined && binding !== undefined && binding.runId === undefined) {
       yield* appendAdmissionFoundationRecords(
@@ -1074,7 +1074,7 @@ const make = Effect.gen(function* () {
         )
           return denied("run-attempt-mismatch");
         if (row !== undefined)
-          yield* sql`UPDATE t3_workflow_v2_run_admissions SET uncertain=${input.uncertain || (input.accepted && result._tag !== "admitted") ? 1 : 0},phase=${result._tag === "admitted" && input.accepted ? "launched" : result._tag !== "admitted" && (input.accepted || input.uncertain) ? "stopping" : row.phase} WHERE admission_id=${row.admission_id}`;
+          yield* sql`UPDATE xcode_workflow_v2_run_admissions SET uncertain=${input.uncertain || (input.accepted && result._tag !== "admitted") ? 1 : 0},phase=${result._tag === "admitted" && input.accepted ? "launched" : result._tag !== "admitted" && (input.accepted || input.uncertain) ? "stopping" : row.phase} WHERE admission_id=${row.admission_id}`;
         return result;
       }),
     );
@@ -1101,7 +1101,7 @@ const make = Effect.gen(function* () {
         if (Date.parse(row.expires_at) > Date.parse(input.now))
           return { _tag: "early" as const, availableAt: row.expires_at };
         const targets =
-          yield* sql<Row>`SELECT * FROM t3_workflow_v2_run_admissions WHERE root_id=${row.root_id} AND phase IN ('queued','admitted','launched','stopping')`;
+          yield* sql<Row>`SELECT * FROM xcode_workflow_v2_run_admissions WHERE root_id=${row.root_id} AND phase IN ('queued','admitted','launched','stopping')`;
         const descendants = new Set([row.admission_id]);
         for (const target of [...targets].sort((a, b) => a.depth - b.depth)) {
           if (target.parent_admission_id !== null && descendants.has(target.parent_admission_id))
@@ -1109,7 +1109,7 @@ const make = Effect.gen(function* () {
         }
         const selected = targets.filter((target) => descendants.has(target.admission_id));
         for (const target of selected)
-          yield* sql`UPDATE t3_workflow_v2_run_admissions SET phase='stopping' WHERE admission_id=${target.admission_id}`;
+          yield* sql`UPDATE xcode_workflow_v2_run_admissions SET phase='stopping' WHERE admission_id=${target.admission_id}`;
         return {
           _tag: "stop" as const,
           targets: selected.flatMap((target) => {
@@ -1156,10 +1156,10 @@ const make = Effect.gen(function* () {
     const rows = yield* rowsForThread(input.threadId);
     const row = rows.find((candidate) => candidate.run_id === input.runId);
     if (row === undefined || row.uncertain === 1 || input.uncertain === true) return [];
-    yield* sql`UPDATE t3_workflow_v2_run_admissions SET phase='settled' WHERE admission_id=${row.admission_id}`;
+    yield* sql`UPDATE xcode_workflow_v2_run_admissions SET phase='settled' WHERE admission_id=${row.admission_id}`;
     const controls = yield* sql<{
       control_id: string;
-    }>`SELECT control_id FROM t3_workflow_v2_admission_controls WHERE admission_id=${row.admission_id}`;
+    }>`SELECT control_id FROM xcode_workflow_v2_admission_controls WHERE admission_id=${row.admission_id}`;
     return controls.map((control) => control.control_id);
   });
   const observeNativeTurn = Effect.fn("ProjectWorkRunAdmission.observeNativeTurn")(
@@ -1176,13 +1176,13 @@ const make = Effect.gen(function* () {
         return { stop: (yield* bindingFor(input.threadId)) !== undefined, cancelControlIds: [] };
       if (row.run_attempt_id !== input.runAttemptId) return { stop: true, cancelControlIds: [] };
       if (input.terminal) {
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET uncertain=0,native_terminal=1 WHERE admission_id=${row.admission_id}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET uncertain=0,native_terminal=1 WHERE admission_id=${row.admission_id}`;
         return { stop: false, cancelControlIds: yield* settle({ ...input, uncertain: false }) };
       }
       if (row.native_terminal === 1) return { stop: false, cancelControlIds: [] };
       const result = yield* live(row, input.now);
       if (result._tag !== "admitted") {
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET uncertain=1,phase='stopping' WHERE admission_id=${row.admission_id}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET uncertain=1,phase='stopping' WHERE admission_id=${row.admission_id}`;
         return { stop: true, cancelControlIds: [] };
       }
       return { stop: false, cancelControlIds: [] };
@@ -1195,7 +1195,7 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       sequence: number;
       payload_json: string;
-    }>`SELECT sequence,payload_json FROM t3_workflow_v2_work_events WHERE command_id=${`admission:${commandId}`} ORDER BY sequence`;
+    }>`SELECT sequence,payload_json FROM xcode_workflow_v2_work_events WHERE command_id=${`admission:${commandId}`} ORDER BY sequence`;
     const events = rows.map((row) => ({
       cursor: row.sequence,
       event: decodeProjectWorkEvent(decodeJson(row.payload_json)),

@@ -7,7 +7,7 @@ import {
   ManagedTextResourceRpcError,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -27,7 +27,7 @@ const resourceKey = (value: string) => ManagedTextResourceKey.make(value);
 const withTemporaryRoot = <A, E>(use: (root: string) => Effect.Effect<A, E>) =>
   Effect.acquireUseRelease(
     Effect.promise(() =>
-      NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-managed-text-rpc-test-")),
+      NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-managed-text-rpc-test-")),
     ),
     use,
     (root) => Effect.promise(() => NodeFSP.rm(root, { recursive: true, force: true })),
@@ -206,7 +206,7 @@ describe("ManagedTextResourceRpc", () => {
           body: "This inherited definition must stay blocked.",
         });
 
-        const projectCommands = NodePath.join(projectRoot, ".t3code", "commands");
+        const projectCommands = NodePath.join(projectRoot, ".xcode", "commands");
         yield* Effect.promise(() => NodeFSP.mkdir(projectCommands, { recursive: true }));
         yield* Effect.promise(() =>
           NodeFSP.writeFile(NodePath.join(projectCommands, "broken.json"), "{not json"),

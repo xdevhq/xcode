@@ -4,8 +4,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayCrashReport } from "@t3tools/contracts/selfHostedRelayCrashReports";
+import { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayCrashReport } from "@xcode/contracts/selfHostedRelayCrashReports";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
@@ -24,7 +24,9 @@ const hour = 60 * 60 * 1_000;
 const day = 24 * hour;
 
 const layer = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-crash-reports-"))),
+  Effect.promise(() =>
+    NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-crash-reports-")),
+  ),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 ).pipe(
   Effect.map((homeDirectory) =>

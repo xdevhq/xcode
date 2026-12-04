@@ -3,7 +3,7 @@ import type {
   ProjectId,
   ProjectWorkAttentionItem,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import type { EnvironmentThreadShell } from "./models.ts";
 

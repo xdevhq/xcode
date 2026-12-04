@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { ManagedUpdatesPolicy } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { ManagedUpdatesPolicy } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -128,7 +128,7 @@ it.effect("reads the newest version from the update feed file a mirror publishes
     const requested: string[] = [];
     const mirror = {
       organization: "Example Corp",
-      feedUrl: "https://updates.example.com/t3code/?token=abc",
+      feedUrl: "https://updates.example.com/xcode/?token=abc",
     };
     const resolve = (platform: NodeJS.Platform, arch: string, feed: string) =>
       resolveMirrorVersion(mirror).pipe(
@@ -148,8 +148,8 @@ it.effect("reads the newest version from the update feed file a mirror publishes
     assert.equal(yield* resolve("darwin", "arm64", "version: 1.4.0\nfiles: []\n"), "1.4.0");
     assert.equal(yield* resolve("linux", "arm64", "version: '1.5.0'\n"), "1.5.0");
     assert.deepStrictEqual(requested, [
-      "https://updates.example.com/t3code/latest-mac.yml?token=abc",
-      "https://updates.example.com/t3code/latest-linux-arm64.yml?token=abc",
+      "https://updates.example.com/xcode/latest-mac.yml?token=abc",
+      "https://updates.example.com/xcode/latest-linux-arm64.yml?token=abc",
     ]);
     assert.include(
       yield* resolve("win32", "x64", "not a feed\n"),
@@ -199,7 +199,7 @@ it.layer(NodeServices.layer)("xcode-cli update under a managed policy", (it) => 
     Effect.gen(function* () {
       const requested: string[] = [];
       const error = yield* runWithPolicy(
-        { mode: "auto", feedUrl: "https://updates.example.com/t3code" },
+        { mode: "auto", feedUrl: "https://updates.example.com/xcode" },
         HttpClient.make((request) => {
           requested.push(new URL(request.url).origin);
           return Effect.succeed(
@@ -218,7 +218,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       const oldExe = path.join(root, "runtime/versions/1.0.0/xcode-cli");
       const newExe = path.join(root, "runtime/versions/2.0.0/xcode-cli");
       const launcher = path.join(root, "bin/xcode-cli");
@@ -276,7 +276,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
         const path = yield* Path.Path;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" }),
+          yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" }),
         );
         // A quote and a space in the home path exercise the script's quoting.
         const home = path.join(root, "it's home");
@@ -353,7 +353,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       yield* TestClock.setTime(Duration.toMillis(Duration.days(1)));
       for (const version of ["1.0.0", "2.0.0"]) {
         const directory = path.join(root, "runtime/versions", version);
@@ -389,7 +389,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
               ),
         }),
       );
-      // A later server start prunes with no idea how this machine launches t3.
+      // A later server start prunes with no idea how this machine launches xcode.
       const removed = yield* prunePinnedRuntimes({ baseDir: root, keep: [] }).pipe(
         Effect.provideService(ProcessRunner.ProcessRunner, unrelatedLsof),
         Effect.provideService(HostProcess.Platform, "darwin"),
@@ -408,7 +408,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
   const launcherFixture = Effect.fnUntraced(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
     const oldExe = path.join(root, "runtime/versions/1.0.0/xcode-cli");
     const newExe = path.join(root, "runtime/versions/2.0.0/xcode-cli");
     const launcher = path.join(root, "xcode-cli");
@@ -494,7 +494,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       const newExe = path.join(root, "runtime/versions/2.0.0/xcode-cli");
       const copy = path.join(root, "copy/xcode-cli");
       const foreign = path.join(root, "foreign/xcode-cli");
@@ -528,7 +528,7 @@ it.layer(NodeServices.layer)("xcode-cli update launcher", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const delimiter = (yield* HostProcess.Platform) === "win32" ? ";" : ":";
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       const launcher = path.join(root, "bin/xcode-cli");
       yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
       yield* fs.writeFileString(launcher, "", { mode: 0o755 });
@@ -665,7 +665,7 @@ it.layer(NodeServices.layer)("xcode-cli update with a service whose home it cann
       yield* withoutTerminals;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       const targetVersion = "99.0.0";
       const runtime = pinnedRuntimePaths(path, baseDir, targetVersion, "linux");
       yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
@@ -795,7 +795,7 @@ it.layer(NodeServices.layer)("xcode-cli update checks the database before switch
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-" });
       const databasePath = path.join(baseDir, "userdata", "statev2.sqlite");
       const runtime = pinnedRuntimePaths(path, baseDir, targetVersion, "linux");
       yield* fs.makeDirectory(runtime.versionDir, { recursive: true });
@@ -870,7 +870,7 @@ it.layer(NodeServices.layer)("xcode-cli update checks the database before switch
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-404-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-404-" });
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
@@ -924,7 +924,7 @@ it.layer(NodeServices.layer)("xcode-cli update checks the database before switch
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-update-mirror-401-" });
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-update-mirror-401-" });
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed<BootService.BootServiceStatus>({
           supported: true,
@@ -974,7 +974,7 @@ it.layer(NodeServices.layer)("xcode-cli update checks the database before switch
       Effect.provideService(HostProcess.Environment, {
         PATH: "",
         GH_TOKEN: "gh-secret",
-        T3CODE_RELEASE_BASE_URL: "https://mirror.example.com/t3code",
+        XCODEAPP_RELEASE_BASE_URL: "https://mirror.example.com/xcode",
       }),
     ),
   );

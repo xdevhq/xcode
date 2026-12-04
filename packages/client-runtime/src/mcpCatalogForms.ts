@@ -21,7 +21,7 @@ import {
   type ProjectMcpTransport,
   type ProviderInstanceId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 

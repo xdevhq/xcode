@@ -10,10 +10,10 @@ export async function proveProjectContext(root: string) {
   const cwd = await NodeFSP.mkdtemp(NodePath.join(process.cwd(), "project-context-"));
   try {
     await NodeFSP.mkdir(NodePath.join(cwd, ".cursor", "rules"), { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(cwd, "AGENTS.md"), "T3_PROJECT_AGENTS_SENTINEL");
+    await NodeFSP.writeFile(NodePath.join(cwd, "AGENTS.md"), "XCODEAPP_PROJECT_AGENTS_SENTINEL");
     await NodeFSP.writeFile(
       NodePath.join(cwd, ".cursor", "rules", "project.mdc"),
-      "---\nalwaysApply: true\n---\nT3_PROJECT_RULE_SENTINEL\n",
+      "---\nalwaysApply: true\n---\nXCODEAPP_PROJECT_RULE_SENTINEL\n",
     );
     for (const { helper, lspEnabled } of [
       { helper: false, lspEnabled: true },
@@ -38,19 +38,19 @@ export async function proveProjectContext(root: string) {
           project: cwd,
           providerSession: `project-context-${helper}`,
           credentialPath: control.credentialPath,
-          instructions: "T3_ROLE_INSTRUCTION_SENTINEL",
+          instructions: "XCODEAPP_ROLE_INSTRUCTION_SENTINEL",
           configFiles: [configFile],
           helper,
         });
         const prompt = runtime.result.session.systemPrompt.join("\n");
-        NodeAssert.ok(prompt.includes("T3_ROLE_INSTRUCTION_SENTINEL"));
+        NodeAssert.ok(prompt.includes("XCODEAPP_ROLE_INSTRUCTION_SENTINEL"));
         NodeAssert.equal(
-          prompt.includes("T3_PROJECT_AGENTS_SENTINEL"),
+          prompt.includes("XCODEAPP_PROJECT_AGENTS_SENTINEL"),
           !helper,
           `helper=${helper} must ${helper ? "exclude" : "include"} project AGENTS.md`,
         );
         NodeAssert.equal(
-          prompt.includes("T3_PROJECT_RULE_SENTINEL"),
+          prompt.includes("XCODEAPP_PROJECT_RULE_SENTINEL"),
           !helper,
           `helper=${helper} must ${helper ? "exclude" : "include"} project rules`,
         );

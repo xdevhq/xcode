@@ -3,11 +3,11 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttps from "node:https";
 import * as NodeTls from "node:tls";
 
-import { PREVIEW_URL_MAX_LENGTH, VerifiedRouteBindingSchema } from "@t3tools/contracts";
+import { PREVIEW_URL_MAX_LENGTH, VerifiedRouteBindingSchema } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import type { BrowserContext } from "playwright-core";
 
-const VIEW_ORIGIN = "https://t3-verified-preview.invalid";
+const VIEW_ORIGIN = "https://xcode-verified-preview.invalid";
 const VIEW_PREFIX = "/asset/";
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const MAX_RANGE_BYTES = 8n * 1024n * 1024n;

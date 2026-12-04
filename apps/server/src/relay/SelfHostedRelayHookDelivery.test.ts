@@ -2,9 +2,9 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodePlatformCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import * as Forwarding from "@t3tools/relay-core/RelayForwarding";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import * as Forwarding from "@xcode/relay-core/RelayForwarding";
 import * as Effect from "effect/Effect";
 
 import * as Delivery from "./SelfHostedRelayHookDelivery.ts";

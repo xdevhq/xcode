@@ -7,17 +7,17 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 // Keep config parsing independent of local env files and build credentials.
 const CONFIG_ENV_KEYS = [
   "APP_VARIANT",
-  "T3CODE_IOS_PERSONAL_TEAM",
-  "T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID",
-  "T3CODE_IOS_TEAM_ID",
-  "T3CODE_IOS_BUNDLE_ID",
-  "T3CODE_IOS_APS_ENVIRONMENT",
-  "T3CODE_ANDROID_APPLICATION_ID",
-  "T3CODE_ANDROID_FIREBASE_PROJECT_ID",
-  "T3CODE_ANDROID_GOOGLE_SERVICES_FILE",
-  "T3CODE_MOBILE_UPDATES_URL",
-  "T3CODE_EXPO_OWNER",
-  "T3CODE_EAS_PROJECT_ID",
+  "XCODEAPP_IOS_PERSONAL_TEAM",
+  "XCODEAPP_IOS_PERSONAL_TEAM_BUNDLE_ID",
+  "XCODEAPP_IOS_TEAM_ID",
+  "XCODEAPP_IOS_BUNDLE_ID",
+  "XCODEAPP_IOS_APS_ENVIRONMENT",
+  "XCODEAPP_ANDROID_APPLICATION_ID",
+  "XCODEAPP_ANDROID_FIREBASE_PROJECT_ID",
+  "XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE",
+  "XCODEAPP_MOBILE_UPDATES_URL",
+  "XCODEAPP_EXPO_OWNER",
+  "XCODEAPP_EAS_PROJECT_ID",
   "EXPO_PUBLIC_OTLP_TRACES_URL",
 ] as const;
 
@@ -39,7 +39,7 @@ async function loadConfig(
   vi.stubEnv("APP_VARIANT", variant);
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
   const dir = googleServices
-    ? NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-app-config-"))
+    ? NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-app-config-"))
     : undefined;
   try {
     if (dir && googleServices) {
@@ -53,7 +53,7 @@ async function loadConfig(
           ],
         }),
       );
-      vi.stubEnv("T3CODE_ANDROID_GOOGLE_SERVICES_FILE", file);
+      vi.stubEnv("XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE", file);
     }
     return (await import("./app.config.ts")).default;
   } finally {
@@ -101,8 +101,8 @@ it("names no third-party account, update channel or trace sink without owner inp
 
 it("takes the Expo account and project from the owner's env", async () => {
   const config = await loadConfig("production", {
-    T3CODE_EXPO_OWNER: "owner",
-    T3CODE_EAS_PROJECT_ID: "00000000-0000-4000-8000-000000000000",
+    XCODEAPP_EXPO_OWNER: "owner",
+    XCODEAPP_EAS_PROJECT_ID: "00000000-0000-4000-8000-000000000000",
   });
   expect(config.owner).toBe("owner");
   expect(config.extra?.eas?.projectId).toBe("00000000-0000-4000-8000-000000000000");
@@ -112,17 +112,17 @@ it("builds a private artifact from the owner's Apple team and Firebase app", asy
   const config = await loadConfig(
     "production",
     {
-      T3CODE_IOS_TEAM_ID: "ABCDE12345",
-      T3CODE_IOS_BUNDLE_ID: "com.example.t3code",
-      T3CODE_IOS_APS_ENVIRONMENT: "development",
-      T3CODE_ANDROID_APPLICATION_ID: "com.example.t3code",
-      T3CODE_ANDROID_FIREBASE_PROJECT_ID: "owner-push",
+      XCODEAPP_IOS_TEAM_ID: "ABCDE12345",
+      XCODEAPP_IOS_BUNDLE_ID: "com.example.xcode",
+      XCODEAPP_IOS_APS_ENVIRONMENT: "development",
+      XCODEAPP_ANDROID_APPLICATION_ID: "com.example.xcode",
+      XCODEAPP_ANDROID_FIREBASE_PROJECT_ID: "owner-push",
     },
-    { projectId: "owner-push", packageName: "com.example.t3code" },
+    { projectId: "owner-push", packageName: "com.example.xcode" },
   );
   expect(config.ios?.appleTeamId).toBe("ABCDE12345");
-  expect(config.ios?.bundleIdentifier).toBe("com.example.t3code");
-  expect(config.android?.package).toBe("com.example.t3code");
+  expect(config.ios?.bundleIdentifier).toBe("com.example.xcode");
+  expect(config.android?.package).toBe("com.example.xcode");
   expect(notificationsMode(config)).toBe("development");
   // Registration must name the environment the entitlement grants, not the one the variant implies.
   expect(config.extra?.apsEnvironment).toBe("sandbox");
@@ -131,24 +131,24 @@ it("builds a private artifact from the owner's Apple team and Firebase app", asy
     (entry) => Array.isArray(entry) && entry[0] === "expo-widgets",
   );
   expect((widgets as [string, { bundleIdentifier: string }])[1].bundleIdentifier).toBe(
-    "com.example.t3code.widgets",
+    "com.example.xcode.widgets",
   );
 });
 
 it("uses only the owner's update channel in a private artifact", async () => {
   const config = await loadConfig("production", {
-    T3CODE_ANDROID_APPLICATION_ID: "com.example.t3code",
-    T3CODE_MOBILE_UPDATES_URL: "https://updates.example.com/manifest",
+    XCODEAPP_ANDROID_APPLICATION_ID: "com.example.xcode",
+    XCODEAPP_MOBILE_UPDATES_URL: "https://updates.example.com/manifest",
   });
   expect(config.updates?.url).toBe("https://updates.example.com/manifest");
 });
 
 it("leaves updates off in Personal Team builds", async () => {
   const config = await loadConfig("development", {
-    T3CODE_IOS_PERSONAL_TEAM: "1",
-    T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID: "com.example.t3code.dev",
+    XCODEAPP_IOS_PERSONAL_TEAM: "1",
+    XCODEAPP_IOS_PERSONAL_TEAM_BUNDLE_ID: "com.example.xcode.dev",
   });
-  expect(config.ios?.bundleIdentifier).toBe("com.example.t3code.dev");
+  expect(config.ios?.bundleIdentifier).toBe("com.example.xcode.dev");
   expect(config.updates).toEqual({ enabled: false });
   expect(config.plugins).toContain("./plugins/withoutIosPersonalTeamCapabilities.cjs");
 });
@@ -156,30 +156,33 @@ it("leaves updates off in Personal Team builds", async () => {
 it.each<[Record<string, string>, string, { projectId: string; packageName: string }?]>([
   [
     {
-      T3CODE_IOS_PERSONAL_TEAM: "1",
-      T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID: "com.example.t3code",
-      T3CODE_IOS_TEAM_ID: "ABCDE12345",
+      XCODEAPP_IOS_PERSONAL_TEAM: "1",
+      XCODEAPP_IOS_PERSONAL_TEAM_BUNDLE_ID: "com.example.xcode",
+      XCODEAPP_IOS_TEAM_ID: "ABCDE12345",
     },
     "need a push-enabled team",
   ],
-  [{ T3CODE_IOS_TEAM_ID: "abc" }, "T3CODE_IOS_TEAM_ID must be"],
-  [{ T3CODE_IOS_APS_ENVIRONMENT: "sandbox" }, "T3CODE_IOS_APS_ENVIRONMENT must be"],
-  [{ T3CODE_ANDROID_APPLICATION_ID: "com.example.1app" }, "T3CODE_ANDROID_APPLICATION_ID must be"],
+  [{ XCODEAPP_IOS_TEAM_ID: "abc" }, "XCODEAPP_IOS_TEAM_ID must be"],
+  [{ XCODEAPP_IOS_APS_ENVIRONMENT: "sandbox" }, "XCODEAPP_IOS_APS_ENVIRONMENT must be"],
   [
-    { T3CODE_ANDROID_FIREBASE_PROJECT_ID: "owner-push" },
-    "needs T3CODE_ANDROID_GOOGLE_SERVICES_FILE",
+    { XCODEAPP_ANDROID_APPLICATION_ID: "com.example.1app" },
+    "XCODEAPP_ANDROID_APPLICATION_ID must be",
   ],
   [
-    { T3CODE_ANDROID_FIREBASE_PROJECT_ID: "owner-push" },
+    { XCODEAPP_ANDROID_FIREBASE_PROJECT_ID: "owner-push" },
+    "needs XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE",
+  ],
+  [
+    { XCODEAPP_ANDROID_FIREBASE_PROJECT_ID: "owner-push" },
     "belongs to Firebase project upstream",
     { projectId: "upstream", packageName: "com.xcode.xcode" },
   ],
   [
     {
-      T3CODE_ANDROID_APPLICATION_ID: "com.example.t3code",
-      T3CODE_ANDROID_FIREBASE_PROJECT_ID: "owner-push",
+      XCODEAPP_ANDROID_APPLICATION_ID: "com.example.xcode",
+      XCODEAPP_ANDROID_FIREBASE_PROJECT_ID: "owner-push",
     },
-    "has no Android app registered for com.example.t3code",
+    "has no Android app registered for com.example.xcode",
     { projectId: "owner-push", packageName: "com.xcode.xcode" },
   ],
 ])("rejects inconsistent private build inputs %#", async (env, message, googleServices) => {

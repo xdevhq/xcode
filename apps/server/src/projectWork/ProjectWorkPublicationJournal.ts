@@ -8,7 +8,7 @@ import {
   ProjectWorkActor,
   ProjectWorkSource,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Durable publication identity uses synchronous SHA-256 in transaction checks.
 import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
@@ -86,7 +86,7 @@ export class ProjectWorkPublicationJournal extends Context.Service<
     readonly claim: (operation: DeliveryOperation) => Effect.Effect<boolean, PublicationError>;
     readonly save: (operation: DeliveryOperation) => Effect.Effect<void, PublicationError>;
   }
->()("t3/projectWork/ProjectWorkPublicationJournal") {}
+>()("xcode/projectWork/ProjectWorkPublicationJournal") {}
 const isPublicationError = Schema.is(PublicationError);
 const storage = (cause: unknown) =>
   isPublicationError(cause) ? cause : new PublicationError({ reason: "storage", cause });
@@ -95,7 +95,7 @@ const make = Effect.gen(function* () {
   const read = Effect.fn("ProjectWorkPublicationJournal.read")(function* (id: string) {
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_delivery_operations WHERE operation_id=${id}`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_delivery_operations WHERE operation_id=${id}`;
     return rows[0]
       ? Option.some(yield* decode(rows[0].payload_json))
       : Option.none<DeliveryOperation>();
@@ -103,7 +103,7 @@ const make = Effect.gen(function* () {
   const retain = Effect.fn("ProjectWorkPublicationJournal.retain")(function* (
     operation: DeliveryOperation,
   ) {
-    yield* sql`INSERT INTO t3_workflow_v2_delivery_operations(operation_id,project_id,task_id,gate_id,kind,decision_hash,stage,payload_json) VALUES(${operation.operationId},${operation.decision.request.target.projectId},${operation.decision.request.target.taskId},${operation.decision.gate.recordId},${operation.kind},${operation.decisionHash},'approved',${yield* encode(operation)}) ON CONFLICT DO NOTHING`;
+    yield* sql`INSERT INTO xcode_workflow_v2_delivery_operations(operation_id,project_id,task_id,gate_id,kind,decision_hash,stage,payload_json) VALUES(${operation.operationId},${operation.decision.request.target.projectId},${operation.decision.request.target.taskId},${operation.decision.gate.recordId},${operation.kind},${operation.decisionHash},'approved',${yield* encode(operation)}) ON CONFLICT DO NOTHING`;
     const found = yield* read(operation.operationId);
     if (
       Option.isNone(found) ||
@@ -121,7 +121,7 @@ const make = Effect.gen(function* () {
   ) {
     const claimed = { ...operation, stage: "claimed" as const };
     const rows =
-      yield* sql`UPDATE t3_workflow_v2_delivery_operations SET stage='claimed',payload_json=${yield* encode(claimed)} WHERE operation_id=${operation.operationId} AND decision_hash=${operation.decisionHash} AND stage='approved' RETURNING operation_id`;
+      yield* sql`UPDATE xcode_workflow_v2_delivery_operations SET stage='claimed',payload_json=${yield* encode(claimed)} WHERE operation_id=${operation.operationId} AND decision_hash=${operation.decisionHash} AND stage='approved' RETURNING operation_id`;
     return rows.length === 1;
   }, Effect.mapError(storage));
   const save = Effect.fn("ProjectWorkPublicationJournal.save")(function* (
@@ -130,7 +130,7 @@ const make = Effect.gen(function* () {
     if (!["uncertain", "confirmed"].includes(operation.stage))
       return yield* new PublicationError({ reason: "conflict" });
     const rows =
-      yield* sql`UPDATE t3_workflow_v2_delivery_operations SET stage=${operation.stage},payload_json=${yield* encode(operation)} WHERE operation_id=${operation.operationId} AND decision_hash=${operation.decisionHash} AND stage IN ('claimed','uncertain') RETURNING operation_id`;
+      yield* sql`UPDATE xcode_workflow_v2_delivery_operations SET stage=${operation.stage},payload_json=${yield* encode(operation)} WHERE operation_id=${operation.operationId} AND decision_hash=${operation.decisionHash} AND stage IN ('claimed','uncertain') RETURNING operation_id`;
     if (rows.length !== 1) return yield* new PublicationError({ reason: "conflict" });
   }, Effect.mapError(storage));
   return ProjectWorkPublicationJournal.of({ read, retain, claim, save });

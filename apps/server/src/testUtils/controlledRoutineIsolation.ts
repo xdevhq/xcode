@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 
 const tables = [
   "scheduled_tasks",
@@ -17,7 +17,7 @@ const encodeRows = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export class ControlledRoutineIsolation extends Context.Service<
   ControlledRoutineIsolation,
   { readonly assertCopiedUnchanged: Effect.Effect<void, import("effect/sql/SqlError").SqlError> }
->()("t3/testUtils/controlledRoutineIsolation") {}
+>()("xcode/testUtils/controlledRoutineIsolation") {}
 
 /** All scheduler SQL remains real; only its unqualified table namespace is empty and fixture-owned. */
 export const layerControlledRoutineIsolation = Layer.effect(

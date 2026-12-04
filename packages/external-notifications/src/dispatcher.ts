@@ -4,7 +4,7 @@ import {
   type ExternalNotificationEvent,
   type ExternalNotificationTestEvent,
   type ExternalNotificationTestResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import type { ExternalNotificationError, WebhookEvent } from "./adapter.ts";
 

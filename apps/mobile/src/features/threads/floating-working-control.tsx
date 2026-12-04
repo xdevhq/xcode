@@ -1,6 +1,6 @@
-import { toServerClock } from "@t3tools/client-runtime/clock";
-import type { SubagentPillSegment } from "@t3tools/client-runtime/state/thread-subagents";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { toServerClock } from "@xcode/client-runtime/clock";
+import type { SubagentPillSegment } from "@xcode/client-runtime/state/thread-subagents";
+import type { EnvironmentId } from "@xcode/contracts";
 import { GlassView } from "expo-glass-effect";
 import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -172,7 +172,7 @@ export function LiveBar(props: LiveBarProps) {
   const buttonOpacity = useSharedValue(props.showScrollToEnd ? 1 : 0);
   const shownRef = useRef(false);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the Reanimated card width and opacity toward what this render settled on
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- drives the Reanimated card width and opacity toward what this render settled on
   useEffect(() => {
     if (!hasLiveBar) {
       shownRef.current = false;
@@ -186,14 +186,14 @@ export function LiveBar(props: LiveBarProps) {
     shownRef.current = true;
   }, [cardOpacity, cardWidth, hasLiveBar, reducedMotion, sized, targetWidth]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the Reanimated scroll button position and visibility when its placement changes
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- animates the Reanimated scroll button position and visibility when its placement changes
   useEffect(() => {
     besideProgress.set(withTiming(placement === "beside" ? 1 : 0, CARD_TIMING));
     buttonOpacity.set(withTiming(placement === "hidden" ? 0 : 1, CARD_TIMING));
   }, [besideProgress, buttonOpacity, placement]);
 
   const collapse = useEffectEvent(() => props.onCollapse());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to Android back while the card is expanded, so back collapses it first
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- subscribes to Android back while the card is expanded, so back collapses it first
   useEffect(() => {
     if (!expanded) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -284,7 +284,7 @@ export function LiveBar(props: LiveBarProps) {
           style={{ maxWidth: availableWidth * 0.4 }}
           className="h-11 shrink flex-row items-center px-2.5 active:opacity-70"
         >
-          <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+          <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
             {extensionStatus.label}
           </Text>
         </Pressable>
@@ -302,7 +302,7 @@ export function LiveBar(props: LiveBarProps) {
             action.disabled && "opacity-50",
           )}
         >
-          <Text className="font-t3-medium text-xs text-foreground" numberOfLines={1}>
+          <Text className="font-xcode-medium text-xs text-foreground" numberOfLines={1}>
             {action.label}
           </Text>
         </Pressable>
@@ -321,7 +321,10 @@ export function LiveBar(props: LiveBarProps) {
           onPress={props.onOpenAgents}
         >
           <SymbolView name="person.2" size={13} tintColorClassName="accent-foreground" />
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground" numberOfLines={1}>
+          <Text
+            className="font-xcode-medium text-xs tabular-nums text-foreground"
+            numberOfLines={1}
+          >
             {props.agents.segment.label}
           </Text>
           {props.agents.failed ? (
@@ -349,7 +352,7 @@ export function LiveBar(props: LiveBarProps) {
             size={13}
             tintColorClassName="accent-foreground"
           />
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground">
+          <Text className="font-xcode-medium text-xs tabular-nums text-foreground">
             {props.sideChats.count}
           </Text>
           {props.sideChats.needsAttention ? (
@@ -371,7 +374,7 @@ export function LiveBar(props: LiveBarProps) {
             tintColorClassName="accent-foreground"
             type="monochrome"
           />
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground">
+          <Text className="font-xcode-medium text-xs tabular-nums text-foreground">
             {props.devicePreview.count}
           </Text>
         </Segment>
@@ -388,7 +391,7 @@ export function LiveBar(props: LiveBarProps) {
           onPress={props.onOpenContext}
         >
           <ContextRing percent={props.contextPercent} size={14} stroke={2} />
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground">
+          <Text className="font-xcode-medium text-xs tabular-nums text-foreground">
             {props.contextPercent}%
           </Text>
         </Segment>
@@ -403,7 +406,10 @@ export function LiveBar(props: LiveBarProps) {
           onPress={props.onOpenQueue}
         >
           <SymbolView name="list.number" size={13} tintColorClassName="accent-foreground" />
-          <Text className="font-t3-medium text-xs tabular-nums text-foreground" numberOfLines={1}>
+          <Text
+            className="font-xcode-medium text-xs tabular-nums text-foreground"
+            numberOfLines={1}
+          >
             {gt("{count, plural, other {{count} queued}}", { count: props.queuedCount })}
           </Text>
         </Segment>
@@ -556,7 +562,7 @@ function TimeSegment(props: { readonly time: LiveBarTime; readonly onPress: () =
           tintColorClassName="accent-adaptive-emerald-600-400"
         />
       )}
-      <Text className="font-t3-medium text-xs tabular-nums text-foreground">{label}</Text>
+      <Text className="font-xcode-medium text-xs tabular-nums text-foreground">{label}</Text>
     </Segment>
   );
 }
@@ -571,7 +577,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
         className="gap-1.5"
         animated={false}
       >
-        <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>
         <SymbolView name="chevron.down" size={10} tintColorClassName="accent-foreground" />
@@ -587,7 +593,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
         onPress={props.status.onPress}
       >
         <SymbolView name="text.bubble" size={13} tintColorClassName="accent-foreground" />
-        <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>
       </StatusLabelRow>
@@ -602,7 +608,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
         onPress={props.status.onPress}
       >
         <View className="h-2 w-2 rounded-full bg-red-500" />
-        <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>
       </StatusLabelRow>
@@ -621,7 +627,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
         ) : (
           <AppActivityIndicator size="small" colorClassName="accent-icon-muted" />
         )}
-        <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>
       </StatusLabelRow>
@@ -636,7 +642,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
           tintColorClassName="accent-foreground"
           type="monochrome"
         />
-        <Text className="shrink font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text className="shrink font-xcode-medium text-xs text-foreground" numberOfLines={1}>
           {props.status.label}
         </Text>
       </StatusLabelRow>
@@ -652,7 +658,7 @@ function FloatingStatusLabel(props: { readonly status: FloatingWorkingStatus }) 
       />
       <ShimmeringWorkContent
         className="flex-none"
-        textClassName="font-t3-medium"
+        textClassName="font-xcode-medium"
         compact
         icon="arrow.triangle.branch"
         iconSubtleColor="transparent"

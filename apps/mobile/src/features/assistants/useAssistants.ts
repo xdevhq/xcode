@@ -1,11 +1,11 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommand,
-} from "@t3tools/client-runtime/state/runtime";
-import { CommandId, type AssistantId, type EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/runtime";
+import { CommandId, type AssistantId, type EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +14,7 @@ import { uuidv4 } from "../../lib/uuid";
 import { assistantsEnvironment } from "../../state/assistants";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentQuery } from "../../state/query";
-import { describeAssistantFailure } from "@t3tools/client-runtime/assistant-presentation";
+import { describeAssistantFailure } from "@xcode/client-runtime/assistant-presentation";
 
 export const ROSTER_LIMIT = 100;
 export const newAssistantCommandId = () => CommandId.make(uuidv4());
@@ -101,7 +101,7 @@ export function useCursorPages() {
 /** False once the screen is gone, so a late response can't navigate from a closed form. */
 export function useMountedRef() {
   const mounted = useRef(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- late async responses must stop committing after unmount
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- late async responses must stop committing after unmount
   useEffect(() => {
     mounted.current = true;
     return () => {

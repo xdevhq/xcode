@@ -7,9 +7,9 @@ import {
   ScheduledTaskId,
   ThreadId,
   type ScheduledTask,
-} from "@t3tools/contracts";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { LimitAccount } from "@t3tools/shared/usageLimits";
+} from "@xcode/contracts";
+import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/models";
+import type { LimitAccount } from "@xcode/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

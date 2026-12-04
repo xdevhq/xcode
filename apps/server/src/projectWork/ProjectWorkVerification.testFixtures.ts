@@ -14,7 +14,7 @@ import {
   ProjectWorkTaskId,
   RunAttemptId,
   RunId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -42,7 +42,7 @@ export const setup = Effect.fn("VerificationFixture.setup")(function* (
   beforeGit: (input: ProcessRunInput) => Effect.Effect<void> = () => Effect.void,
 ) {
   const root = yield* Effect.acquireRelease(
-    Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-verification-"))),
+    Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-verification-"))),
     (root) => Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
   );
   const repo = NodePath.join(root, "repo");
@@ -160,5 +160,5 @@ export const setup = Effect.fn("VerificationFixture.setup")(function* (
 });
 export const ensureTable = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`CREATE TABLE IF NOT EXISTS t3_workflow_v2_verification_jobs (project_id TEXT NOT NULL, job_id TEXT NOT NULL, manifest_hash TEXT NOT NULL, manifest_json TEXT NOT NULL, runtime_files_json TEXT NOT NULL, stage TEXT NOT NULL CHECK(stage IN ('prepared','claimed','finished','applied')), claim_id TEXT, result_json TEXT, PRIMARY KEY(project_id,job_id))`;
+  yield* sql`CREATE TABLE IF NOT EXISTS xcode_workflow_v2_verification_jobs (project_id TEXT NOT NULL, job_id TEXT NOT NULL, manifest_hash TEXT NOT NULL, manifest_json TEXT NOT NULL, runtime_files_json TEXT NOT NULL, stage TEXT NOT NULL CHECK(stage IN ('prepared','claimed','finished','applied')), claim_id TEXT, result_json TEXT, PRIMARY KEY(project_id,job_id))`;
 });

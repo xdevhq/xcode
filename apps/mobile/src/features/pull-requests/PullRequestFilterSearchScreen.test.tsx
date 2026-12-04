@@ -1,5 +1,5 @@
 import { RegistryContext } from "@effect/atom-react";
-import type { PullRequestLabel } from "@t3tools/contracts";
+import type { PullRequestLabel } from "@xcode/contracts";
 import { AtomRegistry } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";

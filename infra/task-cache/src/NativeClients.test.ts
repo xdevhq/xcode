@@ -76,7 +76,7 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
   const bucket = memoryBucket();
   const bindings = {
     CLIENTS: bucket,
-    developerKeys: JSON.stringify({ julius: tokenDigest }),
+    developerKeys: JSON.stringify({ morgan: tokenDigest }),
     readerKeys: JSON.stringify({ "ci-reader": tokenDigest }),
     readLimit: { limit: async () => ({ success: true }) },
     storeLimit: { limit: async () => ({ success: true }) },
@@ -86,20 +86,20 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
     const denied = yield* request("/uploads", {
       name: "ci-reader",
       method: "POST",
-      headers: { "x-t3-digest": digest },
+      headers: { "x-xcode-digest": digest },
     });
     expect(denied.status).toBe(403);
 
     const created = yield* request("/uploads", {
-      name: "julius",
+      name: "morgan",
       method: "POST",
-      headers: { "x-t3-digest": digest, "x-t3-build-ms": "540000" },
+      headers: { "x-xcode-digest": digest, "x-xcode-build-ms": "540000" },
     });
     const { uploadId } = (yield* Effect.promise(() => created.json())) as { uploadId: string };
     const parts = [];
     for (const [index, chunk] of ["native ", "client"].entries()) {
       const response = yield* request(`/uploads/${encodeURIComponent(uploadId)}/${index + 1}`, {
-        name: "julius",
+        name: "morgan",
         method: "PUT",
         body: chunk,
         headers: { "content-length": String(chunk.length) },
@@ -108,7 +108,7 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
       parts.push({ partNumber: index + 1, etag });
     }
     const completed = yield* request(`/uploads/${encodeURIComponent(uploadId)}/complete`, {
-      name: "julius",
+      name: "morgan",
       method: "POST",
       body: JSON.stringify({ parts }),
       headers: { "content-length": String(JSON.stringify({ parts }).length) },
@@ -117,15 +117,15 @@ it.effect("serves a writer's multipart upload to readers with its digest", () =>
 
     const download = yield* request("", { name: "ci-reader", method: "GET" });
     expect(download.status).toBe(200);
-    expect(download.headers.get("x-t3-digest")).toBe(digest);
-    expect(download.headers.get("x-t3-build-ms")).toBe("540000");
+    expect(download.headers.get("x-xcode-digest")).toBe(digest);
+    expect(download.headers.get("x-xcode-build-ms")).toBe("540000");
     expect(download.headers.get("content-disposition")).toMatch(/filename="[a-f0-9]+\.tgz"$/);
     expect(yield* Effect.promise(() => download.text())).toBe("native client");
 
     const again = yield* request("/uploads", {
-      name: "julius",
+      name: "morgan",
       method: "POST",
-      headers: { "x-t3-digest": digest },
+      headers: { "x-xcode-digest": digest },
     });
     expect(yield* Effect.promise(() => again.json())).toEqual({ exists: true });
     expect(bucket.uploads.size).toBe(0);

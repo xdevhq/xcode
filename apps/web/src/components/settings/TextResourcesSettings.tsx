@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { managedTextResourceScopeLabel } from "@t3tools/client-runtime/resource-actions";
+import { managedTextResourceScopeLabel } from "@xcode/client-runtime/resource-actions";
 import {
   ManagedTextResourceBody,
   ManagedTextResourceKey,
@@ -8,7 +8,7 @@ import {
   type ManagedTextResourceCatalogRevision,
   type ManagedTextResourceKind,
   type ManagedTextResourceSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -38,7 +38,7 @@ import {
   ResourceQueryNotice,
   ResourceRow,
 } from "./ResourceSettingsParts";
-import { resourceEditorConflict } from "@t3tools/client-runtime/resource-actions";
+import { resourceEditorConflict } from "@xcode/client-runtime/resource-actions";
 import {
   resourceCatalogInput,
   matchesResourceQuery,

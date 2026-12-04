@@ -8,7 +8,7 @@ import * as NodeStream from "@effect/platform-node/NodeStream";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { relayMediaDownloadETag } from "@t3tools/shared/relayMediaDownload";
+import { relayMediaDownloadETag } from "@xcode/shared/relayMediaDownload";
 
 class MediaFileOpenError extends Schema.TaggedError<MediaFileOpenError>()("MediaFileOpenError", {
   path: Schema.String,

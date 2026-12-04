@@ -1,9 +1,9 @@
-import type { ProjectWorkScope, ProjectWorkSelection } from "@t3tools/client-runtime/project-work";
+import type { ProjectWorkScope, ProjectWorkSelection } from "@xcode/client-runtime/project-work";
 import type {
   ProjectTeamRecordRead,
   ProjectWorkTaskContext,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import type { WorkWriter } from "./useWork";
 import type { WorkTaskModel } from "./workModel";

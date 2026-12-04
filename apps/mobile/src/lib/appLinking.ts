@@ -12,18 +12,9 @@ export function shouldHandleAppLink(url: string): boolean {
   return (
     !route.includes("://expo-development-client") &&
     !route.includes("://expo-sharing") &&
-    !/^xcodeapp(-dev|-preview)?:\/*$/.test(url) &&
-    !RETIRED_LINK_PATH.test(route)
+    !/^xcodeapp(-dev|-preview)?:\/*$/.test(url)
   );
 }
-
-/**
- * Screens removed with T3 Connect. Old links to them are dropped instead of opening
- * NotFound. Anchored to the app-relative path (after `exp://host/--/` in Expo Go) so a
- * file route whose path merely ends in one of these names still opens.
- */
-const RETIRED_LINK_PATH =
-  /^[a-z][\w+.-]*:\/*(?:[^/]*\/--\/)?(?:connect-onboarding|settings\/(?:auth|waitlist))\/*$/i;
 
 /**
  * A file path param spanning every remaining segment. React Navigation 7 has no `:param*`

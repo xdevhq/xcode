@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

@@ -1,4 +1,4 @@
-import { EnvironmentId, type HostResourcesSnapshot } from "@t3tools/contracts";
+import { EnvironmentId, type HostResourcesSnapshot } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";

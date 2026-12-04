@@ -2,7 +2,7 @@ import type { Icon, IconProps } from "@tabler/icons-react-native/types";
 import { forwardRef } from "react";
 import Svg, { Path } from "react-native-svg";
 
-// The tab PNGs (assets/icons/agent*.png, the iOS icon bundle) and t3_agents.xml draw these paths too.
+// The tab PNGs (assets/icons/agent*.png, the iOS icon bundle) and xcode_agents.xml draw these paths too.
 const PATHS = [
   "M7 8h10a3 3 0 0 1 3 3v6a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-6a3 3 0 0 1 3 -3",
   "M12 8v-4",

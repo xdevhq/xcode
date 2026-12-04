@@ -16,7 +16,7 @@ import {
   type ProjectWorkCommand,
   type ProjectWorkWriteIntent,
   ProjectWorkRpcError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -66,7 +66,7 @@ export class ProjectTeamAuthorization extends Context.Service<
       managed?: ProjectTeamManagedIdentity,
     ) => Effect.Effect<ProjectWorkCommand, ProjectWorkRpcError>;
   }
->()("t3/projectWork/ProjectTeamAuthorization") {}
+>()("xcode/projectWork/ProjectTeamAuthorization") {}
 
 const make = Effect.gen(function* () {
   const sessions = yield* AuthSessions.AuthSessionRepository;
@@ -134,7 +134,7 @@ const make = Effect.gen(function* () {
       JOIN orchestration_v2_projection_provider_threads p ON p.provider_session_id=s.provider_session_id AND p.thread_id=s.thread_id
       JOIN orchestration_v2_projection_run_attempts a ON a.provider_thread_id=p.provider_thread_id AND a.thread_id=s.thread_id
       JOIN orchestration_v2_projection_runs r ON r.run_id=a.run_id AND r.thread_id=a.thread_id
-      JOIN t3_workflow_v2_run_admissions d ON d.thread_id=r.thread_id AND d.run_id=r.run_id
+      JOIN xcode_workflow_v2_run_admissions d ON d.thread_id=r.thread_id AND d.run_id=r.run_id
       WHERE s.provider_session_id=${principal.source.id} AND s.thread_id=${principal.actor.id}
         AND d.project_id=${input.projectId} AND json_extract(r.payload_json,'$.activeAttemptId')=a.attempt_id
         AND r.completed_at IS NULL AND r.status IN ('starting','running','waiting')

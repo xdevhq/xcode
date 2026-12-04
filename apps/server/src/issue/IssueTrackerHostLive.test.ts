@@ -17,7 +17,7 @@ describe("issue tracker credential storage", () => {
   it("stores a key with its fields and reads both back", () => {
     const credential = {
       token: "tok",
-      fields: { site: "acme.atlassian.net", email: "julius@acme.test" },
+      fields: { site: "acme.atlassian.net", email: "morgan@acme.test" },
     };
     expect(decodeIssueTrackerCredential(encodeIssueTrackerCredential(credential))).toEqual(
       credential,

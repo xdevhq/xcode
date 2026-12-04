@@ -3,7 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils";
 
 export const RELAY_MEDIA_RANGE_BYTES = 8 * 1024 ** 2;
 export const RELAY_MEDIA_DOWNLOAD_MS = 10 * 60_000;
-export const RELAY_MEDIA_DOWNLOAD_HEADER = "x-t3-media-download";
+export const RELAY_MEDIA_DOWNLOAD_HEADER = "x-xcode-media-download";
 export const RELAY_MEDIA_DOWNLOAD_VALUE = "sha-256";
 export const relayMediaDownloadETag = /^"sha256-([0-9a-f]{64})-([0-9a-f]{64})"$/;
 

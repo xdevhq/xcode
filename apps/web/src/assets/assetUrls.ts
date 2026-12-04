@@ -7,9 +7,9 @@ import {
   EMPTY_ASSET_URL_ATOM,
   makeRevisionedAssetUrlFamily,
   resolveAssetUrl,
-} from "@t3tools/client-runtime/state/assets";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AssetResource, EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/assets";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import { AssetResource, EnvironmentId } from "@xcode/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { assetEnvironment } from "~/state/assets";
@@ -23,7 +23,7 @@ import {
   requiresAdmittedAsset,
 } from "./admittedAssetSource";
 
-export { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+export { resolveAssetUrl } from "@xcode/client-runtime/state/assets";
 
 export type AssetUrlState = RuntimeAssetUrlState & {
   readonly waiting?: boolean;

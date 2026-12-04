@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   mcpApplicationSummary,
   mcpCatalogDestinationView,
   mcpSessionToggleOperation,
   type McpCatalogRow,
-} from "@t3tools/client-runtime/mcp-catalog-forms";
-import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
-import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+} from "@xcode/client-runtime/mcp-catalog-forms";
+import { threadRuntimeIsActive } from "@xcode/client-runtime/state/shell";
+import { COMPACT_COMMAND_PATTERN } from "@xcode/client-runtime/state/context-window";
 import {
   AuthOrchestrationOperateScope,
   CommandId,
@@ -16,9 +16,9 @@ import {
   type EnvironmentId,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { resolveProviderSlashCommandsForCwd } from "@t3tools/client-runtime/providerSkills";
-import { markFailedAgentsSeen } from "@t3tools/client-runtime/state/thread-details";
+} from "@xcode/contracts";
+import { resolveProviderSlashCommandsForCwd } from "@xcode/client-runtime/providerSkills";
+import { markFailedAgentsSeen } from "@xcode/client-runtime/state/thread-details";
 import { AsyncResult } from "effect/reactivity";
 import { useMemo, useState } from "react";
 

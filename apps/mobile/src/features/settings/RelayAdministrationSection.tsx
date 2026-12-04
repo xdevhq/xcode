@@ -3,7 +3,7 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   RELAY_PAIRING_PERMISSIONS,
   type RelayPairingKind,
@@ -13,15 +13,15 @@ import {
   relayPairingSubject,
   type SelfHostedRelayAdminProblem,
   selfHostedRelayAdminProblem,
-} from "@t3tools/client-runtime/state/self-hosted-relay-admin";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayEnvironmentScope } from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/client-runtime/state/self-hosted-relay-admin";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayEnvironmentScope } from "@xcode/contracts/selfHostedRelay";
 import type {
   SelfHostedRelayAdminGrant,
   SelfHostedRelayAdminIssuedPairing,
   SelfHostedRelayAdminLink,
   SelfHostedRelayAdminRead,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
+} from "@xcode/contracts/selfHostedRelayAdmin";
 import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
 import { useState } from "react";

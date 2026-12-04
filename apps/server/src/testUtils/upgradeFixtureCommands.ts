@@ -10,7 +10,7 @@ export function isTrustedUpgradeFixtureCommand(
   const operation = args.slice(prefix.length);
   return [
     ["init"],
-    ["config", "user.name", "T3 Fixture"],
+    ["config", "user.name", "X Code Fixture"],
     ["config", "user.email", "fixture@localhost"],
     ["add", "--", "fixture.txt"],
     ["commit", "--no-gpg-sign", "-m", "Fixture baseline"],

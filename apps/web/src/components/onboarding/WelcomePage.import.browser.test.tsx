@@ -11,7 +11,7 @@ import {
   type AuthEnvironmentScope,
   type AuthSessionState,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -47,7 +47,7 @@ const state = vi.hoisted(() => ({
   closeTerminal: vi.fn(),
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/session"), async (original) => {
+vi.mock(import("@xcode/client-runtime/state/session"), async (original) => {
   const actual = await original();
   return {
     ...actual,
@@ -186,7 +186,7 @@ function session(scopes: ReadonlyArray<AuthEnvironmentScope>): AuthSessionState 
       policy: "remote-reachable",
       bootstrapMethods: ["one-time-token"],
       sessionMethods: ["bearer-access-token"],
-      sessionCookieName: "t3_session",
+      sessionCookieName: "xcode_session",
     },
   };
 }

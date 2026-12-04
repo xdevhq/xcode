@@ -6,7 +6,7 @@ import {
   canonicalProjectWorkPayload,
   type OrchestrationV2InstructionSnapshot,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -33,7 +33,7 @@ export class AssistantInstructionEpoch extends Context.Service<
       record: AssistantRecord,
     ) => Effect.Effect<{ memoryEpoch: number; text: string }, AssistantError>;
   }
->()("t3/assistants/AssistantResources/AssistantInstructionEpoch") {}
+>()("xcode/assistants/AssistantResources/AssistantInstructionEpoch") {}
 
 export class AssistantResources extends Context.Service<
   AssistantResources,
@@ -43,7 +43,7 @@ export class AssistantResources extends Context.Service<
       threadId?: ThreadId,
     ) => Effect.Effect<OrchestrationV2InstructionSnapshot, AssistantError>;
   }
->()("t3/assistants/AssistantResources") {}
+>()("xcode/assistants/AssistantResources") {}
 
 const isAssistantError = Schema.is(AssistantError);
 const make = Effect.gen(function* () {

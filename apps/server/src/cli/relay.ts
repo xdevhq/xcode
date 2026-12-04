@@ -3,8 +3,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   SelfHostedRelayRevokeEnvironmentInput,
   SelfHostedRelaySessionCredential,
-} from "@t3tools/contracts/selfHostedRelay";
-import { SelfHostedRelayArchivePassphrase } from "@t3tools/contracts/selfHostedRelayBackup";
+} from "@xcode/contracts/selfHostedRelay";
+import { SelfHostedRelayArchivePassphrase } from "@xcode/contracts/selfHostedRelayBackup";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -170,7 +170,7 @@ const ownerCommand = (
       Effect.fn("RelayCli.owner")(function* (flags) {
         const directory = yield* resolveHomeDirectory(flags.homeDirectory);
         const { RelayRuntime, relayRuntimeLayer } = yield* Effect.promise(
-          () => import("@t3tools/relay-core/RelayRuntime"),
+          () => import("@xcode/relay-core/RelayRuntime"),
         );
         const credential = yield* Effect.gen(function* () {
           const runtime = yield* RelayRuntime;
@@ -217,7 +217,7 @@ const withOriginHome = Effect.fn("RelayCli.withOriginHome")(function* (
 ) {
   const directory = yield* resolveHomeDirectory(home);
   const { RelayRuntime, relayRuntimeLayer } = yield* Effect.promise(
-    () => import("@t3tools/relay-core/RelayRuntime"),
+    () => import("@xcode/relay-core/RelayRuntime"),
   );
   yield* RelayRuntime.pipe(
     Effect.flatMap((relay) => relay.localStatus()),
@@ -365,7 +365,7 @@ const printJson = (value: unknown) =>
 
 const relayStoreLayer = (directory: string) =>
   Effect.map(
-    Effect.promise(() => import("@t3tools/relay-core/RelayRuntime")),
+    Effect.promise(() => import("@xcode/relay-core/RelayRuntime")),
     // The runtime layer carries the store, so offline commands share its startup checks.
     ({ relayRuntimeLayer }) => relayRuntimeLayer({ homeDirectory: directory }),
   );
@@ -373,7 +373,7 @@ const relayStoreLayer = (directory: string) =>
 // Finalize and abort must still open a home whose move froze or finalized it.
 const relayStoreLayerOffline = (directory: string) =>
   Effect.map(
-    Effect.promise(() => import("@t3tools/relay-core/RelayStore")),
+    Effect.promise(() => import("@xcode/relay-core/RelayStore")),
     (RelayStore) => RelayStore.layer(directory),
   );
 
@@ -388,7 +388,7 @@ const exportCommand = Command.make("export", {
     Effect.fn("RelayCli.export")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
       const passphrase = yield* readPassphrase(flags.passphraseFile);
-      const RelayArchive = yield* Effect.promise(() => import("@t3tools/relay-core/RelayArchive"));
+      const RelayArchive = yield* Effect.promise(() => import("@xcode/relay-core/RelayArchive"));
       const { digest } = yield* RelayArchive.exportArchive({
         out: flags.out,
         passphrase,
@@ -415,7 +415,7 @@ const restoreCommand = Command.make("restore", {
     Effect.fn("RelayCli.restore")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
       const passphrase = yield* readPassphrase(flags.passphraseFile);
-      const RelayArchive = yield* Effect.promise(() => import("@t3tools/relay-core/RelayArchive"));
+      const RelayArchive = yield* Effect.promise(() => import("@xcode/relay-core/RelayArchive"));
       const header = yield* RelayArchive.restoreArchive({
         archive: flags.archive,
         passphrase,
@@ -447,7 +447,7 @@ const moveBegin = Command.make("begin", {
     Effect.fn("RelayCli.moveBegin")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
       const passphrase = yield* readPassphrase(flags.passphraseFile);
-      const RelayMove = yield* Effect.promise(() => import("@t3tools/relay-core/RelayMove"));
+      const RelayMove = yield* Effect.promise(() => import("@xcode/relay-core/RelayMove"));
       const began = yield* RelayMove.beginMove({
         out: flags.out,
         passphrase,
@@ -473,7 +473,7 @@ const moveStage = Command.make("stage", {
     Effect.fn("RelayCli.moveStage")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
       const passphrase = yield* readPassphrase(flags.passphraseFile);
-      const RelayMove = yield* Effect.promise(() => import("@t3tools/relay-core/RelayMove"));
+      const RelayMove = yield* Effect.promise(() => import("@xcode/relay-core/RelayMove"));
       const request = yield* RelayMove.stageMove({
         archive: flags.archive,
         passphrase,
@@ -515,7 +515,7 @@ const moveFinalize = Command.make("finalize", {
   Command.withHandler(
     Effect.fn("RelayCli.moveFinalize")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
-      const RelayMove = yield* Effect.promise(() => import("@t3tools/relay-core/RelayMove"));
+      const RelayMove = yield* Effect.promise(() => import("@xcode/relay-core/RelayMove"));
       const request = yield* RelayMove.decodeMoveRequestJson(
         yield* readJsonFile(flags.request, "request"),
       ).pipe(Effect.mapError(invalidMoveFile("request")));
@@ -533,7 +533,7 @@ const moveAbort = Command.make("abort", { homeDirectory }).pipe(
   Command.withHandler(
     Effect.fn("RelayCli.moveAbort")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
-      const RelayMove = yield* Effect.promise(() => import("@t3tools/relay-core/RelayMove"));
+      const RelayMove = yield* Effect.promise(() => import("@xcode/relay-core/RelayMove"));
       yield* RelayMove.abortMove().pipe(
         Effect.provide(yield* relayStoreLayerOffline(directory)),
         Effect.mapError(relayOperationError),
@@ -553,7 +553,7 @@ const moveActivate = Command.make("activate", {
   Command.withHandler(
     Effect.fn("RelayCli.moveActivate")(function* (flags) {
       const directory = yield* resolveHomeDirectory(flags.homeDirectory);
-      const RelayMove = yield* Effect.promise(() => import("@t3tools/relay-core/RelayMove"));
+      const RelayMove = yield* Effect.promise(() => import("@xcode/relay-core/RelayMove"));
       const receipt = yield* RelayMove.decodeMoveReceiptJson(
         yield* readJsonFile(flags.receipt, "receipt"),
       ).pipe(Effect.mapError(invalidMoveFile("receipt")));

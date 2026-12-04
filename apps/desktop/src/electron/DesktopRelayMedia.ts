@@ -1,14 +1,14 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Lease identifiers are generated and consumed in Electron main.
 import * as NodeCrypto from "node:crypto";
 import type { Session, WebContents, WebFrameMain } from "electron";
-import type { DesktopRelayMediaKind } from "@t3tools/contracts";
+import type { DesktopRelayMediaKind } from "@xcode/contracts";
 import { isRelayMediaTarget, parseRelayHttp } from "./DesktopRelayPolicy.ts";
 import type { DesktopRelayTransport } from "./DesktopRelayTransport.ts";
 import { fetchRelayMediaRange } from "./relayMediaWindows.ts";
 
-export const DESKTOP_RELAY_MEDIA_SCHEME = "t3-relay-media";
+export const DESKTOP_RELAY_MEDIA_SCHEME = "xcode-relay-media";
 const prefix = `${DESKTOP_RELAY_MEDIA_SCHEME}://lease/`;
-const proofHeader = "x-t3-desktop-media-request";
+const proofHeader = "x-xcode-desktop-media-request";
 const leaseLifetime = 15 * 60 * 1000;
 const limit = 64;
 const responseHeaders = new Set([

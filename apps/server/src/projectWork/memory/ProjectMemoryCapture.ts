@@ -2,7 +2,7 @@ import {
   ProjectMemorySource as ProjectMemorySourceSchema,
   ProjectMemorySource,
   ProjectTeamMemorySelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import type { ProjectWorkReducerState } from "../ProjectWorkDecider.ts";
 import { memoryHash, ProjectMemoryError } from "./ProjectMemoryRepository.ts";

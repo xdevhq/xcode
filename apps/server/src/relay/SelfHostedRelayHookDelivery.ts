@@ -1,10 +1,10 @@
-import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@t3tools/contracts/selfHostedRelayHooks";
+import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@xcode/contracts/selfHostedRelayHooks";
 import type {
   RelayHookDelivery,
   RelayHookDeliveryResult,
-} from "@t3tools/relay-core/RelayHookIngress";
-import * as Forwarding from "@t3tools/relay-core/RelayForwarding";
-import { signSelfHostedRelayHookDelivery } from "@t3tools/shared/selfHostedRelayHookProof";
+} from "@xcode/relay-core/RelayHookIngress";
+import * as Forwarding from "@xcode/relay-core/RelayForwarding";
+import { signSelfHostedRelayHookDelivery } from "@xcode/shared/selfHostedRelayHookProof";
 import * as Effect from "effect/Effect";
 
 const unsent = { kind: "retry", status: 503, possiblyAdmitted: false } as const;

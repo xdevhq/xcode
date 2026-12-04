@@ -1,5 +1,5 @@
-import { asProjectWorkTask, type ProjectWorkScope } from "@t3tools/client-runtime/project-work";
-import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@t3tools/contracts";
+import { asProjectWorkTask, type ProjectWorkScope } from "@xcode/client-runtime/project-work";
+import type { ProjectWorkTaskId, ProjectWorkTaskRead } from "@xcode/contracts";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -22,7 +22,7 @@ export function WorkInput(props: {
 }) {
   return (
     <View className="gap-1.5">
-      <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
+      <Text textRole="footnote" className="font-xcode-medium text-foreground-muted">
         {props.label}
       </Text>
       <AppTextInput

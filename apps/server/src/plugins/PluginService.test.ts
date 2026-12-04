@@ -13,8 +13,8 @@ import {
   type PluginSubscriptionEvent,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
-import { packPlugin } from "@t3tools/plugin-sdk/pack";
+} from "@xcode/contracts";
+import { packPlugin } from "@xcode/plugin-sdk/pack";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -91,7 +91,7 @@ const manifest = (version: string): PluginManifest => ({
   name: "Probe",
   version,
   hostApi: "1.0",
-  author: "T3 Tests",
+  author: "X Code Tests",
   backend: {
     entry: "backend/index.cjs",
     operations: [
@@ -110,14 +110,14 @@ const uploadPackage = Effect.fn("test.uploadPackage")(function* (version: string
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
-  const source = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-plugin-source-" });
+  const source = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-plugin-source-" });
   yield* fileSystem.makeDirectory(path.join(source, "backend"));
   yield* fileSystem.writeFileString(
-    path.join(source, "t3-plugin.json"),
+    path.join(source, "xcode-plugin.json"),
     JSON.stringify(manifest(version)),
   );
   yield* fileSystem.writeFileString(path.join(source, "backend", "index.ts"), "export {};\n");
-  const extension = attachmentFileExtension("probe.t3plugin");
+  const extension = attachmentFileExtension("probe.xcodeplugin");
   const attachmentId = createPendingAttachmentId(extension);
   const archive = path.join(config.attachmentsDir, `${attachmentId}${extension}`);
   yield* Effect.promise(() => packPlugin(source, archive));
@@ -243,7 +243,7 @@ type FakeSupervisor = Effect.Success<typeof makeFakeSupervisor>;
 
 const storeLayer = PluginPackageStore.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-plugin-service-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-plugin-service-" })),
   Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
 );
 

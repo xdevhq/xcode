@@ -30,7 +30,7 @@ import {
   type AuthSessionState,
   EnvironmentId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   captureHistorySelection,
   historySelectionIsCurrent,

@@ -24,12 +24,12 @@ import {
   ScheduledTaskId,
   ScheduledTaskUpsertInput,
   ProviderDriverKind,
-} from "@t3tools/contracts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@xcode/contracts";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as FileSystem from "effect/FileSystem";
@@ -126,7 +126,7 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
   const database = new NodeSqlite.DatabaseSync(filename, { readOnly: true });
   try {
     assert.deepEqual(
-      database.prepare("SELECT migration_id, name FROM t3_workflow_v2_migrations").all(),
+      database.prepare("SELECT migration_id, name FROM xcode_workflow_v2_migrations").all(),
       [
         { migration_id: 1, name: "Foundation" },
         { migration_id: 2, name: "ProjectWork" },
@@ -168,8 +168,8 @@ function assertOnlyDeclaredWorkflowObjectsAdded(
         object.type === "table" &&
         object.name !== workflowFeatureLedger.name &&
         !new Set([
-          "t3_workflow_v2_work_search_fts_data",
-          "t3_workflow_v2_work_search_fts_config",
+          "xcode_workflow_v2_work_search_fts_data",
+          "xcode_workflow_v2_work_search_fts_config",
         ]).has(object.name)
       ) {
         assert.equal(
@@ -210,7 +210,7 @@ it.effect(
   "backs up committed WAL data and keeps an untouched private copy through repeated read-model startup",
   () =>
     Effect.gen(function* () {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-test-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-test-"));
       try {
         const source = NodePath.join(root, "active");
         const disposableRoot = NodePath.join(root, "disposable");
@@ -298,7 +298,7 @@ it.effect(
 );
 
 it("rejects path escapes and active-directory aliases before creating a fixture", async () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-guards-"));
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-guards-"));
   try {
     const active = NodePath.join(root, "active");
     NodeFS.mkdirSync(active);
@@ -347,7 +347,7 @@ it.effect.each(["source", "untouched"] as const)(
   "rejects a stale Layer whose runtime path was redirected to %s",
   (target) =>
     Effect.gen(function* () {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-stale-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-stale-"));
       try {
         const source = NodePath.join(root, "source");
         const disposableRoot = NodePath.join(root, "disposable");
@@ -389,7 +389,7 @@ it.effect(
   "quarantines real queued, starting, scheduler, webhook and recovery entrypoints while retaining copied state",
   () =>
     Effect.gen(function* () {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-admissions-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-admissions-"));
       try {
         const source = NodePath.join(root, "source");
         const disposableRoot = NodePath.join(root, "disposable");
@@ -614,7 +614,7 @@ it.effect(
           if (!overlay) throw new Error("Missing clone");
           assert.equal(
             yield* fs.readFileString(NodePath.join(source, "fixture.txt")),
-            "T3 upgrade fixture\n",
+            "X Code upgrade fixture\n",
           );
           const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
           yield* files.writeFile({
@@ -676,7 +676,7 @@ it.live(
   "runs only explicitly selected trusted native fixtures with sterile shell state and fresh loopback auth",
   () =>
     Effect.gen(function* () {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-native-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-native-"));
       try {
         const source = NodePath.join(root, "source");
         const disposableRoot = NodePath.join(root, "disposable");
@@ -776,7 +776,7 @@ it.live(
 
 it.effect("allows controlled event commits without consuming copied outbox or scheduler work", () =>
   Effect.gen(function* () {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-upgrade-controlled-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-upgrade-controlled-"));
     try {
       const source = NodePath.join(root, "source");
       const disposableRoot = NodePath.join(root, "disposable");
@@ -871,7 +871,7 @@ it.effect("allows controlled event commits without consuming copied outbox or sc
           Effect.gen(function* () {
             const path = yield* fs.makeTempDirectoryScoped({
               directory: gitRoot,
-              prefix: "t3-index-",
+              prefix: "xcode-index-",
             });
             assert.isTrue(NodeFS.existsSync(path));
             return path;

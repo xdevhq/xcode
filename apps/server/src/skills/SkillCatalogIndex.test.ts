@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import type { ManagedSkillContent, ManagedSkillKey } from "@t3tools/contracts";
+import type { ManagedSkillContent, ManagedSkillKey } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -22,7 +22,7 @@ const content = (key: string, body: string): ManagedSkillContent => ({
 });
 
 const TestLayer = ManagedSkillRepository.layer.pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-skill-catalog-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-skill-catalog-" })),
   Layer.provideMerge(NodeServices.layer),
 );
 
@@ -32,7 +32,7 @@ describe("SkillCatalogIndex", () => {
       Effect.gen(function* () {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-project-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-project-" });
         yield* repository.createGlobal({
           expectedRevision: 0,
           content: content("deploy", "secret"),
@@ -74,7 +74,7 @@ describe("SkillCatalogIndex", () => {
         Effect.gen(function* () {
           const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
           const fs = yield* FileSystem.FileSystem;
-          const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-project-" });
+          const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-project-" });
           const index = yield* SkillCatalogIndex.make;
           yield* index.acquireProject(projectRoot);
           const subscription = yield* index.subscribe;
@@ -100,8 +100,8 @@ describe("SkillCatalogIndex", () => {
           assert.deepEqual(yield* PubSub.takeUpTo(subscription, 10), []);
 
           const globalRoot = `${(yield* ServerConfig.ServerConfig).stateDir}/skills`;
-          const validManifest = yield* fs.readFileString(`${globalRoot}/notify/t3-skill.json`);
-          yield* fs.writeFileString(`${globalRoot}/notify/t3-skill.json`, "{ broken");
+          const validManifest = yield* fs.readFileString(`${globalRoot}/notify/xcode-skill.json`);
+          yield* fs.writeFileString(`${globalRoot}/notify/xcode-skill.json`, "{ broken");
           const malformed = yield* index.refreshGlobal;
           assert.equal(
             malformed.entries.find((entry) => entry.key === "notify")?.validity,
@@ -109,7 +109,7 @@ describe("SkillCatalogIndex", () => {
           );
           assert.deepEqual((yield* PubSub.take(subscription)).changedKeys, ["notify"]);
 
-          yield* fs.writeFileString(`${globalRoot}/notify/t3-skill.json`, validManifest);
+          yield* fs.writeFileString(`${globalRoot}/notify/xcode-skill.json`, validManifest);
           const validSkill = yield* fs.readFileString(`${globalRoot}/notify/SKILL.md`);
           yield* fs.writeFileString(
             `${globalRoot}/notify/SKILL.md`,
@@ -238,7 +238,7 @@ describe("SkillCatalogIndex", () => {
       Effect.gen(function* () {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-project-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-project-" });
         yield* repository.setProjectOverride({
           projectRoot,
           key: "retry" as ManagedSkillKey,
@@ -279,7 +279,9 @@ describe("SkillCatalogIndex", () => {
     it.effect("hands a new-record lease to rollback before an interrupted return", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-new-return-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({
+          prefix: "xcode-index-new-return-",
+        });
         const index = yield* SkillCatalogIndex.make;
         const entered = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
@@ -311,8 +313,8 @@ describe("SkillCatalogIndex", () => {
       Effect.gen(function* () {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const fs = yield* FileSystem.FileSystem;
-        const rootA = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-wait-a-" });
-        const rootB = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-wait-b-" });
+        const rootA = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-wait-a-" });
+        const rootB = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-wait-b-" });
         const entered = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const controlled = ManagedSkillRepository.ManagedSkillRepository.of({
@@ -344,7 +346,7 @@ describe("SkillCatalogIndex", () => {
     it.effect("hands an existing-record lease to rollback before an interrupted return", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-existing-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-existing-" });
         const index = yield* SkillCatalogIndex.make;
         yield* index.acquireProject(projectRoot);
         const entered = yield* Deferred.make<void>();
@@ -375,7 +377,7 @@ describe("SkillCatalogIndex", () => {
       Effect.gen(function* () {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-index-reused-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-index-reused-" });
         const entered = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const controlled = ManagedSkillRepository.ManagedSkillRepository.of({

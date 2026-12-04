@@ -91,7 +91,7 @@ function encodeBody(body: BodyInit): string {
 async function nativeTransport() {
   const { requireOptionalNativeModule, Platform } = await import("expo");
   return requireOptionalNativeModule<NativeTransport>(
-    Platform.OS === "ios" ? "T3WebSocket" : "T3VerifiedNetwork",
+    Platform.OS === "ios" ? "XcodeWebSocket" : "XcodeVerifiedNetwork",
   );
 }
 

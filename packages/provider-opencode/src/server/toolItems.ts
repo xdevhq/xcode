@@ -1,17 +1,17 @@
-import { isOrchestrationV2WorkActive, type OrchestrationV2TurnItem } from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import { parseGrepOutput } from "@t3tools/shared/grepOutput";
-import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
-import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
-import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
+import { isOrchestrationV2WorkActive, type OrchestrationV2TurnItem } from "@xcode/contracts";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
+import { parseGrepOutput } from "@xcode/shared/grepOutput";
+import { HTML_RENDER_TOOL_NAME } from "@xcode/shared/htmlRender";
+import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
+import { formatReadToolLabel, formatSearchToolLabel } from "@xcode/shared/toolActivity";
 import {
   MAX_TOOL_OUTPUT_IMAGES,
   readToolOutputImage,
-  t3WebSearchTurnItem,
+  xcodeWebSearchTurnItem,
   SEND_TO_USER_TOOL_NAME,
   sentMessageFromToolItem,
   type ToolOutputImage,
-} from "@t3tools/shared/toolOutput";
+} from "@xcode/shared/toolOutput";
 
 export function openCodeToolOutput(
   output: string | undefined,
@@ -50,7 +50,8 @@ type ToolItemBase = Omit<
 function openCodeToolProjectionKind(
   toolName: string,
 ): "command_execution" | "file_change" | "file_search" | "web_search" | "dynamic_tool" {
-  if (toolName.startsWith("mcp__") || resolveT3McpToolId(toolName) !== null) return "dynamic_tool";
+  if (toolName.startsWith("mcp__") || resolveXcodeMcpToolId(toolName) !== null)
+    return "dynamic_tool";
   const normalized = toolName.toLowerCase();
   if (normalized === "todowrite") {
     return "dynamic_tool";
@@ -78,7 +79,7 @@ function openCodeToolProjectionKind(
   return "dynamic_tool";
 }
 
-const T3_WEB_SEARCH_TOOL = "t3_web_search";
+const XCODEAPP_WEB_SEARCH_TOOL = "xcode_web_search";
 const CODE_MODE_TOOL_REFERENCE = /\btools\s*[.[]/g;
 const CODE_MODE_ITERATION = /\b(?:for|while)\b|\.(?:map|flatMap|forEach)\s*\(/;
 const CODE_MODE_QUERY_ARGUMENT = String.raw`\s*\(\s*\{\s*query\s*:\s*(?:"([^"\\\n]*)"|'([^'\\\n]*)')\s*[,}]`;
@@ -87,9 +88,9 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\
 
 /**
  * OpenCode Code Mode's `execute` tool runs agent JS. Present it as a web search only when it
- * makes one T3 web search call, with a literal query, through this thread's T3 server.
+ * makes one X Code web search call, with a literal query, through this thread's X Code server.
  */
-function codeModeT3WebSearchQuery(server: string, input: unknown): string | undefined {
+function codeModeXcodeWebSearchQuery(server: string, input: unknown): string | undefined {
   const code = recordString(input, "code");
   if (
     code === undefined ||
@@ -99,7 +100,7 @@ function codeModeT3WebSearchQuery(server: string, input: unknown): string | unde
     return undefined;
   }
   const name = escapeRegExp(server);
-  const reference = String.raw`\btools\s*\[\s*(?:"${name}"|'${name}')\s*\]\s*\.\s*${T3_WEB_SEARCH_TOOL}\b`;
+  const reference = String.raw`\btools\s*\[\s*(?:"${name}"|'${name}')\s*\]\s*\.\s*${XCODEAPP_WEB_SEARCH_TOOL}\b`;
   const alias = new RegExp(
     String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*${reference}\s*;`,
   ).exec(code)?.[1];
@@ -111,15 +112,15 @@ function codeModeT3WebSearchQuery(server: string, input: unknown): string | unde
   return call === null ? undefined : (call[1] ?? call[2]);
 }
 
-function t3WebSearchQuery(
+function xcodeWebSearchQuery(
   toolName: string,
   input: unknown,
-  t3McpServer: string | undefined,
+  xcodeMcpServer: string | undefined,
 ): string | undefined {
-  if (t3McpServer === undefined) return undefined;
-  if (toolName === `${t3McpServer}_${T3_WEB_SEARCH_TOOL}`)
+  if (xcodeMcpServer === undefined) return undefined;
+  if (toolName === `${xcodeMcpServer}_${XCODEAPP_WEB_SEARCH_TOOL}`)
     return recordString(input, "query") ?? "";
-  return toolName === "execute" ? codeModeT3WebSearchQuery(t3McpServer, input) : undefined;
+  return toolName === "execute" ? codeModeXcodeWebSearchQuery(xcodeMcpServer, input) : undefined;
 }
 
 function recordString(input: unknown, ...keys: ReadonlyArray<string>): string | undefined {
@@ -339,17 +340,17 @@ export function openCodeToolTurnItem(
     readonly input: Record<string, unknown>;
     readonly output: string | undefined;
     readonly completedMetadata: unknown;
-    /** This thread's OpenCode 2 T3 server; its tools are named `<server>_<tool>`. */
-    readonly t3McpServer?: string | undefined;
+    /** This thread's OpenCode 2 X Code server; its tools are named `<server>_<tool>`. */
+    readonly xcodeMcpServer?: string | undefined;
     readonly files?: ReadonlyArray<{ readonly uri: string; readonly mime: string }> | undefined;
   },
 ): OrchestrationV2TurnItem {
   const { input, output } = tool;
-  // Like asT3WebSearchTurnItem: a running search stays dynamic_tool so Stop and settlement end it.
+  // Like asXcodeWebSearchTurnItem: a running search stays dynamic_tool so Stop and settlement end it.
   const webSearchQuery = isOrchestrationV2WorkActive(base.status)
     ? undefined
-    : t3WebSearchQuery(tool.name, input, tool.t3McpServer);
-  if (webSearchQuery !== undefined) return t3WebSearchTurnItem(base, webSearchQuery, output);
+    : xcodeWebSearchQuery(tool.name, input, tool.xcodeMcpServer);
+  if (webSearchQuery !== undefined) return xcodeWebSearchTurnItem(base, webSearchQuery, output);
   switch (openCodeToolProjectionKind(tool.name)) {
     case "command_execution": {
       const exitCode = recordNumber(tool.completedMetadata, "exit", "exitCode");

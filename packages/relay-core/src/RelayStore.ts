@@ -5,10 +5,10 @@ import * as NodeFSP from "node:fs/promises";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Path handling stays within the Node SQLite filesystem boundary.
 import * as NodePath from "node:path";
 
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayLifecycleState } from "@t3tools/contracts/selfHostedRelayBackup";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayLifecycleState } from "@xcode/contracts/selfHostedRelayBackup";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,7 +29,7 @@ export class RelayStorageError extends Schema.TaggedError<RelayStorageError>()(
       "moving",
       // A finalized move handed this identity to another installation.
       "moved",
-      // A disaster recovery restore waits for `t3 relay recovery activate`.
+      // A disaster recovery restore waits for `xcode-cli relay recovery activate`.
       "recovery-pending",
     ]),
     cause: Schema.optional(Schema.Defect()),
@@ -289,7 +289,7 @@ export class RelayStore extends Context.Service<
       body: Effect.Effect<A, E | SqlError, R>,
     ) => Effect.Effect<A, E | RelayStorageError, R>;
   }
->()("@t3tools/relay-core/RelayStore") {}
+>()("@xcode/relay-core/RelayStore") {}
 
 const isMissing = (cause: unknown) =>
   cause instanceof Error && "code" in cause && cause.code === "ENOENT";

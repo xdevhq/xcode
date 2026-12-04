@@ -1,5 +1,5 @@
 import { T, Var, useGT } from "gt-react";
-import { mergeOmpEvalDetail } from "@t3tools/client-runtime/work-log/omp-eval";
+import { mergeOmpEvalDetail } from "@xcode/client-runtime/work-log/omp-eval";
 import { OmpEvalDetail } from "./OmpEvalDetail";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type {
@@ -7,7 +7,7 @@ import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2TurnItem,
   ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   fileSearchFailureText,
   isJsonToolText,
@@ -17,8 +17,8 @@ import {
   turnItemNeedsDetailFetch,
   turnItemOutputImages,
   turnItemOutputText,
-} from "@t3tools/client-runtime/work-log/item-detail";
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
+} from "@xcode/client-runtime/work-log/item-detail";
+import { formatDiffCount } from "@xcode/client-runtime/diff-count";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use, useState } from "react";
 

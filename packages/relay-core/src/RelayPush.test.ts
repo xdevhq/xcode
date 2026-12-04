@@ -5,14 +5,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
 import {
   SelfHostedRelayDeviceId,
   type SelfHostedRelayDevicePush,
   type SelfHostedRelayEnvironmentScope,
   type SelfHostedRelayRegisterDeviceInput,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -31,7 +31,7 @@ const environmentA = EnvironmentId.make("environment-a");
 const environmentB = EnvironmentId.make("environment-b");
 const epoch1 = "6f1c1a52-0f43-4f43-9d52-6f7f0d1b1a01";
 const epoch2 = "6f1c1a52-0f43-4f43-9d52-6f7f0d1b1a02";
-const bundleId = "codes.t3.private";
+const bundleId = "codes.xcode.private";
 const minute = 60_000;
 
 const iso = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
@@ -85,7 +85,7 @@ const harness = Effect.fn("RelayPushTest.harness")(function* (
   const homeDirectory =
     options.homeDirectory ??
     (yield* Effect.acquireRelease(
-      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-push-"))),
+      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-push-"))),
       (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
     ));
   const sends = yield* Queue.unbounded<Sent>();
@@ -152,7 +152,7 @@ const iosPush = (name: string, overrides: Partial<SelfHostedRelayDevicePush> = {
 
 const androidPush = (name: string): SelfHostedRelayDevicePush => ({
   platform: "android",
-  appId: "codes.t3.private.android",
+  appId: "codes.xcode.private.android",
   apiLevel: 35,
   notificationPermission: "granted",
   fcmToken: `fcm-${name}`,
@@ -314,7 +314,7 @@ it.effect("alerts only for the live transitions each device's preferences allow"
       const env = yield* publish(environmentA, [
         row(environmentA, "t1", "running", t),
         row(environmentA, "t2", "running", t),
-        row(environmentA, "t3", "running", t),
+        row(environmentA, "xcode", "running", t),
         row(environmentA, "t4", "running", t),
       ]);
       yield* env.change([row(environmentA, "t1", "waiting_for_approval", t)]);
@@ -341,9 +341,9 @@ it.effect("alerts only for the live transitions each device's preferences allow"
       });
       // Input is muted, so the next alert is the completion.
       yield* env.change([row(environmentA, "t2", "waiting_for_input", t)]);
-      yield* env.change([row(environmentA, "t3", "completed", t)]);
+      yield* env.change([row(environmentA, "xcode", "completed", t)]);
       const [completion] = yield* take(h.sends, 1);
-      assert.equal(completion!.payload.aps?.alert?.body, "Done: Project t3");
+      assert.equal(completion!.payload.aps?.alert?.body, "Done: Project xcode");
       yield* env.change([row(environmentA, "t4", "failed", t)]);
       // A repeated phase is not a transition.
       yield* env.change([row(environmentA, "t1", "waiting_for_approval", t)]);
@@ -371,7 +371,7 @@ it.effect("never alerts from snapshots, takeovers, stale rows, ticks, expiry or 
       yield* publish(environmentA, [row(environmentA, "t2", "completed", t)], epoch2);
       // The superseded publisher can no longer change anything.
       assert.equal(
-        (yield* Effect.flip(env.change([row(environmentA, "t3", "failed", t)])))._tag,
+        (yield* Effect.flip(env.change([row(environmentA, "xcode", "failed", t)])))._tag,
         "RelayAccessDeniedError",
       );
       const b = yield* publish(environmentB, [row(environmentB, "t4", "running", t)]);
@@ -546,7 +546,7 @@ it.effect("rotates tokens, moves a duplicate token, and clears tokens the provid
       const env = yield* publish(environmentA, [
         row(environmentA, "t1", "running", t),
         row(environmentA, "t2", "running", t),
-        row(environmentA, "t3", "running", t),
+        row(environmentA, "xcode", "running", t),
         row(environmentA, "t4", "running", t),
       ]);
       yield* phone.register(iosPush("phone", { alertToken: "alert-rotated" }));
@@ -580,7 +580,7 @@ it.effect("rotates tokens, moves a duplicate token, and clears tokens the provid
       );
 
       h.results.set("alert-rotated", { status: "failed", reason: "unregistered" });
-      yield* env.change([row(environmentA, "t3", "completed", t)]);
+      yield* env.change([row(environmentA, "xcode", "completed", t)]);
       assert.equal((yield* drain(h.sends)).length, 1);
       const cleared = yield* relay.getDeviceRegistration(
         tablet.session.credential,
@@ -633,7 +633,7 @@ it.effect("keeps two devices' entitlements and preferences apart in every serial
         [
           "Thread a1",
           "/threads/environment-a/a1",
-          "codes.t3.private.android",
+          "codes.xcode.private.android",
           undefined,
           // The phone checks sha256("<relay id>:<device id>") before showing a push.
           NodeCrypto.createHash("sha256")
@@ -922,12 +922,12 @@ it.effect("records redacted push diagnostics", () =>
 it.effect("never plans pushes for an app the transport does not support", () =>
   Effect.gen(function* () {
     const h = yield* harness();
-    h.unsupportedApps.add("codes.t3.unlisted");
+    h.unsupportedApps.add("codes.xcode.unlisted");
     yield* Effect.gen(function* () {
       const { publish, device, owner, now } = yield* setup();
       const phone = yield* device("phone", {
         entitlement: { kind: "all" },
-        push: iosPush("phone", { bundleId: "codes.t3.unlisted" }),
+        push: iosPush("phone", { bundleId: "codes.xcode.unlisted" }),
       });
       const t = yield* now;
       const env = yield* publish(environmentA, [row(environmentA, "a1", "running", t)]);

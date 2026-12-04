@@ -1,9 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { issueEventSentence } from "@t3tools/client-runtime/issue-presentation";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
-import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
+import { issueEventSentence } from "@xcode/client-runtime/issue-presentation";
+import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
+import { createIssueCommentPager } from "@xcode/client-runtime/state/issues";
+import { visibleLinkedThreads } from "@xcode/client-runtime/state/threads";
 import type {
   IssueComment,
   IssueCommentAudience,
@@ -13,7 +13,7 @@ import type {
   IssueReaction,
   IssueState,
   IssueSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useContext, useState } from "react";
@@ -121,7 +121,7 @@ function IssueStateControl(props: {
       className="min-h-8 flex-row items-center gap-1.5 active:opacity-70"
     >
       <SymbolView name={status.icon} size={14} tintColorClassName={status.tint} />
-      <Text className={`text-xs font-t3-medium ${status.text}`}>{status.label}</Text>
+      <Text className={`text-xs font-xcode-medium ${status.text}`}>{status.label}</Text>
       {moves.length ? (
         <SymbolView name="chevron.down" size={9} tintColorClassName="accent-icon-muted" />
       ) : null}
@@ -166,12 +166,12 @@ function IssueIdentity(props: {
         busy={props.busy}
         onMove={props.onMove}
       />
-      <Text selectable className="text-xl font-t3-bold leading-7">
+      <Text selectable className="text-xl font-xcode-bold leading-7">
         {issue.title}
       </Text>
       <View className="flex-row items-center gap-2">
         <PullRequestAvatar actor={issue.author} size={20} />
-        <Text className="min-w-0 flex-1 text-xs font-t3-medium" numberOfLines={1}>
+        <Text className="min-w-0 flex-1 text-xs font-xcode-medium" numberOfLines={1}>
           {issue.author?.login ?? gt("Unknown author")}
         </Text>
         <Text className="shrink text-right text-2xs text-foreground-muted" numberOfLines={1}>
@@ -226,7 +226,7 @@ function IssueIdentity(props: {
         {issue.assignees.map((actor) => (
           <View key={actor.login} className="flex-row items-center gap-1.5">
             <PullRequestAvatar actor={actor} size={18} />
-            <Text className="text-xs font-t3-medium">{actor.login}</Text>
+            <Text className="text-xs font-xcode-medium">{actor.login}</Text>
           </View>
         ))}
         {canAssign ? (
@@ -393,11 +393,11 @@ function IssueCommentCard(props: {
     >
       <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
         <PullRequestAvatar actor={comment.author} size={22} />
-        <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
+        <Text className="min-w-0 flex-1 text-sm font-xcode-medium" numberOfLines={1}>
           {comment.author?.login ?? gt("Unknown author")}
         </Text>
         {comment.internal ? (
-          <Text className="text-2xs font-t3-medium text-warning-foreground">
+          <Text className="text-2xs font-xcode-medium text-warning-foreground">
             {gt("Internal note")}
           </Text>
         ) : null}
@@ -464,7 +464,7 @@ function IssueEventRow({
     <View className="flex-row items-center gap-2 px-1">
       <PullRequestAvatar actor={event.actor} size={18} />
       <Text className="min-w-0 flex-1 text-xs text-foreground-muted">
-        <Text className="text-xs font-t3-medium">
+        <Text className="text-xs font-xcode-medium">
           {event.actor?.login ?? gt("Someone", { $context: "an unknown person" })}
         </Text>{" "}
         {source === undefined || event.detail === null || at < 0 ? (
@@ -474,7 +474,7 @@ function IssueEventRow({
             {sentence.slice(0, at)}
             <Text
               accessibilityRole="link"
-              className="text-xs font-t3-medium text-primary-text"
+              className="text-xs font-xcode-medium text-primary-text"
               onPress={() => openSource(source)}
             >
               {event.detail}

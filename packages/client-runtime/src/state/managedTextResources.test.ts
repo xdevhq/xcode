@@ -15,15 +15,15 @@ import {
 } from "../connection/model.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
-import { WS_METHODS } from "@t3tools/contracts";
-import type { ManagedTextResourceChanged } from "@t3tools/contracts";
+import { WS_METHODS } from "@xcode/contracts";
+import type { ManagedTextResourceChanged } from "@xcode/contracts";
 import {
   EnvironmentId,
   ManagedTextResourceCatalogRevision,
   ManagedTextResourceKey,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "@effect/vitest";
 

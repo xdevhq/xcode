@@ -13,12 +13,12 @@ import {
   PreviewSessionLookupError,
   PreviewVerifiedAssetUnavailableError,
   type PreviewSessionSnapshot,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   isPreviewUrlNormalizationError,
   newPreviewTabId,
   normalizePreviewUrl,
-} from "@t3tools/shared/preview";
+} from "@xcode/shared/preview";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -28,7 +28,7 @@ import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import { PreviewControlRequiredError } from "@t3tools/contracts";
+import { PreviewControlRequiredError } from "@xcode/contracts";
 
 import * as VerifiedAssetNavigation from "./VerifiedAssetNavigation.ts";
 
@@ -74,7 +74,7 @@ export class PreviewManager extends Context.Service<
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
   }
->()("t3/preview/Manager/PreviewManager") {}
+>()("xcode/preview/Manager/PreviewManager") {}
 
 interface PreviewSessionState {
   readonly threadId: string;
@@ -132,7 +132,7 @@ const normalizeUrl = (rawUrl: string): Effect.Effect<string, PreviewInvalidUrlEr
 
 const currentIsoTimestamp = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 const verifiedAssetEnrollment = () =>
-  VerifiedAssetNavigation.readEnrollment(process.env.T3CODE_SERVER_BROWSER_VERIFIED_ROUTE);
+  VerifiedAssetNavigation.readEnrollment(process.env.XCODEAPP_SERVER_BROWSER_VERIFIED_ROUTE);
 
 /** @public */
 export const make = Effect.gen(function* PreviewManagerMake() {

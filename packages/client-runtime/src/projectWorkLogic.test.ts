@@ -11,7 +11,7 @@ import {
   ProjectWorkTaskId,
   projectWorkPayloadFingerprint,
   projectWorkProtectedRevisionFingerprintPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { prepareProjectWorkHumanMutation } from "./projectWork.ts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";

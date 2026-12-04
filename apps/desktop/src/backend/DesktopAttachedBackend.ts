@@ -3,14 +3,14 @@ import {
   type DesktopPrimaryBackendState,
   type DesktopAttachedBackendTarget,
   type ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   bootstrapRemoteBearerSession,
   fetchRemoteSessionState,
-} from "@t3tools/client-runtime/authorization";
-import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
-import { parseOAuthScope } from "@t3tools/shared/oauthScope";
-import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+} from "@xcode/client-runtime/authorization";
+import { fetchRemoteEnvironmentDescriptor } from "@xcode/client-runtime/environment";
+import { parseOAuthScope } from "@xcode/shared/oauthScope";
+import { resolveRemotePairingTarget } from "@xcode/shared/remote";
 import * as Context from "effect/Context";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -232,7 +232,7 @@ export class DesktopAttachedBackend extends Context.Service<
     readonly probe: Effect.Effect<ExecutionEnvironmentDescriptor, DesktopAttachedBackendError>;
     readonly useManagedBackend: Effect.Effect<void, DesktopAttachedBackendError>;
   }
->()("@t3tools/desktop/backend/DesktopAttachedBackend") {}
+>()("@xcode/desktop/backend/DesktopAttachedBackend") {}
 
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;

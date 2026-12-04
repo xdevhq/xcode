@@ -1,4 +1,4 @@
-import { boundRelayMediaRange } from "@t3tools/shared/relayMediaDownload";
+import { boundRelayMediaRange } from "@xcode/shared/relayMediaDownload";
 import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 
 import {
@@ -8,8 +8,8 @@ import {
   type MediaMethod,
 } from "./mediaResponse";
 
-const WORKER_PATH = "/t3-media-worker.js";
-const MEDIA_PREFIX = "/__t3code/media/";
+const WORKER_PATH = "/xcode-media-worker.js";
+const MEDIA_PREFIX = "/__xcode/media/";
 const MAX_REQUESTS = 4;
 const MAX_REQUEST_MS = 10 * 60_000;
 const MAX_CHUNK_BYTES = 64 * 1024;
@@ -102,7 +102,7 @@ function register(
     signal.addEventListener("abort", abort, { once: true });
     try {
       signal.throwIfAborted();
-      worker.postMessage({ type: "t3-media-register", id, destination, expiresAt }, [port2]);
+      worker.postMessage({ type: "xcode-media-register", id, destination, expiresAt }, [port2]);
     } catch (error) {
       port2.close();
       finish();
@@ -243,7 +243,7 @@ export async function openLocalMediaLease(
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== worker || workers.controller !== worker) return;
       const data = event.data;
-      if (data?.type !== "t3-media-fetch" || data.id !== id) return;
+      if (data?.type !== "xcode-media-fetch" || data.id !== id) return;
       const port = event.ports[0];
       if (!port) return;
       if (
@@ -267,7 +267,7 @@ export async function openLocalMediaLease(
       workers.removeEventListener("controllerchange", onControllerChange);
       if (worker.state !== "redundant") {
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- ServiceWorker messages target this exact worker.
-        worker.postMessage({ type: "t3-media-release", id });
+        worker.postMessage({ type: "xcode-media-release", id });
       }
     };
     workers.addEventListener("message", handleMessage);

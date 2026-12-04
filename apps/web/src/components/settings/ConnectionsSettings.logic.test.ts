@@ -1,5 +1,5 @@
-import { type DesktopWslState, EnvironmentId } from "@t3tools/contracts";
-import { createAdvertisedEndpoint } from "@t3tools/shared/advertisedEndpoint";
+import { type DesktopWslState, EnvironmentId } from "@xcode/contracts";
+import { createAdvertisedEndpoint } from "@xcode/shared/advertisedEndpoint";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   applyWslEnableSelection,

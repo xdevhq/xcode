@@ -1,5 +1,5 @@
-import { agentFace, type AgentAvatarShape } from "@t3tools/client-runtime/project-work";
-import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@t3tools/contracts";
+import { agentFace, type AgentAvatarShape } from "@xcode/client-runtime/project-work";
+import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@xcode/contracts";
 import { useEffect } from "react";
 import { View } from "react-native";
 import Animated, {
@@ -13,9 +13,9 @@ import Animated, {
 import Svg, { Circle, G, Path, Rect } from "react-native-svg";
 import { withUniwind } from "uniwind";
 import { AppText } from "../../components/ui/AppText";
-import { projectMonogram } from "@t3tools/shared/projectMonogram";
+import { projectMonogram } from "@xcode/shared/projectMonogram";
 import { projectAutoMonogram, projectIconColorClassNames } from "../../lib/projectIcon";
-import type { TeamRole } from "@t3tools/client-runtime/project-work-logic";
+import type { TeamRole } from "@xcode/client-runtime/project-work-logic";
 
 const ThemedSvg = withUniwind(Svg);
 const AnimatedG = Animated.createAnimatedComponent(G);
@@ -66,7 +66,7 @@ export function WorkAgentAvatar({
   const progress = useSharedValue(0);
   const reduced = useReducedMotion();
   const motion = avatar?.motion === true;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Preview requests drive a native animation that must cancel on unmount.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Preview requests drive a native animation that must cancel on unmount.
   useEffect(() => {
     progress.set(0);
     if (preview > 0 && motion && !reduced) progress.set(withTiming(1, { duration: 900 }));

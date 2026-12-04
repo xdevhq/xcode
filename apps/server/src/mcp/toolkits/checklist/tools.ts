@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@xcode/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
@@ -9,7 +9,7 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import { CHECKLIST_STATUSES } from "./checklist.ts";
 
-const ChecklistTool = Tool.make("t3_checklist", {
+const ChecklistTool = Tool.make("xcode_checklist", {
   description:
     "Your checklist for this chat, shown to the user as you work. Use it for work with 3 or more steps. create: list `steps` in order; replaces any checklist and starts step 1. update: set `step` to `status`; marking a step done starts the next one. clear: remove it. Every call returns the checklist with step numbers.",
   parameters: Schema.Struct({

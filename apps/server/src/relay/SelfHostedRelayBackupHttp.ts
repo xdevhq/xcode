@@ -6,10 +6,10 @@ import {
   SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER,
   SELF_HOSTED_RELAY_MOVE_NONCE_HEADER,
   SelfHostedRelayArchiveRequest,
-} from "@t3tools/contracts/selfHostedRelayBackup";
-import * as RelayArchive from "@t3tools/relay-core/RelayArchive";
-import * as RelayMove from "@t3tools/relay-core/RelayMove";
-import { RelayRuntime } from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelayBackup";
+import * as RelayArchive from "@xcode/relay-core/RelayArchive";
+import * as RelayMove from "@xcode/relay-core/RelayMove";
+import { RelayRuntime } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpServerResponse } from "effect/http";
@@ -22,12 +22,12 @@ import { authenticatedRoute, errorResponse, readJson } from "./SelfHostedRelayHt
 export class BackupConfig extends Context.Reference<{
   readonly forwardingConfigPath?: string;
   readonly pushConfigPath?: string;
-}>("t3/relay/SelfHostedRelayBackupHttp/BackupConfig", { defaultValue: () => ({}) }) {}
+}>("xcode/relay/SelfHostedRelayBackupHttp/BackupConfig", { defaultValue: () => ({}) }) {}
 
 const archiveHeaders = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
-  "content-disposition": 'attachment; filename="relay.t3relay"',
+  "content-disposition": 'attachment; filename="relay.xcoderelay"',
 };
 
 const streamFile = (path: string) =>

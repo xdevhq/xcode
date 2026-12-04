@@ -7,14 +7,14 @@ import {
   AuthMcpRegisteredClient,
   AuthMcpTokenResult,
   MCP_PEER_LINK_SOFTWARE_ID,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { proofRequest, serveProofIngress } from "../relay/fixtures/p1bIngress.testkit.ts";
 import { descriptorOf, servePeer, type ServedPeer } from "./PeerLinks.testkit.ts";
 
-const redirectUri = "http://127.0.0.1/t3code-peer-link";
+const redirectUri = "http://127.0.0.1/xcode-peer-link";
 const verifier = "p".repeat(43);
 const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
 const decodeRegistration = Schema.decodeUnknownSync(Schema.fromJsonString(AuthMcpRegisteredClient));

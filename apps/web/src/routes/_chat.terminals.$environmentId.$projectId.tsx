@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { ProjectTerminalsPage } from "../components/projectTerminals/ProjectTerminalsPage";

@@ -1,10 +1,10 @@
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@xcode/contracts";
 import {
   HTML_RENDER_COLUMN_WIDTH,
   htmlRenderFrameHeight,
   htmlRenderFileName,
   type HtmlRenderReference,
-} from "@t3tools/shared/htmlRender";
+} from "@xcode/shared/htmlRender";
 import { useGT } from "gt-react";
 import { DownloadIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState } from "react";

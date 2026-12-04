@@ -70,7 +70,7 @@ function FullScreenEditorBody(props: ThreadComposerFullScreenEditorProps) {
           accessibilityRole="header"
           textRole="headline"
           numberOfLines={1}
-          className="min-w-0 flex-1 font-t3-bold text-foreground"
+          className="min-w-0 flex-1 font-xcode-bold text-foreground"
         >
           {props.title}
         </AppText>

@@ -1,4 +1,4 @@
-import type { OrchestrationV2Run, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2Run, OrchestrationV2TurnItem } from "@xcode/contracts";
 
 type WorkRun = Pick<OrchestrationV2Run, "id" | "threadId" | "modelSelection" | "status">;
 type WorkItem = Pick<

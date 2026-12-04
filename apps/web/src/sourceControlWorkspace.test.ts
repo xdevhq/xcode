@@ -1,8 +1,4 @@
-import {
-  EnvironmentId,
-  type GitHistoryResult,
-  type GitIndexStatusResult,
-} from "@t3tools/contracts";
+import { EnvironmentId, type GitHistoryResult, type GitIndexStatusResult } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

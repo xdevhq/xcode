@@ -3,8 +3,8 @@ import {
   type ModelSelection,
   type ProviderInteractionMode,
   type RuntimeMode,
-} from "@t3tools/contracts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+} from "@xcode/contracts";
+import { modelSelectionsEqual } from "@xcode/shared/model";
 
 import type { AgentThreadOwnerKind } from "../features/assistants/useAgentThreadOwner";
 

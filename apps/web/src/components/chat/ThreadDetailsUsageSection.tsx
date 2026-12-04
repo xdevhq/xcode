@@ -5,7 +5,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageWindow,
   type UsageLimitSourceSnapshots,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   collectLimitAccounts,
   type LimitAccount,
@@ -15,10 +15,10 @@ import {
   paceRemainingPercent,
   remainingPercent,
   resolveUsageLimitDriver,
-} from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+} from "@xcode/shared/usageLimits";
+import { formatDuration, limitsNotice } from "@xcode/shared/usageLimitsCopy";
 
-import { shortPlanLabel, usageSummaryWindows } from "@t3tools/client-runtime/state/thread-details";
+import { shortPlanLabel, usageSummaryWindows } from "@xcode/client-runtime/state/thread-details";
 import { Link } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useState } from "react";
@@ -45,7 +45,7 @@ import {
   resolveThreadUsage,
 } from "./ThreadDetailsUsage.logic";
 
-/** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
+/** Limits that need X Code to read the agent's sign-in, which the user has not allowed yet. */
 function UsageAccessRow({
   environmentId,
   instanceId,

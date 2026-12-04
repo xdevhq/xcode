@@ -31,7 +31,7 @@ Personality, rules and a standing prompt are optional.
 With automatic memory enabled, an assistant can retain useful details from its Home and its chats,
 and every chat can use what it learned.
 Memory stays private unless you explicitly share it. Review an item in the assistant's memory, edit it
-to correct it, or forget it to keep it out of future T3-managed recall and context. Forgetting does
+to correct it, or forget it to keep it out of future X Code-managed recall and context. Forgetting does
 not remove the source messages from chat history or retract context already sent to a provider.
 Built-in memory processing keeps recall on the environment by default, and external extraction or
 indexing remains off until enabled.

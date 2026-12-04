@@ -10,8 +10,8 @@ import * as TextCatalog from "../managedTextResources/ManagedTextResourceCatalog
 import * as ResourceAuthority from "../ResourceMutationAuthority.ts";
 import * as IssueSearch from "../sourceControl/IssueSearchService.ts";
 import * as McpCatalogClientService from "../mcp/McpCatalogClientService.ts";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../project/AgentSessionScanner.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
@@ -33,7 +33,7 @@ import * as ProcessDiagnostics from "../diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "../diagnostics/ProcessResourceMonitor.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
 import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -65,7 +65,7 @@ import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore
 import * as ProjectEnrichment from "../project/ProjectEnrichmentService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import { AssistantMemoryGateway } from "../assistants/AssistantMemoryGateway.ts";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as SecretCheck from "../secrets/SecretCheck.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as NativeChildWorkQuery from "../orchestration-v2/NativeChildWorkQuery.ts";

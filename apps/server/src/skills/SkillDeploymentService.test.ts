@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import { vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
-import { ManagedSkillKey, ProviderInstanceId } from "@t3tools/contracts";
+import { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -46,17 +46,20 @@ const makeOwnedFixture = Effect.fn("SkillDeploymentService.test.makeOwnedFixture
       key: "review",
       scope: "global",
       origin: "created",
-      ownership: "t3",
+      ownership: "xcode",
       revision: { revision, hash: "pending" },
     };
-    yield* fs.writeFileString(path.join(source, "t3-skill.json"), encodeFixtureManifest(manifest));
+    yield* fs.writeFileString(
+      path.join(source, "xcode-skill.json"),
+      encodeFixtureManifest(manifest),
+    );
     yield* fs.writeFileString(
       path.join(source, "SKILL.md"),
       `---\nname: review\ndescription: Review changes\n---\nRevision ${revision}.`,
     );
     const hash = yield* hashSkillPackage(source);
     yield* fs.writeFileString(
-      path.join(source, "t3-skill.json"),
+      path.join(source, "xcode-skill.json"),
       encodeFixtureManifest({ ...manifest, revision: { revision, hash } }),
     );
   });
@@ -70,7 +73,7 @@ const makeOwnedFixture = Effect.fn("SkillDeploymentService.test.makeOwnedFixture
   };
   yield* service.install(input);
   const target = path.join(targetRoot, input.key);
-  const marker = path.join(targetRoot, ".t3-managed-review.json");
+  const marker = path.join(targetRoot, ".xcode-managed-review.json");
   const originalHash = yield* hashSkillPackage(target);
   const originalMarker = yield* fs.readFileString(marker);
   yield* writeSource(2);
@@ -88,7 +91,7 @@ const makeInterruptedFixture = Effect.fn("SkillDeploymentService.test.makeInterr
       ...decodeMarker(originalMarker),
       installedHash: sourceHash,
       installedManifestHash: NodeCrypto.createHash("sha256")
-        .update(yield* fs.readFile(path.join(input.sourcePath, "t3-skill.json")))
+        .update(yield* fs.readFile(path.join(input.sourcePath, "xcode-skill.json")))
         .digest("hex"),
     });
     let journal: DeploymentJournal = {
@@ -490,7 +493,7 @@ describe("SkillDeploymentService", () => {
       yield* restarted.install(input);
       expect((yield* restarted.status(input)).state).toBe("owned");
       expect((yield* fs.readDirectory(input.targetRoot)).sort()).toEqual([
-        ".t3-managed-review.json",
+        ".xcode-managed-review.json",
         "review",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -602,7 +605,7 @@ describe("SkillDeploymentService", () => {
         expect(yield* hashSkillPackage(target)).toBe(originalHash);
         expect(yield* fs.readFileString(marker)).toBe(originalMarker);
         expect((yield* fs.readDirectory(input.targetRoot)).sort()).toEqual([
-          ".t3-managed-review.json",
+          ".xcode-managed-review.json",
           "review",
         ]);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -670,7 +673,7 @@ describe("SkillDeploymentService", () => {
       expect(yield* hashSkillPackage(target)).toBe(originalHash);
       expect(yield* fs.readFileString(marker)).toBe(originalMarker);
       expect((yield* fs.readDirectory(input.targetRoot)).sort()).toEqual([
-        ".t3-managed-review.json",
+        ".xcode-managed-review.json",
         "review",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -719,15 +722,17 @@ describe("SkillDeploymentService", () => {
   it.effect("protects edited manifest identity even when content hashes still match", () =>
     Effect.gen(function* () {
       const { fs, path, service, input, target } = yield* makeOwnedFixture();
-      const manifest = yield* fs.readFileString(path.join(target, "t3-skill.json"));
+      const manifest = yield* fs.readFileString(path.join(target, "xcode-skill.json"));
       yield* fs.writeFileString(
-        path.join(target, "t3-skill.json"),
+        path.join(target, "xcode-skill.json"),
         manifest.replace("id-review", "id-foreign"),
       );
       expect((yield* service.status(input)).state).toBe("drifted");
       expect((yield* service.install(input).pipe(Effect.flip)).code).toBe("installed_drift");
       expect((yield* service.uninstall(input).pipe(Effect.flip)).code).toBe("installed_drift");
-      expect(yield* fs.readFileString(path.join(target, "t3-skill.json"))).toContain("id-foreign");
+      expect(yield* fs.readFileString(path.join(target, "xcode-skill.json"))).toContain(
+        "id-foreign",
+      );
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -858,7 +863,7 @@ describe("SkillDeploymentService", () => {
       expect(yield* fs.readFileString(marker)).toBe(fixture.originalMarker);
       expect((yield* service.status(input)).state).toBe("owned");
       expect((yield* fs.readDirectory(input.targetRoot)).sort()).toEqual([
-        ".t3-managed-review.json",
+        ".xcode-managed-review.json",
         "review",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -894,7 +899,7 @@ describe("SkillDeploymentService", () => {
       expect(yield* fs.readFileString(marker)).toBe(fixture.originalMarker);
       expect((yield* service.status(input)).state).toBe("owned");
       expect((yield* fs.readDirectory(input.targetRoot)).sort()).toEqual([
-        ".t3-managed-review.json",
+        ".xcode-managed-review.json",
         "review",
       ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -909,7 +914,7 @@ describe("SkillDeploymentService", () => {
       const targetRoot = path.join(root, "provider-skills");
       yield* fs.makeDirectory(source, { recursive: true });
       yield* fs.writeFileString(
-        path.join(source, "t3-skill.json"),
+        path.join(source, "xcode-skill.json"),
         JSON.stringify({
           schemaVersion: 1,
           kind: "managed-skill",
@@ -917,7 +922,7 @@ describe("SkillDeploymentService", () => {
           key: "review",
           scope: "global",
           origin: "created",
-          ownership: "t3",
+          ownership: "xcode",
           revision: { revision: 1, hash: "pending" },
         }),
       );
@@ -927,7 +932,7 @@ describe("SkillDeploymentService", () => {
       );
       const sourceHash = yield* hashSkillPackage(source);
       yield* fs.writeFileString(
-        path.join(source, "t3-skill.json"),
+        path.join(source, "xcode-skill.json"),
         JSON.stringify({
           schemaVersion: 1,
           kind: "managed-skill",
@@ -935,7 +940,7 @@ describe("SkillDeploymentService", () => {
           key: "review",
           scope: "global",
           origin: "created",
-          ownership: "t3",
+          ownership: "xcode",
           revision: { revision: 1, hash: sourceHash },
         }),
       );

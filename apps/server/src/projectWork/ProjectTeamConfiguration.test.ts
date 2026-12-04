@@ -1,7 +1,7 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@xcode/contracts";
 import * as TestClock from "effect/testing/TestClock";
 import * as WorkRepository from "./ProjectWorkRepository.ts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { assert, it } from "@effect/vitest";
 import {
@@ -18,7 +18,7 @@ import {
   ProjectWorkCriterionId,
   ProjectTeamConfigurationIntent,
   ProjectWorkRpcError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

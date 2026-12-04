@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A durable execution claim needs an opaque server-generated identity.
 import * as NodeCrypto from "node:crypto";
-import { canonicalProjectWorkPayload, ProjectVerificationJobManifest } from "@t3tools/contracts";
+import { canonicalProjectWorkPayload, ProjectVerificationJobManifest } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -74,7 +74,7 @@ export class ProjectWorkVerification extends Context.Service<
       authority: VerificationExecutionAuthority,
     ) => Effect.Effect<VerificationReceipt, ProjectWorkVerificationError>;
   }
->()("t3/projectWork/ProjectWorkVerification") {}
+>()("xcode/projectWork/ProjectWorkVerification") {}
 interface Row {
   project_id: string;
   job_id: string;
@@ -119,7 +119,7 @@ const make = Effect.gen(function* () {
     projectId: string,
     jobId: string,
   ) {
-    return (yield* sql<Row>`SELECT project_id,job_id,manifest_hash,manifest_json,runtime_files_json,stage,claim_id,result_json FROM t3_workflow_v2_verification_jobs WHERE project_id=${projectId} AND job_id=${jobId}`)[0];
+    return (yield* sql<Row>`SELECT project_id,job_id,manifest_hash,manifest_json,runtime_files_json,stage,claim_id,result_json FROM xcode_workflow_v2_verification_jobs WHERE project_id=${projectId} AND job_id=${jobId}`)[0];
   });
   const receipt = (row: Row): VerificationReceipt => {
     const manifest = decodeManifest(row.manifest_json);
@@ -219,7 +219,7 @@ const make = Effect.gen(function* () {
             return yield* verificationError("conflict");
           return receipt(prior);
         }
-        yield* sql`INSERT INTO t3_workflow_v2_verification_jobs(project_id,job_id,manifest_hash,manifest_json,runtime_files_json,stage) VALUES(${manifest.projectId},${manifest.jobId},${fingerprint},${json},${canonicalProjectWorkPayload(files)},'prepared')`;
+        yield* sql`INSERT INTO xcode_workflow_v2_verification_jobs(project_id,job_id,manifest_hash,manifest_json,runtime_files_json,stage) VALUES(${manifest.projectId},${manifest.jobId},${fingerprint},${json},${canonicalProjectWorkPayload(files)},'prepared')`;
         return { manifest, manifestHash: fingerprint, stage: "prepared" as const };
       }),
     );
@@ -245,7 +245,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* authority.assertCurrent(prepared.manifest);
         const updated =
-          yield* sql`UPDATE t3_workflow_v2_verification_jobs SET stage='claimed',claim_id=${claimId} WHERE project_id=${projectId} AND job_id=${jobId} AND manifest_hash=${prepared.manifestHash} AND stage='prepared' RETURNING job_id`;
+          yield* sql`UPDATE xcode_workflow_v2_verification_jobs SET stage='claimed',claim_id=${claimId} WHERE project_id=${projectId} AND job_id=${jobId} AND manifest_hash=${prepared.manifestHash} AND stage='prepared' RETURNING job_id`;
         return updated.length === 1;
       }),
     );
@@ -297,7 +297,7 @@ const make = Effect.gen(function* () {
           }),
         ).pipe(Effect.exit);
         const observed = Exit.isSuccess(execution) ? execution.value : unknownResult();
-        yield* sql`UPDATE t3_workflow_v2_verification_jobs SET stage='finished',result_json=${canonicalProjectWorkPayload(observed)} WHERE project_id=${projectId} AND job_id=${jobId} AND stage='claimed' AND claim_id=${claimId}`;
+        yield* sql`UPDATE xcode_workflow_v2_verification_jobs SET stage='finished',result_json=${canonicalProjectWorkPayload(observed)} WHERE project_id=${projectId} AND job_id=${jobId} AND stage='claimed' AND claim_id=${claimId}`;
         if (observed.outcome === "success") {
           const application = yield* restore(
             Effect.gen(function* () {
@@ -313,7 +313,7 @@ const make = Effect.gen(function* () {
                 yield* validatePhysical;
                 yield* authority.assertCurrent(prepared.manifest);
                 const changed =
-                  yield* sql`UPDATE t3_workflow_v2_verification_jobs SET stage='applied' WHERE project_id=${projectId} AND job_id=${jobId} AND stage='finished' AND claim_id=${claimId} AND result_json=${canonicalProjectWorkPayload(observed)} RETURNING job_id`;
+                  yield* sql`UPDATE xcode_workflow_v2_verification_jobs SET stage='applied' WHERE project_id=${projectId} AND job_id=${jobId} AND stage='finished' AND claim_id=${claimId} AND result_json=${canonicalProjectWorkPayload(observed)} RETURNING job_id`;
                 if (changed.length !== 1) return yield* verificationError("conflict");
               }).pipe(Effect.mapError(mapped));
               yield* sql.withTransaction(authority.assertCurrent(prepared.manifest));
@@ -326,7 +326,7 @@ const make = Effect.gen(function* () {
           if (Exit.isFailure(application)) {
             const { sha256: _digest, ...payload } = observed;
             const stale = result({ ...payload, outcome: "stale" });
-            yield* sql`UPDATE t3_workflow_v2_verification_jobs SET result_json=${canonicalProjectWorkPayload(stale)} WHERE project_id=${projectId} AND job_id=${jobId} AND stage='finished' AND claim_id=${claimId}`;
+            yield* sql`UPDATE xcode_workflow_v2_verification_jobs SET result_json=${canonicalProjectWorkPayload(stale)} WHERE project_id=${projectId} AND job_id=${jobId} AND stage='finished' AND claim_id=${claimId}`;
           }
         }
         const current = yield* read(projectId, jobId);

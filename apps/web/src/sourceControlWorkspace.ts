@@ -6,14 +6,14 @@ import {
   sourceControlRepositoryKey,
   type SourceControlHistoryState,
   type SourceControlRepositoryTarget,
-} from "@t3tools/client-runtime/state/source-control-workspace";
+} from "@xcode/client-runtime/state/source-control-workspace";
 import type {
   EnvironmentId,
   GitCommitStagedResult,
   GitDiscoverRepositoriesResult,
   GitHistoryResult,
   GitIndexStatusResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { create } from "zustand";
 
 /** Rows rendered per index group; the rest are summarized so huge worktrees stay cheap. */

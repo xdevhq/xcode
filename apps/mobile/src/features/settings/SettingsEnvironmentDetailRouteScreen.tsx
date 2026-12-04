@@ -1,5 +1,5 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
+import { errorDisplayMessage } from "@xcode/client-runtime/errors";
+import { serverUpdateFailureText } from "@xcode/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomValue } from "@effect/atom-react";
@@ -9,10 +9,10 @@ import {
   AuthOrchestrationReadScope,
   type EnvironmentId,
   type ServerProvider,
-} from "@t3tools/contracts";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
+} from "@xcode/contracts";
+import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
+import { sessionPermissionsUnavailableMessage } from "@xcode/shared/authScopeOptions";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { AsyncResult } from "effect/reactivity";
@@ -33,7 +33,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { ConnectionEnvironmentRow } from "../connection/ConnectionEnvironmentRow";
 import { EnvironmentRoutesSection } from "./EnvironmentRoutesSection";
-import { ConnectRepairSection } from "./ConnectRepairSection";
 import { OutdatedServerUpdateSection } from "./OutdatedServerUpdateSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -73,7 +72,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const updateState = useAtomValue(serverEnvironment.updateStateAtom(environmentId));
   const entry = useAtomValue(environmentPresentations.presentationAtom(environmentId))?.entry;
   const outdated = entry?.serverUpdateRequired === true;
-  const needsRepair = entry?.connectRepairRequired === true;
   const updateServer = useAtomCommand(serverEnvironment.updateServer);
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
@@ -223,14 +221,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
               }
             />
-            {needsRepair ? (
-              <ConnectRepairSection
-                onPairDirectly={() =>
-                  navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
-                }
-                onUseRelay={() => navigation.navigate("SettingsRelay")}
-              />
-            ) : outdated ? (
+            {outdated ? (
               <OutdatedServerUpdateSection
                 environmentId={environmentId}
                 label={environment.environmentLabel}
@@ -380,7 +371,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                               iconUrl={provider.iconUrl}
                               size={18}
                             />
-                            <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
+                            <Text className="min-w-0 flex-1 text-base font-xcode-medium text-foreground">
                               {provider.displayName ?? provider.driver}
                             </Text>
                           </View>

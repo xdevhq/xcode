@@ -1,4 +1,4 @@
-import { EnvironmentId, type GitHistoryResult } from "@t3tools/contracts";
+import { EnvironmentId, type GitHistoryResult } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 
 import {

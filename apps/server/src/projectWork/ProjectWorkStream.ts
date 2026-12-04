@@ -4,7 +4,7 @@ import {
   ProjectWorkStreamInput,
   type ProjectWorkDelta as ProjectWorkDeltaType,
   type ProjectWorkStreamItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -188,7 +188,7 @@ const makeProjectWorkStream = Effect.gen(function* () {
       yield* assertProject(String(input.projectId));
       const afterCursor = input.afterCursor ?? 0;
       const headRows = yield* sql<Record<string, unknown>>`
-        SELECT COALESCE(MAX(sequence), 0) AS cursor FROM t3_workflow_v2_work_events WHERE project_id = ${String(input.projectId)}
+        SELECT COALESCE(MAX(sequence), 0) AS cursor FROM xcode_workflow_v2_work_events WHERE project_id = ${String(input.projectId)}
       `;
       const headCursor = Number(headRows[0]?.cursor ?? 0);
       if (afterCursor > headCursor) {
@@ -200,7 +200,7 @@ const makeProjectWorkStream = Effect.gen(function* () {
       }
       const rows = yield* sql<Record<string, unknown>>`
         SELECT sequence AS cursor, payload_json AS payloadJson
-        FROM t3_workflow_v2_work_events
+        FROM xcode_workflow_v2_work_events
         WHERE project_id = ${String(input.projectId)} AND sequence > ${afterCursor} AND sequence <= ${headCursor}
         ORDER BY sequence ASC
         LIMIT ${boundedLimit(input.limit) + 1}
@@ -309,7 +309,7 @@ export interface ProjectWorkStreamShape {
 }
 
 export class ProjectWorkStream extends Context.Service<ProjectWorkStream, ProjectWorkStreamShape>()(
-  "t3/projectWork/ProjectWorkStream",
+  "xcode/projectWork/ProjectWorkStream",
 ) {}
 
 export const ProjectWorkStreamLive = Layer.effect(ProjectWorkStream, makeProjectWorkStream);

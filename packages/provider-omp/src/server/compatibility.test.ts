@@ -21,9 +21,9 @@ describe("reviewed OMP source-bearing 18.16.0 / Bun 1.4.4 recipe", () => {
     expect(requiredGuards).toContain("tools/output-meta.ts");
     for (const name of requiredGuards) {
       const source = NodeFS.readFileSync(NodePath.join(root, "src", name), "utf8");
-      const result = transformNativeModule(name, source, "file:///t3/hooks.ts");
-      expect(result).toContain(`t3.acknowledge(${JSON.stringify(name)})`);
-      expect(() => transformNativeModule(name, source + "\n", "file:///t3/hooks.ts")).toThrow(
+      const result = transformNativeModule(name, source, "file:///xcode/hooks.ts");
+      expect(result).toContain(`xcode.acknowledge(${JSON.stringify(name)})`);
+      expect(() => transformNativeModule(name, source + "\n", "file:///xcode/hooks.ts")).toThrow(
         /fingerprint/,
       );
     }

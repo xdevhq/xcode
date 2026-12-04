@@ -7,7 +7,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type AuthMcpClientAccess,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Gateway from "../../../projectWork/ProjectWorkGateway.ts";
@@ -53,7 +53,7 @@ it.effect("binds a thread tool read to its actual environment, project and sessi
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );
     yield* toolkit
-      .handle("t3_project_work_read", {
+      .handle("xcode_project_work_read", {
         projectId: ProjectId.make("project:mcp-test"),
         operation: "tasks",
       })
@@ -88,7 +88,7 @@ it.effect("denies a read-only MCP client before a Work mutation reaches the gate
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );
     const result = yield* toolkit
-      .handle("t3_project_work_write", {
+      .handle("xcode_project_work_write", {
         intent: {
           type: "project-work.task.create",
           commandId: CommandId.make("write"),
@@ -132,7 +132,7 @@ it.effect("an outside MCP writer stays an agent from its authenticated session",
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );
     yield* toolkit
-      .handle("t3_project_work_write", {
+      .handle("xcode_project_work_write", {
         intent: {
           type: "project-work.task.create",
           commandId: CommandId.make("write"),

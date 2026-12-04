@@ -1,11 +1,11 @@
-import type { WorkHomeProject } from "@t3tools/client-runtime/state/work-home";
+import type { WorkHomeProject } from "@xcode/client-runtime/state/work-home";
 import type {
   EnvironmentId,
   ProjectId,
   ProjectWorkActivityTask,
   ProjectWorkAttentionItem,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { memo, useState } from "react";
 import { View } from "react-native";
 
@@ -16,7 +16,7 @@ import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { ListRow } from "../../components/ui/ListRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { RowPressable } from "../../components/ui/RowPressable";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import { useProjects } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { useWorkAttentionEntries, useWorkHome, type WorkAttentionEntry } from "./workAttention";
@@ -190,12 +190,12 @@ const NeedsYouRow = memo(function NeedsYouRow(props: {
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text textRole="label" numberOfLines={1} className="text-foreground-muted">
-            <Text textRole="label" className="font-t3-medium text-danger-foreground">
+            <Text textRole="label" className="font-xcode-medium text-danger-foreground">
               {item.reason}
             </Text>
             {`  ·  ${props.projectTitle}`}
           </Text>
-          <Text textRole="body" numberOfLines={2} className="font-t3-medium text-foreground">
+          <Text textRole="body" numberOfLines={2} className="font-xcode-medium text-foreground">
             {item.title}
           </Text>
           {item.detail ? (
@@ -253,7 +253,7 @@ function ProjectCard(props: {
               <Text
                 textRole="body"
                 numberOfLines={1}
-                className="shrink font-t3-bold text-foreground"
+                className="shrink font-xcode-bold text-foreground"
               >
                 {title}
               </Text>
@@ -281,7 +281,7 @@ function ProjectCard(props: {
         <>
           <WorkSeparator />
           {project.active.length === 0 ? (
-            <Text textRole="label" className="px-4 pt-2 font-t3-medium text-foreground-tertiary">
+            <Text textRole="label" className="px-4 pt-2 font-xcode-medium text-foreground-tertiary">
               Recently changed
             </Text>
           ) : null}

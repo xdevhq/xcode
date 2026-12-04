@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@xcode/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import type {
   GuardedPublicationRecord,
   GuardedPublicationApi,
-} from "@t3tools/source-control-core/server/SourceControlProvider";
+} from "@xcode/source-control-core/server/SourceControlProvider";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Registry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as Git from "../git/GitWorkflowService.ts";
@@ -164,7 +164,7 @@ it.effect("capture accepts a worktree under a symlinked folder, as Git reports i
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-publication-root-" });
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-publication-root-" });
     // A worktree inside a worktrees folder reached through a link.
     const real = path.join(dir, "real");
     yield* fs.makeDirectory(path.join(real, "task"), { recursive: true });

@@ -17,7 +17,7 @@ import {
   ThreadId,
   type AssistantDetail,
   type AssistantSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {

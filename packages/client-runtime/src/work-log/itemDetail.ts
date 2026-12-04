@@ -1,24 +1,24 @@
-import { readOmpEvalEnvelope } from "@t3tools/shared/ompEval";
+import { readOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import type {
   AssetResource,
   OrchestrationV2FileSearchResult,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { commandItemOutput } from "@t3tools/shared/commandOutput";
-import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+} from "@xcode/contracts";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import { commandItemOutput } from "@xcode/shared/commandOutput";
+import { MCP_APP_OUTPUT_KEY } from "@xcode/shared/mcpApp";
 import {
   isJavaScriptReplTool,
   truncatedCommandNotificationPrefix,
-} from "@t3tools/shared/toolActivity";
+} from "@xcode/shared/toolActivity";
 import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
   toolOutputImageBlocks,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
-import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
-import { replaceThreadLinks, threadLinkCandidates } from "@t3tools/shared/threadLinks";
+} from "@xcode/shared/toolOutput";
+import { resolveXcodeMcpToolId } from "@xcode/shared/xcodeMcpToolPresentation";
+import { replaceThreadLinks, threadLinkCandidates } from "@xcode/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
@@ -27,7 +27,10 @@ export function threadReadTarget(
   item: OrchestrationV2TurnItem | undefined,
   sourceEnvironmentId: EnvironmentId,
 ) {
-  if (item?.type !== "dynamic_tool" || resolveT3McpToolId(item.toolName) !== "t3_thread_read") {
+  if (
+    item?.type !== "dynamic_tool" ||
+    resolveXcodeMcpToolId(item.toolName) !== "xcode_thread_read"
+  ) {
     return null;
   }
   const input = isRecord(item.input) ? item.input : undefined;

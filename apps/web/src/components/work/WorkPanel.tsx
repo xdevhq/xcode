@@ -1,11 +1,11 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { ProjectWorkScope } from "@t3tools/client-runtime/project-work";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
+import type { ProjectWorkScope } from "@xcode/client-runtime/project-work";
 import {
   type EnvironmentId,
   type ProjectId,
   ProjectWorkTaskId,
   type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { type RightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
 import type { WorkSection } from "../../routes/-workSearch";
 import { useProject } from "../../state/entities";

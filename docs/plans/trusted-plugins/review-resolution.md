@@ -1,6 +1,6 @@
 # Review resolution: implementation-plan.md
 
-Validator: Opus 5.5 (design subagent). I checked each finding against the worktree source (`t3-ca5fe124`) and the approved `design.md`, then revised `implementation-plan.md` in place. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-t3-worktrees-t3code-t3-ca5fe124/fd380ad8-fd38-4c42-80da-a9d29d67e46c/scratchpad/implementation-plan.before.md`.
+Validator: Opus 5.5 (design subagent). I checked each finding against the worktree source (`xcode-ca5fe124`) and the approved `design.md`, then revised `implementation-plan.md` in place. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-xcode-worktrees-xcode-xcode-ca5fe124/fd380ad8-fd38-4c42-80da-a9d29d67e46c/scratchpad/implementation-plan.before.md`.
 
 No product code changed. I installed nothing, started no servers, made no commits, and spawned no subagents. The only process I ran outside planning was a throwaway mitmproxy replay probe in the scratchpad: a local Python server, stopped by its captured PID.
 
@@ -22,9 +22,9 @@ This is not independent final approval. The primary agent rereviews it.
 
 **Evidence**
 
-- Before the fix, `packPlugin` bundled panels only. The echo and inspector backends import `@t3tools/plugin-sdk/backend`.
+- Before the fix, `packPlugin` bundled panels only. The echo and inspector backends import `@xcode/plugin-sdk/backend`.
 - Packages extract under `stateDir/plugins/packages/...`, which has no `node_modules`.
-- In a worktree, `stateDir` is `<worktree>/.t3`. Bare imports would therefore resolve from the repo's `node_modules`, and dev tests would pass while real installs fail.
+- In a worktree, `stateDir` is `<worktree>/.xcode`. Bare imports would therefore resolve from the repo's `node_modules`, and dev tests would pass while real installs fail.
 - The release runtime is a Node SEA. See `HostProcess.IsExecutable = NodeSea.isSea()` and `docs/operations/release.md:47-49`.
 - `scripts/lib/cli-executable-imports.ts:5` says SEA imports resolve only builtins and file-backed code must load through `createRequire`. Server code does exactly that, for example `apps/server/src/preview/ServerBrowserContexts.ts:12-13`.
 - The plan's `import(pathToFileURL(entry))` was therefore unsafe on the shipped runtime.
@@ -72,7 +72,7 @@ This is not independent final approval. The primary agent rereviews it.
   - The gateway filters list and call on `plugin:<id>:<op>`.
 - Resource policy is explicit: plugin resources follow today's rule, hidden and read-refused whenever an assistant policy applies.
 - Tests: gateway (selected/unselected, resources hidden under a policy, read without one), `AssistantNativeResources` (admitted vs deselected), and contracts decode of a stored config without `plugins`.
-- Task 1 adds `pluginToolPolicyKey`, `pluginResourceUri`/`parsePluginResourceUri` (`t3-plugin://<id>/<name>`), and `pluginAgentTools`. Manifest resources now name a declared non-mutating operation.
+- Task 1 adds `pluginToolPolicyKey`, `pluginResourceUri`/`parsePluginResourceUri` (`xcode-plugin://<id>/<name>`), and `pluginAgentTools`. Manifest resources now name a declared non-mutating operation.
 - New ordering fix found during self-review: the selection UI needs registry atoms, which were created in Tasks 10 and 11. They moved to Task 7 (client-runtime, web, and mobile `state/plugins.ts`), and Task 7 typechecks web and mobile.
 
 ## 3. Panel still needs a selected thread: accepted

@@ -1,9 +1,9 @@
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { threadContextRecord } from "@xcode/shared/composerContextReferences";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   makeThreadRequestsResolvedAnnouncer,
   type PendingThreadRequests,
-} from "@t3tools/client-runtime/state/thread-requests";
+} from "@xcode/client-runtime/state/thread-requests";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 import {
@@ -12,7 +12,7 @@ import {
   EnvironmentId,
   RuntimeRequestId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render, stubGlobal } from "../../../test/render";

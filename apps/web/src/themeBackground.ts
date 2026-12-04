@@ -1,6 +1,6 @@
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { resolveAssetUrl } from "@xcode/client-runtime/state/assets";
+import { executeAtomQuery } from "@xcode/client-runtime/state/runtime";
+import type { EnvironmentId } from "@xcode/contracts";
 
 import {
   readAdmittedStaticAsset,

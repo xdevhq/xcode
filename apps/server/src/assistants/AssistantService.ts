@@ -6,7 +6,7 @@ import type {
   AssistantListInput,
   AssistantDetail,
   AssistantListResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,7 +31,7 @@ export class AssistantService extends Context.Service<
       input: AssistantLifecycleInput,
     ) => Effect.Effect<AssistantDetail, AssistantError>;
   }
->()("t3/assistants/AssistantService") {}
+>()("xcode/assistants/AssistantService") {}
 const make = Effect.gen(function* () {
   const repository = yield* Repository.AssistantRepository;
   const provisioning = yield* Provisioning.AssistantProvisioning;

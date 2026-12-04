@@ -1,4 +1,4 @@
-import { boundRelayMediaRange } from "@t3tools/shared/relayMediaDownload";
+import { boundRelayMediaRange } from "@xcode/shared/relayMediaDownload";
 
 export interface RelayMediaReply {
   readonly status: number;

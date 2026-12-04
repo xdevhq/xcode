@@ -9,7 +9,7 @@ import {
   type SkillCatalogChanged,
   type SkillCatalogListInput,
   type SkillCatalogListResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

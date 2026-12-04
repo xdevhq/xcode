@@ -15,7 +15,7 @@ import {
   RunAttemptId,
   ThreadId,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -31,7 +31,7 @@ import {
   ManagedSkillId,
   ManagedSkillKey,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -219,7 +219,7 @@ const seed = Effect.fn("AdmissionTest.seed")(function* (workParent = false, sele
     scopeHash: hash,
   });
   if (selectedSkill)
-    yield* sql`INSERT INTO t3_workflow_v2_skill_catalog_revision (id, revision) VALUES (1,0) ON CONFLICT(id) DO NOTHING`;
+    yield* sql`INSERT INTO xcode_workflow_v2_skill_catalog_revision (id, revision) VALUES (1,0) ON CONFLICT(id) DO NOTHING`;
   yield* sql.withTransaction(
     appendAdmissionFoundationRecords(sql, projectId, "seed", records, now),
   );
@@ -254,7 +254,7 @@ it.effect("binds the real V2 run atomically and duplicate intent does not reserv
     assert.equal(first._tag, "admitted");
     assert.deepStrictEqual(replay, first);
     const sql = yield* SqlClient.SqlClient;
-    assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_run_admissions`).length, 1);
+    assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions`).length, 1);
     const state = yield* readCurrentState(sql, projectId);
     assert.equal(
       state.foundationRecords?.find((record) => record.kind === "run-binding")?.runId,
@@ -372,7 +372,7 @@ it.effect(
       );
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT uncertain FROM t3_workflow_v2_run_admissions`)[0]?.uncertain,
+        (yield* sql`SELECT uncertain FROM xcode_workflow_v2_run_admissions`)[0]?.uncertain,
         1,
       );
     }).pipe(Effect.provide(layer)),
@@ -427,11 +427,11 @@ it.effect(
       );
       assert.equal(rolledBack._tag, "Failure");
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_run_admissions WHERE run_id='rollback-run'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions WHERE run_id='rollback-run'`)
           .length,
         0,
       );
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_run_admissions`).length, 1);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions`).length, 1);
     }).pipe(Effect.provide(layer)),
 );
 it.effect("disable after queue insertion blocks promotion and native launch", () =>
@@ -595,7 +595,7 @@ it.effect("native terminal before start promise completion is monotonic", () =>
       admission.observeNativeTurn({ threadId, runId, runAttemptId, now, terminal: false }),
     );
     const rows =
-      yield* sql`SELECT phase,uncertain,native_terminal FROM t3_workflow_v2_run_admissions`;
+      yield* sql`SELECT phase,uncertain,native_terminal FROM xcode_workflow_v2_run_admissions`;
     assert.deepStrictEqual(rows, [{ phase: "settled", uncertain: 0, native_terminal: 1 }]);
   }).pipe(Effect.provide(layer)),
 );
@@ -753,7 +753,7 @@ it.effect.each(["deleted", "missing"] as const)(
         ),
         { _tag: "denied", reason: "owner-target-unavailable" },
       );
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_run_admissions`).length, 0);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions`).length, 0);
     }).pipe(Effect.provide(layer)),
 );
 
@@ -1134,12 +1134,12 @@ it.effect(
         (yield* admission.check({ threadId: child, runId: childRun, now }))._tag,
         "admitted",
       );
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET phase='stopping' WHERE thread_id=${threadId}`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET phase='stopping' WHERE thread_id=${threadId}`;
       assert.deepStrictEqual(yield* admission.check({ threadId: child, runId: childRun, now }), {
         _tag: "denied",
         reason: "owner-not-active",
       });
-      yield* sql`DELETE FROM t3_workflow_v2_run_admissions WHERE thread_id=${threadId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_run_admissions WHERE thread_id=${threadId}`;
       assert.deepStrictEqual(yield* admission.check({ threadId: child, runId: childRun, now }), {
         _tag: "denied",
         reason: "owner-target-lineage-mismatch",
@@ -1157,7 +1157,7 @@ it.effect(
       assert.equal(first._tag, "admitted");
       if (first._tag !== "admitted") return;
       const rows =
-        yield* sql`SELECT depth,root_task_id,parent_admission_id FROM t3_workflow_v2_run_admissions WHERE thread_id=${threadId}`;
+        yield* sql`SELECT depth,root_task_id,parent_admission_id FROM xcode_workflow_v2_run_admissions WHERE thread_id=${threadId}`;
       assert.deepStrictEqual(rows, [
         { depth: 1, root_task_id: workRootTaskId, parent_admission_id: null },
       ]);
@@ -1255,13 +1255,13 @@ it.effect.each(["depth", "root-task", "root-binding", "fence"] as const)(
       const sql = yield* SqlClient.SqlClient;
       const admission = yield* RunAdmission.RunAdmission;
       if (corruption === "depth")
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET depth=0 WHERE thread_id=${threadId}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET depth=0 WHERE thread_id=${threadId}`;
       else if (corruption === "root-task")
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET root_task_id='another-root' WHERE thread_id=${threadId}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET root_task_id='another-root' WHERE thread_id=${threadId}`;
       else if (corruption === "root-binding")
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET root_id='another-binding' WHERE thread_id=${threadId}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET root_id='another-binding' WHERE thread_id=${threadId}`;
       else
-        yield* sql`UPDATE t3_workflow_v2_run_admissions SET fence=17 WHERE thread_id=${threadId}`;
+        yield* sql`UPDATE xcode_workflow_v2_run_admissions SET fence=17 WHERE thread_id=${threadId}`;
       assert.equal(
         (yield* admission.check({ threadId, runId, now, operation: "start" }))._tag,
         "denied",
@@ -1534,12 +1534,12 @@ it.effect("SQL commit rejects catalog revision and role authority changes after 
       };
       const preparedResources = yield* admission.prepareResources!(input);
       assert.isDefined(preparedResources);
-      yield* sql`UPDATE t3_workflow_v2_skill_catalog_revision SET revision=1 WHERE id=1`;
+      yield* sql`UPDATE xcode_workflow_v2_skill_catalog_revision SET revision=1 WHERE id=1`;
       const result = yield* sql.withTransaction(
         admission.commit({ ...input, preparedResources: preparedResources! }),
       );
       assert.deepEqual(result, { _tag: "denied", reason: "managed-resource-revision-changed" });
-      yield* sql`UPDATE t3_workflow_v2_skill_catalog_revision SET revision=0 WHERE id=1`;
+      yield* sql`UPDATE xcode_workflow_v2_skill_catalog_revision SET revision=0 WHERE id=1`;
       const state = yield* readCurrentState(sql, projectId);
       const role = state.foundationRecords!.find((record) => record.kind === "role-revision");
       if (role?.kind !== "role-revision") return assert.fail("Missing role");
@@ -1565,7 +1565,7 @@ it.effect("SQL commit rejects catalog revision and role authority changes after 
         _tag: "denied",
         reason: "managed-resource-authority-changed",
       });
-      assert.deepEqual(yield* sql`SELECT * FROM t3_workflow_v2_run_admissions`, []);
+      assert.deepEqual(yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions`, []);
     }).pipe(
       Effect.provide(
         layer.pipe(Layer.provide(Layer.succeed(ResourceInstructionComposition, composition))),
@@ -1613,7 +1613,7 @@ it.effect("first actual run refreshes skills after bind while retaining the boun
       assert.equal(bound._tag, "admitted");
       assert.equal(yield* Ref.get(captures), 0);
       yield* Ref.set(revision, 2);
-      yield* sql`UPDATE t3_workflow_v2_skill_catalog_revision SET revision=2 WHERE id=1`;
+      yield* sql`UPDATE xcode_workflow_v2_skill_catalog_revision SET revision=2 WHERE id=1`;
       const state = yield* readCurrentState(sql, projectId);
       const role = state.foundationRecords!.find((record) => record.kind === "role-revision");
       if (role?.kind !== "role-revision") return assert.fail("Missing role");
@@ -1731,7 +1731,7 @@ it.effect(
                   input.projectRoot === "/tmp/admission"
                     ? "Base checkout override"
                     : `Override at ${input.projectRoot}`,
-                packagePath: `${input.projectRoot}/.t3code/skills/review`,
+                packagePath: `${input.projectRoot}/.xcode/skills/review`,
               },
             ],
             application: {
@@ -1981,7 +1981,7 @@ it.effect(
       yield* admission.settle({ threadId, runId, now });
       const roots = yield* sql<{
         root_deadline: string;
-      }>`SELECT root_deadline FROM t3_workflow_v2_run_admissions WHERE run_id=${runId}`;
+      }>`SELECT root_deadline FROM xcode_workflow_v2_run_admissions WHERE run_id=${runId}`;
       assert.isTrue(
         Date.parse(roots[0]!.root_deadline) > Date.parse(workDeadline(first.owner.expiresAt)),
       );
@@ -2045,7 +2045,7 @@ it.effect(
       const raced = yield* sql.withTransaction(admission.commit(raceInput));
       assert.equal(raced._tag, "denied");
       assert.deepEqual(
-        yield* sql`SELECT run_id FROM t3_workflow_v2_run_admissions WHERE run_id='retained-race'`,
+        yield* sql`SELECT run_id FROM xcode_workflow_v2_run_admissions WHERE run_id='retained-race'`,
         [],
       );
     }).pipe(Effect.provide(layer)),
@@ -2076,7 +2076,7 @@ it.effect(
         _tag: "denied",
         reason: "retained-owner-changed",
       });
-      assert.deepEqual(yield* sql`SELECT * FROM t3_workflow_v2_run_admissions`, []);
+      assert.deepEqual(yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions`, []);
     }).pipe(Effect.provide(layer)),
 );
 
@@ -2093,7 +2093,7 @@ it.effect(
       const attempt = RunAttemptId.make("usage-attempt");
       const providerThread = ProviderThreadId.make("usage-provider-thread");
       const session = ProviderSessionId.make("usage-session");
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET run_attempt_id=${attempt} WHERE run_id=${runId}`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET run_attempt_id=${attempt} WHERE run_id=${runId}`;
       yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,status,payload_json) VALUES (${attempt},${threadId},${runId},1,'usage-node','codex',${providerThread},'completed','{}')`;
       const complete = JSON.stringify({
         turnTokenUsage: {
@@ -2148,7 +2148,7 @@ it.effect(
       assert.equal(stop._tag, "stop");
       const rows = yield* sql<{
         root_deadline: string;
-      }>`SELECT root_deadline FROM t3_workflow_v2_run_admissions WHERE run_id=${runId}`;
+      }>`SELECT root_deadline FROM xcode_workflow_v2_run_admissions WHERE run_id=${runId}`;
       assert.equal(rows[0]?.root_deadline, owner.owner.expiresAt);
     }).pipe(Effect.provide(layer)),
 );

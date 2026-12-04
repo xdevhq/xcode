@@ -1,15 +1,15 @@
-import { createThreadHistoryEnvironmentAtoms } from "@t3tools/client-runtime/state/thread-history";
+import { createThreadHistoryEnvironmentAtoms } from "@xcode/client-runtime/state/thread-history";
 import {
   makeHistoryOperationPersistence,
   type HistoryOperationPersistence,
-} from "@t3tools/client-runtime/state/thread-history-storage";
+} from "@xcode/client-runtime/state/thread-history-storage";
 
 import Storage from "expo-sqlite/kv-store";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { uuidv4 } from "../../lib/uuid";
 
-const CLIENT_NAMESPACE_KEY = "t3code.thread-history.client-namespace";
+const CLIENT_NAMESPACE_KEY = "xcode.thread-history.client-namespace";
 
 const storage = {
   getItem: (key: string) => Storage.getItemAsync(key),

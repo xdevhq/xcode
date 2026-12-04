@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AuthSessionId, AuthSettingsWriteScope } from "@t3tools/contracts";
+import { AuthSessionId, AuthSettingsWriteScope } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

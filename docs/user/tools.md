@@ -3,7 +3,7 @@
 X Code can add MCP servers to the agent sessions on an environment and hide skills from its
 agents. There's no settings page for this yet. Ask an agent to add a server: it asks you for any key
 in a private card, and X Code keeps the key in its secret store, never in settings.json. You can also edit
-the environment's `<t3-home>/userdata/settings.json` (`~/.xcode/userdata/settings.json` by default)
+the environment's `<xcode-home>/userdata/settings.json` (`~/.xcode/userdata/settings.json` by default)
 yourself. X Code reads the file as soon as it's saved. Agent sessions get the change when they
 next start.
 
@@ -61,7 +61,7 @@ saved by an agent like any other key:
 Only Claude and Codex use `oauth`; other agents connect to the server without it.
 
 Set `"enabled": false` on a server to switch it off without removing it. X Code reserves
-`t3-code`, `t3-code-direct`, and `t3_catalog` for its built-in servers.
+`xcode`, `xcode-direct`, and `xcode_catalog` for its built-in servers.
 
 These servers come on top of the ones each agent loads from its own config, which X Code never
 edits. Claude, Codex, Grok Build, OpenCode and the ACP agents (such as Kiro and Antigravity) get

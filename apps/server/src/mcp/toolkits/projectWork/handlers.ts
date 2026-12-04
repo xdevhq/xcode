@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Gateway from "../../../projectWork/ProjectWorkGateway.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -20,7 +20,7 @@ const authority = Effect.gen(function* () {
     source: { kind: "mcp" as const, id: sessionId },
   } satisfies Gateway.ProjectWorkPrincipal;
 });
-const mapFailure = (error: import("@t3tools/contracts").ProjectWorkRpcError) =>
+const mapFailure = (error: import("@xcode/contracts").ProjectWorkRpcError) =>
   new OrchestratorMcpFailure({
     code:
       error.reason === "forbidden"
@@ -31,14 +31,14 @@ const mapFailure = (error: import("@t3tools/contracts").ProjectWorkRpcError) =>
     message: error.message,
   });
 export const layer = McpToolAccess.toLayer(ProjectWorkToolkit, {
-  t3_project_work_read: McpToolAccess.reads((input) =>
+  xcode_project_work_read: McpToolAccess.reads((input) =>
     Effect.gen(function* () {
       const principal = yield* authority;
       const gateway = yield* Gateway.ProjectWorkGateway;
       return yield* gateway.read(input, principal).pipe(Effect.mapError(mapFailure));
     }),
   ),
-  t3_project_work_write: McpToolAccess.writes((input) =>
+  xcode_project_work_write: McpToolAccess.writes((input) =>
     Effect.gen(function* () {
       const principal = yield* authority;
       const gateway = yield* Gateway.ProjectWorkGateway;

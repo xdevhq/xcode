@@ -6,7 +6,7 @@ import type {
   SkillCatalogListResult,
   SkillApplicationSummary,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export interface ManagedResourceTarget {
   readonly environmentId: EnvironmentId;

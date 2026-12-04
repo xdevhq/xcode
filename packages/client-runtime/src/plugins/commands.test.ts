@@ -1,4 +1,4 @@
-import { EnvironmentId, type PluginManifest } from "@t3tools/contracts";
+import { EnvironmentId, type PluginManifest } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -15,7 +15,7 @@ const manifest = {
   name: "Converter",
   version: "0.1.0",
   hostApi: "1.0",
-  author: "T3 Tools",
+  author: "northwind",
   ui: {
     panels: [
       { id: "converter", title: "Converter", entry: "ui/converter.html" },

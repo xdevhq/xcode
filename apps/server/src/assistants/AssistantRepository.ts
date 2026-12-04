@@ -16,7 +16,7 @@ import {
   type AssistantConfiguration,
   type AssistantProvisioning,
   type AssistantSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -102,7 +102,7 @@ export class AssistantRepository extends Context.Service<
       options?: { readonly repair: true },
     ) => Effect.Effect<AssistantRecord, AssistantError>;
   }
->()("t3/assistants/AssistantRepository") {}
+>()("xcode/assistants/AssistantRepository") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -124,14 +124,14 @@ const make = Effect.gen(function* () {
     yield* assertEnvironment(scope.environmentId);
     const row = (yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_assistants WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId}`)[0];
+    }>`SELECT payload_json FROM xcode_workflow_v2_assistants WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId}`)[0];
     if (!row) return yield* new AssistantError({ reason: "not-found" });
     return yield* decode(row.payload_json);
   }, Effect.mapError(unavailable));
   const write = Effect.fn("AssistantRepository.write")(function* (record: AssistantRecord) {
     const s = record.detail.summary;
     const payload = yield* encode(record);
-    yield* sql`UPDATE t3_workflow_v2_assistants SET configuration_revision=${s.configurationRevision}, lifecycle=${s.lifecycle}, provisioning_state=${s.provisioningState}, workspace_root=${record.workspaceRoot}, payload_json=${payload} WHERE environment_id=${s.environmentId} AND assistant_id=${s.assistantId}`;
+    yield* sql`UPDATE xcode_workflow_v2_assistants SET configuration_revision=${s.configurationRevision}, lifecycle=${s.lifecycle}, provisioning_state=${s.provisioningState}, workspace_root=${record.workspaceRoot}, payload_json=${payload} WHERE environment_id=${s.environmentId} AND assistant_id=${s.assistantId}`;
     return record;
   });
   const existingCommand = Effect.fn("AssistantRepository.existingCommand")(function* (
@@ -142,7 +142,7 @@ const make = Effect.gen(function* () {
     const row = (yield* sql<{
       fingerprint: string;
       assistant_id: string;
-    }>`SELECT fingerprint,assistant_id FROM t3_workflow_v2_assistant_commands WHERE environment_id=${environmentId} AND command_id=${commandId}`)[0];
+    }>`SELECT fingerprint,assistant_id FROM xcode_workflow_v2_assistant_commands WHERE environment_id=${environmentId} AND command_id=${commandId}`)[0];
     if (row && row.fingerprint !== hash) return yield* new AssistantError({ reason: "conflict" });
     return row;
   });
@@ -202,8 +202,8 @@ const make = Effect.gen(function* () {
           },
         };
         const payload = yield* encode(record);
-        yield* sql`INSERT INTO t3_workflow_v2_assistants(environment_id,assistant_id,project_id,thread_id,owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,create_command_id,payload_json) VALUES(${input.environmentId},${assistantId},${binding.backingProjectId},${binding.canonicalThreadId},0,0,'active','provisioning',NULL,${input.commandId},${payload})`;
-        yield* sql`INSERT INTO t3_workflow_v2_assistant_commands VALUES(${input.environmentId},${input.commandId},${assistantId},${hash})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_assistants(environment_id,assistant_id,project_id,thread_id,owner_revision,configuration_revision,lifecycle,provisioning_state,workspace_root,create_command_id,payload_json) VALUES(${input.environmentId},${assistantId},${binding.backingProjectId},${binding.canonicalThreadId},0,0,'active','provisioning',NULL,${input.commandId},${payload})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_assistant_commands VALUES(${input.environmentId},${input.commandId},${assistantId},${hash})`;
         return record;
       }),
     );
@@ -252,7 +252,7 @@ const make = Effect.gen(function* () {
           },
         };
         yield* write(next);
-        yield* sql`INSERT INTO t3_workflow_v2_assistant_commands VALUES(${input.environmentId},${input.commandId},${input.assistantId},${hash})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_assistant_commands VALUES(${input.environmentId},${input.commandId},${input.assistantId},${hash})`;
         return next;
       }),
     );
@@ -321,7 +321,7 @@ const make = Effect.gen(function* () {
     const environmentId = yield* environment.getEnvironmentId;
     const row = (yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_assistants WHERE environment_id=${environmentId} AND project_id=${projectId}`)[0];
+    }>`SELECT payload_json FROM xcode_workflow_v2_assistants WHERE environment_id=${environmentId} AND project_id=${projectId}`)[0];
     return row ? yield* decode(row.payload_json) : null;
   }, Effect.mapError(unavailable));
   const findByThread = Effect.fn("AssistantRepository.findByThread")(function* (
@@ -330,7 +330,7 @@ const make = Effect.gen(function* () {
     const environmentId = yield* environment.getEnvironmentId;
     const row = (yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_assistants WHERE environment_id=${environmentId} AND thread_id=${threadId}`)[0];
+    }>`SELECT payload_json FROM xcode_workflow_v2_assistants WHERE environment_id=${environmentId} AND thread_id=${threadId}`)[0];
     return row ? yield* decode(row.payload_json) : null;
   }, Effect.mapError(unavailable));
   const findByConversation = Effect.fn("AssistantRepository.findByConversation")(function* (
@@ -354,7 +354,7 @@ const make = Effect.gen(function* () {
     yield* assertEnvironment(input.environmentId);
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_assistants WHERE environment_id=${input.environmentId} AND assistant_id>${input.cursor ?? ""} AND (${input.includeArchived} OR lifecycle!='archived') ORDER BY assistant_id LIMIT ${Math.min(100, Math.max(1, input.limit))}`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_assistants WHERE environment_id=${input.environmentId} AND assistant_id>${input.cursor ?? ""} AND (${input.includeArchived} OR lifecycle!='archived') ORDER BY assistant_id LIMIT ${Math.min(100, Math.max(1, input.limit))}`;
     return yield* Effect.forEach(rows, (row) => decode(row.payload_json));
   }, Effect.mapError(unavailable));
   return AssistantRepository.of({

@@ -8,17 +8,17 @@ import {
   isProjectTerminalViewLive,
   projectTerminalStatusLabel,
   type ProjectTerminalViewState,
-} from "@t3tools/client-runtime/project-terminal-view";
+} from "@xcode/client-runtime/project-terminal-view";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   ProjectTerminalDockSummary,
   ProjectTerminalHandle,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { RegistryContext } from "@effect/atom-react";
@@ -102,7 +102,7 @@ export function ProjectTerminalViewer({
   const attachAtom = projectTerminalEnvironment.attach({ environmentId, input: handle });
 
   // A reconnect marker means this reader missed output; reattaching yields a fresh snapshot.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the attach stream atom in the registry when the stream reports a reconnect
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- refreshes the attach stream atom in the registry when the stream reports a reconnect
   useEffect(() => {
     if (view.phase === "reconnecting") registry.refresh(attachAtom);
   }, [view.phase, attachAtom, registry]);
@@ -150,7 +150,7 @@ export function ProjectTerminalViewer({
     });
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- creates the Ghostty terminal surface on the mount element, observes theme changes, and disposes both
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- creates the Ghostty terminal surface on the mount element, observes theme changes, and disposes both
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
@@ -193,12 +193,12 @@ export function ProjectTerminalViewer({
     };
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes write access to the imperative terminal surface
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- pushes write access to the imperative terminal surface
   useEffect(() => {
     if (surfaceRef.current) surfaceRef.current.input.readOnly = !writable;
   }, [writable]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes font changes to the imperative terminal surface
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- pushes font changes to the imperative terminal surface
   useEffect(() => {
     const current = fontRef.current;
     if (current.family === fontFamily && current.size === fontSize) return;

@@ -8,8 +8,8 @@ import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as NetService from "@xcode/shared/Net";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -105,7 +105,7 @@ const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
 // once a second server has tried the same home (or after 2s), so a concurrent
 // launch always sees the home still unclaimed. Like the real server, it
 // publishes server-runtime.json after it starts answering HTTP, if at all.
-const fakeT3Serve = (publishDelayMs: number | null) => `const fs = require("node:fs");
+const fakeXcodeServe = (publishDelayMs: number | null) => `const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const args = process.argv.slice(2);
@@ -177,7 +177,7 @@ describe("ssh tunnel scripts", () => {
   it.live("distinguishes an incompatible remote Node from a missing executable", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-node-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-ssh-node-" });
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       for (const missing of [false, true]) {
         const nodeFixture = missing
@@ -227,7 +227,7 @@ describe("ssh tunnel scripts", () => {
   it.live("reports only the failed launch's own output, not an earlier launch's log", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-launch-log-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-ssh-launch-log-" });
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
       const stateDir = NodePath.join(home, ".xcode", "ssh-launch", yield* remoteStateKey(target));
       const bin = NodePath.join(home, "bin");
@@ -294,15 +294,15 @@ describe("ssh tunnel scripts", () => {
       "v1.2.3",
     ]) {
       assert.throws(
-        () => SshTunnel.buildRemoteT3RunnerScript({ archiveVersion }),
+        () => SshTunnel.buildRemoteXcodeRunnerScript({ archiveVersion }),
         SshTunnel.SshInvalidArchiveVersionError,
         undefined,
         archiveVersion,
       );
     }
     assert.include(
-      SshTunnel.buildRemoteT3RunnerScript(ARCHIVE),
-      "T3_ARCHIVE_VERSION='1.2.3-preview.20260911.4'",
+      SshTunnel.buildRemoteXcodeRunnerScript(ARCHIVE),
+      "XCODEAPP_ARCHIVE_VERSION='1.2.3-preview.20260911.4'",
     );
   });
 
@@ -312,7 +312,7 @@ describe("ssh tunnel scripts", () => {
   ])(
     "only downloads a release archive the host can run: $host",
     ({ system, machine, downloads }) => {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ssh-runner-"));
       try {
         const bin = NodePath.join(root, "bin");
         NodeFS.mkdirSync(bin);
@@ -327,8 +327,8 @@ describe("ssh tunnel scripts", () => {
           "#!/bin/sh\necho 'download attempt' >&2\necho 'curl: (6) Could not resolve host: github.com' >&2\nexit 6\n",
           { mode: 0o755 },
         );
-        const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+        const runner = NodePath.join(root, "run-xcode.sh");
+        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteXcodeRunnerScript(ARCHIVE));
         const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
           encoding: "utf8",
           env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
@@ -336,7 +336,7 @@ describe("ssh tunnel scripts", () => {
         assert.notEqual(result.status, 0);
         if (downloads) {
           assert.include(result.stderr, "download attempt");
-          // A bare curl error does not tell the user that t3 itself could not be downloaded.
+          // A bare curl error does not tell the user that xcode itself could not be downloaded.
           assert.include(result.stderr, ARCHIVE.archiveVersion);
           assert.include(result.stderr, "https://github.com/xdevhq/xcode/releases/download");
         } else {
@@ -356,7 +356,7 @@ describe("ssh tunnel scripts", () => {
   ])(
     "reuses a host xcode-cli only at exactly the requested version: installed $installed, status $status",
     ({ installed, status, reuses }) => {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ssh-runner-"));
       try {
         const bin = NodePath.join(root, "bin");
         NodeFS.mkdirSync(bin);
@@ -369,18 +369,18 @@ describe("ssh tunnel scripts", () => {
         );
         NodeFS.writeFileSync(
           NodePath.join(bin, "xcode-cli"),
-          `#!/bin/sh\ncase "$1" in --version) echo "xcode-cli v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
+          `#!/bin/sh\ncase "$1" in --version) echo "xcode-cli v${installed}"; exit ${status} ;; *) echo "host xcode $*" ;; esac\n`,
           { mode: 0o755 },
         );
-        const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+        const runner = NodePath.join(root, "run-xcode.sh");
+        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteXcodeRunnerScript(ARCHIVE));
         const result = NodeChildProcess.spawnSync("sh", [runner, "serve"], {
           encoding: "utf8",
           env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
         });
         if (reuses) {
           assert.equal(result.status, 0);
-          assert.equal(result.stdout, "host t3 serve\n");
+          assert.equal(result.stdout, "host xcode serve\n");
         } else {
           assert.notEqual(result.status, 0);
           assert.include(result.stderr, "has no X Code release archive.");
@@ -391,56 +391,13 @@ describe("ssh tunnel scripts", () => {
     },
   );
 
-  it("copies an upstream ~/.t3 home to ~/.xcode once, leaving it untouched", () => {
-    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ssh-home-"));
-    try {
-      const legacy = NodePath.join(home, ".t3");
-      const current = NodePath.join(home, ".xcode");
-      NodeFS.mkdirSync(NodePath.join(legacy, "userdata"), { recursive: true });
-      NodeFS.mkdirSync(NodePath.join(legacy, "worktrees", "repo"), { recursive: true });
-      NodeFS.mkdirSync(NodePath.join(legacy, "runtime", "versions"), { recursive: true });
-      for (const name of ["statev2.sqlite", "statev2.sqlite-wal", "statev2.sqlite-shm"]) {
-        NodeFS.writeFileSync(NodePath.join(legacy, "userdata", name), name);
-      }
-      NodeFS.writeFileSync(NodePath.join(legacy, "userdata", "server-runtime.json"), "{}");
-      NodeFS.writeFileSync(NodePath.join(legacy, ".hidden"), "hidden");
-      const run = () =>
-        NodeChildProcess.spawnSync("sh", ["-c", SshTunnel.buildRemoteEnsureHomeScript()], {
-          encoding: "utf8",
-          env: { HOME: home, PATH: process.env.PATH ?? "" },
-        });
-
-      assert.equal(run().status, 0);
-      for (const name of ["statev2.sqlite", "statev2.sqlite-wal", "statev2.sqlite-shm"]) {
-        assert.equal(NodeFS.readFileSync(NodePath.join(current, "userdata", name), "utf8"), name);
-        assert.isTrue(NodeFS.existsSync(NodePath.join(legacy, "userdata", name)));
-      }
-      assert.equal(NodeFS.readFileSync(NodePath.join(current, ".hidden"), "utf8"), "hidden");
-      assert.isFalse(NodeFS.existsSync(NodePath.join(current, "worktrees")));
-      assert.isFalse(NodeFS.existsSync(NodePath.join(current, "runtime")));
-      assert.isFalse(NodeFS.existsSync(NodePath.join(current, "userdata", "server-runtime.json")));
-      assert.isTrue(NodeFS.existsSync(NodePath.join(legacy, "userdata", "server-runtime.json")));
-      assert.isTrue(NodeFS.existsSync(NodePath.join(legacy, "worktrees", "repo")));
-      assert.deepEqual(
-        NodeFS.readdirSync(home).filter((name) => name.startsWith(".xcode.")),
-        [],
-      );
-
-      NodeFS.writeFileSync(NodePath.join(legacy, "userdata", "settings.json"), "{}");
-      assert.equal(run().status, 0);
-      assert.isFalse(NodeFS.existsSync(NodePath.join(current, "userdata", "settings.json")));
-    } finally {
-      NodeFS.rmSync(home, { recursive: true, force: true });
-    }
-  });
-
   // sha256sum and shasum escape a newline in a file name they print, so the home path has one.
   const checksumTools =
     NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", "shasum"]).status === 0
       ? ["sha256sum", "shasum"]
       : ["sha256sum"];
   it.each(checksumTools)("names missing gzip after verifying with %s", (checksum) => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ssh-runner-"));
     try {
       const bin = NodePath.join(root, "bin");
       const release = NodePath.join(root, "release");
@@ -489,8 +446,8 @@ describe("ssh tunnel scripts", () => {
         `#!/bin/sh\nfor last; do :; done\nfor a; do case "$a" in http*) src="${release}/\${a##*/}" ;; esac; done\nexec cat "$src" > "$last"\n`,
         { mode: 0o755 },
       );
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+      const runner = NodePath.join(root, "run-xcode.sh");
+      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteXcodeRunnerScript(ARCHIVE));
       const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
         encoding: "utf8",
         env: { HOME: home, PATH: bin },
@@ -504,7 +461,7 @@ describe("ssh tunnel scripts", () => {
   });
 
   it("names missing tar before downloading the release archive", () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-ssh-runner-"));
     try {
       const bin = NodePath.join(root, "bin");
       const home = NodePath.join(root, "home");
@@ -528,8 +485,8 @@ describe("ssh tunnel scripts", () => {
         '#!/bin/sh\necho "download attempt" >&2\nexit 1\n',
         { mode: 0o755 },
       );
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+      const runner = NodePath.join(root, "run-xcode.sh");
+      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteXcodeRunnerScript(ARCHIVE));
       const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
         encoding: "utf8",
         env: { HOME: home, PATH: bin },
@@ -546,7 +503,7 @@ describe("ssh tunnel scripts", () => {
     const target = {
       alias: "devbox",
       hostname: "devbox.example.com",
-      username: "julius",
+      username: "morgan",
       port: 2222,
     } as const;
     const spawner = ChildProcessSpawner.make(() =>
@@ -569,7 +526,7 @@ describe("ssh tunnel scripts", () => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-login-" });
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-ssh-login-" });
         const startupFile = `${directory}/bash-env`;
         const bash = `${directory}/bash`;
         // System profiles can reset HOME. Suppress profile reads while BASH_ENV
@@ -578,7 +535,7 @@ describe("ssh tunnel scripts", () => {
         yield* fs.chmod(bash, 0o755);
         yield* fs.writeFileString(
           startupFile,
-          "if shopt -q login_shell; then export T3_SSH_LOGIN_ENV=loaded; fi\n",
+          "if shopt -q login_shell; then export XCODEAPP_SSH_LOGIN_ENV=loaded; fi\n",
         );
         const target = { alias: "login-test", hostname: "login-test", username: null, port: null };
         const remoteCommands: string[] = [];
@@ -600,7 +557,7 @@ describe("ssh tunnel scripts", () => {
           yield* fs.makeDirectory(zdotdir, { recursive: true });
           yield* fs.writeFileString(
             `${zdotdir}/.zprofile`,
-            "if [[ -o login ]]; then export T3_SSH_LOGIN_ENV=loaded; fi\n",
+            "if [[ -o login ]]; then export XCODEAPP_SSH_LOGIN_ENV=loaded; fi\n",
           );
         }
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -638,11 +595,13 @@ describe("ssh tunnel scripts", () => {
                 SHELL: shell,
                 BASH_ENV: startupFile,
                 ZDOTDIR: directory,
-                T3_SSH_LOGIN_ENV: "",
+                XCODEAPP_SSH_LOGIN_ENV: "",
               },
               stdin: {
                 stream: Stream.make(
-                  new TextEncoder().encode('printf "%s:%s" "${T3_SSH_LOGIN_ENV:-missing}" "$1"'),
+                  new TextEncoder().encode(
+                    'printf "%s:%s" "${XCODEAPP_SSH_LOGIN_ENV:-missing}" "$1"',
+                  ),
                 ),
                 endOnDone: true,
               },
@@ -684,7 +643,7 @@ describe("ssh tunnel scripts", () => {
     const target = {
       alias: "devbox",
       hostname: "devbox.example.com",
-      username: "julius",
+      username: "morgan",
       port: 2222,
     } as const;
     const spawner = ChildProcessSpawner.make(() =>
@@ -1156,15 +1115,15 @@ describe("ssh tunnel scripts", () => {
     {
       name: "does not ask for a password when the agent cannot sign an accepted key",
       stderr:
-        'sign_and_send_pubkey: signing failed for ED25519 "/home/julius/.ssh/id_ed25519" from agent: communication with agent failed\r\n' +
-        "julius@devbox: Permission denied (publickey,password).\r\n",
+        'sign_and_send_pubkey: signing failed for ED25519 "/home/morgan/.ssh/id_ed25519" from agent: communication with agent failed\r\n' +
+        "morgan@devbox: Permission denied (publickey,password).\r\n",
       expectedPromptAttempts: [],
     },
     {
       name: "asks for a password when signing failure has no agent provenance",
       stderr:
         'sign_and_send_pubkey: signing failed for ED25519-CERT "key-cert.pub": agent refused operation\n' +
-        "julius@devbox: Permission denied (publickey,password).\n",
+        "morgan@devbox: Permission denied (publickey,password).\n",
       expectedPromptAttempts: [1],
     },
     {
@@ -1174,7 +1133,7 @@ describe("ssh tunnel scripts", () => {
     },
     {
       name: "asks for a password when the server rejects every key",
-      stderr: "julius@devbox: Permission denied (publickey,password).\r\n",
+      stderr: "morgan@devbox: Permission denied (publickey,password).\r\n",
       expectedPromptAttempts: [1],
     },
   ])("$name", ({ stderr, expectedPromptAttempts }) =>
@@ -1345,7 +1304,7 @@ describe("ssh tunnel scripts", () => {
     { name: "keeps the auth failure without a live ControlMaster", masterLive: false },
   ])("when the tunnel cannot sign in again, $name", ({ masterLive }) =>
     Effect.gen(function* () {
-      const denied = "julius@devbox: Permission denied (publickey,keyboard-interactive).\n";
+      const denied = "morgan@devbox: Permission denied (publickey,keyboard-interactive).\n";
       const openedForwards: Array<string | undefined> = [];
       const cancelledForwards: Array<string | undefined> = [];
       const spawner = ChildProcessSpawner.make((command) =>
@@ -1359,7 +1318,7 @@ describe("ssh tunnel scripts", () => {
             stderr: Stream.make(new TextEncoder().encode(stderr)),
           });
           if (args.includes("-G")) {
-            return makeSuccessfulProcess("hostname devbox\ncontrolpath /tmp/t3-cm\n");
+            return makeSuccessfulProcess("hostname devbox\ncontrolpath /tmp/xcode-cm\n");
           }
           if (muxCommand === "check") {
             return masterLive
@@ -1425,7 +1384,7 @@ describe("ssh tunnel scripts", () => {
         const publishDelayMs = variant === "wrapper" ? 0 : variant;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-launch-" });
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-ssh-launch-" });
         const serversFile = path.join(home, "servers");
         yield* Effect.addFinalizer(() =>
           fs.readFileString(serversFile).pipe(
@@ -1439,8 +1398,8 @@ describe("ssh tunnel scripts", () => {
             Effect.ignore,
           ),
         );
-        const serverScript = path.join(home, "fake-t3.cjs");
-        yield* fs.writeFileString(serverScript, fakeT3Serve(publishDelayMs));
+        const serverScript = path.join(home, "fake-xcode.cjs");
+        yield* fs.writeFileString(serverScript, fakeXcodeServe(publishDelayMs));
         const wrapperScript = path.join(home, "wrapper.cjs");
         yield* fs.writeFileString(
           wrapperScript,
@@ -1537,9 +1496,9 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stale-pid-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-stale-pid-" });
       const home = `${root}/home`;
-      const fakeServer = `${root}/fake-t3.cjs`;
+      const fakeServer = `${root}/fake-xcode.cjs`;
       yield* fs.makeDirectory(home, { recursive: true });
       yield* fs.writeFileString(fakeServer, FAKE_SERVER);
       // Runs the remote command locally under the temp HOME. setsid keeps a launched server alive
@@ -1656,7 +1615,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
       const error = yield* Effect.flip(launch);
       assert.include(
         error.message,
-        `The previous remote T3 server (PID ${pid}) is still shutting down.`,
+        `The previous remote X Code server (PID ${pid}) is still shutting down.`,
       );
       assert.isTrue(yield* isRunning(pid), "the launcher signalled the stopping server");
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -1666,7 +1625,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
     Effect.gen(function* () {
       const { fs, home, fakeServer, sshAsLocalShell, stateDir } =
         yield* prepare("an unrelated process");
-      const updatedServer = `${home}/fake-t3-next.cjs`;
+      const updatedServer = `${home}/fake-xcode-next.cjs`;
       yield* fs.writeFileString(updatedServer, FAKE_SERVER);
       const renamed = { ...target, alias: "devbox-renamed" };
       const launch = (
@@ -1833,7 +1792,7 @@ server.listen(Number(flag("--port") ?? 0), "127.0.0.1", () => {
 // whose server writes the default runtime file the way `xcode-cli serve` does.
 describe("archive launch script", () => {
   const windowsHost = HostProcess.Platform.defaultValue() === "win32";
-  const FAKE_T3 = `const fs = require("node:fs");
+  const FAKE_XCODE = `const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
@@ -1939,24 +1898,24 @@ const canBind = (port) =>
 
   // Installs a fake runtime per version so the runner never downloads. The
   // seeded remembered port keeps the test off the default 3773, which a live
-  // T3 on this machine may own.
+  // X Code on this machine may own.
   const prepareLaunch = (versions: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-archive-launch-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-archive-launch-" });
       const home = `${root}/home`;
       const stateDir = `${home}/.xcode/ssh-launch/test-state`;
-      const fakeT3 = `${root}/fake-t3.cjs`;
+      const fakeXcode = `${root}/fake-xcode.cjs`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
-      yield* fs.writeFileString(fakeT3, FAKE_T3);
+      yield* fs.writeFileString(fakeXcode, FAKE_XCODE);
       for (const version of versions) {
         const runtimeDir = `${home}/.xcode/runtime/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         // The runner gets only HOME, so `node` would resolve on sh's default PATH, which may not have it.
         yield* fs.writeFileString(
           `${runtimeDir}/xcode-cli`,
-          `#!/bin/sh\nexec '${process.execPath}' '${fakeT3}' '${version}' "$@"\n`,
+          `#!/bin/sh\nexec '${process.execPath}' '${fakeXcode}' '${version}' "$@"\n`,
         );
         yield* fs.chmod(`${runtimeDir}/xcode-cli`, 0o755);
         yield* fs.writeFileString(`${runtimeDir}/.install-complete`, `${version}\n`);
@@ -2015,9 +1974,9 @@ const canBind = (port) =>
   it.live.skipIf(windowsHost)("launches through a ~/.xcode symlink whose target is missing", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dangling-home-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-dangling-home-" });
       const home = `${root}/home`;
-      const target = `${root}/shared/t3`;
+      const target = `${root}/shared/xcode`;
       yield* fs.makeDirectory(home, { recursive: true });
       yield* fs.symlink(target, `${home}/.xcode`);
       const launch = `${root}/launch.sh`;
@@ -2213,7 +2172,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop sc
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const realSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stop-zombie-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-stop-zombie-" });
       const home = `${root}/home`;
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
       const stateDir = `${home}/.xcode/ssh-launch/${yield* remoteStateKey(target)}`;

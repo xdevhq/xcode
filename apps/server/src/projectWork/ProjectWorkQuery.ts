@@ -1,9 +1,5 @@
 import { makeProjectWorkProjectGuard } from "./ProjectWorkProjectGuard.ts";
-import {
-  ProjectTeamRecord,
-  ProjectWorkKnowledge,
-  ProjectWorkAttribution,
-} from "@t3tools/contracts";
+import { ProjectTeamRecord, ProjectWorkKnowledge, ProjectWorkAttribution } from "@xcode/contracts";
 import { PROJECT_WORK_KNOWLEDGE_CLOSURE_LIMIT } from "./ProjectWorkKnowledgeSelection.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,7 +29,7 @@ import {
   type ProjectWorkComment,
   type ProjectWorkAttention,
   type ProjectWorkTaskContext,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   PersistenceSqlError,
   PersistenceDecodeError,
@@ -209,7 +205,7 @@ export interface ProjectWorkQueryShape {
 }
 
 export class ProjectWorkQuery extends Context.Service<ProjectWorkQuery, ProjectWorkQueryShape>()(
-  "t3/projectWork/ProjectWorkQuery",
+  "xcode/projectWork/ProjectWorkQuery",
 ) {}
 
 const parse = <A>(value: string | null | undefined, fallback: A): A => {
@@ -324,7 +320,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
   const getProjectRevision: ProjectWorkQueryShape["getProjectRevision"] = (projectId) =>
     query(sql<Record<string, unknown>>`
       SELECT COALESCE(MAX(CAST(json_extract(payload_json, '$.revision') AS INTEGER)), 0) AS revision
-      FROM t3_workflow_v2_work_events
+      FROM xcode_workflow_v2_work_events
       WHERE project_id = ${projectId}
     `).pipe(Effect.map((rows) => Number(rows[0]?.revision ?? 0)));
 
@@ -352,7 +348,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         active_attempt_id AS activeAttemptId, failure_kind AS failureKind, blocker_id AS blockerId,
         created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
         canceled_at AS canceledAt, attribution_json AS attributionJson
-      FROM t3_workflow_v2_work_tasks WHERE project_id = ${projectId} AND task_id = ${taskId} LIMIT 1
+      FROM xcode_workflow_v2_work_tasks WHERE project_id = ${projectId} AND task_id = ${taskId} LIMIT 1
     `).pipe(
       Effect.map((rows) =>
         rows[0] === undefined ? Option.none<ProjectWorkTask>() : Option.some(toTask(rows[0])),
@@ -368,7 +364,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         active_attempt_id AS activeAttemptId, failure_kind AS failureKind, blocker_id AS blockerId,
         created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt,
         canceled_at AS canceledAt, attribution_json AS attributionJson
-      FROM t3_workflow_v2_work_tasks WHERE project_id = ${input.projectId}
+      FROM xcode_workflow_v2_work_tasks WHERE project_id = ${input.projectId}
         ${input.state === undefined ? sql`` : sql`AND state = ${input.state}`}
       ORDER BY updated_at DESC, task_id ASC LIMIT ${page.limit} OFFSET ${page.offset}
     `).pipe(Effect.map((rows) => rows.map(toTask)));
@@ -385,14 +381,14 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         failure_resolution_evidence_ids_json AS failureResolutionEvidenceIdsJson,
         failure_resolution_attribution_json AS failureResolutionAttributionJson,
         checkpoint_ids_json AS checkpointIdsJson, revision, attribution_json AS attributionJson
-      FROM t3_workflow_v2_work_attempts AS attempt
+      FROM xcode_workflow_v2_work_attempts AS attempt
       ${
         input.canonical === true
           ? sql`LEFT JOIN (
               SELECT project_id AS creation_project_id,
                 json_extract(payload_json, '$.attempt.attemptId') AS creation_attempt_id,
                 MIN(sequence) AS creation_sequence
-              FROM t3_workflow_v2_work_events
+              FROM xcode_workflow_v2_work_events
               WHERE project_id = ${input.projectId}
                 AND event_type IN (
                   'project-work.task.claimed',
@@ -426,7 +422,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         failure_resolution_evidence_ids_json AS failureResolutionEvidenceIdsJson,
         failure_resolution_attribution_json AS failureResolutionAttributionJson,
         checkpoint_ids_json AS checkpointIdsJson, revision, attribution_json AS attributionJson
-      FROM t3_workflow_v2_work_attempts
+      FROM xcode_workflow_v2_work_attempts
       WHERE project_id = ${projectId} AND task_id = ${taskId}
         AND state IN ('leased', 'running')
       ORDER BY updated_at DESC, revision DESC, attempt_id ASC
@@ -443,7 +439,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
       SELECT criterion_id AS criterionId, project_id AS projectId, task_id AS taskId,
         description, required, status, satisfied_by_evidence_ids_json AS satisfiedJson,
         waiver_json AS waiverJson, revision, updated_at AS updatedAt
-      FROM t3_workflow_v2_work_criteria WHERE project_id = ${input.projectId}
+      FROM xcode_workflow_v2_work_criteria WHERE project_id = ${input.projectId}
         ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`}
       ORDER BY updated_at DESC, criterion_id ASC LIMIT ${page.limit} OFFSET ${page.offset}
     `).pipe(
@@ -472,7 +468,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
       SELECT *, evidence_id AS evidenceId, project_id AS projectId, task_id AS taskId,
         criterion_id AS criterionId, kind, summary, detail, uri, recorded_at AS recordedAt,
         revision, attribution_json AS attributionJson
-      FROM t3_workflow_v2_work_evidence WHERE project_id = ${input.projectId}
+      FROM xcode_workflow_v2_work_evidence WHERE project_id = ${input.projectId}
         ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`}
         ${input.criterionId === undefined ? sql`` : sql`AND criterion_id = ${input.criterionId}`}
       ORDER BY recorded_at DESC, evidence_id ASC LIMIT ${page.limit} OFFSET ${page.offset}
@@ -511,7 +507,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT relationship_id AS relationshipId, project_id AS projectId, from_task_id AS fromTaskId, to_task_id AS toTaskId, kind, revision, created_at AS createdAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_relationships WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND (from_task_id = ${input.taskId} OR to_task_id = ${input.taskId})`} ORDER BY created_at DESC, relationship_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT relationship_id AS relationshipId, project_id AS projectId, from_task_id AS fromTaskId, to_task_id AS toTaskId, kind, revision, created_at AS createdAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_relationships WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND (from_task_id = ${input.taskId} OR to_task_id = ${input.taskId})`} ORDER BY created_at DESC, relationship_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -540,7 +536,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT blocker_id AS blockerId, project_id AS projectId, task_id AS taskId, reason, resolver, reference_ids_json AS referenceIdsJson, attention, resolved_at AS resolvedAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_blockers WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.activeOnly ? sql`AND resolved_at IS NULL` : sql``} ORDER BY revision DESC, blocker_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT blocker_id AS blockerId, project_id AS projectId, task_id AS taskId, reason, resolver, reference_ids_json AS referenceIdsJson, attention, resolved_at AS resolvedAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_blockers WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.activeOnly ? sql`AND resolved_at IS NULL` : sql``} ORDER BY revision DESC, blocker_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -570,7 +566,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT task_id AS taskId, reason, detail, seen_at AS seenAt, resolved_at AS resolvedAt, revision FROM t3_workflow_v2_work_attention WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ORDER BY revision DESC, task_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT task_id AS taskId, reason, detail, seen_at AS seenAt, resolved_at AS resolvedAt, revision FROM xcode_workflow_v2_work_attention WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ORDER BY revision DESC, task_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map((row) => ({
@@ -590,7 +586,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT activity_id AS activityId, project_id AS projectId, task_id AS taskId, attempt_id AS attemptId, kind, summary, detail, occurred_at AS occurredAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_activity WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.attemptId === undefined ? sql`` : sql`AND attempt_id = ${input.attemptId}`} ORDER BY occurred_at DESC, activity_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT activity_id AS activityId, project_id AS projectId, task_id AS taskId, attempt_id AS attemptId, kind, summary, detail, occurred_at AS occurredAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_activity WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.attemptId === undefined ? sql`` : sql`AND attempt_id = ${input.attemptId}`} ORDER BY occurred_at DESC, activity_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -625,7 +621,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT checkpoint_id AS checkpointId, project_id AS projectId, task_id AS taskId, attempt_id AS attemptId, ref, captured_at AS capturedAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_checkpoints WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.attemptId === undefined ? sql`` : sql`AND attempt_id = ${input.attemptId}`} ORDER BY captured_at DESC, checkpoint_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT checkpoint_id AS checkpointId, project_id AS projectId, task_id AS taskId, attempt_id AS attemptId, ref, captured_at AS capturedAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_checkpoints WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.attemptId === undefined ? sql`` : sql`AND attempt_id = ${input.attemptId}`} ORDER BY captured_at DESC, checkpoint_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -654,7 +650,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT knowledge_id AS knowledgeId, project_id AS projectId, title, body, source_kind AS sourceKind, source_id AS sourceId, revision, supersedes_knowledge_id AS supersedesKnowledgeId, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_knowledge WHERE project_id = ${input.projectId} ORDER BY updated_at DESC, knowledge_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT knowledge_id AS knowledgeId, project_id AS projectId, title, body, source_kind AS sourceKind, source_id AS sourceId, revision, supersedes_knowledge_id AS supersedesKnowledgeId, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_knowledge WHERE project_id = ${input.projectId} ORDER BY updated_at DESC, knowledge_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -692,7 +688,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT decision_id AS decisionId, project_id AS projectId, title, body, state, supersedes_decision_id AS supersedesDecisionId, rejection_reason AS rejectionReason, rejected_at AS rejectedAt, state_transition_attribution_json AS stateTransitionAttributionJson, revision, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_decisions WHERE project_id = ${input.projectId} ${input.state === undefined ? sql`` : sql`AND state = ${input.state}`} ORDER BY updated_at DESC, decision_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT decision_id AS decisionId, project_id AS projectId, title, body, state, supersedes_decision_id AS supersedesDecisionId, rejection_reason AS rejectionReason, rejected_at AS rejectedAt, state_transition_attribution_json AS stateTransitionAttributionJson, revision, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_decisions WHERE project_id = ${input.projectId} ${input.state === undefined ? sql`` : sql`AND state = ${input.state}`} ORDER BY updated_at DESC, decision_id ASC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -737,7 +733,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
     return query(
       sql<
         Record<string, unknown>
-      >`SELECT comment_id AS commentId, project_id AS projectId, task_id AS taskId, body, created_at AS createdAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_comments WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ORDER BY created_at DESC, comment_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
+      >`SELECT comment_id AS commentId, project_id AS projectId, task_id AS taskId, body, created_at AS createdAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_comments WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ORDER BY created_at DESC, comment_id DESC LIMIT ${page.limit} OFFSET ${page.offset}`,
     ).pipe(
       Effect.map((rows) =>
         rows.map(
@@ -767,7 +763,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
       yield* assertProject(input.projectId);
       const rows = yield* sql<{
         payload: string;
-      }>`SELECT payload_json AS payload FROM t3_workflow_v2_team_records WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.kind === undefined ? sql`` : sql`AND kind = ${input.kind}`} ORDER BY record_id LIMIT ${Math.min(input.limit ?? 50, input.trusted ? 129 : 128)} OFFSET ${input.offset ?? 0}`;
+      }>`SELECT payload_json AS payload FROM xcode_workflow_v2_team_records WHERE project_id = ${input.projectId} ${input.taskId === undefined ? sql`` : sql`AND task_id = ${input.taskId}`} ${input.kind === undefined ? sql`` : sql`AND kind = ${input.kind}`} ORDER BY record_id LIMIT ${Math.min(input.limit ?? 50, input.trusted ? 129 : 128)} OFFSET ${input.offset ?? 0}`;
       return yield* Effect.forEach(rows, (row) => decodeTeamRecord(row.payload));
     },
     Effect.mapError(toPersistenceSqlError("ProjectWorkQuery.listFoundationRecords")),
@@ -839,7 +835,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         length(CAST(knowledge_id AS BLOB))+length(CAST(project_id AS BLOB))+length(CAST(title AS BLOB))+length(CAST(body AS BLOB))+
         length(CAST(source_kind AS BLOB))+length(CAST(source_id AS BLOB))+length(CAST(revision AS BLOB))+COALESCE(length(CAST(supersedes_knowledge_id AS BLOB)),0)+
         length(CAST(created_at AS BLOB))+length(CAST(updated_at AS BLOB))+COALESCE(length(CAST(attribution_json AS BLOB)),0) AS bytes
-        FROM t3_workflow_v2_work_knowledge WHERE project_id=${projectId} ORDER BY knowledge_id LIMIT ${rowLimit}`;
+        FROM xcode_workflow_v2_work_knowledge WHERE project_id=${projectId} ORDER BY knowledge_id LIMIT ${rowLimit}`;
       if (
         metadata.length > PROJECT_WORK_KNOWLEDGE_CLOSURE_LIMIT ||
         metadata.some(
@@ -866,7 +862,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
         CASE WHEN length(CAST(title AS BLOB))<=${maximumRowBytes} THEN title END AS title,
         CASE WHEN length(CAST(body AS BLOB))<=${maximumRowBytes} THEN body END AS body,
         CASE WHEN length(CAST(attribution_json AS BLOB))<=${maximumRowBytes} THEN attribution_json END AS attribution
-        FROM t3_workflow_v2_work_knowledge WHERE project_id=${projectId} ORDER BY knowledge_id LIMIT ${rowLimit}`;
+        FROM xcode_workflow_v2_work_knowledge WHERE project_id=${projectId} ORDER BY knowledge_id LIMIT ${rowLimit}`;
       if (rows.length !== metadata.length)
         return omittedBriefingKnowledge("knowledge-closure-invalid");
       const records = yield* Effect.forEach(
@@ -986,7 +982,7 @@ const makeProjectWorkQuery = Effect.gen(function* () {
           if (!includeHistory) return { snapshot: current };
           const rows = yield* sql<Record<string, unknown>>`
             SELECT payload_json AS payloadJson
-            FROM t3_workflow_v2_work_events
+            FROM xcode_workflow_v2_work_events
             WHERE project_id = ${projectId}
             ORDER BY sequence ASC LIMIT 10001
           `;
@@ -1042,10 +1038,10 @@ const makeProjectWorkQuery = Effect.gen(function* () {
               failure_kind AS failureKind, blocker_id AS blockerId, created_at AS createdAt,
               updated_at AS updatedAt, completed_at AS completedAt, canceled_at AS canceledAt,
               attribution_json AS attributionJson
-            FROM t3_workflow_v2_work_tasks
+            FROM xcode_workflow_v2_work_tasks
             WHERE project_id = ${projectId} AND task_id IN (
               SELECT CASE WHEN from_task_id = ${taskId} THEN to_task_id ELSE from_task_id END
-              FROM t3_workflow_v2_work_relationships
+              FROM xcode_workflow_v2_work_relationships
               WHERE project_id = ${projectId}
                 AND (from_task_id = ${taskId} OR to_task_id = ${taskId})
             )

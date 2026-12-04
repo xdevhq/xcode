@@ -6,7 +6,7 @@ import {
   ProjectWorkTaskId,
   ProjectWorkCommentId,
   type ProjectTeamMemorySelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Crypto from "@effect/platform-node/NodeCrypto";

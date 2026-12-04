@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/source-control-definitions",
+  "name": "@xcode/source-control-definitions",
   "private": true,
   "type": "module",
   "exports": {
@@ -12,14 +12,14 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
-    "@t3tools/source-control-azure-devops": "workspace:*",
-    "@t3tools/source-control-bitbucket": "workspace:*",
-    "@t3tools/source-control-core": "workspace:*",
-    "@t3tools/source-control-cursor-origin": "workspace:*",
-    "@t3tools/source-control-forgejo": "workspace:*",
-    "@t3tools/source-control-gitcafe": "workspace:*",
-    "@t3tools/source-control-github": "workspace:*",
-    "@t3tools/source-control-gitlab": "workspace:*",
-    "@t3tools/source-control-tanstack-source": "workspace:*"
+    "@xcode/source-control-azure-devops": "workspace:*",
+    "@xcode/source-control-bitbucket": "workspace:*",
+    "@xcode/source-control-core": "workspace:*",
+    "@xcode/source-control-cursor-origin": "workspace:*",
+    "@xcode/source-control-forgejo": "workspace:*",
+    "@xcode/source-control-gitcafe": "workspace:*",
+    "@xcode/source-control-github": "workspace:*",
+    "@xcode/source-control-gitlab": "workspace:*",
+    "@xcode/source-control-tanstack-source": "workspace:*"
   }
 }

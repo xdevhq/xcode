@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { bindDirectRelayProof } from "../requestUrl.ts";
-import { connectStaticRelayTunnel } from "@t3tools/relay-core/RelayTunnelTransport";
+import { connectStaticRelayTunnel } from "@xcode/relay-core/RelayTunnelTransport";
 
 const ConfigDocument = Schema.Struct({
   environmentId: Schema.NonEmptyString,
@@ -27,7 +27,7 @@ const decode = Schema.decodeUnknownSync(Schema.fromJsonString(ConfigDocument));
 
 export function parseRelayProofEnvironment(document: string, serverHost: string) {
   if (serverHost !== "127.0.0.1" && serverHost !== "::1") {
-    throw new Error("The static relay proof requires a loopback T3 listener");
+    throw new Error("The static relay proof requires a loopback X Code listener");
   }
 
   const parsed = decode(document);
@@ -54,7 +54,7 @@ export const attachRelayProofEnvironment = Effect.fn("RelayProofEnvironment.atta
   server: NodeHttp.Server,
   input: { readonly host: string; readonly environmentIdPath: string },
 ) {
-  const configPath = yield* Config.String("T3CODE_STATIC_RELAY_PROOF_CONFIG").pipe(Config.option);
+  const configPath = yield* Config.String("XCODEAPP_STATIC_RELAY_PROOF_CONFIG").pipe(Config.option);
   if (Option.isNone(configPath)) return;
 
   const files = yield* FileSystem.FileSystem;
