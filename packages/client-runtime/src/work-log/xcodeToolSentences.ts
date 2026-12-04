@@ -261,7 +261,7 @@ const XCODEAPP_TOOL_SENTENCES: ReadonlyMap<string, XcodeToolSentence> = new Map<
     },
   ],
   [
-    "Start\nStarting\nStarted\na X Code thread",
+    "Start\nStarting\nStarted\nan X Code thread",
     {
       detail: msg(
         "{status, select, inProgress {Starting an X Code thread} completed {Started an X Code thread} failed {Failed to start an X Code thread} declined {Declined to start an X Code thread} stopped {Stopped starting an X Code thread} other {Starting an X Code thread}}",
@@ -277,7 +277,7 @@ const XCODEAPP_TOOL_SENTENCES: ReadonlyMap<string, XcodeToolSentence> = new Map<
     },
   ],
   [
-    "Read\nReading\nRead\na X Code thread",
+    "Read\nReading\nRead\nan X Code thread",
     {
       detail: msg(
         "{status, select, inProgress {Reading an X Code thread} completed {Read an X Code thread} failed {Failed to read an X Code thread} declined {Declined to read an X Code thread} stopped {Stopped reading an X Code thread} other {Reading an X Code thread}}",
@@ -317,7 +317,7 @@ const XCODEAPP_TOOL_SENTENCES: ReadonlyMap<string, XcodeToolSentence> = new Map<
     },
   ],
   [
-    "Interrupt\nInterrupting\nRequested an interrupt of\na X Code thread",
+    "Interrupt\nInterrupting\nRequested an interrupt of\nan X Code thread",
     {
       detail: msg(
         "{status, select, inProgress {Interrupting an X Code thread} completed {Requested an interrupt of an X Code thread} failed {Failed to interrupt an X Code thread} declined {Declined to interrupt an X Code thread} stopped {Stopped interrupting an X Code thread} other {Interrupting an X Code thread}}",

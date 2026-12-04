@@ -172,7 +172,7 @@ it.effect.each([
       if (scenario === "unknown-table")
         yield* sql`CREATE TABLE xcode_workflow_v2_unknown (id INTEGER)`;
       if (scenario === "unknown-uppercase")
-        yield* sql`CREATE TABLE XCODEAPP_WORKFLOW_V2_UNKNOWN (id INTEGER)`;
+        yield* sql`CREATE TABLE XCODE_WORKFLOW_V2_UNKNOWN (id INTEGER)`;
       if (scenario === "missing-table") yield* sql`DROP TABLE xcode_workflow_v2_fixture`;
       if (scenario === "different-default") {
         yield* sql`DROP TABLE xcode_workflow_v2_fixture`;
@@ -216,7 +216,7 @@ it.effect("accepts identifier case but preserves exact SQL string literal case",
       {
         id: Math.max(...workflowFeatureMigrations.map((migration) => migration.id)) + 1,
         name: "Case",
-        statements: ["CREATE TABLE XCODEAPP_WORKFLOW_V2_CASE (VALUE text DEFAULT 'KeepCASE')"],
+        statements: ["CREATE TABLE XCODE_WORKFLOW_V2_CASE (VALUE text DEFAULT 'KeepCASE')"],
         objects: [{ type: "table" as const, name: "xcode_workflow_v2_case", sql: declaration }],
       },
     ];

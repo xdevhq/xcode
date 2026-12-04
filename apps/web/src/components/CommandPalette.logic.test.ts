@@ -279,7 +279,7 @@ describe("buildThreadActionItems", () => {
       ["New thread in xcode"],
     ]);
     expect(search("new thread", false).map(([label]) => label)).not.toContain("Suggestions");
-    expect(search("xcode", true)).toEqual([["Projects", ["xcode"]]]);
+    expect(search("xc", true)).toEqual([["Projects", ["xcode"]]]);
     expect(search("add project", true)).toEqual([["Actions", ["Add project"]]]);
   });
 

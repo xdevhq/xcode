@@ -4,5 +4,4 @@
 github:bmdavis419
 github:maria-rcks
 github:markflorkowski
-github:xdevhq
 github:Yash-Singh1

@@ -6,7 +6,7 @@ import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
 export const AGENT_FEEDBACK_INSTRUCTIONS = {
   off: "",
   "on-request": "Use `xcode_feedback` only when the user asks you to send X Code feedback.",
-  auto: "`xcode_feedback` reports are wanted and cheap. Send one, then continue, when an X Code tool or `xcode` command fails or gives a wrong result, the user corrects how you use X Code, or an X Code capability you looked for is missing. Once per problem; also when the user asks. Only about X Code, never the user's code or other tools.",
+  auto: "`xcode_feedback` reports are wanted and cheap. Send one, then continue, when an X Code tool or `xcode-cli` command fails or gives a wrong result, the user corrects how you use X Code, or an X Code capability you looked for is missing. Once per problem; also when the user asks. Only about X Code, never the user's code or other tools.",
 } satisfies Record<AgentFeedbackMode, string>;
 
 /** Session-invariant; harnesses with a native system-prompt append can carry it once per session. */

@@ -13,7 +13,7 @@ export async function proveProjectContext(root: string) {
     await NodeFSP.writeFile(NodePath.join(cwd, "AGENTS.md"), "XCODEAPP_PROJECT_AGENTS_SENTINEL");
     await NodeFSP.writeFile(
       NodePath.join(cwd, ".cursor", "rules", "project.mdc"),
-      "---\nalwaysApply: true\n---\nXcode_PROJECT_RULE_SENTINEL\n",
+      "---\nalwaysApply: true\n---\nXCODEAPP_PROJECT_RULE_SENTINEL\n",
     );
     for (const { helper, lspEnabled } of [
       { helper: false, lspEnabled: true },

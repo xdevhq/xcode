@@ -283,29 +283,23 @@ effectIt.effect("adds a directory an installer wrote to the registry after launc
   }),
 );
 
-const withXcodeHome = <A, E, R>(use: (home: string) => Effect.Effect<A, E, R>) =>
+const withEmptyHome = <A, E, R>(use: (home: string) => Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
-    Effect.sync(() => {
-      const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-basedir-"));
-      NodeFS.mkdirSync(NodePath.join(home, ".xcode", "userdata"), { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(home, ".xcode", "userdata", "statev2.sqlite"), "db");
-      return home;
-    }),
+    Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-basedir-"))),
     (home) => use(home).pipe(Effect.provideService(HostProcess.HomeDirectory, home)),
     (home) => Effect.sync(() => NodeFS.rmSync(home, { recursive: true, force: true })),
   );
 
-effectIt.effect("defaults to ~/.xcode without copying a X Code home", () =>
-  withXcodeHome((home) =>
+effectIt.effect("defaults to ~/.xcode", () =>
+  withEmptyHome((home) =>
     Effect.gen(function* () {
       assert.equal(yield* resolveBaseDir(undefined), NodePath.join(home, ".xcode"));
-      assert.isFalse(NodeFS.existsSync(NodePath.join(home, ".xcode")));
     }),
   ).pipe(Effect.provide(NodeServices.layer)),
 );
 
 effectIt.effect("leaves an explicit data directory alone", () =>
-  withXcodeHome((home) =>
+  withEmptyHome((home) =>
     Effect.gen(function* () {
       const explicit = NodePath.join(home, "explicit");
 

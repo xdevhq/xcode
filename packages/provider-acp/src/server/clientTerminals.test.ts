@@ -130,7 +130,7 @@ describe("AcpClientTerminals", () => {
             : {
                 env: [
                   { name: "XCODEAPP_TEST_OVERRIDE", value: "first" },
-                  { name: "xcode_Test_Override", value: "second" },
+                  { name: "xcodeapp_Test_Override", value: "second" },
                   { name: "XCODEAPP_TEST_OVERRIDE", value: "request" },
                 ],
               }),

@@ -209,15 +209,15 @@ describe("scoreThreadSearch", () => {
   it("ranks a title holding the words above the app's own branch prefix and project name", () => {
     const busy = { activityAt: NOW, opens: { openedAt: NOW, score: 6, picks: [] } };
     expect(
-      rankTitles("k9 relay", [
+      rankTitles("xcode relay", [
         thread("Diagnose Relay provisioning failures", {
           ...busy,
           branch: "xcode/diagnose-relay",
-          projectTitle: "k9code",
+          projectTitle: "xcodeapp",
         }),
-        thread("K9 Relay Tunnel Lifecycle Review", { projectTitle: "k9code" }),
+        thread("Xcode Relay Tunnel Lifecycle Review", { projectTitle: "xcodeapp" }),
       ])[0],
-    ).toBe("K9 Relay Tunnel Lifecycle Review");
+    ).toBe("Xcode Relay Tunnel Lifecycle Review");
     expect(
       rankTitles("k9code", [
         thread("Fix sidebar lag", { ...busy, projectTitle: "k9code", branch: "xcode/sidebar" }),

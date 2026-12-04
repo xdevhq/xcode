@@ -380,7 +380,7 @@ export const offerCliInstall = Effect.fn("cli.install.offer")(function* <E, R, E
   yield* installCli().pipe(
     Effect.flatMap(reportInstalled),
     Effect.catch((error) =>
-      Effect.andThen(saveDecline, Console.error(`Could not install xcode: ${error.message}`)),
+      Effect.andThen(saveDecline, Console.error(`Could not install xcode-cli: ${error.message}`)),
     ),
   );
   yield* Console.log("");

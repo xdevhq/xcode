@@ -360,12 +360,12 @@ it("rewrites only the named service.env keys and keeps the user's lines", () => 
   ).toBe(["# my settings", "XCODEAPP_PORT=4000", "XCODEAPP_LAN=true", ""].join("\n"));
   expect(upsertServiceEnv("", { XCODEAPP_LAN: "false" })).toBe("XCODEAPP_LAN=false\n");
   expect(
-    upsertServiceEnv('XCODEAPP_LAN="a\nb"\nCUSTOM="x\nXcodeCODE_LAN=y"\nXcodeCODE_LAN=true\n', {
+    upsertServiceEnv('XCODEAPP_LAN="a\nb"\nCUSTOM="x\nXCODEAPP_LAN=y"\nXCODEAPP_LAN=true\n', {
       XCODEAPP_LAN: "false",
     }),
-  ).toBe('XCODEAPP_LAN=false\nCUSTOM="x\nXcodeCODE_LAN=y"\n');
+  ).toBe('XCODEAPP_LAN=false\nCUSTOM="x\nXCODEAPP_LAN=y"\n');
   expect(
-    upsertServiceEnv('XCODEAPP_LAN=\u00a0"unused\nCUSTOM=keep\nEND="\nXcodeCODE_LAN=true\n', {
+    upsertServiceEnv('XCODEAPP_LAN=\u00a0"unused\nCUSTOM=keep\nEND="\nXCODEAPP_LAN=true\n', {
       XCODEAPP_LAN: "false",
     }),
   ).toBe('XCODEAPP_LAN=false\nCUSTOM=keep\nEND="\n');

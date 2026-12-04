@@ -140,7 +140,7 @@ Steps:
    it in the background. `--reuse` keeps the home and port so paired devices stay paired and
    only rewrites the agent script; without it the home is rebuilt.
 3. **Devices.** Use the device tools (`device_list`, `device_open`); the local iPhone 18 Pro
-   simulator and the `Pixel_Tablet_X Code` emulator fit the 3D model and tablet frame. Install
+   simulator and the `Pixel_Tablet_XCode` emulator fit the 3D model and tablet frame. Install
    and pair with the `test-xcode-mobile` skill: `vp run mobile:install`, Metro from
    `apps/mobile` (`APP_VARIANT=development npx expo start --dev-client --scheme xcodeapp-dev
    --port <p> --localhost`), then its `pair-client.sh` with `--base-dir <out>/home`. Android

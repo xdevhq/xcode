@@ -19,7 +19,7 @@ describe("loadRepoEnv", () => {
     const repoRoot = makeTemporaryDirectory();
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env"),
-      "XCODEAPP_MOBILE_OTLP_TRACES_DATASET=dataset_root\nXcodeCODE_MOBILE_OTLP_TRACES_URL=https://root.example.test\n",
+      "XCODEAPP_MOBILE_OTLP_TRACES_DATASET=dataset_root\nXCODEAPP_MOBILE_OTLP_TRACES_URL=https://root.example.test\n",
     );
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env.local"),

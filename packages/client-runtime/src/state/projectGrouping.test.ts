@@ -395,7 +395,7 @@ describe("buildProjectGroups", () => {
     const root = makeProject("NewCo", "/work/NewCo");
     const lowercasedClone = makeProject("NewCo", "/remote/NewCo", {
       environmentId: EnvironmentId.make("remote"),
-      repositoryIdentity: { ...repositoryIdentity, name: "XCODEAPP", displayName: "X Code" },
+      repositoryIdentity: { ...repositoryIdentity, name: "XCODE", displayName: "X Code" },
     });
 
     const groups = buildProjectGroups({
@@ -420,7 +420,7 @@ describe("buildProjectGroups", () => {
           repositoryIdentity: {
             ...repositoryIdentity,
             rootPath: "/remote/xcode",
-            name: "XCODEAPP",
+            name: "XCODE",
             displayName: "X Code",
           },
         }),

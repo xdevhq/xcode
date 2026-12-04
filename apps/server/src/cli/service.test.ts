@@ -119,8 +119,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("service commands
     {
       label: "a quoted multiline value",
       installed: false,
-      env: 'CUSTOM="first\nXcodeCODE_LAN=example\nlast"\n',
-      expected: 'CUSTOM="first\nXcodeCODE_LAN=example\nlast"\nXcodeCODE_LAN=false\n',
+      env: 'CUSTOM="first\nXCODEAPP_LAN=example\nlast"\n',
+      expected: 'CUSTOM="first\nXCODEAPP_LAN=example\nlast"\nXCODEAPP_LAN=false\n',
     },
   ])("install keeps $label off the local network only when it is new", (input) =>
     Effect.gen(function* () {
