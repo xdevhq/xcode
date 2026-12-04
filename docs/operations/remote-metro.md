@@ -7,15 +7,15 @@
 
 Metro, the mobile app's JavaScript bundler, peaks above 5 GB while bundling. On a machine
 already busy with other work, that pressure can make `systemd-oomd` kill unrelated services,
-including the T3 server itself. This setup runs Metro, and optionally a T3 backend with test
+including the X Code server itself. This setup runs Metro, and optionally an X Code backend with test
 data, on a DigitalOcean droplet. You keep editing here; devices run here (Android) or on an SSH
 device host such as a Mac (iOS).
 
 ```
 droplet: Metro :8081, backend :13773 (localhost only)
-   ▲ ssh -L (t3-metro-tunnel)
+   ▲ ssh -L (xcode-metro-tunnel)
 this machine :8081, :13773 ──adb reverse──▶ Android emulator
-   │ ssh -R (t3-metro-tunnel-<host>)
+   │ ssh -R (xcode-metro-tunnel-<host>)
    ▼
 Mac :8081, :13773 ──▶ iOS Simulator
 ```
@@ -38,7 +38,7 @@ From the repository root:
 
 ```bash
 export REMOTE_METRO_BACKEND_HOME=.xcode/sidebar-preview  # optional: test data for a droplet backend
-export REMOTE_METRO_MIRRORS="macbook-pro:Projects/t3code"  # optional: Mac checkout for iOS builds
+export REMOTE_METRO_MIRRORS="macbook-pro:Projects/xcode"  # optional: Mac checkout for iOS builds
 export REMOTE_METRO_DEVICE_HOSTS=macbook-pro          # optional: Mac whose simulator needs the ports
 
 scripts/remote-metro.sh up       # create the droplet (if needed), sync, install deps, copy data
@@ -48,7 +48,7 @@ scripts/remote-metro.sh watch    # optional, in another terminal: push local edi
 ```
 
 `REMOTE_METRO_BACKEND_HOME` must be a disposable X Code home, such as a worktree's `.xcode/<name>`,
-never `~/.xcode`, `~/.t3`, or other live state. Stop any local server using it before `up` copies it.
+never `~/.xcode`, `~/.xcode`, or other live state. Stop any local server using it before `up` copies it.
 
 Then open the dev client against the forwarded Metro, on the emulator or the simulator:
 
@@ -60,14 +60,14 @@ Pair it with the backend at `http://localhost:13773`. For the droplet backend, c
 pairing credential on the droplet:
 
 ```bash
-ssh root@<droplet-ip> 'cd /opt/t3code && T3CODE_PORT=13773 node apps/server/src/bin.ts auth pairing \
-  create --base-dir /opt/t3-home --base-url http://localhost:13773 --ttl 15m --label mobile'
+ssh root@<droplet-ip> 'cd /opt/xcode && XCODEAPP_PORT=13773 node apps/server/src/bin.ts auth pairing \
+  create --base-dir /opt/xcode-home --base-url http://localhost:13773 --ttl 15m --label mobile'
 ```
 
 Open the printed pair URL through the app's `xcodeapp-dev://connections/new?pairingUrl=…&autoConnect=1`
-route, as the `test-t3-mobile` skill's `pair-client.sh` does for a local backend.
+route, as the `test-xcode-mobile` skill's `pair-client.sh` does for a local backend.
 
-`start` runs Metro and the backend as the `t3-metro` and `t3-backend` systemd units on the
+`start` runs Metro and the backend as the `xcode-metro` and `xcode-backend` systemd units on the
 droplet, and each tunnel as a user unit here, so closing a terminal or interrupting an agent
 does not stop them. Tunnels reconnect on their own. `scripts/remote-metro.sh stop` stops them
 all.
@@ -87,10 +87,10 @@ iOS dev clients build only on macOS, so the Mac keeps a checkout for native buil
 stays on the droplet.
 
 1. Add the Mac as an SSH device host in Settings → Devices. If **Test connection** fails while
-   `ssh <host>` works in your shell, check the T3 server's journal for
+   `ssh <host>` works in your shell, check the X Code server's journal for
    `Bad owner or permissions on /etc/ssh/ssh_config.d/…`. A user service with `PrivateTmp=true`
    runs in a user namespace where root-owned SSH config looks untrusted; set `PrivateTmp=no` in
-   a drop-in for the T3 service and restart it.
+   a drop-in for the X Code service and restart it.
 2. Give the Mac Node at the repo's `engines.node` version, pnpm at the `packageManager`
    version, and CocoaPods (`brew install cocoapods`). Building needs `LANG=en_US.UTF-8` and the
    checkout's `node_modules/.bin` on `PATH`, since the build calls `vp`.
@@ -101,7 +101,7 @@ stays on the droplet.
    ```
 4. Install what the build needs, then build and install the dev client on a booted simulator:
    ```bash
-   pnpm install --frozen-lockfile --ignore-scripts --filter '@t3tools/mobile...' --filter '@t3tools/scripts...'
+   pnpm install --frozen-lockfile --ignore-scripts --filter '@xcode/mobile...' --filter '@xcode/scripts...'
    (cd apps/mobile && pnpm rebuild react-native-enriched-markdown)  # its iOS math assets
    node scripts/mobile-native-client.ts ensure ios <simulator-udid>
    ```
@@ -115,7 +115,7 @@ The Device panel lists only simulators that are booted or used before. Boot one 
 
 ```bash
 scripts/remote-metro.sh down     # stops services and tunnels, deletes the droplet; billing stops
-scripts/remote-metro.sh status   # confirms nothing named t3-metro is left
+scripts/remote-metro.sh status   # confirms nothing named xcode-metro is left
 ```
 
 The droplet bills hourly while it exists, stopped or not. Delete it when you are done.
@@ -124,7 +124,7 @@ The droplet bills hourly while it exists, stopped or not. Delete it when you are
 
 | Setting       | Default                                           | Override                    |
 | ------------- | ------------------------------------------------- | --------------------------- |
-| Name          | `t3-metro`                                        | `REMOTE_METRO_NAME`         |
+| Name          | `xcode-metro`                                     | `REMOTE_METRO_NAME`         |
 | Size          | `s-2vcpu-4gb` (4 GB RAM, 2 vCPU, ~$0.036/hour)    | `REMOTE_METRO_SIZE`         |
 | Region        | `sfo2` (closest to Chicago that offers this size) | `REMOTE_METRO_REGION`       |
 | Emulator      | `emulator-5554`                                   | `ANDROID_SERIAL`            |

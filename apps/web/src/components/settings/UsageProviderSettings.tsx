@@ -1,6 +1,6 @@
-import { getProviderClient } from "@t3tools/client-runtime/provider-clients";
-import type { EnvironmentId, ServerProvider, UnifiedSettings } from "@t3tools/contracts";
-import { reportsOwnUsageLimits } from "@t3tools/shared/usageLimits";
+import { getProviderClient } from "@xcode/client-runtime/provider-clients";
+import type { EnvironmentId, ServerProvider, UnifiedSettings } from "@xcode/contracts";
+import { reportsOwnUsageLimits } from "@xcode/shared/usageLimits";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";

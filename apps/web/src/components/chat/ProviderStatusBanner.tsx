@@ -1,8 +1,4 @@
-import {
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { memo, useRef, useState, useSyncExternalStore } from "react";

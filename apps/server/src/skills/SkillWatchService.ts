@@ -152,7 +152,7 @@ export interface SkillWatchServiceService {
 export class SkillWatchService extends Context.Service<
   SkillWatchService,
   SkillWatchServiceService
->()("t3/skills/SkillWatchService") {}
+>()("xcode/skills/SkillWatchService") {}
 
 const eventTouches = (
   path: Path.Path,
@@ -406,7 +406,7 @@ const makeWith = Effect.fn("SkillWatchService.make")(function* (
         );
         const active = yield* makeWatch(
           canonicalRoot,
-          (event) => eventTouches(path, canonicalRoot, event.path, ".t3code"),
+          (event) => eventTouches(path, canonicalRoot, event.path, ".xcode"),
           index.refreshProject(canonicalRoot),
           (watchScope) => {
             return Effect.sync(() => {

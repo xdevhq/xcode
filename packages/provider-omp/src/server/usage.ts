@@ -37,7 +37,7 @@ import type {
   UsageRecord,
   ProviderUsageReader,
   TranscriptUsageFormat,
-} from "@t3tools/provider-core/server/usage";
+} from "@xcode/provider-core/server/usage";
 export interface OmpUsageRecord extends Omit<UsageRecord, "provider"> {
   readonly provider: "omp";
   readonly auxiliary: boolean;
@@ -132,7 +132,7 @@ export const ompUsageFormat = {
 } satisfies TranscriptUsageFormat<ScanState> & { initial: () => ScanState };
 
 import * as NodePath from "node:path";
-import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+import { tokenizeCliArgs } from "@xcode/shared/cliArgs";
 import { parseRuntimeArgs } from "./runtimeOptions.ts";
 export function resolveOmpUsageDirectory(input: {
   home: string;
@@ -174,7 +174,7 @@ export function ownedOmpSessionDirectory(stateDir: string, instanceId: string) {
   return NodePath.join(stateDir, "provider-omp", encodeURIComponent(instanceId));
 }
 
-import type { OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurnTokenUsage } from "@xcode/contracts";
 export function ompTokenUsage(
   state: unknown,
   stats: unknown,
@@ -202,8 +202,8 @@ export function ompTokenUsage(
 
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { ProviderHost } from "@xcode/provider-core/server/ProviderHost";
 import type { OmpSettings } from "../settings.ts";
 class OmpUsageDirectoryError extends Schema.TaggedError<OmpUsageDirectoryError>()(
   "OmpUsageDirectoryError",

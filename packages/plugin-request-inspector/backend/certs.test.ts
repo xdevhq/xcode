@@ -197,16 +197,16 @@ describe("combinedBundle", () => {
 describe("systemTrustCommands", () => {
   it("gives install and remove commands per OS with quoted paths", () => {
     const pem = "/home/o'k/ca.pem";
-    expect(systemTrustCommands(pem, "C:\\T3 Data\\ca.cer", CA_SHA1)).toEqual([
+    expect(systemTrustCommands(pem, "C:\\X Code Data\\ca.cer", CA_SHA1)).toEqual([
       {
         os: "linux",
         variant: "Debian / Ubuntu",
         install: [
-          `sudo cp '/home/o'\\''k/ca.pem' /usr/local/share/ca-certificates/t3-request-inspector.crt`,
+          `sudo cp '/home/o'\\''k/ca.pem' /usr/local/share/ca-certificates/xcode-request-inspector.crt`,
           "sudo update-ca-certificates",
         ],
         remove: [
-          "sudo rm -f /usr/local/share/ca-certificates/t3-request-inspector.crt",
+          "sudo rm -f /usr/local/share/ca-certificates/xcode-request-inspector.crt",
           "sudo update-ca-certificates --fresh",
         ],
       },
@@ -214,11 +214,11 @@ describe("systemTrustCommands", () => {
         os: "linux",
         variant: "Fedora / RHEL",
         install: [
-          `sudo cp '/home/o'\\''k/ca.pem' /etc/pki/ca-trust/source/anchors/t3-request-inspector.pem`,
+          `sudo cp '/home/o'\\''k/ca.pem' /etc/pki/ca-trust/source/anchors/xcode-request-inspector.pem`,
           "sudo update-ca-trust",
         ],
         remove: [
-          "sudo rm -f /etc/pki/ca-trust/source/anchors/t3-request-inspector.pem",
+          "sudo rm -f /etc/pki/ca-trust/source/anchors/xcode-request-inspector.pem",
           "sudo update-ca-trust",
         ],
       },
@@ -242,7 +242,7 @@ describe("systemTrustCommands", () => {
       {
         os: "win32",
         variant: "Windows (elevated prompt)",
-        install: [`certutil -addstore -f Root "C:\\T3 Data\\ca.cer"`],
+        install: [`certutil -addstore -f Root "C:\\X Code Data\\ca.cer"`],
         remove: [`certutil -delstore Root ${CA_SHA1}`],
       },
     ]);

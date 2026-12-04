@@ -1,4 +1,4 @@
-import { AssistantId, EnvironmentId } from "@t3tools/contracts";
+import { AssistantId, EnvironmentId } from "@xcode/contracts";
 import { createFileRoute, type SearchSchemaInput } from "@tanstack/react-router";
 
 import { AgentDetailPage } from "../components/assistants/AgentDetailPage";

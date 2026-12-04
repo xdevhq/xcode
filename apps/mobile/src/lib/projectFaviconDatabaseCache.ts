@@ -5,7 +5,7 @@ import {
   PROJECT_FAVICON_MAX_DATA_URL_LENGTH,
   PROJECT_FAVICON_THUMBNAIL_SIZE,
   type ProjectFaviconEntry,
-} from "@t3tools/client-runtime/project-favicon-cache";
+} from "@xcode/client-runtime/project-favicon-cache";
 import * as Effect from "effect/Effect";
 
 import {
@@ -47,7 +47,7 @@ export async function downscaleProjectFavicon(
       `data:${image.mimeType};base64,${Base64.encode(image.bytes)}`,
       { maxWidth: size, maxHeight: size },
     );
-    const cacheKey = `t3-favicon-thumbnail:${size}:${image.url}`;
+    const cacheKey = `xcode-favicon-thumbnail:${size}:${image.url}`;
     try {
       signal.throwIfAborted();
       if (decoded.width > size || decoded.height > size) {

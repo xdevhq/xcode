@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off globalTimers:off - This isolated Electron preload does not run inside an Effect runtime.
 import { ipcRenderer } from "electron";
-import { matchesKeybindingShortcut } from "@t3tools/shared/keybindingMatching";
+import { matchesKeybindingShortcut } from "@xcode/shared/keybindingMatching";
 import type {
   DesktopPreviewAnnotationTheme,
   DesktopPreviewAnnotationVoiceConfig,
@@ -15,7 +15,7 @@ import type {
   PreviewAnnotationStrokeTarget,
   PreviewAnnotationStyleChange,
   PreviewAnnotationSubmission,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import { createAnnotationIdSource } from "./AnnotationIds.ts";
 import { resolveAnnotationSubmission } from "./AnnotationKeyboard.ts";
@@ -50,11 +50,11 @@ import {
   START_PICK_CHANNEL,
   THUMB_PRESS_CHANNEL,
 } from "./GuestProtocol.ts";
-const OVERLAY_ATTRIBUTE = "data-t3code-annotation-ui";
-const INPUT_LAYER_ATTRIBUTE = "data-t3code-annotation-input";
+const OVERLAY_ATTRIBUTE = "data-xcode-annotation-ui";
+const INPUT_LAYER_ATTRIBUTE = "data-xcode-annotation-input";
 const Z_INDEX_OVERLAY = 2147483646;
-const PRIMARY = "var(--t3-primary)";
-const PRIMARY_FILL = "color-mix(in srgb, var(--t3-primary) 10%, transparent)";
+const PRIMARY = "var(--xcode-primary)";
+const PRIMARY_FILL = "color-mix(in srgb, var(--xcode-primary) 10%, transparent)";
 const MAX_MARQUEE_ELEMENTS = 20;
 const ELEMENT_CONTEXT_TIMEOUT_MS = 5_000;
 const CONTENT_LAYER_Z_INDEX = 1;
@@ -173,22 +173,22 @@ const applyAnnotationTheme = (
   if (!theme) return;
   host.style.colorScheme = theme.colorScheme;
   const variables = {
-    "--t3-radius": theme.radius,
-    "--t3-background": theme.background,
-    "--t3-foreground": theme.foreground,
-    "--t3-popover": theme.popover,
-    "--t3-popover-foreground": theme.popoverForeground,
-    "--t3-primary": theme.primary,
-    "--t3-primary-foreground": theme.primaryForeground,
-    "--t3-muted": theme.muted,
-    "--t3-muted-foreground": theme.mutedForeground,
-    "--t3-accent": theme.accent,
-    "--t3-accent-foreground": theme.accentForeground,
-    "--t3-border": theme.border,
-    "--t3-input": theme.input,
-    "--t3-ring": theme.ring,
-    "--t3-font-sans": theme.fontSans,
-    "--t3-font-mono": theme.fontMono,
+    "--xcode-radius": theme.radius,
+    "--xcode-background": theme.background,
+    "--xcode-foreground": theme.foreground,
+    "--xcode-popover": theme.popover,
+    "--xcode-popover-foreground": theme.popoverForeground,
+    "--xcode-primary": theme.primary,
+    "--xcode-primary-foreground": theme.primaryForeground,
+    "--xcode-muted": theme.muted,
+    "--xcode-muted-foreground": theme.mutedForeground,
+    "--xcode-accent": theme.accent,
+    "--xcode-accent-foreground": theme.accentForeground,
+    "--xcode-border": theme.border,
+    "--xcode-input": theme.input,
+    "--xcode-ring": theme.ring,
+    "--xcode-font-sans": theme.fontSans,
+    "--xcode-font-mono": theme.fontMono,
   };
   for (const [name, value] of Object.entries(variables)) {
     host.style.setProperty(name, value);
@@ -594,7 +594,7 @@ function startAnnotation(
   root.style.cssText = "pointer-events:none";
   const cursorSheet = new CSSStyleSheet();
   cursorSheet.replaceSync(
-    `[${OVERLAY_ATTRIBUTE}]::backdrop { display:none !important; } html[data-t3code-annotation-tool] body, html[data-t3code-annotation-tool] body * { cursor: crosshair !important; } [${OVERLAY_ATTRIBUTE}], [${OVERLAY_ATTRIBUTE}] * { cursor: default !important; } [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-inner-spin-button, [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-outer-spin-button { appearance:none; margin:0; }`,
+    `[${OVERLAY_ATTRIBUTE}]::backdrop { display:none !important; } html[data-xcode-annotation-tool] body, html[data-xcode-annotation-tool] body * { cursor: crosshair !important; } [${OVERLAY_ATTRIBUTE}], [${OVERLAY_ATTRIBUTE}] * { cursor: default !important; } [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-inner-spin-button, [${OVERLAY_ATTRIBUTE}] input[type=number]::-webkit-outer-spin-button { appearance:none; margin:0; }`,
   );
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, cursorSheet];
   shadowRoot.appendChild(root);
@@ -815,7 +815,7 @@ function startAnnotation(
     voiceStatus.setAttribute("aria-label", state.status ?? "Voice input");
     voiceStatus.setAttribute("aria-live", recording ? "off" : "polite");
     voiceStatusText.textContent = state.status;
-    voiceStatusText.style.color = state.phase === "error" ? "var(--t3-destructive)" : "";
+    voiceStatusText.style.color = state.phase === "error" ? "var(--xcode-destructive)" : "";
     voiceStatusText.hidden = recording;
     waveform.hidden = !recording;
     voiceElapsed.hidden = !recording;
@@ -961,7 +961,7 @@ function startAnnotation(
     }
     if (tool !== "select") hoverOutline.style.display = "none";
     if (tool !== "marquee") marqueeBox.style.display = "none";
-    document.documentElement.setAttribute("data-t3code-annotation-tool", tool);
+    document.documentElement.setAttribute("data-xcode-annotation-tool", tool);
   };
 
   const removeSelected = (target: SelectedElement): void => {
@@ -1589,7 +1589,7 @@ function startAnnotation(
           regions.push(region);
           const regionBox = createBox(
             PRIMARY,
-            "color-mix(in srgb, var(--t3-primary) 6%, transparent)",
+            "color-mix(in srgb, var(--xcode-primary) 6%, transparent)",
           );
           regionBox.setAttribute("data-region-id", region.id);
           positionBox(regionBox, rect);
@@ -1702,7 +1702,7 @@ function startAnnotation(
     ipcRenderer.off(ANNOTATION_CAPTURED_CHANNEL, onCaptured);
     ipcRenderer.off(ANNOTATION_VOICE_STATE_CHANNEL, onVoiceState);
     if (elapsedTimer !== null) clearInterval(elapsedTimer);
-    document.documentElement.removeAttribute("data-t3code-annotation-tool");
+    document.documentElement.removeAttribute("data-xcode-annotation-tool");
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
       (sheet) => sheet !== cursorSheet,
     );

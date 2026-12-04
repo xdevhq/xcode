@@ -2,7 +2,7 @@ import type {
   ProjectTeamRecordRead,
   ProjectWorkTaskContext,
   ProjectWorkTaskRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type WorkGateRecord = Extract<ProjectTeamRecordRead, { readonly kind: "gate" }>;
 export type WorkPlanRecord = Extract<ProjectTeamRecordRead, { readonly kind: "plan-revision" }>;

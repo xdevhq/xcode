@@ -6,7 +6,7 @@ import {
   ProjectMcpHeaderName,
   type ProjectMcpTransport,
   type ProjectMcpTransportDraft,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -112,7 +112,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-test-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-test-" }),
       ),
     ),
   );
@@ -150,7 +150,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(
         Effect.provide(
           ServerConfig.layerTest(process.cwd(), {
-            prefix: "t3-project-mcp-secret-store-scoped-owner-",
+            prefix: "xcode-project-mcp-secret-store-scoped-owner-",
           }),
         ),
       ),
@@ -208,7 +208,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-test-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-test-" }),
       ),
     ),
   );
@@ -243,7 +243,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-refs-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-refs-" }),
       ),
     ),
   );
@@ -291,7 +291,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
     }).pipe(
       Effect.provide(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3-project-mcp-secret-store-multiple-refs-",
+          prefix: "xcode-project-mcp-secret-store-multiple-refs-",
         }),
       ),
     ),
@@ -327,7 +327,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-test-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-test-" }),
       ),
     ),
   );
@@ -378,7 +378,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
         }).pipe(Effect.provide(makeSecretLayer(config)));
       }).pipe(
         Effect.provide(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-test-" }),
+          ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-test-" }),
         ),
       ),
   );
@@ -420,7 +420,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
     }).pipe(
       Effect.provide(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3-project-mcp-secret-foreign-override-",
+          prefix: "xcode-project-mcp-secret-foreign-override-",
         }),
       ),
     ),
@@ -504,7 +504,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-test-" }),
+        ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-secret-store-test-" }),
       ),
     ),
   );
@@ -553,7 +553,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(
         Effect.provide(
           ServerConfig.layerTest(process.cwd(), {
-            prefix: "t3-project-mcp-secret-store-oauth-lease-",
+            prefix: "xcode-project-mcp-secret-store-oauth-lease-",
           }),
         ),
       ),
@@ -594,7 +594,9 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(Effect.provide(makeSecretLayer(config)));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-oauth-two-" }),
+        ServerConfig.layerTest(process.cwd(), {
+          prefix: "xcode-project-mcp-secret-store-oauth-two-",
+        }),
       ),
     ),
   );
@@ -634,7 +636,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
     }).pipe(
       Effect.provide(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3-project-mcp-secret-store-oauth-revoke-",
+          prefix: "xcode-project-mcp-secret-store-oauth-revoke-",
         }),
       ),
     ),
@@ -724,7 +726,9 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       assert.isTrue(Option.isNone(afterRemovalCommit));
     }).pipe(
       Effect.provide(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-secret-store-restart-" }),
+        ServerConfig.layerTest(process.cwd(), {
+          prefix: "xcode-project-mcp-secret-store-restart-",
+        }),
       ),
     ),
   );
@@ -766,7 +770,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))("ProjectMcpSecretSto
       }).pipe(
         Effect.provide(
           ServerConfig.layerTest(process.cwd(), {
-            prefix: "t3-project-mcp-secret-rotation-recovery-",
+            prefix: "xcode-project-mcp-secret-rotation-recovery-",
           }),
         ),
       ),
@@ -809,7 +813,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layer))(
           }).pipe(Effect.provide(Layer.fresh(makeSecretLayer(config))));
         }).pipe(
           Effect.provide(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-shared-definition-owner-" }),
+            ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-shared-definition-owner-" }),
           ),
         ),
     );

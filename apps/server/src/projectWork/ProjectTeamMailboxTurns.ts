@@ -4,7 +4,7 @@ import {
   type ProjectTeamWriteIntent,
   type ProjectWorkAttribution,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { ProjectWorkPolicyError } from "./ProjectWorkPolicy.ts";
 

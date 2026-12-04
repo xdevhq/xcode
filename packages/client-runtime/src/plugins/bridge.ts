@@ -12,8 +12,8 @@ import {
   type PluginSubscriptionEvent,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { isHostApiCompatible } from "@t3tools/shared/pluginManifest";
+} from "@xcode/contracts";
+import { isHostApiCompatible } from "@xcode/shared/pluginManifest";
 import * as Base64 from "effect/encoding/Base64";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -22,7 +22,7 @@ import * as Schema from "effect/Schema";
 
 import { jsonBytes } from "../mcpApps/host.ts";
 
-/** The bridge version this client speaks, as `t3/initialize` and the host context report it. */
+/** The bridge version this client speaks, as `xcode/initialize` and the host context report it. */
 const PLUGIN_HOST_API_VERSION = `${PLUGIN_HOST_API.major}.${PLUGIN_HOST_API.minor}`;
 
 export interface PluginHostContext {
@@ -293,7 +293,7 @@ type ChatTargetSource = {
   }>;
 };
 
-/** Recent threads and projects of one environment matching `query`, as `t3/chat.targets.list` answers. */
+/** Recent threads and projects of one environment matching `query`, as `xcode/chat.targets.list` answers. */
 export function selectPluginChatTargets(
   source: ChatTargetSource,
   environmentId: string,
@@ -430,7 +430,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         if (disposed || subscriptions.get(subscriptionId)?.token !== entry.token) return;
         const message = {
           jsonrpc: "2.0",
-          method: "t3/backend.event",
+          method: "xcode/backend.event",
           params: { subscriptionId, event },
         };
         if (event.type === "closed") {
@@ -443,7 +443,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         }
         subscriptions.delete(subscriptionId);
         entry.dispose();
-        notify("t3/backend.event", {
+        notify("xcode/backend.event", {
           subscriptionId,
           event: { type: "closed", reason: "too-large" },
         });
@@ -458,7 +458,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
     else dispose();
   };
 
-  // Web also refuses panel clicks within seconds of input elsewhere in T3, so a retry must wait.
+  // Web also refuses panel clicks within seconds of input elsewhere in X Code, so a retry must wait.
   const requireActivation = (
     activated: boolean,
     action: "Attaching" | "Copying" | "Saving" | "Choosing a file",
@@ -479,7 +479,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
   };
 
   const handleRequest = (id: JsonRpcId, method: string, rawParams: unknown, activated: boolean) => {
-    if (method === "t3/initialize") {
+    if (method === "xcode/initialize") {
       const { apiVersion } = params(InitializeParams, rawParams, method);
       if (!isHostApiCompatible(apiVersion)) throw refusal("incompatible-host-api");
       const hostContext = currentHostContext();
@@ -495,22 +495,22 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
       return;
     }
     if (!initialized) {
-      throw bridgeFailure(NOT_INITIALIZED, "Call t3/initialize first.");
+      throw bridgeFailure(NOT_INITIALIZED, "Call xcode/initialize first.");
     }
     switch (method) {
-      case "t3/state.get":
+      case "xcode/state.get":
         answer(id, () => options.state.get());
         return;
-      case "t3/state.set": {
+      case "xcode/state.set": {
         const { value } = params(StateSetParams, rawParams, method);
         if (value === undefined) {
-          throw bridgeFailure(INVALID_PARAMS, "t3/state.set needs a value.");
+          throw bridgeFailure(INVALID_PARAMS, "xcode/state.set needs a value.");
         }
         if (jsonBytes(value) > PLUGIN_LIMITS.maxPayloadBytes) throw refusal("too-large");
         answer(id, () => options.state.set(value).then(() => ({})));
         return;
       }
-      case "t3/backend.call": {
+      case "xcode/backend.call": {
         const { operation, input } = params(BackendCallParams, rawParams, method);
         const { declared, backend } = requireBackend();
         if (!declared.operations.some((decl) => decl.name === operation)) {
@@ -519,7 +519,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         answer(id, () => backend.call(operation, input ?? {}, lifetime.signal));
         return;
       }
-      case "t3/backend.subscribe": {
+      case "xcode/backend.subscribe": {
         const { topic, params: subscriptionParams } = params(SubscribeParams, rawParams, method);
         const { declared } = requireBackend();
         if (!declared.topics.some((decl) => decl.name === topic)) {
@@ -530,7 +530,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         respond(id, { subscriptionId });
         return;
       }
-      case "t3/backend.unsubscribe": {
+      case "xcode/backend.unsubscribe": {
         const { subscriptionId } = params(UnsubscribeParams, rawParams, method);
         const entry = subscriptions.get(subscriptionId);
         subscriptions.delete(subscriptionId);
@@ -538,7 +538,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         respond(id, {});
         return;
       }
-      case "t3/surface.open": {
+      case "xcode/surface.open": {
         const { contributionId } = params(SurfaceOpenParams, rawParams, method);
         const known =
           manifest.ui?.panels.some((panel) => panel.id === contributionId) === true ||
@@ -549,7 +549,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         answer(id, () => options.openSurface(contributionId).then(() => ({})));
         return;
       }
-      case "t3/chat.attach": {
+      case "xcode/chat.attach": {
         const request = params(AttachParams, rawParams, method);
         const capability = request.kind === "text" ? "chat.attach" : "chat.reference";
         if (!manifest.capabilities.includes(capability)) throw refusal("capability-denied");
@@ -557,7 +557,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         answer(id, () => options.attach(request, activated).then((outcome) => ({ outcome })));
         return;
       }
-      case "t3/file.save.begin": {
+      case "xcode/file.save.begin": {
         const { name, mimeType, size } = params(FileSaveBeginParams, rawParams, method);
         if (!manifest.capabilities.includes("file.save")) throw refusal("capability-denied");
         requireActivation(activated, "Saving");
@@ -568,7 +568,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         respond(id, { saveId });
         return;
       }
-      case "t3/file.save.append": {
+      case "xcode/file.save.append": {
         const { saveId, base64 } = params(FileSaveAppendParams, rawParams, method);
         const current = openSave(saveId);
         const decoded = Base64.decode(base64);
@@ -592,7 +592,7 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         respond(id, {});
         return;
       }
-      case "t3/file.save.commit": {
+      case "xcode/file.save.commit": {
         const { saveId } = params(FileSaveIdParams, rawParams, method);
         const current = openSave(saveId);
         save = null;
@@ -606,13 +606,13 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         answer(id, () => options.saveFile(file).then((outcome) => ({ outcome })));
         return;
       }
-      case "t3/file.save.abort": {
+      case "xcode/file.save.abort": {
         const { saveId } = params(FileSaveIdParams, rawParams, method);
         if (save?.saveId === saveId) save = null;
         respond(id, {});
         return;
       }
-      case "t3/clipboard.write": {
+      case "xcode/clipboard.write": {
         const { text } = params(ClipboardWriteParams, rawParams, method);
         if (!manifest.capabilities.includes("clipboard.write")) throw refusal("capability-denied");
         requireActivation(activated, "Copying");
@@ -622,13 +622,13 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
         answer(id, () => options.writeClipboard(text).then(() => ({})));
         return;
       }
-      case "t3/file.pick": {
+      case "xcode/file.pick": {
         if (!manifest.capabilities.includes("file.pick")) throw refusal("capability-denied");
         requireActivation(activated, "Choosing a file");
         answer(id, () => options.pickFile().then((path) => ({ path })));
         return;
       }
-      case "t3/chat.targets.list": {
+      case "xcode/chat.targets.list": {
         const { query } = params(PluginChatTargetsListParams, rawParams, method);
         if (
           !manifest.capabilities.includes("chat.attach") &&
@@ -678,16 +678,16 @@ export function makePluginBridge(options: PluginBridgeOptions): PluginBridge {
       const serialized = JSON.stringify(hostContext);
       if (serialized === sentContext) return;
       sentContext = serialized;
-      notify("t3/hostContext.changed", { hostContext });
+      notify("xcode/hostContext.changed", { hostContext });
     },
     hostReconnected: () => {
       for (const [subscriptionId, entry] of subscriptions) {
-        notify("t3/backend.event", { subscriptionId, event: { type: "resync" } });
+        notify("xcode/backend.event", { subscriptionId, event: { type: "resync" } });
         entry.dispose();
         try {
           subscribe(subscriptionId, entry.topic, entry.params);
         } catch {
-          notify("t3/backend.event", {
+          notify("xcode/backend.event", {
             subscriptionId,
             event: { type: "closed", reason: "worker-failed" },
           });

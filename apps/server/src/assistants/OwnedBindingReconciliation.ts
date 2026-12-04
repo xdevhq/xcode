@@ -1,4 +1,4 @@
-import { ProjectTeamRunBinding } from "@t3tools/contracts";
+import { ProjectTeamRunBinding } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,7 +24,7 @@ export const reconcileWorkBindings = Effect.fn("OwnedBindingReconciliation.recon
         record_id: string;
         project_id: string;
         payload_json: string;
-      }>`SELECT record_id,project_id,payload_json FROM t3_workflow_v2_team_records WHERE kind='run-binding' AND (project_id>${afterProject} OR (project_id=${afterProject} AND record_id>${after})) AND json_extract(payload_json,'$.status') IN ('reserved','running','stopping') ORDER BY project_id,record_id LIMIT 128`;
+      }>`SELECT record_id,project_id,payload_json FROM xcode_workflow_v2_team_records WHERE kind='run-binding' AND (project_id>${afterProject} OR (project_id=${afterProject} AND record_id>${after})) AND json_extract(payload_json,'$.status') IN ('reserved','running','stopping') ORDER BY project_id,record_id LIMIT 128`;
       if (rows.length === 0) break;
       for (const row of rows) {
         const captured = yield* decode(row.payload_json);
@@ -89,7 +89,7 @@ export const reconcileWorkBindings = Effect.fn("OwnedBindingReconciliation.recon
         const events = yield* sql<{
           sequence: number;
           payload_json: string;
-        }>`SELECT sequence,payload_json FROM t3_workflow_v2_work_events WHERE project_id=${row.project_id} AND command_id=${`admission:${commandId}`} ORDER BY sequence`;
+        }>`SELECT sequence,payload_json FROM xcode_workflow_v2_work_events WHERE project_id=${row.project_id} AND command_id=${`admission:${commandId}`} ORDER BY sequence`;
         const published = yield* Effect.forEach(events, (event) =>
           Effect.gen(function* () {
             return {

@@ -6,7 +6,7 @@ import {
   type ProjectMcpCredentialRef,
   type ProjectMcpTransport,
   type ProjectMcpTransportDraft,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -286,7 +286,7 @@ export interface ProjectMcpSecretStoreShape {
 export class ProjectMcpSecretStore extends Context.Service<
   ProjectMcpSecretStore,
   ProjectMcpSecretStoreShape
->()("t3/mcp/ProjectMcpSecretStore") {}
+>()("xcode/mcp/ProjectMcpSecretStore") {}
 
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;

@@ -21,8 +21,8 @@ import {
   type PluginSubscribeInput,
   type PluginSubscriptionEvent,
   type PluginUpdateInput,
-} from "@t3tools/contracts";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+} from "@xcode/contracts";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -141,7 +141,7 @@ export class PluginService extends Context.Service<
     /** Enabled plugins with a backend. */
     readonly agentCatalog: Effect.Effect<ReadonlyArray<PluginAgentCatalogEntry>>;
   }
->()("t3/plugins/PluginService") {}
+>()("xcode/plugins/PluginService") {}
 
 const make = Effect.gen(function* () {
   const store = yield* PluginPackageStore.PluginPackageStore;

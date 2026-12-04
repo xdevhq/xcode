@@ -4,7 +4,7 @@ import { type ExportEntry, type ExportFormat, exportRequests } from "./exportFor
 import { base64ToBytes, type BodyInput, type HttpRequestInput } from "./httpText.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-const creator = { name: "T3 Request Inspector", version: "0.2.0" };
+const creator = { name: "X Code Request Inspector", version: "0.2.0" };
 
 const request = (overrides: Partial<HttpRequestInput> = {}): HttpRequestInput => ({
   method: "GET",

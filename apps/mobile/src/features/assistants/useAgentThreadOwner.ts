@@ -1,5 +1,5 @@
-import { assistantThreadOwnerState } from "@t3tools/client-runtime/state/assistants";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { assistantThreadOwnerState } from "@xcode/client-runtime/state/assistants";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 
 import { assistantsEnvironment } from "../../state/assistants";
 import { useEnvironmentQuery } from "../../state/query";

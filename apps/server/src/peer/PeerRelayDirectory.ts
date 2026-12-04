@@ -1,4 +1,4 @@
-import { SelfHostedRelayDirectoryDiscovery } from "@t3tools/contracts/selfHostedRelayDirectory";
+import { SelfHostedRelayDirectoryDiscovery } from "@xcode/contracts/selfHostedRelayDirectory";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
@@ -110,7 +110,7 @@ export const lookup = Effect.fn("PeerRelayDirectory.lookup")(
       return yield* new PeerRelayDirectoryError({ reason: "invalid-selector" });
 
     const invalidConfig = () => new PeerRelayDirectoryError({ reason: "invalid-config" });
-    const input = yield* Config.String("T3CODE_PEER_RELAY_DIRECTORY").pipe(
+    const input = yield* Config.String("XCODEAPP_PEER_RELAY_DIRECTORY").pipe(
       Config.option,
       Effect.mapError(invalidConfig),
     );
@@ -161,6 +161,6 @@ export class PeerRelayDirectory extends Context.Service<
   {
     readonly lookup: typeof lookup;
   }
->()("t3/peer/PeerRelayDirectory") {}
+>()("xcode/peer/PeerRelayDirectory") {}
 
 export const layer = Layer.succeed(PeerRelayDirectory, { lookup });

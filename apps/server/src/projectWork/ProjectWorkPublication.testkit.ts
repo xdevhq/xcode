@@ -1,4 +1,4 @@
-import { ProjectId, ProjectWorkTaskId, ProjectWorkRpcError } from "@t3tools/contracts";
+import { ProjectId, ProjectWorkTaskId, ProjectWorkRpcError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Authorization from "./ProjectTeamAuthorization.ts";
@@ -108,7 +108,7 @@ export const input: Authority.PublicationInput = {
 };
 export const outcome = (
   operation: Journal.DeliveryOperation,
-): import("@t3tools/contracts").ProjectWorkPublicationOutcome => ({
+): import("@xcode/contracts").ProjectWorkPublicationOutcome => ({
   version: 1,
   operationId: operation.operationId,
   requestHash: Journal.publicationHash(operation.decision.request),

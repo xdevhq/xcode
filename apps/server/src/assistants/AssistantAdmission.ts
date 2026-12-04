@@ -1,7 +1,7 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Exact routine prompts bind their retained fire receipt.
 import * as NodeCrypto from "node:crypto";
 import { AssistantRoutineRepository } from "./AssistantRoutineRepository.ts";
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { modelSelectionsEqual } from "@xcode/shared/model";
 import { makeAssistantRepositoryValidator } from "../project/ManagedProjectFolders.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 import {
@@ -12,7 +12,7 @@ import {
   RunId,
   ThreadId,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -65,7 +65,7 @@ const make = Effect.gen(function* () {
   ) {
     const retainedOwners = yield* sql<{
       payload_json: string;
-    }>`SELECT DISTINCT a.payload_json FROM t3_workflow_v2_assistants a JOIN t3_workflow_v2_assistant_admissions r ON r.assistant_id=a.assistant_id WHERE r.thread_id=${threadId} LIMIT 2`;
+    }>`SELECT DISTINCT a.payload_json FROM xcode_workflow_v2_assistants a JOIN xcode_workflow_v2_assistant_admissions r ON r.assistant_id=a.assistant_id WHERE r.thread_id=${threadId} LIMIT 2`;
     if (retainedOwners.length > 1)
       return yield* new Admission.RunAdmissionError({
         operation: "ownerOf",
@@ -279,7 +279,7 @@ const make = Effect.gen(function* () {
     const row = (yield* sql<{
       configuration_revision: number;
       configuration_json: string;
-    }>`SELECT configuration_revision,configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${run.id}`)[0];
+    }>`SELECT configuration_revision,configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${run.id}`)[0];
     if (row === undefined) return denied("Assistant run has no retained configuration.");
     const captured = yield* decode(row.configuration_json);
     const inFlight = run.status === "running" || run.status === "waiting";
@@ -299,8 +299,8 @@ const make = Effect.gen(function* () {
     }
     if (!inFlight && input.operation !== "completion" && Option.isSome(routines)) {
       const messages = yield* sql<{
-        message_id: import("@t3tools/contracts").MessageId;
-      }>`SELECT message_id FROM orchestration_v2_projection_messages WHERE thread_id=${input.threadId} AND run_id=${run.id} AND (json_extract(payload_json,'$.scheduledTaskId') IS NOT NULL OR EXISTS(SELECT 1 FROM t3_workflow_v2_assistant_routine_fires f WHERE f.message_id=orchestration_v2_projection_messages.message_id))`;
+        message_id: import("@xcode/contracts").MessageId;
+      }>`SELECT message_id FROM orchestration_v2_projection_messages WHERE thread_id=${input.threadId} AND run_id=${run.id} AND (json_extract(payload_json,'$.scheduledTaskId') IS NOT NULL OR EXISTS(SELECT 1 FROM xcode_workflow_v2_assistant_routine_fires f WHERE f.message_id=orchestration_v2_projection_messages.message_id))`;
       for (const message of messages)
         yield* routines.value.assertQueued({
           threadId: input.threadId,
@@ -344,7 +344,7 @@ const make = Effect.gen(function* () {
     );
   });
   const guardEvents = Effect.fn("AssistantAdmission.guardEvents")(function* (input: {
-    commandId: import("@t3tools/contracts").CommandId;
+    commandId: import("@xcode/contracts").CommandId;
     commandType: string;
     events: ReadonlyArray<OrchestrationV2DomainEvent>;
   }) {
@@ -383,7 +383,7 @@ const make = Effect.gen(function* () {
         }
         const latest = (yield* sql<{
           configuration_json: string;
-        }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${event.threadId} AND run_id=${event.payload.runId ?? ""} LIMIT 1`)[0];
+        }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${event.threadId} AND run_id=${event.payload.runId ?? ""} LIMIT 1`)[0];
         const allowed =
           latest === undefined ? [] : (yield* decode(latest.configuration_json)).snapshot.skillIds;
         const selected = [...event.payload.text.matchAll(/(?:^|\s)\$([a-zA-Z0-9_-]+)/g)].map(
@@ -552,8 +552,8 @@ const make = Effect.gen(function* () {
             Option.isSome(routines)
           ) {
             const messages = yield* sql<{
-              message_id: import("@t3tools/contracts").MessageId;
-            }>`SELECT message_id FROM orchestration_v2_projection_messages WHERE thread_id=${input.threadId} AND run_id=${existingRun.id} AND (json_extract(payload_json,'$.scheduledTaskId') IS NOT NULL OR EXISTS(SELECT 1 FROM t3_workflow_v2_assistant_routine_fires f WHERE f.message_id=orchestration_v2_projection_messages.message_id))`;
+              message_id: import("@xcode/contracts").MessageId;
+            }>`SELECT message_id FROM orchestration_v2_projection_messages WHERE thread_id=${input.threadId} AND run_id=${existingRun.id} AND (json_extract(payload_json,'$.scheduledTaskId') IS NOT NULL OR EXISTS(SELECT 1 FROM xcode_workflow_v2_assistant_routine_fires f WHERE f.message_id=orchestration_v2_projection_messages.message_id))`;
             for (const message of messages)
               yield* routines.value.assertQueued({
                 runId: existingRun.id,
@@ -587,7 +587,7 @@ const make = Effect.gen(function* () {
           const prior = (yield* sql<{
             configuration_json: string;
             configuration_revision: number;
-          }>`SELECT configuration_json,configuration_revision FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${input.runId}`)[0];
+          }>`SELECT configuration_json,configuration_revision FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${input.runId}`)[0];
           if (prior !== undefined) {
             if (
               prior.configuration_revision !== record.detail.configuration.revision &&
@@ -601,7 +601,7 @@ const make = Effect.gen(function* () {
               input.runAttemptId !== undefined &&
               captured.runAttemptId !== input.runAttemptId
             )
-              yield* sql`UPDATE t3_workflow_v2_assistant_admissions SET configuration_json=${yield* encode({ ...captured, runAttemptId: input.runAttemptId })} WHERE thread_id=${input.threadId} AND run_id=${input.runId}`;
+              yield* sql`UPDATE xcode_workflow_v2_assistant_admissions SET configuration_json=${yield* encode({ ...captured, runAttemptId: input.runAttemptId })} WHERE thread_id=${input.threadId} AND run_id=${input.runId}`;
             else if (
               input.runAttemptId !== undefined &&
               captured.runAttemptId !== input.runAttemptId
@@ -626,7 +626,7 @@ const make = Effect.gen(function* () {
             configurationHash: assistantConfigurationHash(record),
             runAttemptId: input.runAttemptId ?? null,
           };
-          yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${input.threadId},${input.runId},${record.detail.summary.assistantId},${record.detail.configuration.revision},${yield* encode(captured)},${input.now})`;
+          yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${input.threadId},${input.runId},${record.detail.summary.assistantId},${record.detail.configuration.revision},${yield* encode(captured)},${input.now})`;
           return admitted(
             { ...record, detail: { ...record.detail, configuration: captured.configuration } },
             input,

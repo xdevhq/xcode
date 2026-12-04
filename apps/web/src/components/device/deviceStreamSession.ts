@@ -1,13 +1,13 @@
-import { createCanvasFrameSink } from "@t3tools/client-runtime/device/frame";
-import type { DuoControlState } from "@t3tools/client-runtime/device/duo-control";
+import { createCanvasFrameSink } from "@xcode/client-runtime/device/frame";
+import type { DuoControlState } from "@xcode/client-runtime/device/duo-control";
 import {
   createDeviceStreamClient,
   type DeviceScreenSize,
   type DeviceStreamClient,
   type DeviceStreamStatus,
-} from "@t3tools/client-runtime/device/stream";
-import type { DeviceHubAccess } from "@t3tools/client-runtime/state/deviceHubAccess";
-import type { DevicePlatform, EnvironmentId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/device/stream";
+import type { DeviceHubAccess } from "@xcode/client-runtime/state/deviceHubAccess";
+import type { DevicePlatform, EnvironmentId } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 
 import { assertHostedStreamTarget } from "~/connection/hostedRelayAdmission";

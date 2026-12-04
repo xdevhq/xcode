@@ -22,7 +22,7 @@ import {
   type ProjectMcpCredentialDraft,
   type ProjectMcpTransport,
   type ProjectMcpTransportDraft,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -593,5 +593,5 @@ const make = Effect.gen(function* () {
 export class McpCatalogClientService extends Context.Service<
   McpCatalogClientService,
   Effect.Success<typeof make>
->()("t3/mcp/McpCatalogClientService") {}
+>()("xcode/mcp/McpCatalogClientService") {}
 export const layer = Layer.effect(McpCatalogClientService, make);

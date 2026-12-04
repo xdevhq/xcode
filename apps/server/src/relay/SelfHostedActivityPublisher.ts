@@ -2,16 +2,16 @@
 import * as NodeCrypto from "node:crypto";
 import type * as NodeHttp from "node:http";
 import * as NodeHttps from "node:https";
-import type { EnvironmentId, ExternalNotificationEvent, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
-import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@t3tools/contracts/selfHostedRelayForwarding";
+import type { EnvironmentId, ExternalNotificationEvent, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
+import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@xcode/contracts/selfHostedRelayForwarding";
 import {
   SELF_HOSTED_RELAY_ACTIVITY_MAX_THREADS,
   SELF_HOSTED_RELAY_ACTIVITY_RENEW_MS,
   SelfHostedRelayActivityPublisherFrame,
   SelfHostedRelayActivityPublisherReply,
   SelfHostedRelayActivitySnapshotFrame,
-} from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelayActivity";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -51,7 +51,7 @@ export interface SelfHostedActivityFeedShape {
 
 /** Present only when the self-hosted relay connector is configured. */
 export class SelfHostedActivityFeed extends Context.Reference<SelfHostedActivityFeedShape | null>(
-  "t3/relay/SelfHostedActivityFeed",
+  "xcode/relay/SelfHostedActivityFeed",
   { defaultValue: () => null },
 ) {}
 

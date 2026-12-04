@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -73,7 +73,7 @@ const encodeStageRecord = Schema.encodeSync(Schema.fromJsonString(StageRecord));
 const receiptPayload = (request: Omit<RelayMoveRequest, "version">) =>
   Buffer.from(
     [
-      "t3-relay-move-receipt-1",
+      "xcode-relay-move-receipt-1",
       request.relayId,
       request.nonce,
       request.archiveDigest,
@@ -112,7 +112,7 @@ const stageRecordPath = (home: string) => NodePath.join(home, "move-stage.json")
  * before the freeze; a failure after it leaves the relay frozen until `move abort`.
  */
 export const beginMove = Effect.fn("RelayMove.begin")(function* (input: {
-  /** Defaults to `<home>/move/<nonce>.t3relay`. */
+  /** Defaults to `<home>/move/<nonce>.xcoderelay`. */
   readonly out?: string;
   readonly passphrase: string;
   readonly forwardingConfigPath?: string;
@@ -142,7 +142,7 @@ export const beginMove = Effect.fn("RelayMove.begin")(function* (input: {
     passphrase: input.passphrase,
     operatorFiles,
     ...(input.logN === undefined ? {} : { logN: input.logN }),
-    out: input.out ?? NodePath.join(moveDirectory(store.homeDirectory), `${nonce}.t3relay`),
+    out: input.out ?? NodePath.join(moveDirectory(store.homeDirectory), `${nonce}.xcoderelay`),
     kind: "move",
     move: { nonce, publicKey: publicKeyText(publicKey) },
   });

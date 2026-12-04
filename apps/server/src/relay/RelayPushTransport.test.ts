@@ -10,10 +10,10 @@ import type * as NodeStream from "node:stream";
 
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import { expect, it } from "@effect/vitest";
-import type { RelayPushRequest } from "@t3tools/relay-core/RelayPush";
-import * as RelayPushApns from "@t3tools/relay-core/RelayPushApns";
-import * as RelayPushFcm from "@t3tools/relay-core/RelayPushFcm";
-import { fcmMessageBody, jsonBytes } from "@t3tools/relay-core/RelayPushPayloads";
+import type { RelayPushRequest } from "@xcode/relay-core/RelayPush";
+import * as RelayPushApns from "@xcode/relay-core/RelayPushApns";
+import * as RelayPushFcm from "@xcode/relay-core/RelayPushFcm";
+import { fcmMessageBody, jsonBytes } from "@xcode/relay-core/RelayPushPayloads";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -127,7 +127,7 @@ const apnsRequest = (
   ({
     provider: "apns",
     token,
-    topic: "com.t3tools.test",
+    topic: "com.northwind.test",
     pushType: "alert",
     priority: 10,
     body: jsonBytes({ aps: { alert: { title: "Thread", body: "Input: Project" } } }),
@@ -153,7 +153,7 @@ it.live("sends APNs alert and Live Activity requests over TLS HTTP/2", () =>
     expect(
       yield* apns.send(
         apnsRequest("activity-token", {
-          topic: "com.t3tools.test.push-type.liveactivity",
+          topic: "com.northwind.test.push-type.liveactivity",
           pushType: "liveactivity",
           priority: 5,
           expiration: 600,
@@ -176,7 +176,7 @@ it.live("sends APNs alert and Live Activity requests over TLS HTTP/2", () =>
         authorization,
         "apns-priority": "5",
         "apns-push-type": "liveactivity",
-        "apns-topic": "com.t3tools.test.push-type.liveactivity",
+        "apns-topic": "com.northwind.test.push-type.liveactivity",
         "apns-expiration": "600",
         "content-type": "application/json",
       },
@@ -189,7 +189,7 @@ it.live("sends APNs alert and Live Activity requests over TLS HTTP/2", () =>
         authorization: activity!.headers.authorization,
         "apns-priority": "10",
         "apns-push-type": "alert",
-        "apns-topic": "com.t3tools.test",
+        "apns-topic": "com.northwind.test",
       },
     });
     expect(alert!.headers["apns-expiration"]).toBeUndefined();
@@ -280,8 +280,8 @@ it.live("sends a data-only Android message through the FCM provider seam", () =>
     const { privateKey } = NodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
     const message = fcmMessageBody({
       token: "device-token",
-      appId: "com.t3tools.t3code.dev",
-      data: { t3_kind: "agent_activity", active: "true", environmentId: "env" },
+      appId: "com.northwind.xcode.dev",
+      data: { xcode_kind: "agent_activity", active: "true", environmentId: "env" },
       alert: false,
     });
 
@@ -293,7 +293,7 @@ it.live("sends a data-only Android message through the FCM provider seam", () =>
       });
       return yield* fcm.send({
         provider: "fcm",
-        appId: "com.t3tools.t3code.dev",
+        appId: "com.northwind.xcode.dev",
         token: "device-token",
         body: jsonBytes(message),
       });
@@ -314,12 +314,12 @@ it.live("sends a data-only Android message through the FCM provider seam", () =>
     expect(JSON.parse(sent!.body)).toEqual({
       message: {
         token: "device-token",
-        data: { t3_kind: "agent_activity", active: "true", environmentId: "env" },
+        data: { xcode_kind: "agent_activity", active: "true", environmentId: "env" },
         android: {
           priority: "HIGH",
           ttl: "300s",
-          collapse_key: "t3-agent-activity",
-          restricted_package_name: "com.t3tools.t3code.dev",
+          collapse_key: "xcode-agent-activity",
+          restricted_package_name: "com.northwind.xcode.dev",
         },
       },
     });

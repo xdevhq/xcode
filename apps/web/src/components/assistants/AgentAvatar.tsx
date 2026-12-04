@@ -1,5 +1,5 @@
-import { AGENT_AVATAR_MOODS, AGENT_AVATAR_TONES } from "@t3tools/client-runtime/project-work";
-import type { ProjectTeamAvatar } from "@t3tools/contracts";
+import { AGENT_AVATAR_MOODS, AGENT_AVATAR_TONES } from "@xcode/client-runtime/project-work";
+import type { ProjectTeamAvatar } from "@xcode/contracts";
 
 import { deriveProjectIdentity } from "../../projectIdentity";
 import { WorkMemberAvatar } from "../work/WorkMemberAvatar";

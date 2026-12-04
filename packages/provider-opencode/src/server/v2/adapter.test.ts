@@ -13,11 +13,11 @@ import {
   RunId,
   ThreadId,
   type OrchestrationV2InstructionSnapshot,
-} from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
+} from "@xcode/contracts";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -753,8 +753,8 @@ it.effect.each(["connected", "failed", "rejected", "external", "replaced"] as co
         providerSessionId: "mcp-catalog",
         providerInstanceId: ProviderInstanceId.make("opencode-test"),
         nativeRuntimeId: "native-runtime-catalog",
-        endpoint: "http://t3.test/mcp",
-        catalogEndpoint: "http://t3.test/mcp/catalog/mcp-catalog",
+        endpoint: "http://xcode.test/mcp",
+        catalogEndpoint: "http://xcode.test/mcp/catalog/mcp-catalog",
         authorizationHeader: "Bearer test-catalog-only",
         browserToolsAvailable: false,
       };
@@ -822,8 +822,8 @@ it.effect.each(["confirmed", "status-failed", "put-uncertain", "new-thread"] as 
         providerInstanceId: ProviderInstanceId.make("opencode-test"),
         nativeRuntimeId: "native-runtime-catalog",
         catalogRevision: 1,
-        endpoint: "http://t3.test/mcp",
-        catalogEndpoint: "http://t3.test/mcp/catalog/mcp-catalog",
+        endpoint: "http://xcode.test/mcp",
+        catalogEndpoint: "http://xcode.test/mcp/catalog/mcp-catalog",
         authorizationHeader: "Bearer test-catalog-only",
         browserToolsAvailable: false,
       };
@@ -878,8 +878,8 @@ it.effect.each(["endpoint", "credential"] as const)(
         providerInstanceId: ProviderInstanceId.make("opencode-test"),
         nativeRuntimeId: "native-runtime-catalog",
         catalogRevision: 1,
-        endpoint: "http://t3.test/mcp",
-        catalogEndpoint: "http://t3.test/mcp/catalog/mcp-catalog",
+        endpoint: "http://xcode.test/mcp",
+        catalogEndpoint: "http://xcode.test/mcp/catalog/mcp-catalog",
         authorizationHeader: "Bearer test-catalog-only",
         browserToolsAvailable: false,
       };

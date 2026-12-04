@@ -1,4 +1,4 @@
-import { ThreadId, type WorktreeSetupSnapshot } from "@t3tools/contracts";
+import { ThreadId, type WorktreeSetupSnapshot } from "@xcode/contracts";
 import {
   CheckpointRef,
   NodeId,
@@ -10,7 +10,7 @@ import {
   RuntimeRequestId,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import {
   deriveTimelineEntriesFromVisibleTurnItems,
@@ -25,7 +25,7 @@ import {
 } from "../../test-fixtures";
 import type { TurnDiffSummary } from "../../types";
 import { describe, expect, it } from "vite-plus/test";
-import { MessageId, RunId } from "@t3tools/contracts";
+import { MessageId, RunId } from "@xcode/contracts";
 import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
@@ -350,7 +350,7 @@ describe("deriveMessagesTimelineRows", () => {
       const toggle = latest.find((row) => row.kind === "work-toggle");
       expect(toggle).toMatchObject({ summary: "3 earlier steps", expanded: false });
       expect(latest.filter((row) => row.kind === "work").map((row) => row.id)).toEqual(
-        ["t3", "t4", "t5", "t6", "t7", "t8"].map((id) => `step:${id}`),
+        ["xcode", "t4", "t5", "t6", "t7", "t8"].map((id) => `step:${id}`),
       );
       expect(latest.find((row) => row.kind === "work-live")).toMatchObject({
         entry: { id: "t9" },
@@ -4118,7 +4118,7 @@ describe("streaming v2 row projection", () => {
         {
           runId: source.historyRunId,
           checkpointTurnCount: 1,
-          checkpointRef: CheckpointRef.make("refs/t3/checkpoints/history"),
+          checkpointRef: CheckpointRef.make("refs/xcode/checkpoints/history"),
           status: "ready",
           files: [],
           assistantMessageId: MessageId.make("history-assistant"),
@@ -4684,7 +4684,7 @@ describe("linked timeline resources", () => {
               runId,
               type: "dynamic_tool",
               status: failed ? "failed" : status,
-              toolName: "t3-code.delegate_task",
+              toolName: "xcode.delegate_task",
               input: { task: taskId === "b" ? "a" : taskId, role },
               ...(status === "completed"
                 ? {
@@ -5646,9 +5646,9 @@ describe("workEntryReadOutput", () => {
     expect(
       workEntryReadOutput(
         { changedFiles: ["src/app.ts", "~/.claude/CLAUDE.md", "~\\.gitconfig"] },
-        "/workspace/t3code",
+        "/workspace/xcode",
       ),
-    ).toBe("/workspace/t3code/src/app.ts\n~/.claude/CLAUDE.md\n~/.gitconfig");
+    ).toBe("/workspace/xcode/src/app.ts\n~/.claude/CLAUDE.md\n~/.gitconfig");
   });
 });
 

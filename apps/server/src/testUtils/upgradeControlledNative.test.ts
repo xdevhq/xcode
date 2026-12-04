@@ -6,8 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Deferred from "effect/Deferred";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
+import * as PtyAdapter from "@xcode/shared/PtyAdapter";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
 import { upgradeFixtureRoots } from "./upgradeFixtureRoots.ts";
@@ -19,7 +19,10 @@ it("admits fixture provisioning and rejects scripts, external config and arbitra
   const cwd = "/tmp/fixture/assistant";
   assert.isTrue(controlledGitArguments(["init", "--initial-branch=main", "--template="], cwd));
   assert.isTrue(
-    controlledGitArguments(["config", "--local", "core.hooksPath", `${cwd}/.git/t3-no-hooks`], cwd),
+    controlledGitArguments(
+      ["config", "--local", "core.hooksPath", `${cwd}/.git/xcode-no-hooks`],
+      cwd,
+    ),
   );
   assert.isTrue(
     controlledGitArguments(["-c", "core.fsmonitor=false", "add", "-A", "--", "."], cwd),
@@ -33,13 +36,13 @@ it("admits fixture provisioning and rejects scripts, external config and arbitra
   assert.isFalse(controlledGitArguments(["update-ref", "refs/heads/main", "a".repeat(40)], cwd));
   assert.isFalse(
     controlledGitArguments(
-      ["update-ref", "refs/t3/orchestration-v2/checkpoints/../main", "a".repeat(40)],
+      ["update-ref", "refs/xcode/orchestration-v2/checkpoints/../main", "a".repeat(40)],
       cwd,
     ),
   );
   assert.isTrue(
     controlledGitArguments(
-      ["update-ref", "refs/t3/orchestration-v2/checkpoints/fixture/1", "a".repeat(40)],
+      ["update-ref", "refs/xcode/orchestration-v2/checkpoints/fixture/1", "a".repeat(40)],
       cwd,
     ),
   );
@@ -49,7 +52,7 @@ it.live(
   "runs only the authored input in a real non-login PTY and drains its captured process",
   () =>
     Effect.gen(function* () {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-controlled-pty-"));
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-controlled-pty-"));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
       );

@@ -1,4 +1,4 @@
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId } from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 import { useState } from "react";

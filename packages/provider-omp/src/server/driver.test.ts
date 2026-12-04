@@ -2,12 +2,12 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Host from "@t3tools/provider-testing/TestProviderHost";
-import * as Ids from "@t3tools/provider-core/server/IdAllocator";
-import * as Catalogs from "@t3tools/provider-core/server/McpProviderSessions";
-import * as SecretInputs from "@t3tools/provider-core/server/ProviderSecretInputs";
+import * as Host from "@xcode/provider-testing/TestProviderHost";
+import * as Ids from "@xcode/provider-core/server/IdAllocator";
+import * as Catalogs from "@xcode/provider-core/server/McpProviderSessions";
+import * as SecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@xcode/contracts";
 import { OmpDriver } from "./driver.ts";
 it.effect("default disabled provider snapshots and refreshes never launch native work", () =>
   Effect.gen(function* () {

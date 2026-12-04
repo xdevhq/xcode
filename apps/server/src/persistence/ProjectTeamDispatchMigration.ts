@@ -2,8 +2,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_team_dispatches",
-    sql: `CREATE TABLE t3_workflow_v2_team_dispatches (
+    name: "xcode_workflow_v2_team_dispatches",
+    sql: `CREATE TABLE xcode_workflow_v2_team_dispatches (
   dispatch_id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,
   task_id TEXT NOT NULL,

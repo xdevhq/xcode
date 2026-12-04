@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "../ui/alert";
 import { Link } from "@tanstack/react-router";
-import type { AuthSessionState } from "@t3tools/contracts";
+import type { AuthSessionState } from "@xcode/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import React, { startTransition, useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -81,7 +81,7 @@ export function PairingRouteSurface({
     void submitCredential(token);
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- strips the pairing token from the URL and submits it once when the route carries one
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- strips the pairing token from the URL and submits it once when the route carries one
   useEffect(() => {
     if (!autoPairToken || autoSubmitAttemptedRef.current) {
       return;
@@ -170,7 +170,7 @@ function HostedRelayPairingForm({
   const binding = bindings.find(({ httpsOrigin }) => httpsOrigin === selectedOrigin);
   const submitting = status === "submitting";
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- strips destination credentials from the address bar
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- strips destination credentials from the address bar
   useEffect(stripPairingTokenFromUrl, []);
 
   const submit = async (event: React.SubmitEvent<HTMLFormElement>) => {

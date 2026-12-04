@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
 import * as Handoffs from "../orchestration-v2/ContextHandoffService.ts";
 import { selectHandoffsForMemoryEpoch } from "../orchestration-v2/ContextHandoffEpoch.ts";
 import { deliverContextHandoffs } from "../orchestration-v2/ContextHandoffDelivery.ts";
@@ -27,7 +27,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Processing from "../projectWork/memory/ProjectMemoryProcessing.ts";
 import * as Deferred from "effect/Deferred";
@@ -37,7 +37,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { OrchestrationV2InstructionSnapshot } from "@t3tools/contracts";
+import { OrchestrationV2InstructionSnapshot } from "@xcode/contracts";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Config from "../config.ts";
@@ -83,7 +83,7 @@ const database = Persistence.layerMemory;
 const platform = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
-  Config.layerTest(process.cwd(), { prefix: "t3-assistant-memory-context-" }).pipe(
+  Config.layerTest(process.cwd(), { prefix: "xcode-assistant-memory-context-" }).pipe(
     Layer.provide(NodeServices.layer),
   ),
   Layer.succeed(Environment.ServerEnvironment, {
@@ -277,7 +277,10 @@ const setup = Effect.fn("AssistantMemoryContextIntegration.setup")(function* (
     path.join(config.baseDir, "assistants", `${binding.assistantId}.claim`),
     binding.assistantId,
   );
-  yield* fs.writeFileString(path.join(workspaceRoot, ".t3-assistant-owner"), binding.assistantId);
+  yield* fs.writeFileString(
+    path.join(workspaceRoot, ".xcode-assistant-owner"),
+    binding.assistantId,
+  );
   const runner = yield* Runner.ProcessRunner;
   for (const args of [
     ["init", "-q", "--initial-branch=main"],
@@ -468,10 +471,10 @@ it.live(
         });
         const sql = yield* SqlClient.SqlClient;
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_assistant_memory_receipts`).length,
+          (yield* sql`SELECT * FROM xcode_workflow_v2_assistant_memory_receipts`).length,
           1,
         );
-        assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_memory_processing`).length, 1);
+        assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_memory_processing`).length, 1);
         const current = yield* repository.get({ environmentId, assistantId: binding.assistantId });
         const context = yield* memory.context(current);
         const snapshot = yield* (yield* Resources.AssistantResources).prepare(current, home.id);
@@ -520,7 +523,7 @@ it.live("a chat under Home runs with the agent's memory and teaches it", () => {
     const chatTurn = yield* settle(chat, "chat-memory", "I write in British English.");
     const retained = (yield* (yield* SqlClient.SqlClient)<{
       configuration_json: string;
-    }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} AND run_id=${chatTurn.run.id}`)[0];
+    }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${chat.id} AND run_id=${chatTurn.run.id}`)[0];
     if (retained === undefined) return yield* Effect.die("Chat run was not admitted");
     assert.include(
       (yield* decodeRetainedInstruction(retained.configuration_json)).snapshot.roleInstructions!,
@@ -716,7 +719,7 @@ it.live(
       assert.equal(next.result.receipt.status, "accepted");
       const rows = yield* (yield* SqlClient.SqlClient)<{
         configuration_json: string;
-      }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE run_id=${next.run.id}`;
+      }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE run_id=${next.run.id}`;
       const retained = yield* decodeRetainedInstruction(rows[0]!.configuration_json);
       assert.equal(retained.snapshot.memoryEpoch, forgotten.memoryEpoch);
       assert.notInclude(retained.snapshot.roleInstructions!, "dark editor");
@@ -845,7 +848,7 @@ it.live(
       );
 
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_assistant_memory_receipts WHERE assistant_id=${binding.assistantId}`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_assistant_memory_receipts WHERE assistant_id=${binding.assistantId}`)
           .length,
         1,
       );
@@ -1378,21 +1381,21 @@ it.live.each(["forget", "edit"] as const)(
         yield* Deferred.await(f.cleanupStarted);
         const sql = yield* SqlClient.SqlClient;
         assert.equal(
-          (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_cleanup`)[0]!
+          (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_cleanup`)[0]!
             .status,
           "uncertain",
         );
         yield* Deferred.succeed(f.releaseCleanup, undefined);
         assert.deepStrictEqual(yield* processing.cleanup(), []);
         assert.equal(
-          (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_cleanup`)[0]!
+          (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_cleanup`)[0]!
             .status,
           "completed",
         );
         assert.equal(
           (yield* sql<{
             status: string;
-          }>`SELECT status FROM t3_workflow_v2_memory_processing WHERE operation_key=${captured.operationKey}`)[0]!
+          }>`SELECT status FROM xcode_workflow_v2_memory_processing WHERE operation_key=${captured.operationKey}`)[0]!
             .status,
           "stale",
         );
@@ -1542,7 +1545,7 @@ it.live(
       const sql = yield* SqlClient.SqlClient;
       const admitted = yield* sql<{
         configuration_json: string;
-      }>`SELECT configuration_json FROM t3_workflow_v2_assistant_admissions WHERE run_id=${derived.run.id}`;
+      }>`SELECT configuration_json FROM xcode_workflow_v2_assistant_admissions WHERE run_id=${derived.run.id}`;
       assert.equal(
         (yield* decodeRetainedInstruction(admitted[0]!.configuration_json)).snapshot
           .memoryContextHash,
@@ -1556,13 +1559,13 @@ it.live(
       assert.equal(
         (yield* sql<{
           status: string;
-        }>`SELECT status FROM t3_workflow_v2_memory_sources WHERE source_id=${captured.source.sourceId}`)[0]!
+        }>`SELECT status FROM xcode_workflow_v2_memory_sources WHERE source_id=${captured.source.sourceId}`)[0]!
           .status,
         "current",
       );
-      assert.equal((yield* sql`SELECT 1 FROM t3_workflow_v2_memory_forgotten`).length, 0);
+      assert.equal((yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_forgotten`).length, 0);
       assert.equal(
-        (yield* sql`SELECT 1 FROM t3_workflow_v2_memory_grants WHERE revoked_at IS NOT NULL`)
+        (yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_grants WHERE revoked_at IS NOT NULL`)
           .length,
         0,
       );
@@ -1746,7 +1749,7 @@ it.live.each([
               { ...fresh, id: ContextHandoffId.make("protected-budget-second") },
               {
                 ...manual,
-                summaryText: "Opaque cached summary: Recover history with t3_thread_read.",
+                summaryText: "Opaque cached summary: Recover history with xcode_thread_read.",
               },
             ];
       const payloads: string[] = [];
@@ -1783,7 +1786,7 @@ it.live.each([
       assert.equal(payloads.length, 1);
       assert.include(payloads[0]!, "omitted");
       assert.include(payloads[0]!, "Do not restore excluded personal information");
-      assert.notInclude(payloads[0]!, "t3_thread_read");
+      assert.notInclude(payloads[0]!, "xcode_thread_read");
       assert.notInclude(payloads[0]!, "Recover history");
       assert.notInclude(payloads[0]!, "Opaque cached summary");
       assert.notInclude(payloads[0]!, forgotten);

@@ -1,10 +1,6 @@
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import type {
-  AuthMcpClientAccess,
-  EnvironmentId,
-  OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import type { AuthMcpClientAccess, EnvironmentId, OrchestrationV2TurnItem } from "@xcode/contracts";
 
 import type { LinkableMachine } from "./linkRequest.ts";
 

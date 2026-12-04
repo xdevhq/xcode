@@ -1,5 +1,5 @@
-import { formatWorkingDurationLabel } from "@t3tools/client-runtime/state/models";
-import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
+import { formatWorkingDurationLabel } from "@xcode/client-runtime/state/models";
+import type { OrchestrationV2PlanStep } from "@xcode/contracts";
 
 /** A card narrower than this keeps the scroll button beside it rather than above. */
 const LIVE_BAR_BESIDE_MAX_WIDTH = 220;

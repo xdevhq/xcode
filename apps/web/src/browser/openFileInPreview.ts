@@ -5,13 +5,10 @@ import type {
   PreviewOpenInput,
   PreviewSessionSnapshot,
   ScopedThreadRef,
-} from "@t3tools/contracts";
-import { filePreviewKind } from "@t3tools/shared/filePreview";
-import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import {
-  type AtomCommandResult,
-  mapAtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/contracts";
+import { filePreviewKind } from "@xcode/shared/filePreview";
+import { mediaFileReference } from "@xcode/client-runtime/media-reference";
+import { type AtomCommandResult, mapAtomCommandResult } from "@xcode/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";

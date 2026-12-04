@@ -42,7 +42,7 @@ function LoadedMediaVideo(props: {
     useMediaVideoPlayback(player, props, playback);
   const previousPlaybackRequested = useRef(false);
   const onPlaybackStart = useEffectEvent(() => props.onPlaybackStart?.());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to native video player events to keep the shared audio session in step
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- subscribes to native video player events to keep the shared audio session in step
   useEffect(() => {
     const subscription = player.addListener("playingChange", ({ isPlaying }) => {
       if (isPlaying && !active.current && !fullscreen.current) playback.pause();
@@ -105,7 +105,7 @@ function LoadedMediaVideo(props: {
     if (props.playRequested) await playIfUninterrupted();
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases cached media after the native player unmounts
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- releases cached media after the native player unmounts
   useEffect(() => {
     const files = previewFiles.current;
     return () => {
@@ -114,7 +114,7 @@ function LoadedMediaVideo(props: {
     };
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the video source into the native player and aborts the load on cleanup
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- loads the video source into the native player and aborts the load on cleanup
   useEffect(() => {
     const controller = new AbortController();
     // oxlint-disable-next-line react/set-state-in-effect -- Starting a native media load publishes pending before its async result.
@@ -203,7 +203,7 @@ function MediaVideoPlayerContent(props: MediaVideoPlayerProps) {
   const [bounds, setBounds] = useState<{ width: number; height: number } | null>(null);
   const sizeSource = props.fitToVideo && isFocused && videoSize === null ? props.uri : null;
   // Queue before the poster so early Play cannot cancel the extraction that supplies frame dimensions.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads native thumbnail dimensions independently of the poster's lifetime
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- loads native thumbnail dimensions independently of the poster's lifetime
   useLayoutEffect(() => {
     if (sizeSource === null) return;
     // Thumbnails are oriented like the displayed frame, unlike VideoTrack.size.

@@ -1,11 +1,11 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import type {
   RelayAgentActivityAggregateRow,
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
-} from "@t3tools/contracts/relay";
-import type { SelfHostedRelayPushFailureReason } from "@t3tools/contracts/selfHostedRelayPush";
-import { hashTelemetryId } from "@t3tools/shared/telemetryId";
+} from "@xcode/contracts/relay";
+import type { SelfHostedRelayPushFailureReason } from "@xcode/contracts/selfHostedRelayPush";
+import { hashTelemetryId } from "@xcode/shared/telemetryId";
 
 import {
   activityPhasePriority,
@@ -90,7 +90,7 @@ export function notificationForRows(
 const notificationThreadId = (notification: RelayPushNotification) =>
   notification.threadId.length > 0
     ? `${notification.environmentId}/${notification.threadId}`
-    : "t3-agent-alerts";
+    : "xcode-agent-alerts";
 
 /** APNs `alert` push body. Expo iOS exposes `body` as the notification's data. */
 export function apnsAlertPayload(notification: RelayPushNotification) {
@@ -427,7 +427,7 @@ export function fcmMessageBody(input: {
       android: {
         priority: "HIGH",
         ttl: "300s",
-        ...(!input.alert ? { collapse_key: "t3-agent-activity" } : {}),
+        ...(!input.alert ? { collapse_key: "xcode-agent-activity" } : {}),
         restricted_package_name: input.appId,
       },
     },

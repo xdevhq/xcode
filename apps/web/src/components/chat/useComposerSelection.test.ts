@@ -1,6 +1,6 @@
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
+import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@xcode/contracts/settings";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { makeThreadFixture } from "../../test-fixtures";

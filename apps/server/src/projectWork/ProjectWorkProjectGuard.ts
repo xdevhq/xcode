@@ -1,6 +1,6 @@
 import * as SqlClient from "effect/sql/SqlClient";
 import { assertOrdinaryAssistantDestination } from "../assistants/AssistantGuards.ts";
-import { ProjectId } from "@t3tools/contracts";
+import { ProjectId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { ProjectStoreV2 } from "../orchestration-v2/ProjectStore.ts";

@@ -4,14 +4,14 @@ import {
   ManagedSkillKey,
   ProviderInstanceId,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { NodeServices } from "@effect/platform-node";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import type { ProviderInstance } from "@xcode/provider-core/server/driver";
 import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
 import { SkillCatalogService } from "./SkillCatalogService.ts";
 import { SkillDeploymentService, makeSkillDeploymentService } from "./SkillDeploymentService.ts";
@@ -19,7 +19,7 @@ import { hashSkillPackage } from "./SkillPackage.ts";
 
 import { selectSkillDeploymentChange, makeSkillDeploymentRpc } from "./SkillDeploymentRpc.ts";
 import { skillInstallTargets } from "./SkillInstallTargets.ts";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@xcode/contracts";
 
 const skillId = ManagedSkillId.make("skill-review");
 const providerInstanceId = ProviderInstanceId.make("codex");
@@ -60,7 +60,7 @@ describe("skill deployment RPC selection", () => {
     }),
   );
 
-  it.effect("allows uninstall of a T3-owned copy after the source is gone", () =>
+  it.effect("allows uninstall of an X Code-owned copy after the source is gone", () =>
     Effect.gen(function* () {
       const selected = yield* selectSkillDeploymentChange(
         { providerInstanceId, target: "agents-user", operation: "uninstall", key },
@@ -97,7 +97,7 @@ const makeRpcFixture = Effect.fn("SkillDeploymentRpc.test.makeFixture")(function
   const currentHash = yield* hashSkillPackage(packagePath);
   const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
   yield* fs.writeFileString(
-    path.join(packagePath, "t3-skill.json"),
+    path.join(packagePath, "xcode-skill.json"),
     yield* encode({
       schemaVersion: 1,
       kind: "managed-skill",
@@ -105,7 +105,7 @@ const makeRpcFixture = Effect.fn("SkillDeploymentRpc.test.makeFixture")(function
       key,
       scope: "global",
       origin: "created",
-      ownership: "t3",
+      ownership: "xcode",
       revision: { revision: 1, hash: currentHash },
     }),
   );
@@ -217,12 +217,12 @@ it.effect(
       expect((yield* rpc.change({ ...input, providerInstanceId: secondId })).status.path).toBe(
         secondRoot,
       );
-      expect(yield* fs.readFileString(path.join(firstRoot, ".t3-managed-review.json"))).toContain(
-        firstId,
-      );
-      expect(yield* fs.readFileString(path.join(secondRoot, ".t3-managed-review.json"))).toContain(
-        secondId,
-      );
+      expect(
+        yield* fs.readFileString(path.join(firstRoot, ".xcode-managed-review.json")),
+      ).toContain(firstId);
+      expect(
+        yield* fs.readFileString(path.join(secondRoot, ".xcode-managed-review.json")),
+      ).toContain(secondId);
       yield* fs.writeFileString(
         path.join(firstRoot, "review", "SKILL.md"),
         "User edited installed copy",
@@ -275,6 +275,6 @@ it.effect(
         })).status.status,
       ).toBe("absent");
       expect(yield* fs.exists(path.join(firstRoot, "review"))).toBe(false);
-      expect(yield* fs.exists(path.join(firstRoot, ".t3-managed-review.json"))).toBe(false);
+      expect(yield* fs.exists(path.join(firstRoot, ".xcode-managed-review.json"))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

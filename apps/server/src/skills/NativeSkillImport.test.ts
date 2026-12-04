@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ManagedSkillKey } from "@t3tools/contracts";
+import { ManagedSkillKey } from "@xcode/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -21,7 +21,7 @@ it.layer(NodeServices.layer)("native skill import", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-import-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-native-import-" });
       yield* fs.makeDirectory(path.join(root, "scripts"), { recursive: true });
       const skillPath = path.join(root, "SKILL.md");
       yield* fs.writeFileString(
@@ -53,7 +53,7 @@ it.layer(NodeServices.layer)("native skill import", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-import-link-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-native-import-link-" });
       yield* fs.writeFileString(
         path.join(root, "SKILL.md"),
         "---\nname: deploy\ndescription: Deploy\n---\nBody",
@@ -71,7 +71,9 @@ it.layer(NodeServices.layer)("native skill import", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-import-frontmatter-" });
+      const root = yield* fs.makeTempDirectoryScoped({
+        prefix: "xcode-native-import-frontmatter-",
+      });
       const skillPath = path.join(root, "SKILL.md");
       yield* fs.writeFileString(
         skillPath,

@@ -6,14 +6,14 @@ import {
   assistantSelectionIsCurrent,
   prepareAssistantMemoryMutation,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
+} from "@xcode/client-runtime/state/assistants";
 import type {
   AssistantMemoryReadResult,
   AssistantMemoryWriteInput,
   MemoryGrant,
   MemoryOwner,
   ProjectMemorySourceRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 
 import { requestConfirmDialog } from "../../confirmDialog";

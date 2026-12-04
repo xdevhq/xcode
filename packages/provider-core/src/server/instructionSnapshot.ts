@@ -1,4 +1,4 @@
-import type { OrchestrationV2InstructionSnapshot } from "@t3tools/contracts";
+import type { OrchestrationV2InstructionSnapshot } from "@xcode/contracts";
 
 /** Selected IDs describe requested resources; they do not grant native tool access. */
 export function instructionSnapshotText(snapshot: OrchestrationV2InstructionSnapshot): string {

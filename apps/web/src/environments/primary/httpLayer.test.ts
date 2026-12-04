@@ -1,5 +1,5 @@
-import { type DesktopBridge, EnvironmentId } from "@t3tools/contracts";
-import { makeEnvironmentHttpApiClient } from "@t3tools/client-runtime/rpc";
+import { type DesktopBridge, EnvironmentId } from "@xcode/contracts";
+import { makeEnvironmentHttpApiClient } from "@xcode/client-runtime/rpc";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -67,7 +67,7 @@ describe("primary environment HTTP layer", { concurrent: false }, () => {
           policy: "remote-reachable",
           bootstrapMethods: ["one-time-token"],
           sessionMethods: ["bearer-access-token"],
-          sessionCookieName: "t3_session",
+          sessionCookieName: "xcode_session",
         },
       }),
     );

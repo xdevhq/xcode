@@ -1,4 +1,4 @@
-import { parsePluginPanelKey, pluginPanelKey } from "@t3tools/client-runtime/plugins/commands";
+import { parsePluginPanelKey, pluginPanelKey } from "@xcode/client-runtime/plugins/commands";
 
 import { isElectron } from "~/env";
 import { usePluginPanelInstall } from "~/plugins/pluginInstalls";

@@ -1,5 +1,5 @@
-import type { MemoryProcessingConfiguration } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { MemoryProcessingConfiguration } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -21,12 +21,12 @@ export class MemoryProcessingDestination extends Context.Service<
       configuration: MemoryProcessingConfiguration,
     ) => Effect.Effect<Backend.MemoryCompanionDestination | undefined, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/MemoryProcessingDestination") {}
+>()("xcode/projectWork/memory/MemoryProcessingDestination") {}
 export const makeMemoryProcessingDestination = Effect.gen(function* () {
   const paths = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const config = yield* ServerConfig;
-  const pythonPath = yield* Config.String("T3CODE_MEMORY_PYTHON").pipe(
+  const pythonPath = yield* Config.String("XCODEAPP_MEMORY_PYTHON").pipe(
     Config.withDefault("python3"),
   );
   return Effect.fn("MemoryProcessingDestination.prepare")(

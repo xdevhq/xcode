@@ -12,7 +12,7 @@ import {
   RunAttemptId,
   ProviderThreadId,
   ProviderSessionId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import type { RunAdmission } from "../orchestration-v2/RunAdmission.ts";
 import { decodeCompletionAuthority, projectTerminalOwnerMatches } from "./ProjectTerminalStore.ts";
@@ -48,7 +48,7 @@ export const claimTerminalCompletion = Effect.fn("ProjectTerminalCompletion.clai
       subscription.phase === "pending" && input.recoverPending ? "pending" : "subscribed";
     if (subscription.phase !== expected) return null;
     const rows =
-      yield* sql<Subscription>`UPDATE t3_workflow_v2_terminal_completions SET phase='pending' WHERE project_id=${subscription.project_id} AND terminal_id=${subscription.terminal_id} AND generation=${subscription.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase=${expected} RETURNING *`.pipe(
+      yield* sql<Subscription>`UPDATE xcode_workflow_v2_terminal_completions SET phase='pending' WHERE project_id=${subscription.project_id} AND terminal_id=${subscription.terminal_id} AND generation=${subscription.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase=${expected} RETURNING *`.pipe(
         Effect.mapError(() =>
           sqlError(
             "subscribeCompletion",
@@ -71,9 +71,9 @@ export const cancelTerminalCompletion = Effect.fn("ProjectTerminalCompletion.can
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase='cancelled' WHERE project_id=${input.projectId} AND terminal_id=${input.terminalId} AND recipient_thread_id=${input.recipientThreadId} AND phase='subscribed'`;
+          yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase='cancelled' WHERE project_id=${input.projectId} AND terminal_id=${input.terminalId} AND recipient_thread_id=${input.recipientThreadId} AND phase='subscribed'`;
           const active =
-            yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions WHERE project_id=${input.projectId} AND terminal_id=${input.terminalId} AND recipient_thread_id=${input.recipientThreadId} AND phase IN ('pending','unknown','delivered') LIMIT 1`;
+            yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions WHERE project_id=${input.projectId} AND terminal_id=${input.terminalId} AND recipient_thread_id=${input.recipientThreadId} AND phase IN ('pending','unknown','delivered') LIMIT 1`;
           if (active.length > 0)
             return yield* new TerminalToolError({
               operation: "unsubscribeCompletion",
@@ -106,7 +106,7 @@ export const deliverProjectTerminalCompletion = Effect.fn("ProjectTerminalComple
     const { sql, orchestrator, threads, admission } = dependencies;
     if (terminal.status !== "exited") return;
     const subscriptions =
-      yield* sql<Subscription>`SELECT * FROM t3_workflow_v2_terminal_completions WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND (phase='subscribed' OR (${dependencies.recoverPending === true ? 1 : 0}=1 AND phase='pending'))`.pipe(
+      yield* sql<Subscription>`SELECT * FROM xcode_workflow_v2_terminal_completions WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND (phase='subscribed' OR (${dependencies.recoverPending === true ? 1 : 0}=1 AND phase='pending'))`.pipe(
         Effect.mapError(() =>
           sqlError("subscribeCompletion", terminal.projectId, terminal.terminalId),
         ),
@@ -164,7 +164,7 @@ export const deliverProjectTerminalCompletion = Effect.fn("ProjectTerminalComple
             : decision.success._tag === "ordinary");
       }
       if (!allowed) {
-        yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase='unknown' WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase='pending'`.pipe(
+        yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase='unknown' WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase='pending'`.pipe(
           Effect.mapError(() =>
             sqlError("subscribeCompletion", terminal.projectId, terminal.terminalId),
           ),
@@ -221,7 +221,7 @@ export const deliverProjectTerminalCompletion = Effect.fn("ProjectTerminalComple
               })
               .pipe(Effect.result);
       // The V2 command receipt owns replay. Unknown dispatch outcomes stay visible and are never blindly resent.
-      yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase=${result._tag === "Success" ? "delivered" : "unknown"} WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase='pending'`.pipe(
+      yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase=${result._tag === "Success" ? "delivered" : "unknown"} WHERE project_id=${terminal.projectId} AND terminal_id=${terminal.terminalId} AND generation=${terminal.generation} AND recipient_thread_id=${subscription.recipient_thread_id} AND phase='pending'`.pipe(
         Effect.mapError(() =>
           sqlError("subscribeCompletion", terminal.projectId, terminal.terminalId),
         ),

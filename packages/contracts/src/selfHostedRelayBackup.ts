@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
 
 /** Response headers carrying the SHA-256 of the archive bytes and, for a move, its nonce. */
-export const SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER = "x-t3-relay-archive-digest";
-export const SELF_HOSTED_RELAY_MOVE_NONCE_HEADER = "x-t3-relay-move-nonce";
+export const SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER = "x-xcode-relay-archive-digest";
+export const SELF_HOSTED_RELAY_MOVE_NONCE_HEADER = "x-xcode-relay-move-nonce";
 
 export const SelfHostedRelayArchivePassphrase = Schema.String.check(
   Schema.isMinLength(12),
@@ -19,7 +19,7 @@ export type SelfHostedRelayArchiveRequest = typeof SelfHostedRelayArchiveRequest
 /**
  * `frozen`: a move began and every write is refused. `finalized`: the relay moved away and stays
  * stopped. `aborted`: a move was cancelled. `arrived`: this relay was activated by a move.
- * `inactive`: restored from a backup and waiting for `t3 relay recovery activate`.
+ * `inactive`: restored from a backup and waiting for `xcode-cli relay recovery activate`.
  */
 export const SelfHostedRelayLifecycleState = Schema.Literals([
   "frozen",

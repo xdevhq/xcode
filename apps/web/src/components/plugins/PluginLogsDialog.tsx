@@ -1,4 +1,4 @@
-import type { PluginLogs } from "@t3tools/contracts";
+import type { PluginLogs } from "@xcode/contracts";
 
 import { Button } from "../ui/button";
 import {

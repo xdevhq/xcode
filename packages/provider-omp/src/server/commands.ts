@@ -80,5 +80,5 @@ export function assertAllowedPrompt(message: string, commands: readonly OmpComma
     [c.name, ...(c.aliases ?? [])].some((n) => n.toLowerCase() === name),
   );
   if (!found || !allowed(found))
-    throw new Error(`OMP command /${name} is unavailable under the T3 policy`);
+    throw new Error(`OMP command /${name} is unavailable under the X Code policy`);
 }

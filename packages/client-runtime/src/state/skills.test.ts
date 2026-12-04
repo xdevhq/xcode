@@ -26,7 +26,7 @@ import {
   WS_METHODS,
   type SkillCatalogChanged,
   type SkillCatalogListInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { Atom, AtomRegistry, AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "@effect/vitest";
 import { createSkillsEnvironmentAtoms, makeSkillInvalidationSignals } from "./skills.ts";

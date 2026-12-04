@@ -7,7 +7,7 @@ import {
   PREVIEW_ASSET_WIDGET_MAX_MESSAGE_BYTES,
   PreviewStreamHostSetup,
   PreviewAssetStreamOpen,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -29,7 +29,7 @@ import { assetResponseHeaders } from "../http.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
 import { relayExternalOrigin, requestUrl } from "../requestUrl.ts";
-import { htmlRenderThemeFragment } from "@t3tools/shared/htmlRender";
+import { htmlRenderThemeFragment } from "@xcode/shared/htmlRender";
 import * as LocalAssetNavigation from "./LocalAssetNavigation.ts";
 
 const PREVIEW_STREAM_ROUTE_PREFIX = "/api/preview-stream";
@@ -323,7 +323,7 @@ const hostSetup = (cause: unknown): PreviewStreamHostSetup | undefined =>
     : isLibrariesError(cause)
       ? { need: "libraries", command: cause.setupCommand }
       : isRootError(cause)
-        ? { need: "root", command: "T3CODE_SERVER_BROWSER_SANDBOX=0 xcode-cli serve" }
+        ? { need: "root", command: "XCODEAPP_SERVER_BROWSER_SANDBOX=0 xcode-cli serve" }
         : undefined;
 const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError);
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError);

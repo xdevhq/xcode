@@ -7,8 +7,8 @@ import {
   SkillCatalogRevision,
   type ProjectId,
   type ThreadId,
-} from "@t3tools/contracts";
-import { freezeInstructionSnapshot } from "@t3tools/provider-core/server/instructionSnapshot";
+} from "@xcode/contracts";
+import { freezeInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -102,7 +102,7 @@ export class ResourceInstructionComposition extends Context.Service<
       ResourceCompositionError
     >;
   }
->()("t3/orchestration-v2/ResourceInstructionComposition") {}
+>()("xcode/orchestration-v2/ResourceInstructionComposition") {}
 
 export const layer = Layer.effect(
   ResourceInstructionComposition,

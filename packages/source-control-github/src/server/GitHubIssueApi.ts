@@ -220,7 +220,7 @@ export class GitHubIssueApi extends Context.Service<
       input: typeof CommentsInput.Type,
     ) => Effect.Effect<GitHubIssuePage<GitHubIssueComment>, GitHubIssueApiError>;
   }
->()("@t3tools/source-control-github/server/GitHubIssueApi") {}
+>()("@xcode/source-control-github/server/GitHubIssueApi") {}
 
 const isClientError = Schema.is(GitHubIssueApiError);
 const failure = (reason: GitHubIssueApiError["reason"], host: string) =>

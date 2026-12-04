@@ -1,7 +1,7 @@
 import {
   resolveProviderSkillSourceKind,
   type ProviderSkillSourceKind,
-} from "@t3tools/client-runtime/providerSkills";
+} from "@xcode/client-runtime/providerSkills";
 import type {
   IssueSearchEntry,
   ManagedTextResourceSummary,
@@ -12,9 +12,9 @@ import type {
   SkillManagedCatalogSummary,
   ServerProviderSkill,
   ServerProviderSlashCommand,
-} from "@t3tools/contracts";
-import type { ComposerTriggerKind } from "@t3tools/shared/composerTrigger";
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
+} from "@xcode/contracts";
+import type { ComposerTriggerKind } from "@xcode/shared/composerTrigger";
+import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
 import { msg, useMessages } from "gt-react-native";
 import { memo } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
@@ -261,7 +261,7 @@ const CommandRow = memo(function CommandRow(props: {
       ) : null}
       <Text
         className={cn(
-          "shrink-0 text-base font-t3-medium text-foreground",
+          "shrink-0 text-base font-xcode-medium text-foreground",
           props.item.type === "thread" && "max-w-[45%]",
         )}
         numberOfLines={1}
@@ -284,7 +284,7 @@ const CommandRow = memo(function CommandRow(props: {
         <Text
           className={
             props.item.collidesWithNative
-              ? "shrink-0 text-2xs font-t3-medium text-warning"
+              ? "shrink-0 text-2xs font-xcode-medium text-warning"
               : "shrink-0 text-2xs text-foreground-muted"
           }
           numberOfLines={1}
@@ -311,7 +311,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
     <PopoverSurface>
       {label ? (
         <View className="px-3.5 pt-2.5 pb-1">
-          <Text className="text-3xs font-t3-bold tracking-[0.8px] uppercase text-foreground-muted">
+          <Text className="text-3xs font-xcode-bold tracking-[0.8px] uppercase text-foreground-muted">
             {label}
           </Text>
         </View>
@@ -351,7 +351,7 @@ export const ComposerCommandPopover = memo(function ComposerCommandPopover(
           hitSlop={8}
           onPress={props.onRetry}
         >
-          <Text className="text-xs font-t3-medium text-primary">{m(msg("Try again"))}</Text>
+          <Text className="text-xs font-xcode-medium text-primary">{m(msg("Try again"))}</Text>
         </Pressable>
       ) : null}
     </PopoverSurface>

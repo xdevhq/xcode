@@ -6,7 +6,7 @@ import {
   OrchestrationV2DomainEvent,
   type AssistantListInput,
   type AuthSessionId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";

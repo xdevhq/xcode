@@ -7,7 +7,7 @@ import {
   canonicalProjectWorkPayload,
   type ProjectTeamVerificationProposal,
   type ProjectWorkWriteResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -46,7 +46,7 @@ export class ProjectWorkVerificationGateway extends Context.Service<
       principal: ProjectWorkPrincipal,
     ) => Effect.Effect<void, Verification.ProjectWorkVerificationError>;
   }
->()("t3/projectWork/ProjectWorkVerificationGateway") {}
+>()("xcode/projectWork/ProjectWorkVerificationGateway") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const verification = yield* Verification.ProjectWorkVerification;
@@ -84,7 +84,7 @@ const make = Effect.gen(function* () {
         snapshot_json: string;
         fence: number;
         uncertain: number;
-      }>`SELECT snapshot_json,fence,uncertain FROM t3_workflow_v2_run_admissions WHERE binding_id=${manifest.bindingId} AND run_id=${manifest.runId} AND run_attempt_id=${manifest.runAttemptId}`;
+      }>`SELECT snapshot_json,fence,uncertain FROM xcode_workflow_v2_run_admissions WHERE binding_id=${manifest.bindingId} AND run_id=${manifest.runId} AND run_attempt_id=${manifest.runAttemptId}`;
       if (
         task === undefined ||
         task.specRevision !== manifest.specRevision ||
@@ -191,10 +191,10 @@ const make = Effect.gen(function* () {
       const journals = yield* sql<{
         dispatch_id: string;
         request_json: string;
-      }>`SELECT dispatch_id,request_json FROM t3_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
+      }>`SELECT dispatch_id,request_json FROM xcode_workflow_v2_team_dispatches WHERE binding_id=${binding.recordId} AND generation=${binding.generation}`;
       const admissions = yield* sql<{
         snapshot_json: string;
-      }>`SELECT snapshot_json FROM t3_workflow_v2_run_admissions WHERE binding_id=${binding.recordId} AND run_id=${binding.runId} AND run_attempt_id=${binding.runAttemptId}`;
+      }>`SELECT snapshot_json FROM xcode_workflow_v2_run_admissions WHERE binding_id=${binding.recordId} AND run_id=${binding.runId} AND run_attempt_id=${binding.runAttemptId}`;
       if (journals.length !== 1 || admissions.length !== 1)
         return yield* verificationError("authority");
       const git = Effect.fn("ProjectWorkVerificationGateway.git")(function* (
@@ -409,5 +409,5 @@ const make = Effect.gen(function* () {
   );
   return ProjectWorkVerificationGateway.of({ propose, execute });
 });
-import { ProjectTeamDispatchIntent as importedDispatchSchema } from "@t3tools/contracts";
+import { ProjectTeamDispatchIntent as importedDispatchSchema } from "@xcode/contracts";
 export const layer = Layer.effect(ProjectWorkVerificationGateway, make);

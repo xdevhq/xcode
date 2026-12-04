@@ -3,10 +3,10 @@ import {
   createPreviewStreamClient,
   PREVIEW_STREAM_BASE_PATH,
   type PreviewStreamClient,
-} from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { previewPdfAssetUrl } from "@t3tools/shared/preview";
+} from "@xcode/client-runtime/preview/server-browser-stream";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
+import { scopedThreadKey } from "@xcode/client-runtime/environment";
+import { previewPdfAssetUrl } from "@xcode/shared/preview";
 import { useSyncExternalStore } from "react";
 
 import { assertHostedStreamTarget } from "~/connection/hostedRelayAdmission";

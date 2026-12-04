@@ -11,14 +11,7 @@ import * as ServerConfig from "../config.ts";
 import { forkParked } from "../serverActivation.ts";
 import { DPOP_REPLAY_MARKER_PREFIX } from "./dpop.ts";
 
-// The cloud-* prefixes are left behind by retired T3 Connect links; pruning still clears them.
-const REPLAY_MARKER_PREFIXES = [
-  DPOP_REPLAY_MARKER_PREFIX,
-  "cloud-mint-nonce-",
-  "cloud-mint-jti-",
-  "cloud-health-nonce-",
-  "cloud-health-jti-",
-];
+const REPLAY_MARKER_PREFIXES = [DPOP_REPLAY_MARKER_PREFIX];
 
 /**
  * A marker only matters while its proof can pass the time check (about 10 minutes

@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -102,7 +102,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         "a pipeline": ChildProcess.make("printf", ["a\\nb\\n"], { cwd: root }).pipe(
           ChildProcess.pipeTo(ChildProcess.make("tail", ["-n", "1"])),
         ),
-        "a missing command": ChildProcess.make("t3code-missing-command", ["--version"]),
+        "a missing command": ChildProcess.make("xcode-missing-command", ["--version"]),
         "a missing command with a regular file in PATH": ChildProcess.make("tool", [], {
           env: { PATH: `${root}/fresh/tool:${root}/target` },
         }),
@@ -117,7 +117,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
           `${root}/fresh/tool/x`,
           [Redacted.make("invalid\0argument")],
         ),
-        "a missing command in a cwd": ChildProcess.make("t3code-missing-command", [], {
+        "a missing command in a cwd": ChildProcess.make("xcode-missing-command", [], {
           cwd: root,
         }),
         "a non-executable command": ChildProcess.make("tool", [], {
@@ -161,7 +161,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         ChildProcess.make("true", [], { cwd: directory }),
         ChildProcess.make("true", []),
         ChildProcess.make("/bin/true", []),
-        ChildProcess.make("t3code-missing-command", []),
+        ChildProcess.make("xcode-missing-command", []),
         ChildProcess.make("true", [], { cwd: directory, shell: true }),
         ChildProcess.make("printf", ["a"], { cwd: directory }).pipe(
           ChildProcess.pipeTo(ChildProcess.make("cat", [], { cwd: directory })),
@@ -214,7 +214,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("NonBlockingSpa
         ["a", "b", "c"],
         (name) =>
           ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-            spawner.exitCode(ChildProcess.make("true", [], { cwd: `/t3code-hung/${name}` })),
+            spawner.exitCode(ChildProcess.make("true", [], { cwd: `/xcode-hung/${name}` })),
           ).pipe(Effect.flip),
         { concurrency: "unbounded" },
       ).pipe(

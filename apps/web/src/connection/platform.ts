@@ -3,7 +3,7 @@ import {
   ClientCapabilities,
   PlatformConnectionSource,
   Persistence,
-} from "@t3tools/client-runtime/platform";
+} from "@xcode/client-runtime/platform";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
@@ -21,14 +21,14 @@ import {
   sshTargetKey,
   Wakeups,
   VerifiedRoutePolicy,
-} from "@t3tools/client-runtime/connection";
-import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorization";
-import { fetchRemoteEnvironmentDescriptor } from "@t3tools/client-runtime/environment";
+} from "@xcode/client-runtime/connection";
+import { bootstrapRemoteBearerSession } from "@xcode/client-runtime/authorization";
+import { fetchRemoteEnvironmentDescriptor } from "@xcode/client-runtime/environment";
 import {
   EnvironmentRpcRequestObserver,
   isHostedRelayAdmissionRequiredError,
-} from "@t3tools/client-runtime/rpc";
-import { clearIssueCommentDraftsEnvironment } from "@t3tools/client-runtime/state/issues";
+} from "@xcode/client-runtime/rpc";
+import { clearIssueCommentDraftsEnvironment } from "@xcode/client-runtime/state/issues";
 import {
   AuthStandardClientScopes,
   type DesktopBridge,
@@ -38,7 +38,7 @@ import {
   type DesktopSshEnvironmentTarget,
   type EnvironmentId,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -426,7 +426,7 @@ export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ss
 
 const isAttachedCredentialTargetMismatch = Schema.is(DesktopAttachedCredentialTargetMismatchError);
 
-const ANALYTICS_DEVICE_ID_KEY = "t3code:analytics-device-id";
+const ANALYTICS_DEVICE_ID_KEY = "xcode:analytics-device-id";
 
 // Lives as long as this browser profile's site data. Storage can be blocked, which only drops the id.
 const analyticsDevice = {

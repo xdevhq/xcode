@@ -4,7 +4,7 @@ import {
   MemoryEmbeddingRoute,
   MemoryOwner,
   memoryOwnerEquals,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ByteSize from "effect/ByteSize";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import * as Context from "effect/Context";
@@ -63,7 +63,7 @@ export class ProjectMemoryModelRoutes extends Context.Service<
       texts: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyArray<ReadonlyArray<number>>, MemoryModelRouteError>;
   }
->()("t3/projectWork/memory/ProjectMemoryModelRoutes") {}
+>()("xcode/projectWork/memory/ProjectMemoryModelRoutes") {}
 const make = Effect.gen(function* () {
   const http = HttpClient.withScope(HttpClient.filterStatusOk(yield* HttpClient.HttpClient));
   const secrets = yield* ServerSecretStore.ServerSecretStore;

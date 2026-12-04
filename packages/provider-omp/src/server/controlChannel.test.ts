@@ -2,22 +2,25 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import { expect, it } from "vite-plus/test";
 import { connectControl, createControlServer, resolveControlAddress } from "./controlChannel.ts";
 
 it("uses a distinct Windows named pipe for each private control directory", () => {
-  const first = resolveControlAddress(NodePath.join("temporary", "t3-omp-control-first"), "win32");
-  const second = resolveControlAddress(
-    NodePath.join("temporary", "t3-omp-control-second"),
+  const first = resolveControlAddress(
+    NodePath.join("temporary", "xcode-omp-control-first"),
     "win32",
   );
-  expect(first).toBe(String.raw`\\.\pipe\t3-omp-control-first`);
+  const second = resolveControlAddress(
+    NodePath.join("temporary", "xcode-omp-control-second"),
+    "win32",
+  );
+  expect(first).toBe(String.raw`\\.\pipe\xcode-omp-control-first`);
   expect(first).not.toBe(second);
 });
 
 it("authenticates and exchanges control frames when the configured temporary directory exceeds socket limits", async () => {
-  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-omp-long-"));
+  const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-omp-long-"));
   const long = NodePath.join(root, "x".repeat(110));
   await NodeFSP.mkdir(long);
   const key = HostProcess.Platform.defaultValue() === "win32" ? "TEMP" : "TMPDIR";

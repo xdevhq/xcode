@@ -5,7 +5,7 @@ import {
   prepareAssistantLifecycleMutation,
   prepareAssistantStop,
   type AssistantConfigurationDraft,
-} from "@t3tools/client-runtime/state/assistants";
+} from "@xcode/client-runtime/state/assistants";
 import {
   AssistantId,
   EnvironmentId,
@@ -14,7 +14,7 @@ import {
   type AssistantLifecycleInput,
   type AssistantSummary,
   type ModelSelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -50,7 +50,7 @@ import {
   assistantStatus,
   currentAssistantSelection,
   defaultAssistantConfiguration,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AgentInput, AssistantModelChoice, TONE_PREFIX, useOpenAgentChat } from "./AssistantParts";
 import {
   newAssistantCommandId,
@@ -280,7 +280,7 @@ export function SettingsAgentRouteScreen({
   const detail = detailQuery.data;
   const selection = currentAssistantSelection(detail, connection.epoch);
   const latest = useRef(selection);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Pending confirmations must read the latest committed remote revision.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Pending confirmations must read the latest committed remote revision.
   useEffect(() => {
     latest.current = selection;
   });

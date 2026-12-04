@@ -1,4 +1,4 @@
-import type { ProjectTeamAvatar } from "@t3tools/contracts";
+import type { ProjectTeamAvatar } from "@xcode/contracts";
 
 export type AgentAvatarShape =
   | { kind: "rect"; x: number; y: number; width: number; height: number; rx: number; fill: string }

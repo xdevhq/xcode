@@ -13,11 +13,11 @@ import {
   type ThreadHistoryCapabilities,
   type ThreadHistoryRecoverInput,
   type ThreadHistoryFileRestoreStatusResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { historyArchiveAvailability } from "./threadHistory.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./threadExecution.ts";
-import { getProviderOptionStatedValue } from "@t3tools/shared/model";
-import { deriveTurnWorkCounts, type TurnWorkCounts } from "@t3tools/shared/turnWorkCounts";
+import { getProviderOptionStatedValue } from "@xcode/shared/model";
+import { deriveTurnWorkCounts, type TurnWorkCounts } from "@xcode/shared/turnWorkCounts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

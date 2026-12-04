@@ -2,7 +2,7 @@ import type {
   EnvironmentId,
   ProjectWorkAttentionItem,
   ProjectWorkAttentionSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 

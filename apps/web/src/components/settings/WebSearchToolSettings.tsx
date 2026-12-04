@@ -1,4 +1,4 @@
-import { WEB_SEARCH_MODEL_DRIVERS } from "@t3tools/contracts";
+import { WEB_SEARCH_MODEL_DRIVERS } from "@xcode/contracts";
 
 import {
   type DelegatedModelToolConfig,

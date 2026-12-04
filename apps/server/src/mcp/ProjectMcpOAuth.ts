@@ -4,7 +4,7 @@ import {
   type ProjectMcpCredentialId,
   type ProjectMcpOAuthBeginResult,
   type ResolvedProjectMcpServer,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   auth,
   discoverOAuthServerInfo,
@@ -23,7 +23,7 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 type StoredOAuthClientInformation = OAuthClientInformationMixed & { readonly issuer?: string };
 type StoredOAuthTokens = OAuthTokens & { readonly issuer?: string };
-import type { ProjectMcpOAuthStatus } from "@t3tools/contracts";
+import type { ProjectMcpOAuthStatus } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -148,7 +148,7 @@ export interface BeginProjectMcpOAuthInput {
   readonly scope?: string;
   /** A live redacted catalog projection, supplied by the RPC boundary. */
   readonly server?: ProjectMcpOAuthServer;
-  /** Trusted origin derived from the authenticated T3 HTTP request, never client input. */
+  /** Trusted origin derived from the authenticated X Code HTTP request, never client input. */
   readonly redirectOrigin?: string;
 }
 
@@ -176,7 +176,7 @@ export interface ProjectMcpOAuthShape {
 }
 
 export class ProjectMcpOAuth extends Context.Service<ProjectMcpOAuth, ProjectMcpOAuthShape>()(
-  "t3/mcp/ProjectMcpOAuth",
+  "xcode/mcp/ProjectMcpOAuth",
 ) {}
 
 type StoredRecord = {

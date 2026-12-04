@@ -411,13 +411,13 @@ export const PluginResolvedReference = Schema.Struct({
 export type PluginResolvedReference = typeof PluginResolvedReference.Type;
 
 /** Worker → host request: validates a thread or project id; unknown or deleted gives `null`. */
-export const PLUGIN_WORKER_CONTEXT_RESOLVE_METHOD = "t3/context.resolve";
+export const PLUGIN_WORKER_CONTEXT_RESOLVE_METHOD = "xcode/context.resolve";
 export const PluginContextResolveParams = PluginChatHint;
 export type PluginContextResolveParams = typeof PluginContextResolveParams.Type;
 export const PluginContextResolveResult = Schema.NullOr(PluginCallContext);
 export type PluginContextResolveResult = typeof PluginContextResolveResult.Type;
 
-/** Panel → host bridge request `t3/chat.targets.list`. */
+/** Panel → host bridge request `xcode/chat.targets.list`. */
 export const PluginChatTargetsListParams = Schema.Struct({
   query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(256))),
 });

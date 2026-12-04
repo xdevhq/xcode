@@ -1,4 +1,4 @@
-import type { ThreadId, OrchestrationV2ContextHandoff } from "@t3tools/contracts";
+import type { ThreadId, OrchestrationV2ContextHandoff } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { AssistantError } from "../assistants/AssistantRepository.ts";
@@ -7,10 +7,10 @@ export class ContextHandoffEpoch extends Context.Service<
   {
     readonly capture: (input: {
       threadId: ThreadId;
-      items: ReadonlyArray<import("@t3tools/contracts").OrchestrationV2TurnItem>;
+      items: ReadonlyArray<import("@xcode/contracts").OrchestrationV2TurnItem>;
     }) => Effect.Effect<
       {
-        items: ReadonlyArray<import("@t3tools/contracts").OrchestrationV2TurnItem>;
+        items: ReadonlyArray<import("@xcode/contracts").OrchestrationV2TurnItem>;
         omittedItems: number;
         memoryEpoch?: number;
         memoryContextHash?: string;
@@ -24,7 +24,7 @@ export class ContextHandoffEpoch extends Context.Service<
       AssistantError
     >;
   }
->()("t3/orchestration-v2/ContextHandoffEpoch") {}
+>()("xcode/orchestration-v2/ContextHandoffEpoch") {}
 
 export const selectHandoffsForMemoryEpoch = (
   handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,

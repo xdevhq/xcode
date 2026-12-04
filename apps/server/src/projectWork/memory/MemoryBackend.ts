@@ -1,4 +1,4 @@
-import { MemoryOwner, MemoryEmbeddingRoute } from "@t3tools/contracts";
+import { MemoryOwner, MemoryEmbeddingRoute } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -94,7 +94,7 @@ export class MemoryBackend extends Context.Service<
       readonly payload: unknown;
     }) => Effect.Effect<void, MemoryBackendError>;
   }
->()("t3/projectWork/memory/MemoryBackend") {}
+>()("xcode/projectWork/memory/MemoryBackend") {}
 
 const make = Effect.gen(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;

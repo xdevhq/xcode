@@ -5,8 +5,8 @@ import {
   ProjectIssueRepositoryBindingsInput,
   type ProjectIssueRepositoryBindingsRead,
   type ProjectIssueRepositoryBindReceipt,
-} from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+} from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -52,7 +52,7 @@ export class ProjectIssueBindingGateway extends Context.Service<
       authorize: IssueHumanAuthorization,
     ) => Effect.Effect<void, IssueBindingGatewayError>;
   }
->()("t3/projectWork/ProjectIssueBindingGateway") {}
+>()("xcode/projectWork/ProjectIssueBindingGateway") {}
 
 const decodeIdentityRead = Schema.decodeUnknownEffect(ProjectIssueRepositoryIdentityRead);
 const decodeBind = Schema.decodeUnknownEffect(ProjectIssueRepositoryBindInput);
@@ -227,7 +227,7 @@ const make = Effect.gen(function* () {
             };
           const bindingRevision = existing === undefined ? 0 : existing.revision + 1;
           const rows =
-            yield* sql`SELECT host FROM t3_workflow_v2_issue_bindings WHERE project_id=${input.projectId} LIMIT 33`;
+            yield* sql`SELECT host FROM xcode_workflow_v2_issue_bindings WHERE project_id=${input.projectId} LIMIT 33`;
           if (existing === undefined && rows.length >= 32)
             return yield* new IssueBindingGatewayError({ reason: "invalid-input" });
           yield* writeIssueBinding(sql, {
@@ -243,7 +243,7 @@ const make = Effect.gen(function* () {
             syncRevision: 0,
             retryAt: null,
           });
-          yield* sql`DELETE FROM t3_workflow_v2_issue_pages WHERE project_id=${key.projectId} AND host=${key.host} AND repository_node_id=${key.repositoryNodeId}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_issue_pages WHERE project_id=${key.projectId} AND host=${key.host} AND repository_node_id=${key.repositoryNodeId}`;
           return { ...input.expectedRepositoryKey, bindingRevision, status: "ready" as const };
         }),
       );
@@ -265,7 +265,7 @@ const make = Effect.gen(function* () {
           const rows = yield* sql<{
             host: string;
             repositoryNodeId: string;
-          }>`SELECT host,repository_node_id AS repositoryNodeId FROM t3_workflow_v2_issue_bindings WHERE project_id=${input.projectId} ORDER BY host,repository_node_id LIMIT 33`;
+          }>`SELECT host,repository_node_id AS repositoryNodeId FROM xcode_workflow_v2_issue_bindings WHERE project_id=${input.projectId} ORDER BY host,repository_node_id LIMIT 33`;
           if (rows.length > 32)
             return yield* new IssueBindingGatewayError({ reason: "invalid-storage" });
           const items = yield* Effect.forEach(
@@ -312,7 +312,7 @@ const make = Effect.gen(function* () {
             revision: state.revision + 1,
             status: "detached",
           });
-          yield* sql`DELETE FROM t3_workflow_v2_issue_pages WHERE project_id=${input.projectId} AND host=${input.host} AND repository_node_id=${input.repositoryNodeId}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_issue_pages WHERE project_id=${input.projectId} AND host=${input.host} AND repository_node_id=${input.repositoryNodeId}`;
         }),
       );
     },

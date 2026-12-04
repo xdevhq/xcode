@@ -1,6 +1,6 @@
 // @effect-diagnostics globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
-import { T3PluginError, type T3PluginClient } from "@t3tools/plugin-sdk/ui";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
+import { XcodePluginError, type XcodePluginClient } from "@xcode/plugin-sdk/ui";
 
 import { REPLAY_DETAILS, replayRefusalOutcome } from "../../backend/refusals.ts";
 import { isRecord, messageOf } from "../dom.ts";
@@ -89,8 +89,8 @@ const MAX_SAVED_TAB_EDIT_CHARS = 4096;
 const MAX_CONCURRENT_LOOKUPS = 2;
 
 const classifyRefusal = (error: unknown): SubmitOutcome => {
-  if (!(error instanceof T3PluginError) || error.reason !== "operation-failed") {
-    return error instanceof T3PluginError &&
+  if (!(error instanceof XcodePluginError) || error.reason !== "operation-failed") {
+    return error instanceof XcodePluginError &&
       (error.reason === "too-large" ||
         error.reason === "unknown-operation" ||
         error.reason === "capability-denied" ||
@@ -247,7 +247,7 @@ const createTabs = (persistence: Persistence): ReplayerTabs => {
 };
 
 export const createReplayModel = (
-  client: T3PluginClient,
+  client: XcodePluginClient,
   persistence: Persistence,
 ): ReplayModel => {
   const messages = new Map<string, { outcome: SubmitOutcome; text: string }>();
@@ -264,7 +264,7 @@ export const createReplayModel = (
       if (result === undefined) throw new Error("Malformed get_replay result.");
       return { found: true, replay: result };
     } catch (error) {
-      if (error instanceof T3PluginError && messageOf(error) === REPLAY_DETAILS.replayMissing) {
+      if (error instanceof XcodePluginError && messageOf(error) === REPLAY_DETAILS.replayMissing) {
         return { found: false };
       }
       throw error;

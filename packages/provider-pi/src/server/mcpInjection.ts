@@ -1,17 +1,17 @@
-import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
+import { tokenizeCliArgs } from "@xcode/shared/cliArgs";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
+import type { McpProviderSessionConfig } from "@xcode/provider-core/server/mcpSession";
 import {
-  PI_T3_MCP_EXTENSION_FILENAME,
-  PI_T3_MCP_EXTENSION_SOURCE,
-  T3_PI_INSTRUCTIONS_ENV,
-  T3_MCP_BEARER_ENV,
-  T3_MCP_URL_ENV,
-  T3_MCP_CATALOG_CONFIG_ENV,
-  T3_PI_RUNTIME_MODE_ENV,
-  T3_PI_MCP_EXTENSION_PATH_ENV,
+  PI_XCODEAPP_MCP_EXTENSION_FILENAME,
+  PI_XCODEAPP_MCP_EXTENSION_SOURCE,
+  XCODEAPP_PI_INSTRUCTIONS_ENV,
+  XCODEAPP_MCP_BEARER_ENV,
+  XCODEAPP_MCP_URL_ENV,
+  XCODEAPP_MCP_CATALOG_CONFIG_ENV,
+  XCODEAPP_PI_RUNTIME_MODE_ENV,
+  XCODEAPP_PI_MCP_EXTENSION_PATH_ENV,
 } from "./mcpExtensionSource.ts";
 
 const RESERVED_PI_LAUNCH_ARGUMENTS = new Set([
@@ -222,41 +222,41 @@ function withoutToolSelectionArgs(args: ReadonlyArray<string>): ReadonlyArray<st
   return filtered;
 }
 
-function piT3McpExtensionDestPath(cacheDir: string): string {
-  return `${cacheDir.replace(/\\/g, "/")}/${PI_T3_MCP_EXTENSION_FILENAME}`;
+function piXcodeMcpExtensionDestPath(cacheDir: string): string {
+  return `${cacheDir.replace(/\\/g, "/")}/${PI_XCODEAPP_MCP_EXTENSION_FILENAME}`;
 }
 
-export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtension")(function* (
-  cacheDir: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs.makeDirectory(cacheDir, { recursive: true });
-  const dest = piT3McpExtensionDestPath(cacheDir);
-  const existing = yield* fs.readFileString(dest).pipe(Effect.orElseSucceed(() => ""));
-  if (existing !== PI_T3_MCP_EXTENSION_SOURCE) {
-    // Concurrent pi launches read this file: stage it in a per-call directory
-    // and rename so readers and other writers never see a partial file.
-    yield* Effect.scoped(
-      Effect.gen(function* () {
-        const stagingDir = yield* fs.makeTempDirectoryScoped({ directory: cacheDir });
-        const staging = `${stagingDir.replace(/\\/g, "/")}/${PI_T3_MCP_EXTENSION_FILENAME}`;
-        yield* fs.writeFileString(staging, PI_T3_MCP_EXTENSION_SOURCE);
-        yield* fs.rename(staging, dest).pipe(Effect.retry({ times: 3 }));
-      }),
-    );
-  }
-  return dest;
-});
+export const materializePiXcodeMcpExtension = Effect.fn("materializePiXcodeMcpExtension")(
+  function* (cacheDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(cacheDir, { recursive: true });
+    const dest = piXcodeMcpExtensionDestPath(cacheDir);
+    const existing = yield* fs.readFileString(dest).pipe(Effect.orElseSucceed(() => ""));
+    if (existing !== PI_XCODEAPP_MCP_EXTENSION_SOURCE) {
+      // Concurrent pi launches read this file: stage it in a per-call directory
+      // and rename so readers and other writers never see a partial file.
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const stagingDir = yield* fs.makeTempDirectoryScoped({ directory: cacheDir });
+          const staging = `${stagingDir.replace(/\\/g, "/")}/${PI_XCODEAPP_MCP_EXTENSION_FILENAME}`;
+          yield* fs.writeFileString(staging, PI_XCODEAPP_MCP_EXTENSION_SOURCE);
+          yield* fs.rename(staging, dest).pipe(Effect.retry({ times: 3 }));
+        }),
+      );
+    }
+    return dest;
+  },
+);
 
 export function buildPiRpcLaunch(input: {
-  readonly instructionSnapshot?: import("@t3tools/contracts").OrchestrationV2InstructionSnapshot;
+  readonly instructionSnapshot?: import("@xcode/contracts").OrchestrationV2InstructionSnapshot;
   readonly launchArgs: ReadonlyArray<string>;
   readonly environment: NodeJS.ProcessEnv;
   readonly mcpSession: McpProviderSessionConfig | undefined;
   readonly extensionPath: string | undefined;
   readonly sessionPath?: string | undefined;
   readonly ephemeral?: boolean;
-  // T3 stops these processes as soon as they answer. They run --offline because Pi's startup
+  // X Code stops these processes as soon as they answer. They run --offline because Pi's startup
   // catalog refresh renews expired OAuth tokens, and a stop mid-request loses the rotated one.
   readonly shortLived?: boolean;
   readonly disableExtensions?: boolean;
@@ -266,8 +266,8 @@ export function buildPiRpcLaunch(input: {
   readonly args: ReadonlyArray<string>;
   readonly env: NodeJS.ProcessEnv;
 } {
-  const hasT3Extension = input.disableExtensions !== true && input.extensionPath !== undefined;
-  const hasT3Mcp = hasT3Extension && input.mcpSession !== undefined;
+  const hasXcodeExtension = input.disableExtensions !== true && input.extensionPath !== undefined;
+  const hasXcodeMcp = hasXcodeExtension && input.mcpSession !== undefined;
   const extensionSafeArgs =
     input.disableExtensions === true
       ? withoutExplicitExtensions(input.launchArgs)
@@ -289,27 +289,27 @@ export function buildPiRpcLaunch(input: {
     ...(input.disableTools === true ? ["--no-tools"] : []),
   ];
   if (
-    hasT3Extension &&
+    hasXcodeExtension &&
     input.extensionPath !== undefined &&
     !hasExplicitExtension(args, input.extensionPath)
   ) {
     args.push("--extension", input.extensionPath);
   }
   const environment = { ...input.environment };
-  // MCP credentials belong to this T3 session; discard inherited server/parent credentials.
-  delete environment[T3_PI_INSTRUCTIONS_ENV];
-  delete environment[T3_MCP_URL_ENV];
-  delete environment[T3_MCP_CATALOG_CONFIG_ENV];
-  delete environment[T3_MCP_BEARER_ENV];
-  delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+  // MCP credentials belong to this X Code session; discard inherited server/parent credentials.
+  delete environment[XCODEAPP_PI_INSTRUCTIONS_ENV];
+  delete environment[XCODEAPP_MCP_URL_ENV];
+  delete environment[XCODEAPP_MCP_CATALOG_CONFIG_ENV];
+  delete environment[XCODEAPP_MCP_BEARER_ENV];
+  delete environment[XCODEAPP_PI_MCP_EXTENSION_PATH_ENV];
 
   return {
     args,
     env: {
       ...environment,
-      ...(hasT3Extension && input.instructionSnapshot !== undefined
+      ...(hasXcodeExtension && input.instructionSnapshot !== undefined
         ? {
-            [T3_PI_INSTRUCTIONS_ENV]: JSON.stringify({
+            [XCODEAPP_PI_INSTRUCTIONS_ENV]: JSON.stringify({
               configurationHash: input.instructionSnapshot.configurationHash,
               resourceRevision: input.instructionSnapshot.resourceRevision,
               memoryEpoch: input.instructionSnapshot.memoryEpoch,
@@ -317,22 +317,22 @@ export function buildPiRpcLaunch(input: {
             }),
           }
         : {}),
-      ...(hasT3Extension && input.extensionPath !== undefined
-        ? { [T3_PI_MCP_EXTENSION_PATH_ENV]: input.extensionPath }
+      ...(hasXcodeExtension && input.extensionPath !== undefined
+        ? { [XCODEAPP_PI_MCP_EXTENSION_PATH_ENV]: input.extensionPath }
         : {}),
-      ...(hasT3Extension && input.runtimeMode !== undefined
+      ...(hasXcodeExtension && input.runtimeMode !== undefined
         ? {
-            [T3_PI_RUNTIME_MODE_ENV]:
+            [XCODEAPP_PI_RUNTIME_MODE_ENV]:
               input.runtimeMode === "auto" ? "approval-required" : input.runtimeMode,
           }
         : {}),
-      ...(hasT3Mcp && input.mcpSession !== undefined
+      ...(hasXcodeMcp && input.mcpSession !== undefined
         ? {
-            [T3_MCP_URL_ENV]: input.mcpSession.endpoint,
+            [XCODEAPP_MCP_URL_ENV]: input.mcpSession.endpoint,
             ...(input.mcpSession.catalogEndpoint !== undefined &&
             input.mcpSession.nativeRuntimeId !== undefined
               ? {
-                  [T3_MCP_CATALOG_CONFIG_ENV]: JSON.stringify({
+                  [XCODEAPP_MCP_CATALOG_CONFIG_ENV]: JSON.stringify({
                     threadId: input.mcpSession.threadId,
                     providerSessionId: input.mcpSession.providerSessionId,
                     nativeRuntimeId: input.mcpSession.nativeRuntimeId,
@@ -341,7 +341,7 @@ export function buildPiRpcLaunch(input: {
                   }),
                 }
               : {}),
-            [T3_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
+            [XCODEAPP_MCP_BEARER_ENV]: bearerTokenFromAuthorizationHeader(
               input.mcpSession.authorizationHeader,
             ),
           }

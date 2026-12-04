@@ -10,8 +10,8 @@ import {
   ThreadId,
   VcsProcessSpawnError,
   VcsProcessTimeoutError,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+} from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -115,7 +115,7 @@ const withScratch = <A, E>(
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-managed-folders-" });
+    const baseDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-managed-folders-" });
     return yield* body({ baseDir }).pipe(Effect.provide(layer(baseDir, options)));
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
@@ -138,9 +138,9 @@ it.effect("offers nothing, and says why once, when the data dir sits inside a Gi
   return Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const checkout = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-scratch-repo-" });
+    const checkout = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-scratch-repo-" });
     yield* git(checkout, ["init", "--quiet"]);
-    const baseDir = path.join(checkout, ".t3");
+    const baseDir = path.join(checkout, ".xcode");
     yield* fileSystem.makeDirectory(baseDir);
     const repositoryRoot = (yield* git(baseDir, ["rev-parse", "--show-toplevel"])).stdout.trim();
     yield* Effect.gen(function* () {
@@ -412,7 +412,7 @@ const withGitEnv = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
-    const emptyConfig = yield* fileSystem.makeTempFileScoped({ prefix: "t3-gitconfig-" });
+    const emptyConfig = yield* fileSystem.makeTempFileScoped({ prefix: "xcode-gitconfig-" });
     const hostEnv: NodeJS.ProcessEnv = { ...(yield* HostProcess.Environment) };
     for (const key of GIT_IDENTITY_KEYS) delete hostEnv[key];
     return yield* effect.pipe(
@@ -546,7 +546,7 @@ it.effect("says Git is not installed when a named project cannot start Git", () 
       Effect.gen(function* () {
         const folders = yield* ManagedProjectFolders.ManagedProjectFolders;
 
-        const failure = yield* Effect.flip(folders.createNamedProject({ name: "T3Code Test" }));
+        const failure = yield* Effect.flip(folders.createNamedProject({ name: "XCode Test" }));
 
         assert.strictEqual(
           failure.message,
@@ -689,7 +689,7 @@ it.live(
         assert.equal(first.workspaceRoot, second.workspaceRoot);
         assert.equal(
           (yield* git(first.workspaceRoot, ["config", "--local", "user.name"])).stdout.trim(),
-          "T3 Assistant",
+          "X Code Assistant",
         );
         assert.equal(
           (yield* git(first.workspaceRoot, ["rev-parse", "--show-toplevel"])).stdout.trim(),
@@ -821,7 +821,7 @@ it.live.each([
       const { workspaceRoot } = yield* folders.ensureAssistantRepository({ assistantId });
       const dotGit = path.join(workspaceRoot, ".git");
       const originalConfig = yield* fs.readFileString(path.join(dotGit, "config"));
-      const marker = path.join(workspaceRoot, ".t3-assistant-owner");
+      const marker = path.join(workspaceRoot, ".xcode-assistant-owner");
       const claim = path.join(baseDir, "assistants", `${assistantId}.claim`);
       if (damage === "marker") yield* fs.remove(marker);
       if (damage === "claim") yield* fs.remove(claim);

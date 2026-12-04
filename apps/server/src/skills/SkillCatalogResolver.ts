@@ -1,5 +1,5 @@
-import type { SkillNativeDiscoveryResult, SkillNativeObservation } from "@t3tools/contracts";
-import { ManagedSkillKey } from "@t3tools/contracts";
+import type { SkillNativeDiscoveryResult, SkillNativeObservation } from "@xcode/contracts";
+import { ManagedSkillKey } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import type {

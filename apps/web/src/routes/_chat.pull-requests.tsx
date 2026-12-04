@@ -1,5 +1,5 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

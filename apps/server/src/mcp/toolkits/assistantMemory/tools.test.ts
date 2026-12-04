@@ -3,10 +3,10 @@ import * as Schema from "effect/Schema";
 import { AssistantMemoryToolkit } from "./tools.ts";
 
 const acceptsRead = Schema.is(
-  AssistantMemoryToolkit.tools.t3_assistant_memory_read.parametersSchema,
+  AssistantMemoryToolkit.tools.xcode_assistant_memory_read.parametersSchema,
 );
 const acceptsWrite = Schema.is(
-  AssistantMemoryToolkit.tools.t3_assistant_memory_write.parametersSchema,
+  AssistantMemoryToolkit.tools.xcode_assistant_memory_write.parametersSchema,
 );
 it("the provider catalog exposes current native memory reads and forget without human-only confirmation or recipient discovery", () => {
   const scope = { environmentId: "env", assistantId: "assistant" };

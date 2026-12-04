@@ -1,5 +1,5 @@
-import type { ExternalNotificationEvent, ExternalNotificationTestResult } from "@t3tools/contracts";
-import { makeExternalNotificationDispatcher } from "@t3tools/external-notifications/dispatcher";
+import type { ExternalNotificationEvent, ExternalNotificationTestResult } from "@xcode/contracts";
+import { makeExternalNotificationDispatcher } from "@xcode/external-notifications/dispatcher";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,7 @@ export class ExternalNotificationDispatcher extends Context.Service<
     readonly test: (destinationId: string) => Effect.Effect<ExternalNotificationTestResult>;
     readonly drain: Effect.Effect<void>;
   }
->()("t3/notifications/ExternalNotificationDispatcher") {}
+>()("xcode/notifications/ExternalNotificationDispatcher") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -62,16 +62,16 @@ const make = Effect.gen(function* () {
         : Effect.succeed([]),
     claim: ({ environmentId, occurrenceId, destinationId, legacyIdentity }) =>
       // The alias check and insertion share one SQLite write transaction.
-      sql`INSERT INTO t3_workflow_v2_external_notification_occurrences
+      sql`INSERT INTO xcode_workflow_v2_external_notification_occurrences
           (environment_id,occurrence_id,destination_id,status)
         SELECT ${environmentId},${occurrenceId},${destinationId},'uncertain'
         WHERE NOT EXISTS (
-          SELECT 1 FROM t3_workflow_v2_external_notifications
+          SELECT 1 FROM xcode_workflow_v2_external_notifications
           WHERE fact_id=${legacyIdentity ?? null} AND destination_id=${destinationId}
         )
         ON CONFLICT DO NOTHING RETURNING occurrence_id`.pipe(Effect.map((rows) => rows.length > 0)),
     record: ({ environmentId, occurrenceId, destinationId }, status) =>
-      sql`UPDATE t3_workflow_v2_external_notification_occurrences SET status=${status}
+      sql`UPDATE xcode_workflow_v2_external_notification_occurrences SET status=${status}
         WHERE environment_id=${environmentId} AND occurrence_id=${occurrenceId}
           AND destination_id=${destinationId}`.pipe(Effect.asVoid),
     send,

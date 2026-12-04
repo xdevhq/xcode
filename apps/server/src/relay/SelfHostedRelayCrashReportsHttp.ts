@@ -1,10 +1,10 @@
-import { SelfHostedRelayRevokeDeviceInput } from "@t3tools/contracts/selfHostedRelay";
+import { SelfHostedRelayRevokeDeviceInput } from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_CRASH_REPORT_MAX_BODY_BYTES,
   SelfHostedRelayCrashReportBatch,
   SelfHostedRelayCrashReportResult,
-} from "@t3tools/contracts/selfHostedRelayCrashReports";
-import * as RelayCrashReports from "@t3tools/relay-core/RelayCrashReports";
+} from "@xcode/contracts/selfHostedRelayCrashReports";
+import * as RelayCrashReports from "@xcode/relay-core/RelayCrashReports";
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import { HttpServerResponse } from "effect/http";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
-} from "@t3tools/client-runtime/state/subagentRuntime";
+} from "@xcode/client-runtime/state/subagentRuntime";
 import {
   NodeId,
   ProviderDriverKind,
@@ -11,8 +11,8 @@ import {
   ThreadId,
   TurnItemId,
   type OrchestrationV2SubagentWorkflow,
-} from "@t3tools/contracts";
-import type { deriveTurnWorkCounts } from "@t3tools/shared/turnWorkCounts";
+} from "@xcode/contracts";
+import type { deriveTurnWorkCounts } from "@xcode/shared/turnWorkCounts";
 import * as DateTime from "effect/DateTime";
 import { m } from "../../i18n/messages";
 

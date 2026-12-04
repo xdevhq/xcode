@@ -15,7 +15,7 @@ import {
   type ManagedTextResourceSummary,
   type SkillContentDetail,
   type SkillManagedCatalogSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -79,7 +79,7 @@ const content = (hash: string): SkillContentDetail => ({
     scope: "global",
     scopeId: "environment-1",
     origin: "created",
-    ownership: "t3",
+    ownership: "xcode",
     revision: { revision: 3, hash: SkillContentHash.make(hash) },
   },
   content: {

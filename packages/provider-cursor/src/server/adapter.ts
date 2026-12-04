@@ -9,10 +9,10 @@ import type {
   SettingSource,
   ToolCall,
 } from "@cursor/sdk";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
-import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivity";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
+import { imageMimeTypeFromBytes } from "@xcode/shared/image";
+import { formatReadToolLabel, formatSearchToolLabel } from "@xcode/shared/toolActivity";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import {
   isOrchestrationV2WorkActive,
   defaultInstanceIdForDriver,
@@ -35,7 +35,7 @@ import {
   type ServerProviderModel,
   type ServerProviderSkill,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -48,12 +48,12 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { backgroundWorkNotification } from "@t3tools/provider-core/server/notification";
-import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
+import { backgroundWorkNotification } from "@xcode/provider-core/server/notification";
+import { mcpToolPresentation } from "@xcode/provider-core/server/mcpToolPresentation";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpProviderSession from "@xcode/provider-core/server/mcpSession";
 import { CursorTransportFailure } from "./transportFailure.ts";
 import { cursorContextWindowTokens, cursorSdkModelSelection } from "./sdkModel.ts";
 import {
@@ -64,26 +64,26 @@ import {
   rewriteCursorSkillMentions,
 } from "./skills.ts";
 import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
-import { t3OrchestrationPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
+import { xcodeOrchestrationPrompt } from "@xcode/provider-core/server/orchestrationInstructions";
 import {
   freezeInstructionSnapshot,
   instructionSnapshotText,
   sameInstructionSnapshot,
-} from "@t3tools/provider-core/server/instructionSnapshot";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+} from "@xcode/provider-core/server/instructionSnapshot";
+import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import { makeProviderFailure } from "@xcode/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@xcode/provider-core/server/selectionTransition";
 import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
-} from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@xcode/provider-core/server/attachmentPrompt";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@xcode/provider-core/server/subagentProjection";
 import * as CursorAgentSdk from "./CursorAgentSdk.ts";
 import { isCursorSdkError } from "./sdk.ts";
 export { cursorSdkModelSelection } from "./sdkModel.ts";
@@ -224,8 +224,8 @@ export function cursorRuntimeAgentPolicy(
   };
 }
 
-const T3_MCP_SERVER = "t3-code";
-const T3_CATALOG_MCP_SERVER = "t3_catalog";
+const XCODEAPP_MCP_SERVER = "xcode";
+const XCODEAPP_CATALOG_MCP_SERVER = "xcode_catalog";
 
 export function cursorMcpServers(
   session: McpProviderSession.McpProviderSessionConfig | undefined,
@@ -252,7 +252,7 @@ export function cursorMcpServers(
             },
       ]),
     ),
-    [T3_MCP_SERVER]: {
+    [XCODEAPP_MCP_SERVER]: {
       type: "http",
       url: session.endpoint,
       headers: {
@@ -261,7 +261,7 @@ export function cursorMcpServers(
     },
     ...(session.catalogEndpoint
       ? {
-          [T3_CATALOG_MCP_SERVER]: {
+          [XCODEAPP_CATALOG_MCP_SERVER]: {
             type: "http" as const,
             url: session.catalogEndpoint,
             headers: { Authorization: session.authorizationHeader },
@@ -406,11 +406,11 @@ class CursorModelUnavailableError extends Schema.TaggedError<CursorModelUnavaila
 }
 
 function cursorBlockedMcpServersNotice(servers: ReadonlyArray<string>): string {
-  const others = servers.filter((server) => server !== T3_MCP_SERVER);
+  const others = servers.filter((server) => server !== XCODEAPP_MCP_SERVER);
   return [
-    ...(servers.includes(T3_MCP_SERVER)
+    ...(servers.includes(XCODEAPP_MCP_SERVER)
       ? [
-          "Your Grok Build team's MCP policy blocks X Code's MCP server, so Grok Build runs in this thread without X Code tools such as delegation, thread tools, and device control. A Grok Build team admin can allow the t3-code server.",
+          "Your Grok Build team's MCP policy blocks X Code's MCP server, so Grok Build runs in this thread without X Code tools such as delegation, thread tools, and device control. A Grok Build team admin can allow the xcode server.",
         ]
       : []),
     ...(others.length === 0
@@ -1069,7 +1069,7 @@ interface ActiveCursorTurn {
 type CursorTurnUsage = NonNullable<Extract<InteractionUpdate, { type: "turn-ended" }>["usage"]>;
 
 const CURSOR_BACKGROUND_WAIT_INSTRUCTIONS =
-  "To wait for a background shell you started (tests, a build), call `t3_background_wait` with its shell ID or pid before you end your turn. It returns at once, and T3 wakes you when the shell exits. Do not mark work you leave running, or PRs.";
+  "To wait for a background shell you started (tests, a build), call `xcode_background_wait` with its shell ID or pid before you end your turn. It returns at once, and X Code wakes you when the shell exits. Do not mark work you leave running, or PRs.";
 
 const BACKGROUND_SHELL_DETAIL_COMMAND_MAX_LENGTH = 200;
 
@@ -3007,7 +3007,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
         );
         const resolveUserMessage = Effect.fnUntraced(function* (
           turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
-          hasT3Mcp: boolean,
+          hasXcodeMcp: boolean,
           hasDeviceTools: boolean,
           delivered: {
             readonly orchestration: boolean;
@@ -3021,7 +3021,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (rawText.trim() === "/compress" && turnInput.message.attachments.length === 0) {
             return { message: "/compress", prompt: undefined, runtimeInstructions: undefined };
           }
-          const newText = t3OrchestrationPrompt({
+          const newText = xcodeOrchestrationPrompt({
             prompt: yield* providerMessageTextWithAttachmentPaths({
               text: yield* resolveCursorSkillText(
                 rawText,
@@ -3031,7 +3031,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               resolveAttachmentPath: host.resolveAttachmentPath,
               resolveExtractedTextPath: host.resolveExtractedTextPath,
             }),
-            hasT3Mcp,
+            hasXcodeMcp,
             hasDeviceTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
@@ -3078,7 +3078,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             });
           }
           const runtimeInstructions = buildRuntimeInstructions({
-            agentFeedback: hasT3Mcp ? (turnInput.agentFeedback ?? "off") : "off",
+            agentFeedback: hasXcodeMcp ? (turnInput.agentFeedback ?? "off") : "off",
             harness: "Cursor",
             model: turnInput.modelSelection.model,
             runtimePolicy: turnInput.runtimePolicy,
@@ -3199,9 +3199,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             let starting = true;
             // The message depends on which servers run, so a retry without blocked servers rebuilds it.
             const sendWithout = Effect.fnUntraced(function* (blocked: ReadonlySet<string>) {
-              const hasT3Mcp = mcpSession !== undefined && !blocked.has(T3_MCP_SERVER);
-              const hasDeviceTools = hasT3Mcp && mcpSession.capabilities?.has("device") === true;
-              // A replay resends the stopped request as written, T3 instructions included.
+              const hasXcodeMcp = mcpSession !== undefined && !blocked.has(XCODEAPP_MCP_SERVER);
+              const hasDeviceTools = hasXcodeMcp && mcpSession.capabilities?.has("device") === true;
+              // A replay resends the stopped request as written, X Code instructions included.
               const { message, prompt, runtimeInstructions } =
                 resume === "native"
                   ? {
@@ -3220,7 +3220,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                       }
                     : yield* resolveUserMessage(
                         turnInput,
-                        hasT3Mcp,
+                        hasXcodeMcp,
                         hasDeviceTools,
                         delivered,
                         dropped?.text,
@@ -3263,8 +3263,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 .pipe(Effect.mapError(classifyCursorModelRejection(turnInput.modelSelection)));
               return {
                 sdkRun,
-                hasT3Mcp,
-                sentCatalog: !compacted && Object.hasOwn(turnMcpServers, T3_CATALOG_MCP_SERVER),
+                hasXcodeMcp,
+                sentCatalog:
+                  !compacted && Object.hasOwn(turnMcpServers, XCODEAPP_CATALOG_MCP_SERVER),
                 hasDeviceTools,
                 message,
                 prompt,
@@ -3277,7 +3278,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             const skipped = yield* Ref.get(blockedMcpServers);
             const {
               sdkRun,
-              hasT3Mcp,
+              hasXcodeMcp,
               sentCatalog,
               hasDeviceTools,
               message,
@@ -3299,7 +3300,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     // Recheck the managed catalog next turn so it can recover from a policy change.
                     Ref.set(
                       blockedMcpServers,
-                      new Set([...blocked].filter((name) => name !== T3_CATALOG_MCP_SERVER)),
+                      new Set([...blocked].filter((name) => name !== XCODEAPP_CATALOG_MCP_SERVER)),
                     ).pipe(
                       Effect.andThen(
                         Effect.sync(() => {
@@ -3350,9 +3351,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             if (resume === undefined) {
               yield* Ref.set(told, {
                 agent: agent.nativeThreadId,
-                orchestration: !compacted && (delivered.orchestration || hasT3Mcp),
+                orchestration: !compacted && (delivered.orchestration || hasXcodeMcp),
                 device: !compacted && hasDeviceTools,
-                backgroundWait: !compacted && (delivered.backgroundWait || hasT3Mcp),
+                backgroundWait: !compacted && (delivered.backgroundWait || hasXcodeMcp),
                 runtime: compacted ? undefined : delivered.runtime,
               });
             }

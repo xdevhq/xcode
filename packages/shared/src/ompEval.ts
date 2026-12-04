@@ -155,8 +155,8 @@ export function makeOmpEvalEnvelope(
   return output;
 }
 export function readOmpEvalEnvelope(root: unknown): OmpEvalEnvelope | undefined {
-  if (!object(root) || !object(root.t3OmpEval)) return;
-  const v = root.t3OmpEval;
+  if (!object(root) || !object(root.xcodeOmpEval)) return;
+  const v = root.xcodeOmpEval;
   if (
     v.origin !== "omp.eval" ||
     v.version !== 1 ||
@@ -384,7 +384,7 @@ export function decodeOmpEvalDetail(
 ): OmpEvalDetail | undefined {
   const envelope = readOmpEvalEnvelope(output);
   if (!envelope && !verifiedNative) return;
-  if (object(output) && output.t3OmpEval !== undefined && !envelope) return;
+  if (object(output) && output.xcodeOmpEval !== undefined && !envelope) return;
   const normalized = normalizeOmpEvalImages(output);
   const root = object(normalized) ? normalized : {};
   const args = object(input) ? input : {};

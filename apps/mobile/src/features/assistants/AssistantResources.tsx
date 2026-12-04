@@ -1,5 +1,5 @@
-import { effectiveMcpCatalogDefinitions } from "@t3tools/client-runtime/resource-actions";
-import { assistantHomeTarget } from "@t3tools/client-runtime/state/assistants";
+import { effectiveMcpCatalogDefinitions } from "@xcode/client-runtime/resource-actions";
+import { assistantHomeTarget } from "@xcode/client-runtime/state/assistants";
 import {
   ASSISTANT_TOOL_LIMIT,
   assistantSelectedToolCount,
@@ -8,7 +8,7 @@ import {
   type PluginInstallRecord,
   type PluginOperationDecl,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -29,7 +29,7 @@ import {
   setAssistantPluginOperations,
   toggleAssistantInstruction,
   toggleAssistantSkill,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AgentInput } from "./AssistantParts";
 
 function pluginOperationDescription(

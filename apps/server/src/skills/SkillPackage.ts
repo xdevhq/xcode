@@ -21,9 +21,9 @@ import {
   type ManagedSkillContent,
   type ManagedSkillFrontmatterValue,
   type SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
-export const SKILL_MANIFEST_FILE = "t3-skill.json";
+export const SKILL_MANIFEST_FILE = "xcode-skill.json";
 export const SKILL_BODY_FILE = "SKILL.md";
 
 export interface SkillPackageLimits {
@@ -444,7 +444,7 @@ export const inspectSkillPackage = Effect.fn("SkillPackage.inspect")(function* (
   let projectState: "override" | "disabled" | undefined;
   const rawManifestBytes = byPath.get(SKILL_MANIFEST_FILE);
   if (rawManifestBytes === undefined) {
-    diagnostics.push({ code: "manifest_missing", message: "t3-skill.json is missing." });
+    diagnostics.push({ code: "manifest_missing", message: "xcode-skill.json is missing." });
   } else {
     const decoded = yield* Effect.try({
       try: () => {
@@ -457,8 +457,11 @@ export const inspectSkillPackage = Effect.fn("SkillPackage.inspect")(function* (
         if (rawProjectState === "override" || rawProjectState === "disabled") {
           projectState = rawProjectState;
         }
-        if (manifest.ownership !== "t3") {
-          diagnostics.push({ code: "ownership_invalid", message: "Package is not owned by T3." });
+        if (manifest.ownership !== "xcode") {
+          diagnostics.push({
+            code: "ownership_invalid",
+            message: "Package is not owned by X Code.",
+          });
         }
         if (input.expectedScope !== undefined && manifest.scope !== input.expectedScope) {
           diagnostics.push({
@@ -485,7 +488,7 @@ export const inspectSkillPackage = Effect.fn("SkillPackage.inspect")(function* (
           });
         }
       },
-      catch: () => ({ code: "manifest_invalid", message: "t3-skill.json is malformed." }),
+      catch: () => ({ code: "manifest_invalid", message: "xcode-skill.json is malformed." }),
     }).pipe(Effect.result);
     if (Result.isFailure(decoded)) diagnostics.push(decoded.failure);
   }
@@ -530,7 +533,7 @@ export const inspectSkillPackage = Effect.fn("SkillPackage.inspect")(function* (
   ) {
     diagnostics.push({
       code: "tombstone_invalid",
-      message: "Disabled project tombstones may contain only t3-skill.json.",
+      message: "Disabled project tombstones may contain only xcode-skill.json.",
     });
   }
 

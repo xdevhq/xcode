@@ -2,8 +2,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_project_terminals",
-    sql: `CREATE TABLE t3_workflow_v2_project_terminals (
+    name: "xcode_workflow_v2_project_terminals",
+    sql: `CREATE TABLE xcode_workflow_v2_project_terminals (
     project_id TEXT NOT NULL,
     terminal_id TEXT NOT NULL,
     generation TEXT NOT NULL,
@@ -13,8 +13,8 @@ const objects = [
   },
   {
     type: "table",
-    name: "t3_workflow_v2_terminal_completions",
-    sql: `CREATE TABLE t3_workflow_v2_terminal_completions (
+    name: "xcode_workflow_v2_terminal_completions",
+    sql: `CREATE TABLE xcode_workflow_v2_terminal_completions (
     project_id TEXT NOT NULL,
     terminal_id TEXT NOT NULL,
     generation TEXT NOT NULL,
@@ -27,8 +27,8 @@ const objects = [
   },
   {
     type: "table",
-    name: "t3_workflow_v2_terminal_exits",
-    sql: `CREATE TABLE t3_workflow_v2_terminal_exits (
+    name: "xcode_workflow_v2_terminal_exits",
+    sql: `CREATE TABLE xcode_workflow_v2_terminal_exits (
     project_id TEXT NOT NULL,
     terminal_id TEXT NOT NULL,
     generation TEXT NOT NULL,

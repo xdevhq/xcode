@@ -4,7 +4,7 @@ import {
   type ProjectWorkCommand,
   type ProjectWorkEvidence,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import * as Journal from "./ProjectWorkPublicationJournal.ts";
 const rejected = () => new Journal.PublicationError({ reason: "not-ready" });

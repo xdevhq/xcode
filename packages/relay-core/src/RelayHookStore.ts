@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
@@ -96,7 +96,7 @@ export class RelayHookStore extends Context.Service<
       deliveryId: string,
     ) => Effect.Effect<StoredOutcome | null, RelayStorageError>;
   }
->()("@t3tools/relay-core/RelayHookStore") {}
+>()("@xcode/relay-core/RelayHookStore") {}
 
 const headerJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const encodeHeaders = Schema.encodeSync(headerJson);

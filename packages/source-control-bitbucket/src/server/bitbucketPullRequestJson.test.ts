@@ -1,4 +1,4 @@
-import { PullRequestReviewThread } from "@t3tools/contracts";
+import { PullRequestReviewThread } from "@xcode/contracts";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -122,7 +122,7 @@ describe("decodePullRequestJson", () => {
           pullRequest({
             participants: [
               {
-                user: { nickname: "julius", display_name: "Julius" },
+                user: { nickname: "morgan", display_name: "Morgan" },
                 role: "REVIEWER",
                 approved: true,
                 state: "approved",
@@ -144,7 +144,7 @@ describe("decodePullRequestJson", () => {
     expect(decoded.reviews).toHaveLength(1);
     expect(decoded.reviews[0]).toMatchObject({
       kind: "review",
-      author: { login: "julius" },
+      author: { login: "morgan" },
       reviewState: "approved",
       createdAt: "2026-06-17T09:00:00.000Z",
     });

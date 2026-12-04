@@ -11,9 +11,9 @@ import {
   TerminalToolError,
   ThreadId,
   type ProjectTerminalAttachStreamEvent,
-} from "@t3tools/contracts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import type { PtyExitEvent, PtyProcess, PtySpawnInput } from "@t3tools/shared/PtyAdapter";
+} from "@xcode/contracts";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
+import type { PtyExitEvent, PtyProcess, PtySpawnInput } from "@xcode/shared/PtyAdapter";
 import * as Fiber from "effect/Fiber";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -249,7 +249,7 @@ it.effect(
       assert.equal(terminals[0]?.status, "unknown");
       assert.equal(spawns.length, 1);
       assert.equal(process.kills, 0);
-      const rows = yield* sql`SELECT project_id FROM t3_workflow_v2_project_terminals`;
+      const rows = yield* sql`SELECT project_id FROM xcode_workflow_v2_project_terminals`;
       assert.deepStrictEqual(rows, [{ project_id: projectId }]);
       const read = yield* restarted.readProject({ ...handle, readerId: "new-reader" });
       assert.equal(read.kind === "stream" ? read.output : "", "retained output");
@@ -509,7 +509,7 @@ it.effect(
         "Failure",
       );
       assert.deepStrictEqual(
-        yield* sql`SELECT terminal_id FROM t3_workflow_v2_project_terminals`,
+        yield* sql`SELECT terminal_id FROM xcode_workflow_v2_project_terminals`,
         [],
       );
       const restarted = yield* makeProjectTerminalManager(options);
@@ -739,7 +739,7 @@ it.effect.each([
         assert.equal(applyProjectTerminalAttachEvent(state, event), beforeReplay);
       const persisted = yield* sql<{
         payload_json: string;
-      }>`SELECT payload_json FROM t3_workflow_v2_project_terminals WHERE project_id=${projectId} AND terminal_id=${handle.terminalId}`;
+      }>`SELECT payload_json FROM xcode_workflow_v2_project_terminals WHERE project_id=${projectId} AND terminal_id=${handle.terminalId}`;
       const record = yield* decodePersistedRecord(persisted[0]!.payload_json);
       assert.equal(record.sequence, state.sequence);
       assert.equal(record.history, state.history);

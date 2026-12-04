@@ -6,7 +6,7 @@ import {
   type WorkflowRunReference,
   type WorkflowRunsSnapshot,
   type WorkflowStep,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page as browserPage, userEvent } from "vite-plus/test/browser";
@@ -620,8 +620,8 @@ describe("WorkflowRunsView", () => {
             name: "wanted",
             kind: "ask",
             endedAt: at(1),
-            detail: "withdrawn by t3 CLI: settled elsewhere",
-            result: { withdrawn: { by: "t3 CLI", reason: "settled elsewhere" } },
+            detail: "withdrawn by xcode-cli CLI: settled elsewhere",
+            result: { withdrawn: { by: "xcode-cli CLI", reason: "settled elsewhere" } },
           }),
         ],
       },
@@ -629,11 +629,11 @@ describe("WorkflowRunsView", () => {
     await using screen = await render(page("ship"));
 
     const flow = screen.getByRole("navigation", { name: "Steps so far" });
-    await expect.element(flow).toMatchTextContent(/wanted.*withdrawn by t3 CLI/);
+    await expect.element(flow).toMatchTextContent(/wanted.*withdrawn by xcode-cli CLI/);
     await flow.getByRole("button", { name: /wanted/ }).click();
     await expect
       .element(screen.getByRole("region", { name: "wanted" }))
-      .toMatchTextContent(/withdrawn · 1m 0s.*Withdrawn by t3 CLI: settled elsewhere/);
+      .toMatchTextContent(/withdrawn · 1m 0s.*Withdrawn by xcode-cli CLI: settled elsewhere/);
   });
 
   it("opens an agent's thread on an environment this server links to", async () => {
@@ -789,7 +789,7 @@ describe("WorkflowRunsView", () => {
     await expect.element(screen.getByRole("article", { name: "Release 1.3" })).toBeVisible();
   });
 
-  const KIND_KEY = "t3code:workflows:question-kind";
+  const KIND_KEY = "xcode:workflows:question-kind";
   const asked = (runId: string, kind?: string): WorkflowQuestion => ({
     ...question,
     runId,

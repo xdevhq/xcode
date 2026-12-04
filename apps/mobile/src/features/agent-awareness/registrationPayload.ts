@@ -1,5 +1,5 @@
-import type { SelfHostedRelayRegisterDeviceInput } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayPushPreferences } from "@t3tools/contracts/selfHostedRelayPush";
+import type { SelfHostedRelayRegisterDeviceInput } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayPushPreferences } from "@xcode/contracts/selfHostedRelayPush";
 
 /** The APNs environment of the signed entitlement, which app config records in `extra`. */
 export function resolveApsEnvironment(

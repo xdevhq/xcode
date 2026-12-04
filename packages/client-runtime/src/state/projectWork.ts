@@ -14,7 +14,7 @@ import {
   type ProjectWorkReadIntent,
   type ProjectWorkStreamInput,
   type ProjectWorkStreamItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -256,7 +256,7 @@ export function normalizeProjectWorkPage(input: ProjectWorkClientRead, value: un
       return {
         value: record,
         known,
-        // oxlint-disable-next-line t3code/no-untranslated-copy -- a literal tag the record type names
+        // oxlint-disable-next-line xcode/no-untranslated-copy -- a literal tag the record type names
         label: known ? "record" : "Unknown work record",
       };
     }),

@@ -20,9 +20,9 @@ import {
   type OrchestrationV2TurnItem,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
-import { chatMarkdownImageSources } from "@t3tools/shared/markdownPipeline";
-import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+} from "@xcode/contracts";
+import { chatMarkdownImageSources } from "@xcode/shared/markdownPipeline";
+import { htmlRenderFromToolItem } from "@xcode/shared/toolOutput";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -147,7 +147,7 @@ const inactive = new GuestShareAccessError({ reason: "inactive" });
  * Without one, no link opens; a share made for another host goes inactive.
  */
 export class GuestLinkHost extends Context.Reference<Effect.Effect<string | null>>(
-  "t3/guest/GuestLinkHost",
+  "xcode/guest/GuestLinkHost",
   { defaultValue: () => Effect.succeed(null) },
 ) {}
 
@@ -209,7 +209,7 @@ export class GuestShareService extends Context.Service<
       path: string,
     ) => Effect.Effect<{ readonly path: string; readonly mimeType: string }, GuestShareAccessError>;
   }
->()("t3/guest/GuestShareService") {}
+>()("xcode/guest/GuestShareService") {}
 
 /** A reply a guest's stream sent, with its image sources once a media request parsed them. */
 interface SentReply {

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createWorkAttentionAtoms } from "@t3tools/client-runtime/state/work-attention";
+import { createWorkAttentionAtoms } from "@xcode/client-runtime/state/work-attention";
 import { Atom } from "effect/reactivity";
 
 import { connectedEnvironmentIdsAtom } from "../../state/presentation";

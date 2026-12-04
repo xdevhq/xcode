@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type EnvironmentId, type WorkflowRunSubject } from "@t3tools/contracts";
+import { type EnvironmentId, type WorkflowRunSubject } from "@xcode/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { WorkflowIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -48,7 +48,7 @@ import {
   type WorkflowListTab,
   type WorkflowRunNode,
   workflowRunInvolves,
-} from "@t3tools/client-runtime/workflows";
+} from "@xcode/client-runtime/workflows";
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const EMPTY_RECORD = {} as const;
@@ -70,7 +70,7 @@ const WORKFLOWS_GUIDE_URL = "https://github.com/xdevhq/xcode/blob/main/docs/user
 const EVERY_WORKFLOW = "";
 // Never a kind: the questions of no kind are filtered by the empty kind.
 const EVERY_KIND = "*";
-const QUESTION_KIND_KEY = "t3code:workflows:question-kind";
+const QUESTION_KIND_KEY = "xcode:workflows:question-kind";
 const TABS: ReadonlyArray<{ readonly value: WorkflowListTab; readonly label: string }> = [
   {
     value: "needs-you",
@@ -528,7 +528,7 @@ function WorkflowRunPanel({
   const panel = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, WORKFLOWS_PANEL_REF),
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the right panel store's tab on the run shown
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- keeps the right panel store's tab on the run shown
   useEffect(() => {
     const panels = useRightPanelStore.getState();
     panels.openWorkflowRun(WORKFLOWS_PANEL_REF, { environmentId, runId, title });
@@ -545,7 +545,7 @@ function WorkflowRunPanel({
       mode={mode}
       keybindings={keybindings}
       getShortcutContext={getWorkflowsShortcutContext}
-      widthStorageKey="t3code:workflow-run-panel-width"
+      widthStorageKey="xcode:workflow-run-panel-width"
       defaultWidth={typeof window === "undefined" ? 640 : Math.floor(window.innerWidth / 2)}
       surfaces={panel.surfaces}
       environmentId={environmentId}

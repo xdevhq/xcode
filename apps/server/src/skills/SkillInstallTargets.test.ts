@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFSP from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@xcode/contracts";
 import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -28,7 +28,7 @@ describe("skill install locations", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-opencode-roots-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-opencode-roots-" });
       const project = path.join(root, "project");
       const user = path.join(root, "user");
       yield* fileSystem.makeDirectory(project);
@@ -57,12 +57,12 @@ describe("skill install locations", () => {
       );
       expect(
         (yield* fileSystem.readDirectory(project)).filter((name) =>
-          name.startsWith(".t3-skill-probe"),
+          name.startsWith(".xcode-skill-probe"),
         ),
       ).toEqual([]);
       expect(
         (yield* fileSystem.readDirectory(user)).filter((name) =>
-          name.startsWith(".t3-skill-probe"),
+          name.startsWith(".xcode-skill-probe"),
         ),
       ).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

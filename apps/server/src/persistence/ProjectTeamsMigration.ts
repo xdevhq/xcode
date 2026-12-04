@@ -3,8 +3,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_team_records",
-    sql: `CREATE TABLE t3_workflow_v2_team_records (
+    name: "xcode_workflow_v2_team_records",
+    sql: `CREATE TABLE xcode_workflow_v2_team_records (
     record_id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
     kind TEXT NOT NULL,
@@ -15,8 +15,8 @@ const objects = [
   },
   {
     type: "index",
-    name: "t3_workflow_v2_idx_team_records_project_kind",
-    sql: `CREATE INDEX t3_workflow_v2_idx_team_records_project_kind ON t3_workflow_v2_team_records(project_id, kind, record_id)`,
+    name: "xcode_workflow_v2_idx_team_records_project_kind",
+    sql: `CREATE INDEX xcode_workflow_v2_idx_team_records_project_kind ON xcode_workflow_v2_team_records(project_id, kind, record_id)`,
   },
 ] as const;
 

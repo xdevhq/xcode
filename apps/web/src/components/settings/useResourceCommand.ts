@@ -1,11 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
-import { describeResourceFailure } from "@t3tools/client-runtime/resource-actions";
+import { describeResourceFailure } from "@xcode/client-runtime/resource-actions";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
   type AtomCommand,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import { useContext, useRef, useState } from "react";
 
 /**

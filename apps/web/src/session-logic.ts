@@ -1,6 +1,6 @@
-import type { ThreadStructure, ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell";
+import type { ThreadStructure, ThreadStructureRuntime } from "@xcode/client-runtime/state/shell";
 import { msg } from "gt-react";
-import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
+import { resolveThreadWorkingStartedAt } from "@xcode/client-runtime/state/models";
 import {
   isOrchestrationV2WorkActive,
   type AssetResource,
@@ -17,33 +17,33 @@ import {
   type ToolActivitySource,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
-import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-log/tool-presentation";
-import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/toolActivity";
-import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivityCopy";
-import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import type { McpAppReference } from "@t3tools/shared/mcpApp";
+} from "@xcode/contracts";
+import { extractToolActivityPresentation } from "@xcode/client-runtime/work-log/tool-presentation";
+import { classifyToolActivity, collectToolFilePaths } from "@xcode/shared/toolActivity";
+import { formatReadToolLabel, formatSearchToolLabel } from "@xcode/shared/toolActivityCopy";
+import type { HtmlRenderReference } from "@xcode/shared/htmlRender";
+import { turnItemDetailRevision } from "@xcode/client-runtime/work-log/item-detail";
+import type { McpAppReference } from "@xcode/shared/mcpApp";
 import {
   htmlRenderFromToolItem,
   mcpAppFromToolItem,
-  t3WebSearchDisplayItem,
+  xcodeWebSearchDisplayItem,
   sentMessageFromToolItem,
-} from "@t3tools/shared/toolOutput";
+} from "@xcode/shared/toolOutput";
 import {
   contextCompactionLabel,
   workEntryIndicatesToolFailure,
-} from "@t3tools/client-runtime/work-log/presentation";
-import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
-import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
-import { repositoryCheckpointScopeIds } from "@t3tools/client-runtime/state/thread-repositories";
+} from "@xcode/client-runtime/work-log/presentation";
+import type { ThreadCheckpointSummary } from "@xcode/client-runtime/state/thread-checkpoints";
+import type { ThreadHistoryGapSeam } from "@xcode/client-runtime/state/threads";
+import { repositoryCheckpointScopeIds } from "@xcode/client-runtime/state/thread-repositories";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
-import type { ThreadRunSummary, ThreadRuntimeSummary } from "@t3tools/client-runtime/state/shell";
-import { threadRuntimeHasInterruptibleRun } from "@t3tools/client-runtime/state/thread-execution";
-import { turnItemIsWorkspacePreparation } from "@t3tools/client-runtime/state/turn-item-presentation";
+} from "@xcode/client-runtime/state/thread-requests";
+import type { ThreadRunSummary, ThreadRuntimeSummary } from "@xcode/client-runtime/state/shell";
+import { threadRuntimeHasInterruptibleRun } from "@xcode/client-runtime/state/thread-execution";
+import { turnItemIsWorkspacePreparation } from "@xcode/client-runtime/state/turn-item-presentation";
 
 import {
   isImageAttachment,
@@ -61,7 +61,7 @@ import { shallow } from "zustand/vanilla/shallow";
 export {
   workEntryDisplayIndicatesToolFailure,
   workEntryIndicatesToolFailure,
-} from "@t3tools/client-runtime/work-log/presentation";
+} from "@xcode/client-runtime/work-log/presentation";
 
 export type WorkLogToolLifecycleStatus =
   | "idle"
@@ -72,7 +72,7 @@ export type WorkLogToolLifecycleStatus =
   | "stopped";
 
 export interface WorkLogEntry {
-  readonly questionAnswer?: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
+  readonly questionAnswer?: import("@xcode/contracts").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;
   readonly runId?: RunId | null;
@@ -398,7 +398,7 @@ function projectedWorkEntry(
   row: OrchestrationV2ProjectedTurnItem,
   resolve: MessageResolver,
 ): WorkLogEntry {
-  const item = t3WebSearchDisplayItem(row.item);
+  const item = xcodeWebSearchDisplayItem(row.item);
   const title = item.title?.trim() || null;
   const common = {
     id: item.id,

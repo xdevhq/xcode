@@ -28,12 +28,12 @@ import {
   RunAttemptId,
   type OrchestrationV2AppThread,
   type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
-import * as Host from "@t3tools/provider-testing/TestProviderHost";
-import * as Ids from "@t3tools/provider-core/server/IdAllocator";
-import * as Catalogs from "@t3tools/provider-core/server/McpProviderSessions";
-import * as SecretInputs from "@t3tools/provider-core/server/ProviderSecretInputs";
-import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@xcode/contracts";
+import * as Host from "@xcode/provider-testing/TestProviderHost";
+import * as Ids from "@xcode/provider-core/server/IdAllocator";
+import * as Catalogs from "@xcode/provider-core/server/McpProviderSessions";
+import * as SecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
+import type { ProviderAdapterV2Event } from "@xcode/provider-core/server/ProviderAdapter";
 import type { ControlEnvelope } from "./controlChannel.ts";
 import { OmpRpcError, type OmpRpcRecord } from "./rpc.ts";
 import { makeOmpAdapterV2 } from "./adapter.ts";
@@ -677,7 +677,7 @@ it.effect.each(["normal", "dead transport", "stop transport", "history unavailab
           .filter((e) => e.type === "turn_item.updated" && e.turnItem.type === "dynamic_tool")
           .at(-1),
       ).toMatchObject({
-        turnItem: { status: "interrupted", output: { t3OmpEval: { status: "cancelled" } } },
+        turnItem: { status: "interrupted", output: { xcodeOmpEval: { status: "cancelled" } } },
       });
       expect(
         (yield* runtime
@@ -843,7 +843,7 @@ it.effect.each(["normal", "dead transport", "stop transport", "history unavailab
     }).pipe(Effect.scoped, Effect.provide(services)),
 );
 
-it.effect("answers T3's read-only host tools itself and prompts for every other approval", () =>
+it.effect("answers X Code's read-only host tools itself and prompts for every other approval", () =>
   Effect.gen(function* () {
     const readOnly = new Set(["task_status"]);
     using _fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {

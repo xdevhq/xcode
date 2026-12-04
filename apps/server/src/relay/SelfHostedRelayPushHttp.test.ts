@@ -5,9 +5,9 @@ import * as NodePath from "node:path";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
-import { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
-import { RelayPush } from "@t3tools/relay-core/RelayPush";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+import { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
+import { RelayPush } from "@xcode/relay-core/RelayPush";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http";
@@ -22,7 +22,9 @@ const deviceId = SelfHostedRelayDeviceId.make("device-a");
 it.effect("registers native push identities and Live Activity tokens without a push manifest", () =>
   Effect.gen(function* () {
     const homeDirectory = yield* Effect.acquireRelease(
-      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-push-http-"))),
+      Effect.promise(() =>
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-push-http-")),
+      ),
       (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
     );
     const context = yield* Layer.build(
@@ -124,7 +126,9 @@ it.effect("registers native push identities and Live Activity tokens without a p
 it.effect("reports whether the push manifest covers a registered app", () =>
   Effect.gen(function* () {
     const homeDirectory = yield* Effect.acquireRelease(
-      Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-push-http-"))),
+      Effect.promise(() =>
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-push-http-")),
+      ),
       (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
     );
     const push = RelayPush.of({

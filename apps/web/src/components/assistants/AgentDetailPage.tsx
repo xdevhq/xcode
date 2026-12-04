@@ -3,7 +3,7 @@ import {
   prepareAssistantLifecycleMutation,
   prepareAssistantStop,
   type AssistantSelection,
-} from "@t3tools/client-runtime/state/assistants";
+} from "@xcode/client-runtime/state/assistants";
 import {
   CommandId,
   UnknownUnionMember,
@@ -11,7 +11,7 @@ import {
   type AssistantId,
   type AssistantLifecycleInput,
   type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AgentAvatar } from "./AgentAvatar";
 import { useEffect, useRef, useState } from "react";
@@ -52,7 +52,7 @@ import {
   assistantRunStatus,
   assistantStatus,
   currentAssistantSelection,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AssistantToneBadge } from "./AssistantParts";
 import {
   newAssistantCommandId,
@@ -103,7 +103,7 @@ export function AgentDetailPage({
   const detail = detailQuery.data;
   const selection = currentAssistantSelection(detail, connection.epoch);
   const latest = useRef(selection);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed selection to a ref that async actions check before writing
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- publishes the committed selection to a ref that async actions check before writing
   useEffect(() => {
     latest.current = selection;
   });

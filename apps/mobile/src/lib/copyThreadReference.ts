@@ -1,4 +1,4 @@
-import type { ThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import type { ThreadReferenceCopyTarget } from "@xcode/client-runtime/thread-reference";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 

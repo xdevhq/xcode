@@ -1,9 +1,9 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { sourceControlRepositoryKey } from "@t3tools/client-runtime/state/source-control-workspace";
+import { sourceControlRepositoryKey } from "@xcode/client-runtime/state/source-control-workspace";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import type {
   EditorId,
   EnvironmentId,
@@ -11,7 +11,7 @@ import type {
   GitHistoryResult,
   GitIndexStatusResult,
   ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { FileDiff } from "@pierre/diffs/react";
 import {
   ExternalLinkIcon,
@@ -752,7 +752,7 @@ function HistoryView(props: { readonly environmentId: EnvironmentId; readonly ro
 
   // Reconnecting starts a new chain even when HEAD did not move: refs, tags and remotes
   // the history includes may have changed while the connection was down.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads or disconnects the history in the workspace store as the connection changes
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- loads or disconnects the history in the workspace store as the connection changes
   useEffect(() => {
     const store = useSourceControlWorkspaceStore.getState();
     if (disconnected) {

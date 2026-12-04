@@ -1,5 +1,5 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import {
   asProjectTeamRecord,
   asProjectWorkDecision,
@@ -7,14 +7,14 @@ import {
   asProjectWorkTaskContext,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   existingTaskRefineChanged,
   existingTaskRefineFields,
   existingTaskRefineSnapshot,
   knowledgeLineage,
   type ExistingTaskRefineReview,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import {
   EnvironmentId,
   ProjectId,
@@ -28,7 +28,7 @@ import {
   type ProjectWorkDecisionRead,
   type ProjectWorkKnowledgeRead,
   type ProjectWorkTaskRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigation, useRoute, type StaticScreenProps } from "@react-navigation/native";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -588,7 +588,9 @@ function KnowledgeCard(props: {
               selectable
               textRole="body"
               className={
-                replaced ? "font-t3-bold text-foreground-muted" : "font-t3-bold text-foreground"
+                replaced
+                  ? "font-xcode-bold text-foreground-muted"
+                  : "font-xcode-bold text-foreground"
               }
             >
               {entry.title}
@@ -867,7 +869,7 @@ function Decisions({ scope, writer }: { scope: ProjectWorkScope; writer: WorkWri
                   <Text
                     selectable
                     textRole="body"
-                    className="min-w-0 flex-1 font-t3-medium text-foreground"
+                    className="min-w-0 flex-1 font-xcode-medium text-foreground"
                   >
                     {decision.title}
                   </Text>
@@ -957,7 +959,7 @@ function Bindings({
   const [notice, setNotice] = useState<string | null>(null);
   const [binding, setBinding] = useState(false);
   const [detaching, setDetaching] = useState<string | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Issue bindings are fetched from the environment when the checkout changes.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Issue bindings are fetched from the environment when the checkout changes.
   useEffect(() => {
     let live = true;
     void runAtomCommand(
@@ -1053,7 +1055,7 @@ function Bindings({
                     <Text
                       selectable
                       textRole="body"
-                      className="min-w-0 flex-1 font-t3-medium text-foreground"
+                      className="min-w-0 flex-1 font-xcode-medium text-foreground"
                     >
                       {entry.repositoryName || entry.repositoryNodeId}
                     </Text>

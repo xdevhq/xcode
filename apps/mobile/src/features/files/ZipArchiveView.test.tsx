@@ -2,7 +2,7 @@ import { AsyncResult } from "effect/reactivity";
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@xcode/contracts";
 
 import type { ZipTreeRow } from "./zipTree";
 import * as VerifiedRoutes from "../../connection/verified-route";
@@ -220,7 +220,7 @@ it("refuses a bare ZIP URL on cold startup when the policy survives a missing pi
   const screen = setup();
   const origin = "https://cold-zip.example.test";
   const url = `${origin}/api/assets/signed/archive.zip?ticket=signed`;
-  secureValues.set("t3code.verified-route-policy.v1", JSON.stringify({ [origin]: "verified" }));
+  secureValues.set("xcode.verified-route-policy.v1", JSON.stringify({ [origin]: "verified" }));
   onTestFinished(() => secureValues.clear());
   expect(VerifiedRoutes.verificationRequiredFor(url)).toBe(false);
   using download = vi

@@ -5,7 +5,7 @@ import {
   type AuthSessionId,
   type ExternalNotificationTestInput,
   type ExternalNotificationTestResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,7 +22,7 @@ export class ExternalNotificationGateway extends Context.Service<
       sessionId: AuthSessionId,
     ) => Effect.Effect<ExternalNotificationTestResult, EnvironmentAuthorizationError>;
   }
->()("t3/notifications/ExternalNotificationGateway") {}
+>()("xcode/notifications/ExternalNotificationGateway") {}
 
 const authorizationError = new EnvironmentAuthorizationError({
   ...authScopeRequiredResponse(AuthSettingsWriteScope),

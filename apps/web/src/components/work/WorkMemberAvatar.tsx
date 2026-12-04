@@ -1,5 +1,5 @@
-import { agentFace, type AgentAvatarShape } from "@t3tools/client-runtime/project-work";
-import type { ProjectIconColor, ProjectTeamAvatar } from "@t3tools/contracts";
+import { agentFace, type AgentAvatarShape } from "@xcode/client-runtime/project-work";
+import type { ProjectIconColor, ProjectTeamAvatar } from "@xcode/contracts";
 import { ProjectMonogram } from "../ProjectMonogram";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { cn } from "../../lib/utils";

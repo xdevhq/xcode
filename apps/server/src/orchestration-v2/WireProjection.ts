@@ -6,7 +6,7 @@ import {
   boundOmpEvalViews,
   boundOmpEvalReplies,
   ompArtifactReferences,
-} from "@t3tools/shared/ompEval";
+} from "@xcode/shared/ompEval";
 import type {
   CheckpointId,
   MessageId,
@@ -19,18 +19,18 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadStreamItem,
   OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   dedupeSubagentBodies,
   dedupeTurnItemBodies,
-} from "@t3tools/shared/orchestrationV2DedupedBodies";
-import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp";
+} from "@xcode/shared/orchestrationV2DedupedBodies";
+import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@xcode/shared/mcpApp";
 import {
   commandIndicatesFailure,
   compactDynamicToolOutput,
   omitToolOutputImageData,
   toolOutputImages,
-} from "@t3tools/shared/toolOutput";
+} from "@xcode/shared/toolOutput";
 
 // A checkpoint over vendored or generated trees can list 15k+ files; the card needs a prefix.
 const MAX_WIRE_CHECKPOINT_FILES = 200;
@@ -209,7 +209,7 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
         rawOutput === null ||
         Array.isArray(rawOutput)
           ? rawOutput
-          : Object.fromEntries(Object.entries(rawOutput).filter(([key]) => key !== "t3OmpEval"));
+          : Object.fromEntries(Object.entries(rawOutput).filter(([key]) => key !== "xcodeOmpEval"));
       const output = compactDynamicToolOutput(previewSource, item.toolName);
       return {
         ...projected,
@@ -273,7 +273,7 @@ function boundToolResult(output: unknown, verified = false): unknown {
         ...(viewsOmitted ? { viewsOmitted: true, outputTruncated: true } : {}),
       },
       ...(viewsOmitted
-        ? { t3OmpEval: makeOmpEvalEnvelope({ ...omp, outputTruncated: true }) }
+        ? { xcodeOmpEval: makeOmpEvalEnvelope({ ...omp, outputTruncated: true }) }
         : {}),
     };
     if (Buffer.byteLength(JSON.stringify(omitted), "utf8") <= MAX_ON_DEMAND_BYTES) return omitted;
@@ -313,7 +313,7 @@ function boundToolResult(output: unknown, verified = false): unknown {
         })
       : [];
     return {
-      t3OmpEval: makeOmpEvalEnvelope({ ...omp, outputTruncated: true }),
+      xcodeOmpEval: makeOmpEvalEnvelope({ ...omp, outputTruncated: true }),
       content: [
         { type: "text", text: boundOmpText(text, 65536) },
         ...toolOutputImages(omitted).map((image) => ({ type: "image", mimeType: image.mimeType })),

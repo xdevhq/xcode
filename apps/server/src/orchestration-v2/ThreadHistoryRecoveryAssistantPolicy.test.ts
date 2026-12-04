@@ -12,7 +12,7 @@ import {
   OrchestrationV2TurnItemJson,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ConversationMessage,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -25,7 +25,7 @@ import { makeAssistantMemoryContext } from "../assistants/AssistantMemory.ts";
 import { assistantMemoryContextHash } from "../assistants/AssistantResources.ts";
 import * as Handoffs from "./ContextHandoffService.ts";
 import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
 import {
   sourceTuple,
   type ProjectMemoryError,
@@ -184,7 +184,7 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
       occurredAt: at,
       payload: run,
     });
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${home.id},${run.id},${binding.assistantId},${record.detail.configuration.revision},${encode({ snapshot: { memoryEpoch: current.memoryEpoch, memoryContextHash: assistantMemoryContextHash(current.text) } })},${DateTime.formatIso(at)})`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${home.id},${run.id},${binding.assistantId},${record.detail.configuration.revision},${encode({ snapshot: { memoryEpoch: current.memoryEpoch, memoryContextHash: assistantMemoryContextHash(current.text) } })},${DateTime.formatIso(at)})`;
     for (const [type, text] of [
       ["user_message", evidence.content],
       ["assistant_message", `Old assistant echo: ${evidence.content}`],
@@ -238,7 +238,7 @@ const setup = Effect.fn("test.assistantArchive.setup")(function* () {
     occurredAt: at,
     payload: unknownRun,
   });
-  yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${home.id},${unknownRun.id},${binding.assistantId},${record.detail.configuration.revision},${encode({ snapshot: { memoryEpoch: current.memoryEpoch, memoryContextHash: assistantMemoryContextHash(current.text) } })},${DateTime.formatIso(at)})`;
+  yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${home.id},${unknownRun.id},${binding.assistantId},${record.detail.configuration.revision},${encode({ snapshot: { memoryEpoch: current.memoryEpoch, memoryContextHash: assistantMemoryContextHash(current.text) } })},${DateTime.formatIso(at)})`;
   const unknown = yield* decodeItem({
     id: "unknown-raw-item",
     threadId: home.id,
@@ -345,7 +345,7 @@ const recoveryWithSqlDelivery = Effect.fn("test.assistantArchive.recovery")(func
             const stamp = yield* epochs.current(input.threadId);
             const owner = yield* repository.findByThread(input.threadId);
             if (!stamp || !owner) return yield* Effect.die("Canonical owner stamp is missing.");
-            yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${input.threadId},${run.id},${owner.detail.summary.assistantId},${owner.detail.configuration.revision},${encode({ snapshot: stamp })},${DateTime.formatIso(now)})`;
+            yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions(thread_id,run_id,assistant_id,configuration_revision,configuration_json,created_at) VALUES(${input.threadId},${run.id},${owner.detail.summary.assistantId},${owner.detail.configuration.revision},${encode({ snapshot: stamp })},${DateTime.formatIso(now)})`;
             const message: OrchestrationV2ConversationMessage = {
               id: input.messageId,
               threadId: input.threadId,
@@ -467,10 +467,13 @@ it.effect(
       assert.notInclude(seed?.text ?? "", "Old assistant echo");
       assert.notInclude(seed?.text ?? "", "Unknown raw archived");
       assert.equal((yield* sql`SELECT 1 FROM orchestration_v2_projection_threads`).length, 1);
-      assert.equal((yield* sql`SELECT 1 FROM t3_workflow_v2_assistant_memory_receipts`).length, 2);
+      assert.equal(
+        (yield* sql`SELECT 1 FROM xcode_workflow_v2_assistant_memory_receipts`).length,
+        2,
+      );
       const retained = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${f.archiveId} AND kind='turn_items'`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${f.archiveId} AND kind='turn_items'`;
       assert.include(retained.map((row) => row.payload).join(""), "dark editor");
       const fork = yield* recovery
         .recover({

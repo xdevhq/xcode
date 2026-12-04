@@ -9,9 +9,9 @@ import { assert, it } from "@effect/vitest";
 import {
   SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER,
   SELF_HOSTED_RELAY_MOVE_NONCE_HEADER,
-} from "@t3tools/contracts/selfHostedRelayBackup";
-import * as RelayArchive from "@t3tools/relay-core/RelayArchive";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelayBackup";
+import * as RelayArchive from "@xcode/relay-core/RelayArchive";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http";
@@ -27,7 +27,7 @@ it.effect("exports and begins a move only with backup.export", () =>
   Effect.gen(function* () {
     const root = yield* Effect.acquireRelease(
       Effect.promise(() =>
-        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-backup-http-")),
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-backup-http-")),
       ),
       (directory) => Effect.promise(() => NodeFSP.rm(directory, { recursive: true, force: true })),
     );
@@ -97,7 +97,7 @@ it.effect("exports and begins a move only with backup.export", () =>
       exported.headers[SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER],
       NodeCrypto.createHash("sha256").update(exported.body).digest("hex"),
     );
-    const archive = NodePath.join(root, "backup.t3relay");
+    const archive = NodePath.join(root, "backup.xcoderelay");
     yield* Effect.promise(() => NodeFSP.writeFile(archive, exported.body));
     const header = yield* RelayArchive.restoreArchive({
       archive,

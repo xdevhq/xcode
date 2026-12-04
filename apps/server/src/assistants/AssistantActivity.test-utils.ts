@@ -3,7 +3,7 @@ import {
   AuthSessionId,
   CommandId,
   OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -92,7 +92,7 @@ export const seedRun = Effect.fn("AssistantActivityTest.seedRun")(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const threadId = scope.binding.canonicalThreadId;
-  yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${threadId},${id},${scope.assistantId},7,'{}',${createdAt})`;
+  yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${threadId},${id},${scope.assistantId},7,'{}',${createdAt})`;
   yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES(${id},${threadId},${status},${createdAt},NULL,${encodeJson({ userMessageId: `message-${id}`, activeAttemptId: `attempt-${id}` })})`;
   const events = yield* EventStore.EventStoreV2;
   const at = DateTime.makeUnsafe(createdAt);

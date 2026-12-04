@@ -1,13 +1,13 @@
-import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
-import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ThreadStructureVisibleTurnItem } from "@xcode/client-runtime/state/shell";
+import { turnItemDetailRevision } from "@xcode/client-runtime/work-log/item-detail";
+import { scopedThreadKey } from "@xcode/client-runtime/environment";
 import {
   trimAsciiWhitespace,
   type RunId,
   type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -195,7 +195,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         }),
     }),
     {
-      name: "t3code:diff-panel-state:v1",
+      name: "xcode:diff-panel-state:v1",
       version: 2,
       storage: createJSONStorage(() =>
         resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),

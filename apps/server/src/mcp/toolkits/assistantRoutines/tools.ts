@@ -5,7 +5,7 @@ import {
   AssistantRoutineWriteInput,
   AssistantRoutineWriteResult,
   OrchestratorMcpFailure,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { Tool, Toolkit } from "effect/ai";
 import { AssistantRoutineGateway } from "../../../assistants/AssistantRoutineGateway.ts";
 import { McpInvocationContext } from "../../McpInvocationContext.ts";
@@ -14,7 +14,7 @@ const shared = {
   failureMode: "return" as const,
   dependencies: [AssistantRoutineGateway, McpInvocationContext, ThreadManagementService],
 };
-const read = Tool.make("t3_assistant_routines_read", {
+const read = Tool.make("xcode_assistant_routines_read", {
   ...shared,
   description:
     "Read bounded routines and exact dispatch/execution outcomes for this canonical assistant. Delegated children and sibling assistants cannot access the routine owner.",
@@ -23,7 +23,7 @@ const read = Tool.make("t3_assistant_routines_read", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
-const write = Tool.make("t3_assistant_routines_write", {
+const write = Tool.make("xcode_assistant_routines_write", {
   ...shared,
   description:
     "Create, edit, pause, remove, or explicitly run an assistant routine on the existing scheduler. Configuration changes do not start inference; run-now requires a stable command ID. Routines stay bound to the same canonical assistant thread.",

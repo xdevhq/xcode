@@ -11,10 +11,10 @@ import {
   type ExternalNotificationEvent,
   type ExternalNotificationTestEvent,
   SECRET_REDACTED,
-} from "@t3tools/contracts";
-import type { SelfHostedRelayPermission } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayExternalDestination } from "@t3tools/contracts/selfHostedRelayNotifications";
-import { ExternalNotificationError } from "@t3tools/external-notifications/webhook";
+} from "@xcode/contracts";
+import type { SelfHostedRelayPermission } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayExternalDestination } from "@xcode/contracts/selfHostedRelayNotifications";
+import { ExternalNotificationError } from "@xcode/external-notifications/webhook";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -40,7 +40,7 @@ interface Sent {
 }
 
 const temporaryDirectory = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-notify-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-notify-"))),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 );
 
@@ -569,7 +569,7 @@ it.effect("test-sends from an enrolled environment past filters but not past aut
 it.effect("sends nothing while frozen and never repeats an uncertain send after a move", () =>
   Effect.gen(function* () {
     const root = yield* temporaryDirectory;
-    const archive = NodePath.join(root, "move.t3relay");
+    const archive = NodePath.join(root, "move.xcoderelay");
     const passphrase = "correct horse battery staple";
     const source = yield* harness(NodePath.join(root, "source"));
     yield* Effect.gen(function* () {

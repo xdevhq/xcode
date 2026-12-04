@@ -1,11 +1,11 @@
-import type { PluginId, PluginManifest } from "@t3tools/contracts";
-import { decodePluginManifest, isHostApiCompatible } from "@t3tools/shared/pluginManifest";
+import type { PluginId, PluginManifest } from "@xcode/contracts";
+import { decodePluginManifest, isHostApiCompatible } from "@xcode/shared/pluginManifest";
 import * as Result from "effect/Result";
 
 import { ARCHIVE_ENTRY_MAX_BYTES, ARCHIVE_MAX_BYTES, boundedZip } from "../zip/boundedZip.ts";
 import { parsePluginPanelKey, type PluginPanelKey, type PluginPanelScope } from "./commands.ts";
 
-const MANIFEST_FILE = "t3-plugin.json";
+const MANIFEST_FILE = "xcode-plugin.json";
 const MAX_PANEL_HTML_BYTES = 5 * 1024 * 1024;
 
 export interface ClientPluginRecord {

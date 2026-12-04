@@ -4,13 +4,11 @@ Drive X Code from your phone, a browser, or another desktop app while your agent
 
 ## Self-hosted relay
 
-A [self-hosted relay](./self-hosted-relay.md) lists your environments for your phones and browsers, reaches environments they cannot reach directly, and sends push notifications. You run it inside a T3 server or on its own machine, and pair devices with it in **Settings → Relay**. Pairing with a relay does not replace pairing with each environment.
-
-Saved environments you reached only through T3 Connect show **Needs re-pair**. See [upgrading from T3 Connect](./self-hosted-relay.md#upgrading-from-t3-connect).
+A [self-hosted relay](./self-hosted-relay.md) lists your environments for your phones and browsers, reaches environments they cannot reach directly, and sends push notifications. You run it inside an X Code server or on its own machine, and pair devices with it in **Settings → Relay**. Pairing with a relay does not replace pairing with each environment.
 
 ## Attach a running server in Desktop
 
-In Desktop, open **Settings → Environments** and choose **Attach a running server** to use a T3
+In Desktop, open **Settings → Environments** and choose **Attach a running server** to use an X Code
 Code server already running on this computer. Paste an owner pairing link from that server; the
 app restarts to connect. If you switch back with **Use bundled server**, the attached server keeps
 running with its agents and terminals. You can attach it again with a new pairing link.
@@ -54,7 +52,7 @@ Browser tabs belong to the host environment so you and your agents share them fr
 - **Open on this device (mobile)**: Tap **Open on this device** on a streamed `localhost` tab or long-press a `localhost` link in chat for native touch scrolling.
 - **Disable preview tunnel**: Turn off **Settings → Sharing & access → Preview tunnel** on the host (or via [managed policy](./managed-policy.md#other-capabilities)) to disable port forwarding and **Open on this device** (streamed tabs continue working).
 - **Take control**: Click **Take control** before typing into an agent's tab, and release control when done.
-- **Local servers**: X Code lists listening ports from your terminals and agents as `http://localhost:<port>` (set a script's **Preview URL** for HTTPS or subpaths). Disable discovery with `T3CODE_PORT_DISCOVERY=0`.
+- **Local servers**: X Code lists listening ports from your terminals and agents as `http://localhost:<port>` (set a script's **Preview URL** for HTTPS or subpaths). Disable discovery with `XCODEAPP_PORT_DISCOVERY=0`.
 
 ### Browser host setup
 
@@ -64,7 +62,7 @@ The first server browser tab downloads ~120 MB headless Chromium (shared with [H
 sudo xcode-cli browser setup
 ```
 
-This installs an AppArmor profile for Chrome's sandbox plus missing libraries and fonts. Never run the T3 server as root (Chrome's sandbox rejects root); if sandboxing is impossible on your host, set `T3CODE_SERVER_BROWSER_SANDBOX=0` in the server environment and restart.
+This installs an AppArmor profile for Chrome's sandbox plus missing libraries and fonts. Never run the X Code server as root (Chrome's sandbox rejects root); if sandboxing is impossible on your host, set `XCODEAPP_SERVER_BROWSER_SANDBOX=0` in the server environment and restart.
 
 ## Link another environment
 

@@ -63,11 +63,11 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     moreInApp: {} as Record<string, string>,
   };
   const providers = props.providers ?? [
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
+    // oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text
     { name: "Codex", detail: "Open X Code to connect", windows: [], expiresAt: 0, totalWindows: 0 },
     {
       name: "Claude",
-      // oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text
+      // oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text
       detail: "Open X Code to connect",
       windows: [],
       expiresAt: 0,
@@ -181,7 +181,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           <Row modifiers={[size(segmentWidth, barHeight)]}>
             <Spacer modifiers={[width(segmentWidth - refill)]} />
             <Image
-              source={{ uri: "t3_widget_hatch" }}
+              source={{ uri: "xcode_widget_hatch" }}
               tint={color}
               alpha={0.22}
               contentScale="fillBounds"
@@ -343,7 +343,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
           {shown.map(row)}
           {hidden > 0 ? (
             <Text color={colors.muted} maxLines={1} style={{ fontSize: 10 }}>
-              {/* oxlint-disable-next-line t3code/no-untranslated-copy -- widget fallback until the app publishes translated text */}
+              {/* oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text */}
               {text.moreInApp[String(hidden)] ?? `${hidden} more in X Code`}
             </Text>
           ) : null}

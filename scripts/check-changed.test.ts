@@ -231,7 +231,7 @@ describe("check:changed", () => {
 // ~/.config/git/ignore can ignore or sign fixture files.
 // Git for Windows rejects the null device as a config path, so use an empty file.
 const emptyConfigDir = NodeFS.mkdtempSync(
-  NodePath.join(NodeOS.tmpdir(), "t3-check-changed-config-"),
+  NodePath.join(NodeOS.tmpdir(), "xcode-check-changed-config-"),
 );
 const emptyConfig = NodePath.join(emptyConfigDir, "empty.gitconfig");
 NodeFS.writeFileSync(emptyConfig, "");
@@ -257,7 +257,7 @@ const env = {
 // History A -> B -> C, with HEAD at C. Each remote's main points at A or B.
 function fixture(remotes: Record<string, "A" | "B">) {
   const root = NodeFS.realpathSync(
-    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-check-changed-")),
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-check-changed-")),
   );
   const commits: Record<string, string> = {};
   try {
@@ -361,7 +361,7 @@ it("lists the ignored inputs that main's pathspecs list, without entering node_m
 
 function launcherFixture() {
   const root = NodeFS.realpathSync(
-    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3 checks & (fixture) ")),
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode checks & (fixture) ")),
   );
   const write = (file: string, content: string) => {
     const path = NodePath.join(root, file);
@@ -405,7 +405,7 @@ function launcherFixture() {
       'vitePlusCommand(args, "win32")',
     ),
   );
-  for (const name of ["effect", "@effect/platform-node", "@t3tools/shared"]) {
+  for (const name of ["effect", "@effect/platform-node", "@xcode/shared"]) {
     const dest = NodePath.join(root, "node_modules", name);
     NodeFS.mkdirSync(NodePath.dirname(dest), { recursive: true });
     NodeFS.symlinkSync(

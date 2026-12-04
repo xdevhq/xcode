@@ -1,5 +1,5 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
+import type { EnvironmentId, ProjectId } from "@xcode/contracts";
 import { useParams } from "@tanstack/react-router";
 
 import { useProjects } from "../state/entities";

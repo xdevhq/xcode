@@ -1,5 +1,5 @@
 import { Badge } from "../ui/badge";
-import type { AssistantTone } from "@t3tools/client-runtime/assistant-presentation";
+import type { AssistantTone } from "@xcode/client-runtime/assistant-presentation";
 
 const TONE_VARIANTS = {
   neutral: "secondary",

@@ -10,8 +10,8 @@ import {
   replaceCatalogValue,
   Persistence,
   ThreadTriageOutboxStore,
-} from "@t3tools/client-runtime/platform";
-import { SelfHostedRelayAccountStore } from "@t3tools/client-runtime/self-hosted-relay";
+} from "@xcode/client-runtime/platform";
+import { SelfHostedRelayAccountStore } from "@xcode/client-runtime/self-hosted-relay";
 import {
   BearerConnectionProfile,
   BearerConnectionRegistration,
@@ -20,7 +20,7 @@ import {
   ProfileStore,
   PullRequestRoutingPermissions,
   makePullRequestRoutingPermissions,
-} from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/connection";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

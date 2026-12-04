@@ -3,14 +3,14 @@ import {
   projectWorkSelectionIsCurrent,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   CommandId,
   PROJECT_TEAM_PRESETS,
   type ProjectTeamRecordRead,
   type ProjectWorkTaskId,
   type ProviderOptionDescriptor,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -55,7 +55,7 @@ import {
   type TeamConfigurationValues,
   type TeamProfile,
   withTeamEffort,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import { WorkAvatarEditor } from "./WorkAvatarEditor";
 import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
 import { workStateLabel } from "./workModel";
@@ -404,7 +404,7 @@ function MemberCard(props: {
               <Text
                 textRole="body"
                 numberOfLines={1}
-                className="shrink font-t3-bold text-foreground"
+                className="shrink font-xcode-bold text-foreground"
               >
                 {member.name}
               </Text>

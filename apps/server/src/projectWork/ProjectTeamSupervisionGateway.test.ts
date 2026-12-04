@@ -4,7 +4,7 @@ import {
   ProjectWorkTaskId,
   ProjectTeamRecord,
   ProjectTeamSupervisionSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import {

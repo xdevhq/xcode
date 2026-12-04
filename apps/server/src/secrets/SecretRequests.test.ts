@@ -3,7 +3,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ProjectWorkRunAdmission from "../projectWork/ProjectWorkRunAdmission.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -24,12 +24,12 @@ import {
   type OrchestrationV2ServerCommand,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
-import { defineSecretProviderDriver } from "@t3tools/secret-provider-core/server/driver";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import { defineSecretProvider } from "@t3tools/secret-provider-core/shared/definition";
+import { defineSecretProviderDriver } from "@xcode/secret-provider-core/server/driver";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
+import { defineSecretProvider } from "@xcode/secret-provider-core/shared/definition";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -40,7 +40,7 @@ import * as Tracer from "effect/Tracer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 
-import * as ProviderSecretInputs from "@t3tools/provider-core/server/ProviderSecretInputs";
+import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -551,7 +551,7 @@ it.effect("traces and counts a saved answer without ever recording the value", (
       Effect.map((snapshots) => {
         const found = snapshots.find(
           (snapshot) =>
-            snapshot.id === "t3_secret_refs_consumed_total" &&
+            snapshot.id === "xcode_secret_refs_consumed_total" &&
             snapshot.attributes?.result === "used",
         );
         return found?.type === "Counter" ? Number(found.state.count) : 0;
@@ -679,7 +679,7 @@ it.effect("uses persisted ownership to withhold a secret after the owned thread 
       maxDurationMs: 1000,
       paidFallback: false,
     });
-    yield* sql`INSERT INTO t3_workflow_v2_run_admissions (
+    yield* sql`INSERT INTO xcode_workflow_v2_run_admissions (
       admission_id, project_id, binding_id, root_id, root_task_id, thread_id, run_id, run_attempt_id,
       generation, fence, command_id, phase, depth, writable, root_deadline, expires_at,
       control_id, control_thread_id, snapshot_json, limits_json, parent_admission_id, uncertain

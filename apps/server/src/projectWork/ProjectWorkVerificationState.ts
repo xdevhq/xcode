@@ -1,4 +1,4 @@
-import type { ProjectTeamRecord } from "@t3tools/contracts";
+import type { ProjectTeamRecord } from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { verificationError } from "./ProjectWorkVerificationError.ts";
 import { projectTeamPlanHash } from "./ProjectTeamPolicy.ts";

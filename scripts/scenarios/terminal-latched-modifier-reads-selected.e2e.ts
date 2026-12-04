@@ -1,16 +1,20 @@
 import { expect } from "e2e";
 
 import { MOBILE } from "../e2e.config.ts";
-import { environmentId, runPromise } from "./t3.ts";
-import { IOS, test } from "./t3-mobile.ts";
+import { environmentId, runPromise } from "./xcode.ts";
+import { IOS, test } from "./xcode-mobile.ts";
 
 test(
   "A latched terminal ctrl key reads as selected to iOS accessibility",
   IOS,
-  async ({ t3, app, screen, device }) => {
-    const project = await t3.project("demo");
-    const { threadId } = await t3.thread({ project, title: "Latched keys", messages: ["hello"] });
-    await t3.open();
+  async ({ xcode, app, screen, device }) => {
+    const project = await xcode.project("demo");
+    const { threadId } = await xcode.thread({
+      project,
+      title: "Latched keys",
+      messages: ["hello"],
+    });
+    await xcode.open();
     await screen.getByText("Latched keys", { exact: false }).first().waitFor({ timeout: 120_000 });
 
     const environment = await runPromise(

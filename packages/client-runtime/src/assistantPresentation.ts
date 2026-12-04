@@ -24,7 +24,7 @@ import {
   type PluginId,
   type ScheduledTaskUpsertSchedule,
   type SkillRevisionRef,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type AssistantTone = "neutral" | "info" | "success" | "warning" | "danger";
 

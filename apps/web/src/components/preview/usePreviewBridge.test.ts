@@ -1,8 +1,4 @@
-import {
-  PreviewReportStatusInput,
-  ThreadId,
-  type DesktopPreviewTabState,
-} from "@t3tools/contracts";
+import { PreviewReportStatusInput, ThreadId, type DesktopPreviewTabState } from "@xcode/contracts";
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 

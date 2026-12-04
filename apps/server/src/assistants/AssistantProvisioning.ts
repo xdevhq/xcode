@@ -2,13 +2,13 @@ import {
   CommandId,
   AssistantProvisioning as ProvisioningState,
   type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
 import * as ManagedFolders from "../project/ManagedProjectFolders.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
@@ -50,7 +50,7 @@ export class AssistantProvisioning extends Context.Service<
       options?: { readonly repair: boolean },
     ) => Effect.Effect<AssistantRecord, AssistantError>;
   }
->()("t3/assistants/AssistantProvisioning") {}
+>()("xcode/assistants/AssistantProvisioning") {}
 const make = Effect.gen(function* () {
   const repository = yield* Repository.AssistantRepository;
   const folders = yield* ManagedFolders.ManagedProjectFolders;

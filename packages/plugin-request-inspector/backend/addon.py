@@ -1,4 +1,4 @@
-"""T3 request inspector addon for mitmdump.
+"""X Code request inspector addon for mitmdump.
 
 Streams finished flows and pass-through tunnels to the inspector worker over its control socket
 as NDJSON, applies the worker's control messages, and replays requests the worker sends. Header
@@ -9,7 +9,7 @@ implementation. Both lists go into mitmproxy's ignore_hosts (no TLS is terminate
 this addon decides which ignored connections to record. The worker puts the startup lists on
 argv and upstream auth in a config file, because mitmproxy listens before this addon runs.
 
-With T3_INSPECTOR_IMPORT set, the process listens for nothing: it streams the HTTP flows of that
+With XCODEAPP_INSPECTOR_IMPORT set, the process listens for nothing: it streams the HTTP flows of that
 file as flow records, then sends importDone and waits for the worker to stop it.
 """
 
@@ -28,7 +28,7 @@ from mitmproxy.addons.upstream_auth import parse_upstream_auth
 from mitmproxy.proxy import mode_specs
 from mitmproxy.proxy.layers.tls import parse_client_hello
 
-REPLAY_ID = "t3_inspector_replay_id"
+REPLAY_ID = "xcode_inspector_replay_id"
 READ_LIMIT = 8 * 1024 * 1024
 MAX_HELLO_BYTES = 64 * 1024
 MAX_IMPORT_ERROR_CHARS = 300
@@ -83,13 +83,13 @@ def _addr(address):
 class Inspector:
     def __init__(self):
         self.writer = None
-        self.max_body = int(os.environ.get("T3_INSPECTOR_MAX_BODY_BYTES", "1048576"))
-        self.recording = os.environ.get("T3_INSPECTOR_RECORD") == "1"
+        self.max_body = int(os.environ.get("XCODEAPP_INSPECTOR_MAX_BODY_BYTES", "1048576"))
+        self.recording = os.environ.get("XCODEAPP_INSPECTOR_RECORD") == "1"
         self.tunnels = {}
         # mitmproxy already has these lists from argv; the addon only needs them compiled.
         self.startup_error = None
         try:
-            hosts = json.loads(os.environ.get("T3_INSPECTOR_HOSTS") or "{}")
+            hosts = json.loads(os.environ.get("XCODEAPP_INSPECTOR_HOSTS") or "{}")
             self.passthrough = _compile(hosts.get("passthrough", []))
             self.ignored = _compile(hosts.get("ignored", []))
         except Exception as error:
@@ -102,27 +102,27 @@ class Inspector:
             if self.startup_error is not None:
                 raise self.startup_error
             # Only a replay-only process, which never listens, gets its auth this way.
-            auth = os.environ.get("T3_INSPECTOR_UPSTREAM_AUTH")
+            auth = os.environ.get("XCODEAPP_INSPECTOR_UPSTREAM_AUTH")
             if auth:
                 ctx.options.update(upstream_auth=auth)
         except Exception as error:
             print(
-                f"T3 inspector: invalid startup options ({type(error).__name__})", file=sys.stderr
+                f"X Code inspector: invalid startup options ({type(error).__name__})", file=sys.stderr
             )
             ctx.master.shutdown()
             return
         try:
             reader, writer = await asyncio.open_connection(
-                "127.0.0.1", int(os.environ["T3_INSPECTOR_CONTROL_PORT"]), limit=READ_LIMIT
+                "127.0.0.1", int(os.environ["XCODEAPP_INSPECTOR_CONTROL_PORT"]), limit=READ_LIMIT
             )
         except Exception:
             ctx.master.shutdown()
             return
         self.writer = writer
-        self._send({"type": "hello", "token": os.environ["T3_INSPECTOR_CONTROL_TOKEN"]})
+        self._send({"type": "hello", "token": os.environ["XCODEAPP_INSPECTOR_CONTROL_TOKEN"]})
         await self._drain()
         self.reader_task = asyncio.create_task(self._read(reader))
-        import_path = os.environ.get("T3_INSPECTOR_IMPORT")
+        import_path = os.environ.get("XCODEAPP_INSPECTOR_IMPORT")
         if import_path:
             self.import_task = asyncio.create_task(self._import(import_path))
 

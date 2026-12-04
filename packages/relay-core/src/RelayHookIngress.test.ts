@@ -4,7 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -18,7 +18,7 @@ import * as Inbox from "./RelayHookStore.ts";
 import * as Store from "./RelayStore.ts";
 
 const makeHome = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-hooks-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-hooks-"))),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 );
 

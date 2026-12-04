@@ -4,8 +4,8 @@ import * as SetupScripts from "../project/ProjectSetupScriptRunner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { ServerSettingsError } from "@t3tools/contracts";
-import { ManagedSkillId, ManagedSkillKey, SkillContentHash } from "@t3tools/contracts";
+import { ServerSettingsError } from "@xcode/contracts";
+import { ManagedSkillId, ManagedSkillKey, SkillContentHash } from "@xcode/contracts";
 import {
   ResourceInstructionComposition,
   composeInstructionSnapshot,
@@ -24,7 +24,7 @@ import {
   ProviderDriverKind,
   type ProjectTeamDispatchIntent,
   type ProjectTeamRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -284,7 +284,7 @@ it.effect(
       const rows = yield* sql<{
         thread_id: string;
         run_id: string;
-      }>`SELECT thread_id,run_id FROM t3_workflow_v2_run_admissions WHERE run_id IS NOT NULL`;
+      }>`SELECT thread_id,run_id FROM xcode_workflow_v2_run_admissions WHERE run_id IS NOT NULL`;
       assert.deepEqual(rows, [{ thread_id: binding.threadId, run_id: binding.runId }]);
       const receipt = yield* (yield* Receipts.CommandReceiptStoreV2).getByCommandId(
         CommandId.make(binding.recordId.slice(0, -8)),
@@ -370,7 +370,7 @@ it.effect("recovery observes canonical acceptance after the launch result is los
     assert.deepEqual(yield* journal.recoverable(), []);
     assert.equal((yield* after.sql`SELECT * FROM orchestration_v2_projection_threads`).length, 1);
     assert.equal(
-      (yield* after.sql`SELECT * FROM t3_workflow_v2_run_admissions WHERE run_id IS NOT NULL`)
+      (yield* after.sql`SELECT * FROM xcode_workflow_v2_run_admissions WHERE run_id IS NOT NULL`)
         .length,
       1,
     );
@@ -564,7 +564,8 @@ it.effect.each(["revoked", "expired"] as const)(
       });
       assert.equal(blocked._tag, reason === "expired" ? "expired" : "denied");
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_run_admissions WHERE run_id IS NOT NULL`).length,
+        (yield* sql`SELECT * FROM xcode_workflow_v2_run_admissions WHERE run_id IS NOT NULL`)
+          .length,
         1,
       );
     }).pipe(Effect.provide(Dispatch.layer.pipe(Layer.provideMerge(harness.base))));
@@ -1097,7 +1098,7 @@ it.effect(
     return Effect.gen(function* () {
       const initial = yield* seed({ type: "worktree", baseRef: "main" });
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO t3_workflow_v2_skill_catalog_revision(id,revision) VALUES (1,0)`;
+      yield* sql`INSERT INTO xcode_workflow_v2_skill_catalog_revision(id,revision) VALUES (1,0)`;
       const before = yield* Repository.readCurrentState(sql, projectId);
       const member = before.foundationRecords?.find(
         (record) => record.kind === "member" && record.recordId === initial.memberId,

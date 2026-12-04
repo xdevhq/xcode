@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
@@ -40,9 +40,9 @@ it.effect("a thread whose archive release fails leaves the other threads' releas
               Layer.mock(PreviewManager.PreviewManager)({}),
               Layer.mock(DeviceService.DeviceService)({}),
               Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-              ServerConfig.layerTest(process.cwd(), { prefix: "t3-resource-cleanup-test-" }).pipe(
-                Layer.provideMerge(NodeServices.layer),
-              ),
+              ServerConfig.layerTest(process.cwd(), {
+                prefix: "xcode-resource-cleanup-test-",
+              }).pipe(Layer.provideMerge(NodeServices.layer)),
               Sqlite.layerMemory,
             ),
           ),

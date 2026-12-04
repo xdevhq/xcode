@@ -10,15 +10,15 @@ Turn on **Settings → Labs → Workflows** on the server that will run them (or
 
 ## Create a workflow
 
-Place `.ts` files in `~/.xcode/workflows/` (or the path in `T3CODE_WORKFLOWS`). The server watches the folder and hot-reloads valid edits.
+Place `.ts` files in `~/.xcode/workflows/` (or the path in `XCODEAPP_WORKFLOWS`). The server watches the folder and hot-reloads valid edits.
 
-- **With an agent (recommended)**: Copy the [`t3-workflows` skill](https://github.com/xdevhq/xcode/blob/main/skills/t3-workflows/SKILL.md) into your agent's skills folder (e.g. `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
+- **With an agent (recommended)**: Copy the [`xcode-workflows` skill](https://github.com/xdevhq/xcode/blob/main/skills/xcode-workflows/SKILL.md) into your agent's skills folder (e.g. `~/.claude/skills/` or `~/.agents/skills/`) and describe what you want.
 - **Directly**: Edit files in `~/.xcode/workflows/` or use **Definitions** on the Workflows page (**Open workflows** in the command palette; saving/deleting in the app requires terminal access).
 
 Example (`~/.xcode/workflows/release.ts`):
 
 ```ts
-const { workflow, step, ask, stop, title } = T3;
+const { workflow, step, ask, stop, title } = Xcode;
 
 export default workflow(
   "release",
@@ -36,7 +36,7 @@ export default workflow(
 );
 ```
 
-- `T3`, `Effect`, `Schema`, and `Option` are globals—no imports needed.
+- `Xcode`, `Effect`, `Schema`, and `Option` are globals—no imports needed.
 - Filenames may use letters, digits, `-`, `_`, and `.`. Dot-files and subfolders are ignored (put shared helpers in a subfolder; restart the server after editing imported helpers).
 - **Versioning**: Keep older workflow versions defined while they have unfinished runs; bump `version` to deploy new steps alongside active runs.
 

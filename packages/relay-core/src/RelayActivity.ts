@@ -1,5 +1,5 @@
-import type { EnvironmentId, ExternalNotificationEvent, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import type { EnvironmentId, ExternalNotificationEvent, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
 import {
   SELF_HOSTED_RELAY_ACTIVITY_LEASE_MS,
   SELF_HOSTED_RELAY_ACTIVITY_MAX_THREADS,
@@ -7,7 +7,7 @@ import {
   SelfHostedRelayActivityPublisherFrame,
   SelfHostedRelayActivitySnapshotFrame,
   type SelfHostedRelayActivityView,
-} from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelayActivity";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -92,7 +92,7 @@ export class RelayActivity extends Context.Service<
       environmentIds: ReadonlyArray<EnvironmentId>,
     ) => ReadonlyArray<RelayAgentActivityState>;
   }
->()("@t3tools/relay-core/RelayActivity") {}
+>()("@xcode/relay-core/RelayActivity") {}
 
 type CloseReason = NonNullable<ReturnType<RelayActivityPublisher["closeReason"]>>;
 

@@ -1,10 +1,10 @@
-import { parseUrl } from "@t3tools/shared/url";
+import { parseUrl } from "@xcode/shared/url";
 import { msg } from "gt-i18n";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
-import type { VerifiedRouteBinding } from "@t3tools/contracts";
+import type { VerifiedRouteBinding } from "@xcode/contracts";
 import { translatableDetail } from "../errors/translatable.ts";
 import type { ConnectionRoute } from "./catalog.ts";
 import { ConnectionBlockedError } from "./model.ts";
@@ -17,7 +17,7 @@ export class VerifiedRoutePolicy extends Context.Reference<{
   readonly requireAdmission?: (
     enrollment: VerifiedRouteBinding,
   ) => Effect.Effect<void, ConnectionBlockedError>;
-}>("@t3tools/client-runtime/connection/VerifiedRoutePolicy", {
+}>("@xcode/client-runtime/connection/VerifiedRoutePolicy", {
   defaultValue: () => ({
     readEnrollment: () => Effect.succeed(null),
     enforce: () => Effect.succeed(false),

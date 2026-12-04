@@ -18,8 +18,8 @@ import {
   type SecretReference,
   type SecretRequestAnswerInput,
   type ThreadId,
-} from "@t3tools/contracts";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+} from "@xcode/contracts";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -38,7 +38,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import * as ProviderSecretInputs from "@t3tools/provider-core/server/ProviderSecretInputs";
+import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -139,7 +139,7 @@ export class SecretRequests extends Context.Service<
       readonly value: string;
     }) => Effect.Effect<string, SecretRequestError>;
   }
->()("t3/secrets/SecretRequests") {}
+>()("xcode/secrets/SecretRequests") {}
 
 const make = Effect.gen(function* () {
   const store = yield* ServerSecretStore.ServerSecretStore;

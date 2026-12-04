@@ -2,13 +2,13 @@ import {
   projectWorkSelectionIsCurrent,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   CommandId,
   type EnvironmentId,
   PROJECT_TEAM_PRESETS,
   type ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { ArrowLeftIcon, PencilIcon, PowerIcon, PowerOffIcon } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -57,7 +57,7 @@ import {
   syncModelPolicies,
   teamProviderOf,
   type TeamConfigurationValues,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import { workStateLabel } from "./workModel";
 import { newCommandId } from "./workTaskSurface";
 

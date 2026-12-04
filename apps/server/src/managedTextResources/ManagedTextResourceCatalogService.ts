@@ -14,14 +14,14 @@ import type {
   ManagedTextResourceRpcError,
   ManagedTextResourceThreadResetInput,
   ManagedTextResourceThreadSetEnabledInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ManagedTextResourceCatalogListResult as ManagedTextResourceCatalogListResultSchema,
   ManagedTextResourceChanged as ManagedTextResourceChangedSchema,
   ManagedTextResourceContentGetResult as ManagedTextResourceContentGetResultSchema,
   ManagedTextResourceMutationResult as ManagedTextResourceMutationResultSchema,
   ManagedTextResourceRpcError as ManagedTextResourceRpcErrorSchema,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -119,7 +119,7 @@ export class ManagedTextResourceCatalogService extends Context.Service<
         ManagedTextResourceMutationAuthorization,
     ) => Effect.Effect<ManagedTextResourceMutationResult, ManagedTextResourceRpcError>;
   }
->()("t3/managedTextResources/ManagedTextResourceCatalogService") {}
+>()("xcode/managedTextResources/ManagedTextResourceCatalogService") {}
 
 const decodeCatalogList = Schema.decodeUnknownSync(ManagedTextResourceCatalogListResultSchema);
 const decodeContent = Schema.decodeUnknownSync(ManagedTextResourceContentGetResultSchema);

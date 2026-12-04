@@ -2,7 +2,7 @@ import {
   SelfHostedRelayDeviceId,
   SelfHostedRelayId,
   SelfHostedRelaySessionCredential,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -197,7 +197,7 @@ type Exclusive = <A, E, R>(
 ) => Effect.Effect<A, E | SelfHostedRelayAccountError, R>;
 
 export class SelfHostedRelayManagementFetch extends Context.Reference<typeof fetch | undefined>(
-  "@t3tools/client-runtime/selfHostedRelay/discovery/SelfHostedRelayManagementFetch",
+  "@xcode/client-runtime/selfHostedRelay/discovery/SelfHostedRelayManagementFetch",
   { defaultValue: () => undefined },
 ) {}
 
@@ -212,7 +212,7 @@ export class SelfHostedRelayAccountStore extends Context.Service<
     ) => Effect.Effect<void, SelfHostedRelayAccountError>;
     readonly newRevision: Effect.Effect<string, SelfHostedRelayAccountError>;
   }
->()("@t3tools/client-runtime/selfHostedRelay/account/SelfHostedRelayAccountStore") {}
+>()("@xcode/client-runtime/selfHostedRelay/account/SelfHostedRelayAccountStore") {}
 
 export function makeAccountStore<E>(backend: {
   readonly read: Effect.Effect<unknown, E>;

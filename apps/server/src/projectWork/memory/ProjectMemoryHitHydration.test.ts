@@ -1,4 +1,4 @@
-import { CommandId, ProjectWorkCommentId } from "@t3tools/contracts";
+import { CommandId, ProjectWorkCommentId } from "@xcode/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -29,7 +29,7 @@ it.effect("corrected retained content hides old hits and stale extraction cannot
       comments: state.comments?.map((c) => ({ ...c, body: changed, revision: 1 })),
     };
     const payload = yield* encode(updated);
-    yield* sql`UPDATE t3_workflow_v2_work_reducer_checkpoints SET state_json=${payload} WHERE project_id=${scope.owner.projectId}`;
+    yield* sql`UPDATE xcode_workflow_v2_work_reducer_checkpoints SET state_json=${payload} WHERE project_id=${scope.owner.projectId}`;
     assert.deepStrictEqual(
       yield* memory.hydrateCurrentHits({ ...scope, hits: [sourceTuple(scope, source)] }),
       [],
@@ -57,10 +57,10 @@ it.effect("corrected retained content hides old hits and stale extraction cannot
       "Failure",
     );
     assert.equal(corrected.sourceRevision, 1);
-    yield* sql`UPDATE t3_workflow_v2_memory_cleanup SET status='completed'`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_cleanup SET status='completed'`;
     yield* memory.deleteOwner(scope);
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_cleanup WHERE id LIKE 'owner:%' AND status='pending'`)[0]
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_cleanup WHERE id LIKE 'owner:%' AND status='pending'`)[0]
         ?.count,
       2,
     );
@@ -102,7 +102,7 @@ it.effect("a stale earlier source does not consume the current-memory page limit
       ...state,
       comments: state.comments?.map((c) => (c.commentId === staleId ? { ...c, revision: 1 } : c)),
     };
-    yield* sql`UPDATE t3_workflow_v2_work_reducer_checkpoints SET state_json=${yield* encode(changed)} WHERE project_id=${scope.owner.projectId}`;
+    yield* sql`UPDATE xcode_workflow_v2_work_reducer_checkpoints SET state_json=${yield* encode(changed)} WHERE project_id=${scope.owner.projectId}`;
     assert.equal((yield* memory.listCurrent({ ...scope, limit: 1 })).length, 1);
   }).pipe(Effect.provide(layer)),
 );
@@ -113,8 +113,8 @@ it.effect("a bounded empty page retains its scanned cursor past one hundred stal
     const source = yield* memory.capture(captureInput());
     const sql = yield* SqlClient.SqlClient;
     yield* sql`WITH RECURSIVE candidates(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM candidates WHERE i<99)
- INSERT INTO t3_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,source_id,source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json)
- SELECT environment_id,owner_kind,owner_id,printf('%03d',i),source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision+1,task_id,json_set(payload_json,'$.sourceId',printf('%03d',i),'$.recordId',printf('stale-%03d',i)) FROM t3_workflow_v2_memory_sources,candidates WHERE source_id=${source.sourceId}`;
+ INSERT INTO xcode_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,source_id,source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json)
+ SELECT environment_id,owner_kind,owner_id,printf('%03d',i),source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision+1,task_id,json_set(payload_json,'$.sourceId',printf('%03d',i),'$.recordId',printf('stale-%03d',i)) FROM xcode_workflow_v2_memory_sources,candidates WHERE source_id=${source.sourceId}`;
     const first = yield* memory.listCurrentPage({ ...scope, limit: 1 });
     assert.equal(first.items.length, 0);
     assert.equal(first.nextCursor, "099");

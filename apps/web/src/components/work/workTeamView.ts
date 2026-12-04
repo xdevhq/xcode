@@ -1,5 +1,5 @@
-import type { memberWithProfile } from "@t3tools/client-runtime/project-work-team";
-import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@t3tools/contracts";
+import type { memberWithProfile } from "@xcode/client-runtime/project-work-team";
+import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@xcode/contracts";
 import { deriveProjectIdentity } from "../../projectIdentity";
 
 export function memberAvatarIdentity(

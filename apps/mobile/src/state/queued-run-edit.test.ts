@@ -4,7 +4,7 @@ import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   formatComposerContextReference,
   restoreAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
+} from "@xcode/shared/composerContextReferences";
 import {
   ChatAttachmentId,
   ComposerContextId,
@@ -16,7 +16,7 @@ import {
   type ChatAttachment,
   type ComposerContextRecord,
   type OrchestrationMessageContext,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import { selectThreadModel } from "./thread-model-selection";
 import { scopedThreadKey } from "../lib/scopedEntities";

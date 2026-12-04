@@ -3,7 +3,7 @@ import { translatableDetail } from "../errors/translatable.ts";
 import type {
   AuthClientPresentationMetadata,
   ExecutionEnvironmentDescriptor,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -49,7 +49,7 @@ import {
   appendOrchestrationProtocol,
   orchestrationProtocolCompatibilityError,
 } from "./compatibility.ts";
-import { CONNECT_REPAIR_DETAIL, credentialConnectionId, isLearned } from "./routes.ts";
+import { credentialConnectionId, isLearned } from "./routes.ts";
 import { requireRouteAdmission, verifyRoute, VerifiedRoutePolicy } from "./verifiedRoute.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 
@@ -71,7 +71,7 @@ export class ConnectionResolver extends Context.Service<
       ConnectionAttemptError
     >;
   }
->()("@t3tools/client-runtime/connection/resolver/ConnectionResolver") {}
+>()("@xcode/client-runtime/connection/resolver/ConnectionResolver") {}
 
 const isBearerProfile = Schema.is(BearerConnectionProfile);
 const isSshProfile = Schema.is(SshConnectionProfile);
@@ -131,10 +131,6 @@ const makePrimaryBroker = Effect.fn("clientRuntime.connection.broker.makePrimary
   });
 });
 
-// Saved T3 Connect routes stay in the catalog only so the user can pair again.
-const connectRepairRequired = () =>
-  new ConnectionBlockedError({ reason: "unsupported", detail: CONNECT_REPAIR_DETAIL });
-
 const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")(function* () {
   const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
   const verifiedRoutes = yield* VerifiedRoutePolicy;
@@ -175,9 +171,6 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
     );
     const verificationRequired = enrollment !== null;
     const authorize = Effect.gen(function* () {
-      if (profile.authorization === "t3-connect") {
-        return yield* connectRepairRequired();
-      }
       const credential = yield* credentials.get(credentialConnectionId(target.connectionId)).pipe(
         Effect.flatMap(
           Option.match({
@@ -304,7 +297,12 @@ export const make = Effect.gen(function* () {
         case "BearerConnectionTarget":
           return bearer({ ...entry, target });
         case "RelayConnectionTarget":
-          return Effect.fail(connectRepairRequired());
+          return Effect.fail(
+            new ConnectionBlockedError({
+              reason: "unsupported",
+              ...translatableDetail(msg("Pair this environment again to connect.")),
+            }),
+          );
         case "SshConnectionTarget":
           return ssh({ ...entry, target });
       }

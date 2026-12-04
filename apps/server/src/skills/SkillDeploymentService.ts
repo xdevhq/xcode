@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 
-import type { ManagedSkillKey, ProviderInstanceId, SkillContentHash } from "@t3tools/contracts";
+import type { ManagedSkillKey, ProviderInstanceId, SkillContentHash } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
@@ -12,7 +12,7 @@ import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
 
 import { inspectSkillPackage, hashSkillPackageSync } from "./SkillPackage.ts";
 import {
@@ -74,7 +74,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
   const transactions = yield* makeSkillDeploymentTransactions;
   const manifestHash = (packagePath: string) =>
     fs
-      .readFile(path.join(packagePath, "t3-skill.json"))
+      .readFile(path.join(packagePath, "xcode-skill.json"))
       .pipe(Effect.map((bytes) => NodeCrypto.createHash("sha256").update(bytes).digest("hex")));
   const assertKey = (key: ManagedSkillKey) =>
     portableKey.test(key)
@@ -83,7 +83,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
 
   const pathsFor = (input: Pick<SkillDeploymentInput, "targetRoot" | "key">) => ({
     target: path.join(input.targetRoot, input.key),
-    marker: path.join(input.targetRoot, `.t3-managed-${input.key}.json`),
+    marker: path.join(input.targetRoot, `.xcode-managed-${input.key}.json`),
   });
   const inspect = (packagePath: string, key: ManagedSkillKey) =>
     inspectSkillPackage({ packagePath, expectedKey: key }).pipe(
@@ -122,13 +122,13 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
                   : Effect.fail(
                       failure(
                         "installed_drift",
-                        "Installed manifest changed after T3 deployed it.",
+                        "Installed manifest changed after X Code deployed it.",
                       ),
                     ),
               ),
             )
           : Effect.fail(
-              failure("installed_drift", "Installed files changed after T3 deployed them."),
+              failure("installed_drift", "Installed files changed after X Code deployed them."),
             ),
       ),
     );
@@ -158,7 +158,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
       targetExists &&
       (hashSkillPackageSync(target) !== owned.installedHash ||
         NodeCrypto.createHash("sha256")
-          .update(NodeFS.readFileSync(path.join(target, "t3-skill.json")))
+          .update(NodeFS.readFileSync(path.join(target, "xcode-skill.json")))
           .digest("hex") !== owned.installedManifestHash)
     )
       throw failure("installed_drift", "Installed files changed before commit.");
@@ -213,7 +213,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
         if (!markerExists) {
           return yield* failure(
             "destination_collision",
-            "The provider target is occupied without complete T3 ownership proof.",
+            "The provider target is occupied without complete X Code ownership proof.",
           );
         }
         const owned = yield* readMarker(marker);
@@ -274,7 +274,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
               !matchesDeploymentPackageIdentitySync(stage, stagedIdentity) ||
               hashSkillPackageSync(stage) !== sourceHash ||
               NodeCrypto.createHash("sha256")
-                .update(NodeFS.readFileSync(path.join(stage, "t3-skill.json")))
+                .update(NodeFS.readFileSync(path.join(stage, "xcode-skill.json")))
                 .digest("hex") !== sourceManifestHash
             )
               throw failure("invalid_source", "The staged skill changed before commit.");
@@ -379,7 +379,7 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
       const names = yield* fs.readDirectory(input.targetRoot);
       return yield* Effect.forEach(
         names.flatMap((name) => {
-          const match = /^\.t3-managed-([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(name);
+          const match = /^\.xcode-managed-([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(name);
           return match ? [match[1]! as ManagedSkillKey] : [];
         }),
         (key) =>
@@ -454,5 +454,5 @@ export const makeSkillDeploymentService = Effect.gen(function* () {
 export class SkillDeploymentService extends Context.Service<
   SkillDeploymentService,
   Effect.Success<typeof makeSkillDeploymentService>
->()("t3/skills/SkillDeploymentService") {}
+>()("xcode/skills/SkillDeploymentService") {}
 export const layer = Layer.effect(SkillDeploymentService, makeSkillDeploymentService);

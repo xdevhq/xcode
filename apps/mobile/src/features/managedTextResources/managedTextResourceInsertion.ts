@@ -1,4 +1,4 @@
 export {
   resolveManagedTextResourceInsertion,
   type ManagedTextResourceInsertionResult,
-} from "@t3tools/client-runtime/managedTextResources";
+} from "@xcode/client-runtime/managedTextResources";

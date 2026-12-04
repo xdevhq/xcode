@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { T3PluginClient } from "@t3tools/plugin-sdk/ui";
+import type { XcodePluginClient } from "@xcode/plugin-sdk/ui";
 
 import { createReplayModel } from "./replays.ts";
 import { createPersistence, jsonBytes, sliceBytes } from "./state.ts";
@@ -14,7 +14,7 @@ const setup = (stored?: unknown) => {
       },
     },
     call: async () => ({ replayId: "r1" }),
-  } as unknown as T3PluginClient;
+  } as unknown as XcodePluginClient;
   const persistence = createPersistence(client, stored);
   const model = createReplayModel(client, persistence);
   const last = () => saved.at(-1) ?? {};

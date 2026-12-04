@@ -1,4 +1,4 @@
-import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@t3tools/shared/speech";
+import { cloudSpeechLanguages, effectiveSpeechLanguage } from "@xcode/shared/speech";
 import {
   requireCloudSpeechKey,
   transcribeCloudPcm,
@@ -10,15 +10,15 @@ import {
   type VoiceInputErrorCode,
   VoiceTranscriptionError,
   type VoiceTranscriptionOptions,
-} from "@t3tools/client-runtime/voice-input";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/voice-input";
+import type { PreparedConnection } from "@xcode/client-runtime/connection";
 import {
   SPEECH_STREAM_PATH,
   type SpeechTranscriptionOptions,
   type SpeechStreamText,
   type EnvironmentSpeechStatus,
-} from "@t3tools/contracts";
-import type { CloudSpeechModelId, CloudSpeechProvider } from "@t3tools/contracts";
+} from "@xcode/contracts";
+import type { CloudSpeechModelId, CloudSpeechProvider } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { assertHostedStreamTarget } from "~/connection/hostedRelayAdmission";

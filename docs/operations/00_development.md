@@ -27,8 +27,8 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 ## Running dev servers
 
 - `vp run dev` (server + web), `vp run dev:desktop` (Electron), `vp run dev:server`, `vp run dev:web`. See [apps/mobile/README.md](../../apps/mobile/README.md) for mobile.
-- Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/t3code-dev`, `--browser`).
-- **State and ports:** Linked worktrees default to `<worktree>/.xcode/userdata` (outranking `T3CODE_HOME`) and seed on first start from a read-only snapshot of `~/.xcode/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `T3CODE_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.xcode/dev`. Never point a dev server at `~/.xcode/userdata`. Read actual ports from `[dev-runner]` output (`T3CODE_PORT_OFFSET` / `T3CODE_DEV_INSTANCE` override).
+- Pass flags directly after the task name (e.g. `vp run dev --home-dir /tmp/xcode-dev`, `--browser`).
+- **State and ports:** Linked worktrees default to `<worktree>/.xcode/userdata` (outranking `XCODEAPP_HOME`) and seed on first start from a read-only snapshot of `~/.xcode/userdata/statev2.sqlite` when it is at most 500 MiB (`--no-seed` or `XCODEAPP_DEV_SEED=0` skips; `vp run migrate-dev-db` refreshes manually). Plain clones and the main checkout default to `~/.xcode/dev`. Never point a dev server at `~/.xcode/userdata`. Read actual ports from `[dev-runner]` output (`XCODEAPP_PORT_OFFSET` / `XCODEAPP_DEV_INSTANCE` override).
 - **Resource monitor:** First start builds `native/resource-monitor` via Cargo when missing; without Rust, dev starts without process telemetry.
 - **Sharing:** `vp run dev --share` exposes the web port over Tailscale and prints a pairing URL. Add `--built` to serve `apps/web/dist` via `vp build --watch` (no HMR, faster over slow links). Never set `VITE_HTTP_URL` or `VITE_WS_URL` in dev—Vite proxies `/api` and `/ws` single-origin.
 - **Startup profiling:** `vp run profile:startup` captures the first 20 s of Node processes under `.xcode/startup-profiles/<timestamp>`.
@@ -39,11 +39,11 @@ Open the pairing URL printed by the dev runner (the bare origin does not authent
 
 ### Reusable dev credential
 
-Only use this on a hostname where you trust every service (browsers share cookies across ports on the same hostname). Generate one secret once and put it in the main checkout's gitignored `.env` (which `t3.json` links into worktrees):
+Only use this on a hostname where you trust every service (browsers share cookies across ports on the same hostname). Generate one secret once and put it in the main checkout's gitignored `.env` (which `xcode.json` links into worktrees):
 
 ```sh
 openssl rand -hex 32
-# Add to .env: T3CODE_DEV_AUTH_TOKEN=<value>
+# Add to .env: XCODEAPP_DEV_AUTH_TOKEN=<value>
 ```
 
 Restart `vp run dev --share` and open its printed pairing URL once per browser profile. Never commit or publish the token or startup URLs. Desktop and non-dev servers ignore it; see [environment auth](../internals/04_environment-auth.md#reusable-dev-credential).
@@ -99,4 +99,4 @@ Install Rust, Python 3, and Visual Studio Build Tools (**Desktop development wit
 rustup target add x86_64-pc-windows-msvc   # or aarch64-pc-windows-msvc
 ```
 
-WSL support also requires passing the Linux CLI archive via `--wsl-runtime`; see [release runbook](./03_release.md#windows-payload-topology-and-update-validation). For signing, see [release](./03_release.md). macOS in-app browser passkeys need a signed app with a provisioning profile; set `T3CODE_APPLE_TEAM_ID` and `T3CODE_MACOS_PROVISIONING_PROFILE` as in `.env.example`.
+WSL support also requires passing the Linux CLI archive via `--wsl-runtime`; see [release runbook](./03_release.md#windows-payload-topology-and-update-validation). For signing, see [release](./03_release.md). macOS in-app browser passkeys need a signed app with a provisioning profile; set `XCODEAPP_APPLE_TEAM_ID` and `XCODEAPP_MACOS_PROVISIONING_PROFILE` as in `.env.example`.

@@ -52,7 +52,7 @@ native tool execution; they do not create an operating-system sandbox.
 
 X Code manages delegated agents and persistent terminals. Ask the agent to use X Code delegation
 for child work and X Code terminals for persistent commands or services. OMP's native background
-jobs, managed services and native subagents are unavailable in T3-launched sessions.
+jobs, managed services and native subagents are unavailable in X Code-launched sessions.
 
 Foreground Python and JavaScript eval remain available. Their work-log entries show input code,
 the latest phase, execution logs and program output separately. Output previews can be truncated;

@@ -2,8 +2,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_external_notifications",
-    sql: "CREATE TABLE t3_workflow_v2_external_notifications (fact_id TEXT NOT NULL, destination_id TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(fact_id,destination_id))",
+    name: "xcode_workflow_v2_external_notifications",
+    sql: "CREATE TABLE xcode_workflow_v2_external_notifications (fact_id TEXT NOT NULL, destination_id TEXT NOT NULL, status TEXT NOT NULL, PRIMARY KEY(fact_id,destination_id))",
   },
 ] as const;
 export const externalNotificationMigration: WorkflowFeatureMigration = {
@@ -16,8 +16,8 @@ export const externalNotificationMigration: WorkflowFeatureMigration = {
 const occurrenceObjects = [
   {
     type: "table",
-    name: "t3_workflow_v2_external_notification_occurrences",
-    sql: `CREATE TABLE t3_workflow_v2_external_notification_occurrences (
+    name: "xcode_workflow_v2_external_notification_occurrences",
+    sql: `CREATE TABLE xcode_workflow_v2_external_notification_occurrences (
       environment_id TEXT NOT NULL,
       occurrence_id TEXT NOT NULL,
       destination_id TEXT NOT NULL,

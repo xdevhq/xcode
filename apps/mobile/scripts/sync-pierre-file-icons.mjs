@@ -14,10 +14,10 @@ const webIconSource = NodeFS.readFileSync(
   NodePath.join(repositoryRoot, "apps/web/src/pierre-icons.ts"),
   "utf8",
 );
-const customSprite = webIconSource.match(/const T3_FILE_ICON_SPRITE = `([\s\S]*?)`;/)?.[1];
+const customSprite = webIconSource.match(/const XCODEAPP_FILE_ICON_SPRITE = `([\s\S]*?)`;/)?.[1];
 
 if (!customSprite) {
-  throw new Error("Could not read the T3 Pierre icon sprite from apps/web/src/pierre-icons.ts");
+  throw new Error("Could not read the X Code Pierre icon sprite from apps/web/src/pierre-icons.ts");
 }
 
 const colors = {
@@ -87,17 +87,17 @@ const colors = {
 };
 
 const customIcons = {
-  agents: "t3-file-icon-agents",
-  csharp: "t3-file-icon-csharp",
-  elixir: "t3-file-icon-elixir",
-  javascript_test: "t3-file-icon-javascript-test",
-  kotlin: "t3-file-icon-kotlin",
-  objc: "t3-file-icon-objc",
-  pnpm: "t3-file-icon-pnpm",
-  rolldown: "t3-file-icon-rolldown",
-  typescript_test: "t3-file-icon-typescript-test",
-  video: "t3-file-icon-video",
-  vitest: "t3-file-icon-vitest",
+  agents: "xcode-file-icon-agents",
+  csharp: "xcode-file-icon-csharp",
+  elixir: "xcode-file-icon-elixir",
+  javascript_test: "xcode-file-icon-javascript-test",
+  kotlin: "xcode-file-icon-kotlin",
+  objc: "xcode-file-icon-objc",
+  pnpm: "xcode-file-icon-pnpm",
+  rolldown: "xcode-file-icon-rolldown",
+  typescript_test: "xcode-file-icon-typescript-test",
+  video: "xcode-file-icon-video",
+  vitest: "xcode-file-icon-vitest",
 };
 
 function symbolFromSprite(sprite, id) {

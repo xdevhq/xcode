@@ -2,8 +2,8 @@ import type {
   PullRequestChangeBreakdown,
   ReviewDiffPreviewSource,
   VcsStatusResult,
-} from "@t3tools/contracts";
-import { summarizeChangedFiles } from "@t3tools/shared/changedFileKind";
+} from "@xcode/contracts";
+import { summarizeChangedFiles } from "@xcode/shared/changedFileKind";
 
 export type ChangesLineTotals = {
   readonly insertions: number;

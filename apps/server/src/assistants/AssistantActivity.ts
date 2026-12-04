@@ -7,7 +7,7 @@ import {
   type AssistantRunListResult,
   type AuthSessionId,
   type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,7 +31,7 @@ export class AssistantActivity extends Context.Service<
       sessionId: AuthSessionId,
     ) => Effect.Effect<AssistantListResult, AssistantError>;
   }
->()("t3/assistants/AssistantActivity") {}
+>()("xcode/assistants/AssistantActivity") {}
 
 const Cursor = Schema.Tuple([Schema.String, Schema.String]);
 const decodeCursor = Schema.decodeUnknownEffect(Schema.fromJsonString(Cursor));
@@ -79,11 +79,11 @@ const make = Effect.gen(function* () {
         a.configuration_revision AS configurationRevision,
         (SELECT e.command_id FROM orchestration_events e WHERE e.aggregate_kind='thread' AND e.stream_id=a.thread_id AND json_extract(e.metadata_json,'$.runId')=a.run_id AND e.command_id IS NOT NULL ORDER BY e.sequence LIMIT 1) AS commandId,
         json_extract(r.payload_json,'$.userMessageId') AS messageId,
-        (SELECT f.task_id FROM t3_workflow_v2_assistant_routine_fires f WHERE f.message_id=json_extract(r.payload_json,'$.userMessageId') AND f.environment_id=${input.environmentId} AND f.assistant_id=a.assistant_id) AS scheduledTaskId,
+        (SELECT f.task_id FROM xcode_workflow_v2_assistant_routine_fires f WHERE f.message_id=json_extract(r.payload_json,'$.userMessageId') AND f.environment_id=${input.environmentId} AND f.assistant_id=a.assistant_id) AS scheduledTaskId,
         json_extract(r.payload_json,'$.activeAttemptId') AS runAttemptId,
         CASE WHEN r.status IN ('preparing','starting') THEN 'queued' WHEN r.status='rolled_back' THEN 'interrupted' ELSE r.status END AS status,
         COALESCE(r.completed_at,r.requested_at,a.created_at) AS updatedAt
-      FROM t3_workflow_v2_assistant_admissions a
+      FROM xcode_workflow_v2_assistant_admissions a
       JOIN orchestration_v2_projection_runs r ON r.run_id=a.run_id AND r.thread_id=a.thread_id
       JOIN orchestration_v2_projection_threads t ON t.thread_id=a.thread_id AND t.project_id=${owner.detail.summary.binding.backingProjectId}
       WHERE a.assistant_id=${input.assistantId}
@@ -113,8 +113,8 @@ const make = Effect.gen(function* () {
         SELECT COALESCE(SUM(r.status IN ('queued','preparing','starting')),0) AS queued,
           COALESCE(SUM(r.status='running'),0) AS active,
           COALESCE(SUM(r.status='waiting'),0) AS waiting
-        FROM orchestration_v2_projection_runs r INDEXED BY t3_workflow_v2_assistant_run_attention_idx
-        CROSS JOIN t3_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id
+        FROM orchestration_v2_projection_runs r INDEXED BY xcode_workflow_v2_assistant_run_attention_idx
+        CROSS JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id
         JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
         WHERE r.status IN ('queued','preparing','starting','running','waiting')
           AND a.assistant_id=${summary.assistantId} AND t.project_id=${summary.binding.backingProjectId}`)[0]!;

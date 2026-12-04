@@ -5,7 +5,7 @@ import {
   EventId,
   ProjectId,
   ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -219,7 +219,7 @@ it.layer(shellLayer)("assistant project shells", (it) => {
         }
         // Ownership must not depend on the assistant roster's 100-row pagination limit.
         yield* sql`WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<105)
-        INSERT INTO t3_workflow_v2_assistants
+        INSERT INTO xcode_workflow_v2_assistants
         SELECT ${environmentId},'a-'||value,'unrelated-project-'||value,'unrelated-thread-'||value,
           0,0,'active','ready',NULL,'unrelated-command-'||value,'{}' FROM n`;
         for (const [ownerEnvironment, projectId, assistantId, lifecycle] of [
@@ -228,7 +228,7 @@ it.layer(shellLayer)("assistant project shells", (it) => {
           ["other-environment", foreign, "z-foreign", "active"],
           ["other-environment", owned, "z-foreign-collision", "active"],
         ] as const) {
-          yield* sql`INSERT INTO t3_workflow_v2_assistants VALUES(
+          yield* sql`INSERT INTO xcode_workflow_v2_assistants VALUES(
           ${ownerEnvironment},${assistantId},${projectId},${`thread-${assistantId}`},
           0,0,${lifecycle},'ready',NULL,${`command-${assistantId}`},'{}')`;
         }

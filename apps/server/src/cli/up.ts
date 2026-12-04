@@ -1,4 +1,4 @@
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -23,7 +23,7 @@ import * as CliService from "./service.ts";
 interface Setup {
   readonly service: BootService.BootServiceStatus;
   readonly lan: boolean;
-  /** An installed service with no T3CODE_LAN or T3CODE_HOST keeps the old default: on. */
+  /** An installed service with no XCODEAPP_LAN or XCODEAPP_HOST keeps the old default: on. */
   readonly lanFromOldDefault: boolean;
   readonly host: string | undefined;
 }
@@ -33,7 +33,7 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   const service = yield* (yield* BootService.BootService).status;
   const { entries } = yield* CliService.readServiceEnv(baseDir);
   // Parsed as the server parses it.
-  const lan = yield* Config.Boolean("T3CODE_LAN")
+  const lan = yield* Config.Boolean("XCODEAPP_LAN")
     .pipe(Config.option)
     .parse(ConfigProvider.fromEnv({ env: entries }));
   // Another home's service doesn't read this home's service.env.
@@ -41,8 +41,8 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   return {
     service,
     lan: Option.getOrElse(lan, () => servesThisHome),
-    lanFromOldDefault: Option.isNone(lan) && servesThisHome && entries.T3CODE_HOST === undefined,
-    host: entries.T3CODE_HOST,
+    lanFromOldDefault: Option.isNone(lan) && servesThisHome && entries.XCODEAPP_HOST === undefined,
+    host: entries.XCODEAPP_HOST,
   } satisfies Setup;
 });
 
@@ -94,7 +94,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
     [
       "Local network",
       setup.host !== undefined
-        ? `overridden · T3CODE_HOST=${setup.host}`
+        ? `overridden · XCODEAPP_HOST=${setup.host}`
         : setup.lanFromOldDefault
           ? "on · kept from an older install"
           : setup.lan
@@ -174,7 +174,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   }
   // Nothing to run in the background, but local network access left on still gets turned off.
   if (!before.service.installed && !lan) {
-    if (before.lan) yield* CliService.writeServiceEnv(baseDir, { T3CODE_LAN: "false" });
+    if (before.lan) yield* CliService.writeServiceEnv(baseDir, { XCODEAPP_LAN: "false" });
     return yield* Console.log(formatNextSteps(lan, false, hints));
   }
   const { installedVersion } = before.service;
@@ -204,13 +204,13 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     if (!confirmed) return yield* Console.log("Nothing changed.");
   }
 
-  const previousLan = (yield* CliService.readServiceEnv(baseDir)).entries.T3CODE_LAN;
+  const previousLan = (yield* CliService.readServiceEnv(baseDir)).entries.XCODEAPP_LAN;
   // Also with no service manager: the file records the choice that `xcode-cli status` shows.
-  yield* CliService.writeServiceEnv(baseDir, { T3CODE_LAN: String(lan) });
+  yield* CliService.writeServiceEnv(baseDir, { XCODEAPP_LAN: String(lan) });
   // When the service step fails, an installed service still runs with the old
   // value, so the file goes back to match it.
   const restoreServiceEnv = before.service.installed
-    ? CliService.writeServiceEnv(baseDir, { T3CODE_LAN: previousLan })
+    ? CliService.writeServiceEnv(baseDir, { XCODEAPP_LAN: previousLan })
     : Effect.void;
   // A failed update or restart may still have started the service with the new
   // settings, so restart it once more on the old ones.
@@ -219,22 +219,22 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     : Effect.void;
   if (before.host !== undefined) {
     yield* Console.warn(
-      `T3CODE_HOST=${before.host} in service.env overrides the network choice. Remove it to apply it.`,
+      `XCODEAPP_HOST=${before.host} in service.env overrides the network choice. Remove it to apply it.`,
     );
   }
 
   const printServeCommand = Effect.fn(function* (reason: string) {
     const { command } = yield* resolveHostCliCommand("serve", [
       ...baseDirArgs,
-      // Explicit either way, so a T3CODE_LAN in the shell cannot override the choice.
+      // Explicit either way, so a XCODEAPP_LAN in the shell cannot override the choice.
       lan ? "--lan" : "--no-lan",
     ]);
     yield* Console.log(`${reason} Keep this command running:\n  ${command}`);
     // A host wins over --lan and --no-lan, as it does in service.env.
-    const shellHost = (yield* HostProcess.Environment).T3CODE_HOST;
+    const shellHost = (yield* HostProcess.Environment).XCODEAPP_HOST;
     if (shellHost !== undefined) {
       yield* Console.warn(
-        `T3CODE_HOST=${shellHost} in this shell overrides that choice. Unset it before you run the command.`,
+        `XCODEAPP_HOST=${shellHost} in this shell overrides that choice. Unset it before you run the command.`,
       );
     }
   });
@@ -307,9 +307,6 @@ export const upCommand = Command.make("up", {
     ),
     Flag.withDefault(false),
   ),
-  // Old scripts still pass these; they only warn.
-  connect: Flag.Boolean("connect").pipe(Flag.withHidden, Flag.optional),
-  headless: Flag.Boolean("headless").pipe(Flag.withHidden, Flag.withDefault(false)),
 }).pipe(
   Command.withShortDescription("Set up remote access and the X Code background service."),
   Command.withDescription(
@@ -324,11 +321,6 @@ export const upCommand = Command.make("up", {
   ]),
   Command.withHandler(
     Effect.fn("cli.up.run")(function* (flags) {
-      if (Option.isSome(flags.connect) || flags.headless) {
-        yield* Console.error(
-          "T3 Connect was removed, so --connect, --no-connect and --headless do nothing. Pair devices with `xcode-cli pair`, or use a self-hosted relay (`xcode-cli relay`).",
-        );
-      }
       const config = yield* resolveCliAuthConfig(flags, yield* GlobalFlag.LogLevel, {
         quietLogs: true,
       });

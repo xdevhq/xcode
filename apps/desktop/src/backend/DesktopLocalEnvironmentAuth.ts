@@ -1,10 +1,7 @@
-import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorization";
-import type { RemoteEnvironmentRequestError } from "@t3tools/client-runtime/rpc";
-import {
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
-  type DesktopAttachedBackendTarget,
-} from "@t3tools/contracts";
-import { currentDesktopBootstrapToken } from "@t3tools/shared/desktopBootstrapToken";
+import { bootstrapRemoteBearerSession } from "@xcode/client-runtime/authorization";
+import type { RemoteEnvironmentRequestError } from "@xcode/client-runtime/rpc";
+import { PRIMARY_LOCAL_ENVIRONMENT_ID, type DesktopAttachedBackendTarget } from "@xcode/contracts";
+import { currentDesktopBootstrapToken } from "@xcode/shared/desktopBootstrapToken";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -70,7 +67,7 @@ export class DesktopLocalEnvironmentAuth extends Context.Service<
       target?: DesktopAttachedBackendTarget,
     ) => Effect.Effect<string, DesktopLocalEnvironmentAuthError>;
   }
->()("@t3tools/desktop/backend/DesktopLocalEnvironmentAuth") {}
+>()("@xcode/desktop/backend/DesktopLocalEnvironmentAuth") {}
 
 /** @public */
 export const make = Effect.gen(function* () {

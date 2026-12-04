@@ -1,5 +1,5 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
 import { assert, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 

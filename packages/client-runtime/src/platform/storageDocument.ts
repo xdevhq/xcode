@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -176,7 +176,7 @@ export function setRoutesInCatalog(
     if (!ordered.has(id) && !learned(id)) removed.add(id);
   }
   const isRemoved = (id: string) => {
-    const donor = borrowedCredentialRouteId(id, profiles.get(id));
+    const donor = borrowedCredentialRouteId(id);
     return removed.has(id) || (learned(id) && donor !== undefined && removed.has(donor));
   };
   const hidden = stored.filter((target) => {

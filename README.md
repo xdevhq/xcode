@@ -8,8 +8,6 @@
 
 <p align="center">The open-source control plane for coding agents.</p>
 
-<p align="center">An unofficial fork of the T3 Code project.</p>
-
 <p align="center">
   <a href="https://github.com/xdevhq/xcode/releases"><strong>Download</strong></a> ·
   <a href="./docs/README.md">Docs</a>
@@ -33,7 +31,7 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 - **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or your own [relay](./docs/user/self-hosted-relay.md). See [remote access](./docs/user/remote-access.md).
 - **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
 - **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
+- **Open.** All of the source code is public. If you don't like something, fork it.
 
 ## Install
 
@@ -89,20 +87,3 @@ We have limited review capacity. Small, focused fixes are the most likely to be 
 - Read [CONTRIBUTING.md](./CONTRIBUTING.md) before you report a bug or open a pull request.
 - Put feature requests in [Discussions](https://github.com/xdevhq/xcode/discussions).
 - Build from source with the [development runbook](./docs/operations/00_development.md#first-checkout). The [architecture overview](./docs/internals/01_architecture.md) explains how it works.
-
-## License
-
-The source code in this repository is licensed under the [MIT License](./LICENSE).
-
-## Trademarks and forks
-
-The MIT license applies **only to the source code**. It does not grant any rights to T3 Tools, Inc.'s trademarks, branding, or trade dress, including the **X Code** name, wordmark, logos, and application icons.
-
-If you fork, redistribute, or build on X Code's source code:
-
-- **Use your own branding.** Replace the X Code name, wordmark, logos, and application icons in any public fork, redistributed build, website, package, or app store listing.
-- **Be explicitly clear that your project is unofficial.** Do not use the X Code name, wordmark, logo, or branding in your own projects without making it unmistakably clear that your project is unofficial and not affiliated with or endorsed by T3 Tools, Inc.
-
-Using our name, wordmark, logo, or branding in a way that suggests official status or affiliation is trademark infringement and unlawful. **Any project indicating or implying that it is an official version of X Code when it is not will be pursued to the full extent of the law.**
-
-See [TRADEMARK.md](./TRADEMARK.md) for the full trademark and branding policy.

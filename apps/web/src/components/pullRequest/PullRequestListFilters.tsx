@@ -9,7 +9,7 @@ import type {
   PullRequestListFilters,
   PullRequestListState,
   SourceControlProviderKind,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   CircleCheckIcon,
   CircleDashedIcon,

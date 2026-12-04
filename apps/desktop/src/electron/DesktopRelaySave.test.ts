@@ -91,7 +91,7 @@ it("commits complete original bytes and preserves an existing file on inconsiste
       expect.objectContaining({
         method: "GET",
         target: url.slice(origin.length),
-        headers: { range: "bytes=0-8388607", "x-t3-media-download": "sha-256" },
+        headers: { range: "bytes=0-8388607", "x-xcode-media-download": "sha-256" },
       }),
       expect.any(AbortSignal),
       undefined,
@@ -203,10 +203,13 @@ it("assembles consecutive conditional ranges and preserves the exact signed requ
     expect(bytes.subarray(firstSize)).toEqual(Buffer.from(original));
     expect(request.mock.calls.map(([input]) => [input.target, input.headers])).toEqual(
       Array.from({ length: changes.length + 1 }, () => [
-        [url.slice(origin.length), { range: "bytes=0-8388607", "x-t3-media-download": "sha-256" }],
         [
           url.slice(origin.length),
-          { range: "bytes=8388608-8388611", "if-range": etag, "x-t3-media-download": "sha-256" },
+          { range: "bytes=0-8388607", "x-xcode-media-download": "sha-256" },
+        ],
+        [
+          url.slice(origin.length),
+          { range: "bytes=8388608-8388611", "if-range": etag, "x-xcode-media-download": "sha-256" },
         ],
       ]).flat(),
     );

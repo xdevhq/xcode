@@ -4,7 +4,7 @@ import {
   type TerminalEvent,
   type ProjectTerminalAttachStreamEvent,
   WS_METHODS,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";

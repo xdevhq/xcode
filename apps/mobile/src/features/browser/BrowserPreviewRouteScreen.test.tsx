@@ -1,7 +1,7 @@
 import type { DocumentPickerResult } from "expo-document-picker";
 import { RegistryContext } from "@effect/atom-react";
-import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
-import type { PreviewEvent, PreviewListResult } from "@t3tools/contracts";
+import type { DeviceHubAccess } from "@xcode/client-runtime/device/hub-access";
+import type { PreviewEvent, PreviewListResult } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { act, type ReactNode } from "react";
@@ -25,7 +25,7 @@ const harness = vi.hoisted(() => {
     for (const listener of listeners) listener(status);
   };
   return {
-    platform: process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios",
+    platform: process.env.XCODEAPP_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios",
     appState,
     emitAppState,
     setAppState(status: AppStateStatus) {
@@ -118,14 +118,14 @@ vi.mock("../../state/session", async () => {
     environmentSession: { preparedConnectionValueAtom: () => preparedAtom },
   };
 });
-vi.mock("@t3tools/client-runtime/state/deviceHubAccess", async () => {
+vi.mock("@xcode/client-runtime/state/deviceHubAccess", async () => {
   const { succeed } = await import("effect/Effect");
   return {
     resolveDeviceHubAccess: ({ prepared }: { prepared: typeof initialPrepared }) =>
       succeed(prepared.access),
   };
 });
-vi.mock("@t3tools/client-runtime/state/preview", () => {
+vi.mock("@xcode/client-runtime/state/preview", () => {
   return {
     createPreviewEnvironmentAtoms: () => ({
       list: () => tabsAtom,

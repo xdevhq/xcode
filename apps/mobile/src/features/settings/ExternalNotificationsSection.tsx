@@ -14,17 +14,17 @@ import {
   type DestinationDraft,
   type DestinationEditorDraft,
   updateDestinationEditorDraft,
-} from "@t3tools/client-runtime/external-notification-presentation";
+} from "@xcode/client-runtime/external-notification-presentation";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   type EnvironmentId,
   type ExternalNotificationDestination,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -428,7 +428,7 @@ function DestinationFields({
       <View className="min-h-16 flex-row items-center gap-2 py-1 pl-4 pr-2">
         <AppTextInput
           accessibilityLabel={nameLabel}
-          className="min-h-11 min-w-0 flex-1 border-0 bg-transparent px-0 py-2 text-lg font-t3-semibold text-foreground"
+          className="min-h-11 min-w-0 flex-1 border-0 bg-transparent px-0 py-2 text-lg font-xcode-semibold text-foreground"
           editable={!locked}
           maxLength={128}
           placeholder={nameLabel}

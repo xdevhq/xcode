@@ -3,8 +3,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_mcp_catalog_scopes",
-    sql: `CREATE TABLE t3_workflow_v2_mcp_catalog_scopes (
+    name: "xcode_workflow_v2_mcp_catalog_scopes",
+    sql: `CREATE TABLE xcode_workflow_v2_mcp_catalog_scopes (
     scope TEXT NOT NULL CHECK(scope IN ('global','project')),
     scope_id TEXT NOT NULL,
     revision INTEGER NOT NULL CHECK(revision >= 0),
@@ -15,8 +15,8 @@ const objects = [
   },
   {
     type: "table",
-    name: "t3_workflow_v2_mcp_catalog_sessions",
-    sql: `CREATE TABLE t3_workflow_v2_mcp_catalog_sessions (
+    name: "xcode_workflow_v2_mcp_catalog_sessions",
+    sql: `CREATE TABLE xcode_workflow_v2_mcp_catalog_sessions (
     catalog_session_id TEXT PRIMARY KEY,
     thread_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
@@ -28,18 +28,18 @@ const objects = [
   },
   {
     type: "index",
-    name: "t3_workflow_v2_mcp_catalog_thread",
-    sql: `CREATE INDEX t3_workflow_v2_mcp_catalog_thread ON t3_workflow_v2_mcp_catalog_sessions(thread_id)`,
+    name: "xcode_workflow_v2_mcp_catalog_thread",
+    sql: `CREATE INDEX xcode_workflow_v2_mcp_catalog_thread ON xcode_workflow_v2_mcp_catalog_sessions(thread_id)`,
   },
   {
     type: "index",
-    name: "t3_workflow_v2_mcp_catalog_active_thread",
-    sql: `CREATE UNIQUE INDEX t3_workflow_v2_mcp_catalog_active_thread ON t3_workflow_v2_mcp_catalog_sessions(thread_id) WHERE json_extract(snapshot_json,'$.disposedAt') IS NULL`,
+    name: "xcode_workflow_v2_mcp_catalog_active_thread",
+    sql: `CREATE UNIQUE INDEX xcode_workflow_v2_mcp_catalog_active_thread ON xcode_workflow_v2_mcp_catalog_sessions(thread_id) WHERE json_extract(snapshot_json,'$.disposedAt') IS NULL`,
   },
   {
     type: "index",
-    name: "t3_workflow_v2_mcp_catalog_pending",
-    sql: `CREATE INDEX t3_workflow_v2_mcp_catalog_pending ON t3_workflow_v2_mcp_catalog_sessions(pending_apply,catalog_session_id)`,
+    name: "xcode_workflow_v2_mcp_catalog_pending",
+    sql: `CREATE INDEX xcode_workflow_v2_mcp_catalog_pending ON xcode_workflow_v2_mcp_catalog_sessions(pending_apply,catalog_session_id)`,
   },
 ] as const;
 export const mcpCatalogMigration: WorkflowFeatureMigration = {

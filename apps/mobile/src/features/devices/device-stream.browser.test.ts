@@ -124,7 +124,7 @@ it.each([
   const fallback = vi.fn();
   vi.stubGlobal("fetch", fallback);
   vi.stubGlobal("WebSocket", vi.fn());
-  vi.stubGlobal("T3VerifiedViewer", undefined);
+  vi.stubGlobal("XcodeVerifiedViewer", undefined);
   vi.stubGlobal("ReactNativeWebView", {
     postMessage(data: string) {
       const message = JSON.parse(data);
@@ -141,7 +141,13 @@ it.each([
     const request = fetch(media);
     const id = await emitted.promise;
     const reply = (type: string, payload?: object) =>
-      window.T3VerifiedViewer!(id, { type, status: 200, headers: {}, bodyBase64: "", ...payload });
+      window.XcodeVerifiedViewer!(id, {
+        type,
+        status: 200,
+        headers: {},
+        bodyBase64: "",
+        ...payload,
+      });
     reply("headers", {
       headers: {
         "Content-Type": nativeMjpeg ? 'multipart/x-mixed-replace; boundary="frame"' : "video/h264",
@@ -166,7 +172,7 @@ it.each([
     await cancel.promise;
     const socket = new WebSocket(input);
     const socketId = messages.at(-1)!.id;
-    window.T3VerifiedViewer!(socketId, { type: "open", status: 0, headers: {}, bodyBase64: "" });
+    window.XcodeVerifiedViewer!(socketId, { type: "open", status: 0, headers: {}, bodyBase64: "" });
     socket.send(Uint8Array.of(3, 4));
     expect(messages).toContainEqual({
       viewerTransport: "fetch",

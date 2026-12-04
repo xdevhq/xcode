@@ -14,7 +14,7 @@ import {
   type OrchestrationV2InstructionSnapshot,
   type OrchestrationV2Command,
   type OrchestrationV2ProviderCapabilities,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
@@ -26,18 +26,18 @@ import * as InstructionDelivery from "./InstructionDelivery.ts";
 import { SkillCatalogService } from "../skills/SkillCatalogService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import { seedOwnedThreadWork } from "./testkit/OwnedRunTestkit.ts";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
 import { runOrchestratorV2Scenario } from "./testkit/OrchestratorScenario.ts";
-import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
 
 const providers = [
   "codex",
@@ -508,11 +508,11 @@ it.effect.each([false, true])(
             },
           }),
         );
-        yield* sql`UPDATE t3_workflow_v2_instruction_deliveries
+        yield* sql`UPDATE xcode_workflow_v2_instruction_deliveries
           SET applied_snapshot_json=NULL,state='pending' WHERE run_attempt_id=${current.runAttemptId}`;
         assert.isUndefined(yield* restored.latestApplied(latestTarget));
         // A latest native turn with no receipt at all does not fall back to the older one.
-        yield* sql`DELETE FROM t3_workflow_v2_instruction_deliveries
+        yield* sql`DELETE FROM xcode_workflow_v2_instruction_deliveries
           WHERE run_attempt_id=${current.runAttemptId}`;
         assert.isUndefined(yield* restored.latestApplied(latestTarget));
       }).pipe(Effect.provide(deliveryLayer));

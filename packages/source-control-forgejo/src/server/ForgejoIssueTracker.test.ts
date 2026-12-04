@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as TestSourceControlHost from "@xcode/source-control-testing/TestSourceControlHost";
 
 import * as ForgejoCli from "./ForgejoCli.ts";
 import * as ForgejoIssueTracker from "./ForgejoIssueTracker.ts";
@@ -20,7 +20,7 @@ const ISSUE = {
   created_at: "2026-07-01T00:00:00+02:00",
   updated_at: "2026-07-03T00:00:00Z",
   closed_at: null,
-  assignees: [{ login: "theo" }],
+  assignees: [{ login: "riley" }],
   labels: [{ id: 3, name: "bug", color: "d73a4a" }],
   comments: 1,
   is_locked: true,
@@ -31,7 +31,7 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
   const [route] = path.split("?");
   switch (route) {
     case "user":
-      return { stdout: encode({ login: "julius" }) };
+      return { stdout: encode({ login: "morgan" }) };
     case "repos/acme/web":
       return {
         stdout: encode({ full_name: "acme/web", permissions: { push: false, admin: false } }),
@@ -46,7 +46,7 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
             {
               id: 5,
               type: "pull_ref",
-              user: { login: "theo" },
+              user: { login: "riley" },
               created_at: "2026-07-02T03:00:00Z",
               ref_issue: {
                 number: 50,
@@ -66,7 +66,7 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
             id: 1,
             type: "label",
             body: "1",
-            user: { login: "theo" },
+            user: { login: "riley" },
             created_at: "2026-07-01T01:00:00Z",
             label: { id: 3, name: "bug" },
           },
@@ -74,13 +74,13 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
             id: 2,
             type: "comment",
             body: "Repro attached.",
-            user: { login: "julius" },
+            user: { login: "morgan" },
             created_at: "2026-07-02T00:00:00Z",
           },
           {
             id: 3,
             type: "pull_ref",
-            user: { login: "theo" },
+            user: { login: "riley" },
             created_at: "2026-07-02T01:00:00Z",
             ref_issue: {
               number: 50,
@@ -88,18 +88,23 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
               pull_request: { merged: false },
             },
           },
-          { id: 4, type: "milestone", user: { login: "theo" }, created_at: "2026-07-02T02:00:00Z" },
+          {
+            id: 4,
+            type: "milestone",
+            user: { login: "riley" },
+            created_at: "2026-07-02T02:00:00Z",
+          },
         ]),
       };
     case "repos/acme/web/issues/42/reactions":
-      return { stdout: encode([{ content: "eyes", user: { login: "theo" } }]) };
+      return { stdout: encode([{ content: "eyes", user: { login: "riley" } }]) };
     case "repos/acme/web/issues/42/comments":
       return {
         stdout: encode([
           {
             id: 7,
             body: "Repro attached.",
-            user: { login: "julius" },
+            user: { login: "morgan" },
             created_at: "2026-07-02T00:00:00Z",
             html_url: "https://forgejo.test:3000/acme/web/issues/42#issuecomment-7",
           },
@@ -108,8 +113,8 @@ function answer(path: string): { readonly stdout: string; readonly stderr?: stri
     case "repos/acme/web/issues/comments/7/reactions":
       return {
         stdout: encode([
-          { content: "+1", user: { login: "julius" } },
-          { content: "+1", user: { login: "theo" } },
+          { content: "+1", user: { login: "morgan" } },
+          { content: "+1", user: { login: "riley" } },
         ]),
       };
     case "repos/acme/api/pulls/50":
@@ -191,7 +196,7 @@ describe("ForgejoIssueTracker", () => {
         author: { login: "octocat", name: "Octo Cat", avatarUrl: null },
         createdAt: "2026-06-30T22:00:00.000Z",
         labels: [{ name: "bug", color: "d73a4a" }],
-        viewer: "julius",
+        viewer: "morgan",
         // No push and not the author: nothing but reading. Locked, so not even a comment.
         viewerPermissions: {
           setState: false,
@@ -200,18 +205,20 @@ describe("ForgejoIssueTracker", () => {
           labels: false,
           assignees: false,
         },
-        reactions: [{ content: "eyes", count: 1, actors: ["theo"], viewerHasReacted: false }],
+        reactions: [{ content: "eyes", count: 1, actors: ["riley"], viewerHasReacted: false }],
         // `/comments` answered with everything it has, so nothing is left to page.
         commentsCursor: null,
       });
       expect(issue.comments).toEqual([
         {
           id: "7",
-          author: { login: "julius", name: null, avatarUrl: null },
+          author: { login: "morgan", name: null, avatarUrl: null },
           body: "Repro attached.",
           createdAt: "2026-07-02T00:00:00.000Z",
           url: "https://forgejo.test:3000/acme/web/issues/42#issuecomment-7",
-          reactions: [{ content: "thumbs-up", count: 2, actors: ["theo"], viewerHasReacted: true }],
+          reactions: [
+            { content: "thumbs-up", count: 2, actors: ["riley"], viewerHasReacted: true },
+          ],
         },
       ]);
       // Comments and milestones on the timeline are not events in the shared vocabulary.
@@ -250,14 +257,14 @@ describe("ForgejoIssueTracker", () => {
       const api = yield* tracker((input) => {
         calls.push([input.method ?? "GET", input.path, input.body]);
         const [route] = input.path.split("?");
-        if (route === "user") return { stdout: encode({ login: "julius" }) };
+        if (route === "user") return { stdout: encode({ login: "morgan" }) };
         if (route === "repos/acme/web/issues/42/comments") {
           return {
             stdout: encode(
               Array.from({ length: 51 }, (_, index) => ({
                 id: index + 1,
                 body: `Comment ${index + 1}`,
-                user: { login: "theo" },
+                user: { login: "riley" },
                 created_at: "2026-07-02T00:00:00Z",
                 html_url: "",
               })),
@@ -329,7 +336,7 @@ describe("ForgejoIssueTracker", () => {
         scope: "acme/web",
         state: "open",
         involvement: "authored",
-        viewer: "julius",
+        viewer: "morgan",
         sort: "updated",
         limit: 50,
         cursor: "2",
@@ -342,7 +349,7 @@ describe("ForgejoIssueTracker", () => {
         state: "open",
         involvement: "all",
         labels: ["bug", "p1"],
-        assignee: "theo",
+        assignee: "riley",
         sort: "created",
         limit: 50,
       });
@@ -354,19 +361,19 @@ describe("ForgejoIssueTracker", () => {
         scope: "acme/web",
         state: "open",
         involvement: "assigned",
-        assignee: "theo",
+        assignee: "riley",
         sort: "created",
         limit: 50,
       } as const;
-      expect((yield* api.listIssues({ ...mine, viewer: "julius" })).items).toEqual([]);
+      expect((yield* api.listIssues({ ...mine, viewer: "morgan" })).items).toEqual([]);
       expect(
-        (yield* api.listIssues({ ...mine, viewer: "Theo" })).items.map((item) => item.key),
+        (yield* api.listIssues({ ...mine, viewer: "Riley" })).items.map((item) => item.key),
       ).toEqual(["42"]);
       expect(paths).toEqual([
-        "repos/acme/web/issues?type=issues&state=open&sort=recentupdate&created_by=julius&limit=50&page=2",
-        "repos/acme/web/issues?type=issues&state=open&sort=latest&labels=bug%2Cp1&assigned_by=theo&limit=50&page=1",
-        "repos/acme/web/issues?type=issues&state=open&sort=latest&assigned_by=theo&limit=50&page=1",
-        "repos/acme/web/issues?type=issues&state=open&sort=latest&assigned_by=theo&limit=50&page=1",
+        "repos/acme/web/issues?type=issues&state=open&sort=recentupdate&created_by=morgan&limit=50&page=2",
+        "repos/acme/web/issues?type=issues&state=open&sort=latest&labels=bug%2Cp1&assigned_by=riley&limit=50&page=1",
+        "repos/acme/web/issues?type=issues&state=open&sort=latest&assigned_by=riley&limit=50&page=1",
+        "repos/acme/web/issues?type=issues&state=open&sort=latest&assigned_by=riley&limit=50&page=1",
       ]);
       expect(page.items.map((item) => item.key)).toEqual(["42"]);
       expect(page.nextCursor).toBeNull();

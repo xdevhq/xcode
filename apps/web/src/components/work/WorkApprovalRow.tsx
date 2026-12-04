@@ -1,4 +1,4 @@
-import { ProjectWorkApprovalId } from "@t3tools/contracts";
+import { ProjectWorkApprovalId } from "@xcode/contracts";
 import { useState } from "react";
 
 import { randomUUID } from "../../lib/utils";
@@ -19,13 +19,13 @@ import {
   decisionSnapshot,
   type WorkDecisionResponse as Response,
   type WorkDecisionSnapshot,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 import { gateResponses, shortHash, type WorkApprovalStep } from "./workModel";
 import {
   bindingPhase,
   recordsOfKind,
   startAvailability,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { guidedFields, newCommandId, type WorkTaskSurface } from "./workTaskSurface";
 
 const RESPONSE_LABEL: Record<Response, string> = {

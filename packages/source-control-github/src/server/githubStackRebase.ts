@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as Base64 from "effect/encoding/Base64";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
-import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
 
 export interface CascadeLayer {
   readonly number: number;
@@ -51,17 +51,19 @@ export const cascadeRebaseStack = Effect.fn("cascadeRebaseStack")(function* (inp
   const { token } = yield* appAccess.credentialFor(input.host, input.repository);
   const first = input.layers[0];
   if (first === undefined) return 0;
-  const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-stack-rebase-" }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new GitHubStackRebaseGitError({
-          step: "preparing",
-          number: first.number,
-          completed: 0,
-          cause,
-        }),
-    ),
-  );
+  const directory = yield* fileSystem
+    .makeTempDirectoryScoped({ prefix: "xcode-stack-rebase-" })
+    .pipe(
+      Effect.mapError(
+        (cause) =>
+          new GitHubStackRebaseGitError({
+            step: "preparing",
+            number: first.number,
+            completed: 0,
+            cause,
+          }),
+      ),
+    );
   // Keep the token in this process's header, outside URLs, argv and git config.
   const remote = input.remote ?? remoteUrl(input.host, input.repository);
   const authorization = `AUTHORIZATION: basic ${Base64.encode(`x-access-token:${Redacted.value(token)}`)}`;

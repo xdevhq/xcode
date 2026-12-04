@@ -1,4 +1,4 @@
-import { DesktopSshEnvironmentTargetSchema, EnvironmentId } from "@t3tools/contracts";
+import { DesktopSshEnvironmentTargetSchema, EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -26,7 +26,6 @@ export class BearerConnectionProfile extends Schema.TaggedClass<BearerConnection
     verificationRequired: Schema.optionalKey(Schema.Boolean),
     learned: Schema.optionalKey(Schema.Literal(true)),
     directorySource: Schema.optionalKey(Schema.String),
-    authorization: Schema.optionalKey(Schema.Literal("t3-connect")),
     /**
      * "tailscale" on a learned route the server found on its Tailscale
      * interface. A bare 100.64.0.0/10 address could belong to any VPN.
@@ -58,8 +57,6 @@ export interface ConnectionCatalogEntry {
   readonly enabled: boolean;
   readonly unsupportedReason?: string;
   readonly serverUpdateRequired?: boolean;
-  /** Only hosted T3 Connect reached this environment; pair it again to use it. */
-  readonly connectRepairRequired?: true;
 }
 
 export class BearerConnectionCredential extends Schema.TaggedClass<BearerConnectionCredential>()(

@@ -1,9 +1,9 @@
 import type {
   ManagedTextResourceContentGetResult,
   ManagedTextResourceSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { managedResourceScopeKey, type ManagedResourceTarget } from "../state/managedResources.ts";
-import { replaceTextRange } from "@t3tools/shared/composerTrigger";
+import { replaceTextRange } from "@xcode/shared/composerTrigger";
 
 export type ManagedTextResourceMenuSource = "managed" | "native";
 

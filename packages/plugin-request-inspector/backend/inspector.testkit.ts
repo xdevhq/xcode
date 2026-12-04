@@ -5,13 +5,13 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
 
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
-import { definePluginBackend } from "@t3tools/plugin-sdk/backend";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
+import { definePluginBackend } from "@xcode/plugin-sdk/backend";
 import {
   type FakeContextResolver,
   makeWorkerClient,
   type WorkerClient,
-} from "@t3tools/plugin-sdk/testing";
+} from "@xcode/plugin-sdk/testing";
 
 import { createInspectorBackend, type InspectorDeps } from "./inspector.ts";
 import { CONTROL_ENV, type MitmSpawner, MitmStartError } from "./mitm.ts";

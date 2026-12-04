@@ -1,4 +1,4 @@
-import { ProjectTeamDispatchIntent, ProjectWorkWriteResult } from "@t3tools/contracts";
+import { ProjectTeamDispatchIntent, ProjectWorkWriteResult } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -71,7 +71,7 @@ export class ProjectTeamDispatchJournal extends Context.Service<
       after?: string,
     ) => Effect.Effect<ReadonlyArray<string>, ProjectTeamDispatchJournalError>;
   }
->()("t3/projectWork/ProjectTeamDispatchJournal") {}
+>()("xcode/projectWork/ProjectTeamDispatchJournal") {}
 const isJournalError = Schema.is(ProjectTeamDispatchJournalError);
 const allowedTransitions: Record<
   DispatchSnapshot["stage"],
@@ -89,7 +89,7 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const read = Effect.fn("ProjectTeamDispatchJournal.read")(function* (id: string) {
     const row =
-      (yield* sql<Row>`SELECT * FROM t3_workflow_v2_team_dispatches WHERE dispatch_id=${id}`)[0];
+      (yield* sql<Row>`SELECT * FROM xcode_workflow_v2_team_dispatches WHERE dispatch_id=${id}`)[0];
     if (row === undefined) return Option.none<DispatchSnapshot>();
     return Option.some({
       dispatchId: row.dispatch_id,
@@ -110,14 +110,14 @@ const make = Effect.gen(function* () {
   const retain = Effect.fn("ProjectTeamDispatchJournal.retain")(function* (s: DispatchSnapshot) {
     if (Option.isNone(yield* Effect.serviceOption(sql.transactionService)))
       return yield* new ProjectTeamDispatchJournalError({ reason: "storage" });
-    yield* sql`INSERT INTO t3_workflow_v2_team_dispatches VALUES(${s.dispatchId},${s.projectId},${s.taskId},${s.bindingId},${s.threadId},${s.generation},${s.fingerprint},${yield* encodeRequest(s.request)},${s.assignment},${yield* encodeResult(s.result)},${s.stage},${s.createdAt},${s.updatedAt})`;
+    yield* sql`INSERT INTO xcode_workflow_v2_team_dispatches VALUES(${s.dispatchId},${s.projectId},${s.taskId},${s.bindingId},${s.threadId},${s.generation},${s.fingerprint},${yield* encodeRequest(s.request)},${s.assignment},${yield* encodeResult(s.result)},${s.stage},${s.createdAt},${s.updatedAt})`;
   }, Effect.mapError(storage));
   const advance = Effect.fn("ProjectTeamDispatchJournal.advance")(
     function* (s: DispatchSnapshot, stage: DispatchSnapshot["stage"], at: string) {
       if (stage !== s.stage && !allowedTransitions[s.stage].includes(stage))
         return yield* new ProjectTeamDispatchJournalError({ reason: "stale-fence" });
       const rows =
-        yield* sql`UPDATE t3_workflow_v2_team_dispatches SET stage=${stage},updated_at=${stage === s.stage ? s.updatedAt : at} WHERE dispatch_id=${s.dispatchId} AND binding_id=${s.bindingId} AND generation=${s.generation} AND fingerprint=${s.fingerprint} AND stage=${s.stage} RETURNING dispatch_id`;
+        yield* sql`UPDATE xcode_workflow_v2_team_dispatches SET stage=${stage},updated_at=${stage === s.stage ? s.updatedAt : at} WHERE dispatch_id=${s.dispatchId} AND binding_id=${s.bindingId} AND generation=${s.generation} AND fingerprint=${s.fingerprint} AND stage=${s.stage} RETURNING dispatch_id`;
       if (rows.length !== 1)
         return yield* new ProjectTeamDispatchJournalError({ reason: "stale-fence" });
       const current = yield* read(s.dispatchId);
@@ -130,7 +130,7 @@ const make = Effect.gen(function* () {
   const recoverable = Effect.fn("ProjectTeamDispatchJournal.recoverable")(function* (after = "") {
     return (yield* sql<{
       dispatch_id: string;
-    }>`SELECT dispatch_id FROM t3_workflow_v2_team_dispatches WHERE stage IN ('reserved','uncertain') AND dispatch_id > ${after} ORDER BY dispatch_id LIMIT 128`).map(
+    }>`SELECT dispatch_id FROM xcode_workflow_v2_team_dispatches WHERE stage IN ('reserved','uncertain') AND dispatch_id > ${after} ORDER BY dispatch_id LIMIT 128`).map(
       (row) => row.dispatch_id,
     );
   }, Effect.mapError(storage));

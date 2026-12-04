@@ -2,12 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   selfHostedRelayAccountProblem,
   selfHostedRelayCommandProblem,
   type SelfHostedRelayAccountProblem,
-} from "@t3tools/client-runtime/state/self-hosted-relay-account";
+} from "@xcode/client-runtime/state/self-hosted-relay-account";
 import Constants from "expo-constants";
 import { useGT } from "gt-react-native";
 import { useState } from "react";

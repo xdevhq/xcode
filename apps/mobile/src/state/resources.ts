@@ -1,15 +1,15 @@
 import { useAtomMount } from "@effect/atom-react";
-import { createManagedTextResourcesEnvironmentAtoms } from "@t3tools/client-runtime/state/managedTextResources";
-import { createMcpCatalogEnvironmentAtoms } from "@t3tools/client-runtime/state/mcp-catalog";
-import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
-import { createSkillsEnvironmentAtoms } from "@t3tools/client-runtime/state/skills";
+import { createManagedTextResourcesEnvironmentAtoms } from "@xcode/client-runtime/state/managedTextResources";
+import { createMcpCatalogEnvironmentAtoms } from "@xcode/client-runtime/state/mcp-catalog";
+import { createEnvironmentRpcQueryAtomFamily } from "@xcode/client-runtime/state/runtime";
+import { createSkillsEnvironmentAtoms } from "@xcode/client-runtime/state/skills";
 import {
   WS_METHODS,
   type EnvironmentId,
   type ProjectId,
   type ProviderInstanceId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";

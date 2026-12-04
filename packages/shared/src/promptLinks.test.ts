@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -42,14 +42,14 @@ describe("sanitizeLinkedPrompt", () => {
 describe("parseNewThreadLink", () => {
   it("reads a shared prompt with its optional repository and model", () => {
     const result = parseNewThreadLink(
-      "?prompt=Rate+me&repo=https://github.com/pingdotgg/t3code.git&provider=Codex&model=gpt-5",
+      "?prompt=Rate+me&repo=https://github.com/northwind/xcode.git&provider=Codex&model=gpt-5",
     );
     expect(result).toEqual({
       ok: true,
       value: {
         kind: "new",
         prompt: { text: "Rate me", hiddenCharacters: 0 },
-        repository: { owner: "pingdotgg", name: "t3code" },
+        repository: { owner: "northwind", name: "xcode" },
         provider: "codex",
         model: "gpt-5",
       },
@@ -69,15 +69,15 @@ describe("parseNewThreadLink", () => {
 
   it("reads a pull request link, whose prompt is optional", () => {
     for (const pr of [
-      "pingdotgg/t3code/42",
-      "pingdotgg/t3code%2342",
-      "https://github.com/pingdotgg/t3code/pull/42/files",
+      "northwind/xcode/42",
+      "northwind/xcode%2342",
+      "https://github.com/northwind/xcode/pull/42/files",
     ]) {
       expect(parseNewThreadLink(`?pr=${pr}`)).toEqual({
         ok: true,
         value: {
           kind: "pull-request",
-          pullRequest: { owner: "pingdotgg", name: "t3code", number: 42 },
+          pullRequest: { owner: "northwind", name: "xcode", number: 42 },
           prompt: null,
         },
       });
@@ -112,7 +112,7 @@ describe("link round trips", () => {
   it("builds a link that parses back to the same prompt", () => {
     const link = buildNewThreadLink({
       prompt: "Swear count & rating?",
-      repository: { owner: "xcastdev", name: "t3code" },
+      repository: { owner: "xcastdev", name: "xcode" },
       provider: "claudeAgent",
       model: "opus",
       origin: `${origin}/settings`,
@@ -157,9 +157,9 @@ describe("link round trips", () => {
     expect(promptLinkAppPath(`${origin}/threads/env-1`, origin)).toBeNull();
     expect(promptLinkAppPath(`${origin}/settings/general`, origin)).toBeNull();
     expect(promptLinkAppPath(`${origin}/new?prompt=hi`)).toBeNull();
-    expect(promptLinkAppPath("https://app.t3.codes/new?prompt=hi", origin)).toBeNull();
+    expect(promptLinkAppPath("https://app.xcode.codes/new?prompt=hi", origin)).toBeNull();
     expect(promptLinkAppPath("https://evil.test/new?prompt=hi", origin)).toBeNull();
-    expect(promptLinkAppPath("t3code://new?prompt=hi")).toBeNull();
+    expect(promptLinkAppPath("xcode://new?prompt=hi")).toBeNull();
     expect(promptLinkAppPath("xcodeapp://app/index.html")).toBeNull();
   });
 

@@ -1,11 +1,11 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@xcode/contracts";
 import type {
   EnvironmentId,
   ProjectId,
   PullRequestAction,
   PullRequestListEntry,
   PullRequestSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -61,10 +61,10 @@ function entry(
     provider: SourceControlProviderKind.make("github"),
     host: "github.com",
     projectId: "project-1",
-    projectTitle: "t3code",
-    repository: "pingdotgg/t3code",
+    projectTitle: "xcode",
+    repository: "northwind/xcode",
     title: "Add the pull requests page",
-    url: `https://github.com/pingdotgg/t3code/pull/${overrides.number}`,
+    url: `https://github.com/northwind/xcode/pull/${overrides.number}`,
     author: { login: "octocat", name: null, avatarUrl: null },
     headBranch: `feat/branch-${overrides.number}`,
     baseBranch: "main",
@@ -94,7 +94,7 @@ describe("visible pull request line-count targets", () => {
       {
         environmentId: ENV_1,
         projectId: "project-1",
-        repository: "pingdotgg/t3code",
+        repository: "northwind/xcode",
         number: 1,
         additions: 1,
         deletions: 1,
@@ -109,7 +109,7 @@ describe("visible pull request line-count targets", () => {
     );
     expect([...keys]).toEqual([secondKey]);
     expect(pullRequestStatsBatches(entriesByKey, keys)[0]?.input.refs).toEqual([
-      { projectId: "project-1", host: "github.com", repository: "pingdotgg/t3code", number: 2 },
+      { projectId: "project-1", host: "github.com", repository: "northwind/xcode", number: 2 },
     ]);
   });
 
@@ -118,7 +118,7 @@ describe("visible pull request line-count targets", () => {
     const stat = {
       environmentId: ENV_1,
       projectId: "project-1",
-      repository: "pingdotgg/t3code",
+      repository: "northwind/xcode",
       number: 42,
       deletions: 0,
     };
@@ -149,7 +149,7 @@ describe("visible pull request line-count targets", () => {
       withDiffStat(
         own,
         mergePullRequestDiffStats(stats, [
-          { ...stat, repository: "PingDotGG/T3Code", additions: 7 },
+          { ...stat, repository: "NORTHWIND/XCode", additions: 7 },
         ]),
       ),
     ).toMatchObject({ additions: 7, deletions: 2 });
@@ -498,7 +498,7 @@ describe("remembered pull request list controls", () => {
   // regression: #9188 corrupt stored list controls broke the page
   it("falls back to the default controls when storage is corrupt", () => {
     const storage = makeStorage();
-    storage.setItem("t3.pullRequests.preferences", "{not json");
+    storage.setItem("xcode.pullRequests.preferences", "{not json");
     expect(readPullRequestListPreferences(storage)).toEqual({ involvement: "all", state: "open" });
   });
 
@@ -802,7 +802,7 @@ describe("pull request list overrides", () => {
   const entry = (number: number, state: "open" | "closed" | "merged") =>
     ({
       host: "github.com",
-      repository: "pingdotgg/t3code",
+      repository: "northwind/xcode",
       number,
       state,
       isDraft: false,
@@ -935,7 +935,7 @@ describe("refresh page size", () => {
         entry({
           number: index + 1,
           provider: SourceControlProviderKind.make(provider),
-          repository: `pingdotgg/${name}`,
+          repository: `northwind/${name}`,
         }),
       ),
     );
@@ -1030,31 +1030,31 @@ describe("filter picker choices", () => {
 
   it("offers authors the host found that no loaded row carries, after the loaded ones", () => {
     const loaded = [
-      { actor: actor("julius", "Julius"), count: 4, mergedCount: 3 },
-      { actor: actor("theo"), count: 1, mergedCount: 0 },
+      { actor: actor("morgan", "Morgan"), count: 4, mergedCount: 3 },
+      { actor: actor("riley"), count: 1, mergedCount: 0 },
     ];
 
     const choices = pullRequestAuthorChoices(
       loaded,
-      [actor("Julius"), actor("juliana", "Juliana")],
+      [actor("Morgan"), actor("juliana", "Juliana")],
       "jul",
     );
 
     expect(choices.map((choice) => [choice.actor.login, choice.count])).toEqual([
-      ["julius", 4],
+      ["morgan", 4],
       ["juliana", 0],
     ]);
   });
 
   it("keeps showing an author picked from the host's search once the search clears", () => {
-    const loaded = [{ actor: actor("julius"), count: 4, mergedCount: 3 }];
+    const loaded = [{ actor: actor("morgan"), count: 4, mergedCount: 3 }];
     const hosted = [actor("Juliana", "Juliana")];
 
     expect(selectedPullRequestAuthor(loaded, hosted, "juliana")?.actor).toEqual(
       actor("Juliana", "Juliana"),
     );
     expect(selectedPullRequestAuthor(loaded, [], "juliana")?.actor.login).toBe("juliana");
-    expect(selectedPullRequestAuthor(loaded, hosted, "JULIUS")?.count).toBe(4);
+    expect(selectedPullRequestAuthor(loaded, hosted, "MORGAN")?.count).toBe(4);
     expect(selectedPullRequestAuthor(loaded, hosted, undefined)).toBeUndefined();
   });
 
@@ -1112,10 +1112,10 @@ describe("filter picker choices", () => {
   it("keeps a host-only author's avatar after the host answers a new search without them", () => {
     const juliana = { login: "Juliana", name: "Juliana", avatarUrl: "https://host/juliana.png" };
     const first = rememberPullRequestAuthors([], [juliana]);
-    const next = rememberPullRequestAuthors(first, [actor("theo")]);
+    const next = rememberPullRequestAuthors(first, [actor("riley")]);
 
     expect(selectedPullRequestAuthor([], next, "juliana")?.actor).toEqual(juliana);
-    expect(rememberPullRequestAuthors(next, [actor("theo")])).toBe(next);
+    expect(rememberPullRequestAuthors(next, [actor("riley")])).toBe(next);
     expect(rememberPullRequestAuthors(next, [])).toBe(next);
 
     const moved = { ...juliana, avatarUrl: "https://host/juliana-new.png" };

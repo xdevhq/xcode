@@ -14,7 +14,7 @@ import type {
   ManagedSkillKey,
   ManagedSkillManifest,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import {
   DEFAULT_SKILL_PACKAGE_LIMITS,
@@ -34,7 +34,7 @@ const manifest = (key: string, hash: string): ManagedSkillManifest => ({
   scope: "global",
   revision: { revision: 1, hash: hash as SkillContentHash },
   origin: "created",
-  ownership: "t3",
+  ownership: "xcode",
 });
 const managedContent = (key: string, name: string, body: string): ManagedSkillContent => ({
   key: key as ManagedSkillKey,
@@ -48,7 +48,7 @@ describe("SkillPackage", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-hash-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-hash-" });
         const left = path.join(root, "left");
         const right = path.join(root, "right");
         yield* fs.makeDirectory(path.join(left, "assets"), { recursive: true });
@@ -71,7 +71,7 @@ describe("SkillPackage", () => {
     it.effect("rejects a symlinked package root before enumeration or descriptor open", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-linked-root-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-linked-root-" });
         const target = NodePath.join(root, "target");
         const linked = NodePath.join(root, "linked-package");
         yield* writeSkillPackageContents({
@@ -115,7 +115,7 @@ describe("SkillPackage", () => {
     it.effect("round trips a valid portable package", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-valid-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-valid-" });
         const packagePath = NodePath.join(root, "deploy");
         yield* writeSkillPackageContents({
           packagePath,
@@ -124,7 +124,7 @@ describe("SkillPackage", () => {
         });
         const hash = yield* hashSkillPackage(packagePath);
         yield* fs.writeFileString(
-          NodePath.join(packagePath, "t3-skill.json"),
+          NodePath.join(packagePath, "xcode-skill.json"),
           JSON.stringify(manifest("deploy", hash)),
         );
 
@@ -142,7 +142,7 @@ describe("SkillPackage", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-frontmatter-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-frontmatter-" });
         const packagePath = NodePath.join(root, "deploy");
         const content: ManagedSkillContent = {
           ...managedContent("deploy", "Deploy safely", "Run the release checklist."),
@@ -169,7 +169,7 @@ describe("SkillPackage", () => {
     it.effect("rejects reserved and unserializable frontmatter extensions", () =>
       Effect.gen(function* () {
         const root = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
-          prefix: "t3-skill-frontmatter-invalid-",
+          prefix: "xcode-skill-frontmatter-invalid-",
         });
         const reserved = yield* writeSkillPackageContents({
           packagePath: NodePath.join(root, "reserved"),
@@ -195,7 +195,7 @@ describe("SkillPackage", () => {
     it.effect("returns malformed manual packages as diagnostics without adopting an id", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-manual-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-manual-" });
         yield* fs.writeFileString(
           NodePath.join(root, "SKILL.md"),
           "---\nname: wrong\ndescription: Manual\n---\nBody",
@@ -218,8 +218,8 @@ describe("SkillPackage", () => {
     it.effect("rejects malformed frontmatter and manifest key mismatches", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-malformed-" });
-        yield* fs.writeFileString(NodePath.join(root, "t3-skill.json"), "{broken");
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-malformed-" });
+        yield* fs.writeFileString(NodePath.join(root, "xcode-skill.json"), "{broken");
         yield* fs.writeFileString(NodePath.join(root, "SKILL.md"), "---\nname: [\n---\nBody");
         const malformed = yield* inspectSkillPackage({ packagePath: root, expectedKey: "deploy" });
         assert.include(
@@ -232,7 +232,7 @@ describe("SkillPackage", () => {
         );
 
         yield* fs.writeFileString(
-          NodePath.join(root, "t3-skill.json"),
+          NodePath.join(root, "xcode-skill.json"),
           JSON.stringify(manifest("other", "x")),
         );
         const mismatch = yield* inspectSkillPackage({ packagePath: root, expectedKey: "deploy" });
@@ -254,7 +254,9 @@ describe("SkillPackage", () => {
     it.effect("rejects wrong known frontmatter types during parse and external inspection", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-known-frontmatter-" });
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "xcode-skill-known-frontmatter-",
+        });
         const invalidFrontmatter = [
           "disable-model-invocation: 'true'",
           "allowed-tools: 42",
@@ -272,7 +274,7 @@ describe("SkillPackage", () => {
           "---\nname: deploy\ndescription: Deploy\ndisable-model-invocation: 'true'\n---\nBody",
         );
         yield* fs.writeFileString(
-          NodePath.join(packagePath, "t3-skill.json"),
+          NodePath.join(packagePath, "xcode-skill.json"),
           JSON.stringify(manifest("deploy", "pending")),
         );
         const inspection = yield* inspectSkillPackage({
@@ -290,7 +292,7 @@ describe("SkillPackage", () => {
     it.effect("rejects symlinks, unsafe paths, duplicate paths, and configured limits", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-limits-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-limits-" });
         const packageRoot = NodePath.join(root, "package");
         const outside = NodePath.join(root, "outside-skill-file");
         yield* fs.makeDirectory(packageRoot);
@@ -353,10 +355,10 @@ describe("SkillPackage", () => {
     it.effect("enforces manifest, traversal, and depth budgets before content reads", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-inventory-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-inventory-" });
         const packageRoot = NodePath.join(root, "package");
         yield* fs.makeDirectory(packageRoot);
-        yield* fs.writeFileString(NodePath.join(packageRoot, "t3-skill.json"), "x".repeat(20));
+        yield* fs.writeFileString(NodePath.join(packageRoot, "xcode-skill.json"), "x".repeat(20));
 
         const oversizedManifest = yield* inspectSkillPackage({
           packagePath: packageRoot,
@@ -368,7 +370,7 @@ describe("SkillPackage", () => {
           "manifest_size_exceeded",
         );
 
-        yield* fs.remove(NodePath.join(packageRoot, "t3-skill.json"));
+        yield* fs.remove(NodePath.join(packageRoot, "xcode-skill.json"));
         for (const name of ["a", "b", "c"]) {
           yield* fs.makeDirectory(NodePath.join(packageRoot, name));
         }
@@ -413,7 +415,7 @@ describe("SkillPackage", () => {
     it.effect("rejects wrong ownership, scope, and non-minimal disabled tombstones", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-policy-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-policy-" });
         const packagePath = NodePath.join(root, "deploy");
         yield* writeSkillPackageContents({
           packagePath,
@@ -462,7 +464,7 @@ describe("SkillPackage", () => {
     it.effect("rejects a same-size replacement between inventory and descriptor open", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-swap-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-swap-" });
         const packagePath = NodePath.join(root, "deploy");
         yield* fs.makeDirectory(packagePath);
         yield* fs.writeFileString(NodePath.join(packagePath, "asset.txt"), "old");

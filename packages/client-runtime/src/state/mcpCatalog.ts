@@ -3,7 +3,7 @@ import {
   type EnvironmentId,
   type McpCatalogScope,
   type McpCatalogSessionForThreadInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 

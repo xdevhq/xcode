@@ -1,26 +1,26 @@
-# @t3tools/plugin-sdk
+# @xcode/plugin-sdk
 
 Build trusted X Code plugins: panels that live beside chat, an optional backend that runs in the environment, and operations that both panels and agents can call.
 
 ## Trust
 
-A plugin with a backend runs with the ordinary privileges of the OS account that runs X Code. T3 runs it in its own process to contain crashes, not to sandbox it. Installing a backend asks the user to confirm they trust its author. Only install plugins you would run as a script.
+A plugin with a backend runs with the ordinary privileges of the OS account that runs X Code. X Code runs it in its own process to contain crashes, not to sandbox it. Installing a backend asks the user to confirm they trust its author. Only install plugins you would run as a script.
 
-Panels run in a sandboxed frame. They get no T3 credentials, no filesystem access, and no network path to your backend. Everything goes through the T3 bridge.
+Panels run in a sandboxed frame. They get no X Code credentials, no filesystem access, and no network path to your backend. Everything goes through the X Code bridge.
 
 ## Layout
 
 ```
 my-plugin/
-  t3-plugin.json      manifest
+  xcode-plugin.json      manifest
   ui/main.html        one HTML file per panel
   ui/main.ts          optional; bundled and inlined into main.html
   backend/index.ts    required when the manifest declares a backend
 ```
 
-Pack it with `packPlugin(dir, "dist/my-plugin-1.0.0.t3plugin")` from `@t3tools/plugin-sdk/pack`.
+Pack it with `packPlugin(dir, "dist/my-plugin-1.0.0.xcodeplugin")` from `@xcode/plugin-sdk/pack`.
 
-## Manifest (`t3-plugin.json`)
+## Manifest (`xcode-plugin.json`)
 
 | Field                   | Meaning                                                                                                                                                                   |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,8 +34,8 @@ Pack it with `packPlugin(dir, "dist/my-plugin-1.0.0.t3plugin")` from `@t3tools/p
 | `backend.entry`         | Relative `.cjs` path the backend is bundled to, such as `backend/index.cjs`.                                                                                              |
 | `backend.operations`    | `{ name, title, description, inputSchema, mutates, agent }`. `agent: true` exposes it as an agent tool, which needs `inputSchema.type === "object"`.                      |
 | `backend.topics`        | `{ name }` subscription topics.                                                                                                                                           |
-| `backend.resources`     | `{ name, title, operation }`, read by agents as `t3-plugin://<id>/<name>` through a non-mutating operation.                                                               |
-| `backend.prerequisites` | `{ executable, hint }`. T3 checks `PATH` before starting the backend and shows `hint` when one is missing.                                                                |
+| `backend.resources`     | `{ name, title, operation }`, read by agents as `xcode-plugin://<id>/<name>` through a non-mutating operation.                                                            |
+| `backend.prerequisites` | `{ executable, hint }`. X Code checks `PATH` before starting the backend and shows `hint` when one is missing.                                                            |
 | `settings`              | `client` and `environment` fields (`string`, `number`, `boolean`, `enum`, `secret`). The backend receives environment values as `config` and `secrets`.                   |
 | `capabilities`          | `chat.attach` (insert text), `chat.reference` (attach references), `file.save` (download a file), `clipboard.write` (both need host API 1.1), `file.pick` (host API 1.2). |
 
@@ -55,33 +55,33 @@ Every payload is JSON measured in UTF-8 bytes. Nothing large travels whole.
 ## Panels
 
 ```ts
-import { connectT3 } from "@t3tools/plugin-sdk/ui";
+import { connectXcode } from "@xcode/plugin-sdk/ui";
 
-const t3 = await connectT3();
-const saved = await t3.state.get();
+const xcode = await connectXcode();
+const saved = await xcode.state.get();
 if (saved !== null && saved.version === "1.0.0") restore(saved.value);
 
-const result = await t3.call("search", { query: "foo" });
-const stop = t3.subscribe("ticks", {}, (event) => {
+const result = await xcode.call("search", { query: "foo" });
+const stop = xcode.subscribe("ticks", {}, (event) => {
   // snapshot { items, revision, cursor } | batch { items, revision } | resync | closed { reason }
 });
 ```
 
 - A panel can be reloaded at any time: on another device, after a thread switch, or after an update. Restore from `state.get()`, and check its `version` (the plugin version whose UI wrote it) before trusting the shape of `value`.
 - On `resync`, drop what you hold for that subscription. A new `snapshot` follows. Page older items with your own non-mutating operation that takes the snapshot's `cursor`.
-- A call made after the plugin was updated fails with reason `version-changed`. Errors are `T3PluginError` with a `reason`.
+- A call made after the plugin was updated fails with reason `version-changed`. Errors are `XcodePluginError` with a `reason`.
 - `attach({ kind: "text", text })` needs a click or key press and the `chat.attach` capability. The user confirms the destination.
 - `saveFile(name, mimeType, data)` saves a file on the device that shows the panel, at most 32 MiB. It needs a click or key press and the `file.save` capability. `data` is a string, bytes, or a stream (`() => AsyncIterable<Uint8Array>`). Call it from the click handler: the save starts before the stream is read, so a slow export still counts as clicked. Give `{ size, chunks }` when you know the size and the host checks it. It resolves to `"saved"` or `"cancelled"`, but `"cancelled"` is best-effort: the mobile share sheet reports `"saved"` even when dismissed.
 - `copyText(text)` needs a click or key press and the `clipboard.write` capability.
-- `pickFile()` opens the command palette on the plugin's environment so the user can browse to a file, and resolves with its absolute path, or `null` when they close the palette. It needs a click or key press, the `file.pick` capability, and an environment install. Mobile refuses it, so offer another way in there (check `t3.context.platform`).
+- `pickFile()` opens the command palette on the plugin's environment so the user can browse to a file, and resolves with its absolute path, or `null` when they close the palette. It needs a click or key press, the `file.pick` capability, and an environment install. Mobile refuses it, so offer another way in there (check `xcode.context.platform`).
 - `listChatTargets(query?)` returns up to 50 threads and 50 projects in the plugin's environment, for pickers.
-- `t3.hostApi` is the host's bridge version. Clients refuse to show a panel whose manifest `hostApi` is newer than theirs.
+- `xcode.hostApi` is the host's bridge version. Clients refuse to show a panel whose manifest `hostApi` is newer than theirs.
 - Panels must be self-contained. `src=` or `href=` attributes that point at relative paths fail packing. Put code in `ui/<panel>.ts` and inline images as `data:` URLs.
 
 ## Backends
 
 ```ts
-import { definePluginBackend, materializeAsset } from "@t3tools/plugin-sdk/backend";
+import { definePluginBackend, materializeAsset } from "@xcode/plugin-sdk/backend";
 import addon from "./addon.py";
 
 definePluginBackend({
@@ -119,7 +119,7 @@ definePluginBackend({
 
 ## Testing a packed plugin
 
-`@t3tools/plugin-sdk/testing` runs your packed archive with no T3 server:
+`@xcode/plugin-sdk/testing` runs your packed archive with no X Code server:
 
 ```ts
 await packPlugin(dir, archive);

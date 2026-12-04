@@ -2,8 +2,8 @@
 export const processSupervisorSource = String.raw`
 import {spawn} from 'node:child_process';
 import fs from 'node:fs';
-const config=JSON.parse(process.env.T3_OMP_SUPERVISOR);
-delete process.env.T3_OMP_SUPERVISOR;
+const config=JSON.parse(process.env.XCODEAPP_OMP_SUPERVISOR);
+delete process.env.XCODEAPP_OMP_SUPERVISOR;
 if(config.electron===undefined)delete process.env.ELECTRON_RUN_AS_NODE;else process.env.ELECTRON_RUN_AS_NODE=config.electron;
 if(config.nodeOptions===undefined)delete process.env.NODE_OPTIONS;else process.env.NODE_OPTIONS=config.nodeOptions;
 const status=fs.createWriteStream('',{fd:3,autoClose:false});

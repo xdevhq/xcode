@@ -5,7 +5,7 @@ import type {
   ProviderInstanceId,
   SkillContentHash,
   SkillNativeObservation,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import type { SkillCatalogEntry, SkillCatalogSnapshot } from "./SkillCatalogIndex.ts";
 import { resolveSkillCatalog } from "./SkillCatalogResolver.ts";

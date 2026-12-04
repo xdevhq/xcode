@@ -1,4 +1,4 @@
-import type { AssistantResolveThreadInput, AssistantThreadOwner } from "@t3tools/contracts";
+import type { AssistantResolveThreadInput, AssistantThreadOwner } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,7 +20,7 @@ export class AssistantThreadOwnerRead extends Context.Service<
       input: AssistantResolveThreadInput,
     ) => Effect.Effect<AssistantThreadOwner | null, AssistantError>;
   }
->()("t3/assistants/AssistantThreadOwnerRead") {}
+>()("xcode/assistants/AssistantThreadOwnerRead") {}
 
 const make = Effect.gen(function* () {
   const repository = yield* Repository.AssistantRepository;
@@ -37,12 +37,12 @@ const make = Effect.gen(function* () {
         // only the current bounded lineage below can authorize a child result.
         const candidates = yield* sql<{
           payload_json: string;
-        }>`SELECT a.payload_json FROM t3_workflow_v2_assistants a
+        }>`SELECT a.payload_json FROM xcode_workflow_v2_assistants a
           WHERE a.environment_id=${input.environmentId} AND a.project_id=(
             SELECT project_id FROM orchestration_v2_projection_threads
             WHERE thread_id=${input.threadId} AND deleted_at IS NULL AND archived_at IS NULL LIMIT 1)
-          UNION SELECT a.payload_json FROM t3_workflow_v2_assistant_admissions r
-            JOIN t3_workflow_v2_assistants a ON a.assistant_id=r.assistant_id
+          UNION SELECT a.payload_json FROM xcode_workflow_v2_assistant_admissions r
+            JOIN xcode_workflow_v2_assistants a ON a.assistant_id=r.assistant_id
             WHERE r.thread_id=${input.threadId} AND a.environment_id=${input.environmentId}
           LIMIT 2`;
         if (candidates.length > 1) return yield* new AssistantError({ reason: "conflict" });

@@ -3,7 +3,7 @@ import {
   PluginContributionId,
   PluginId,
   type PluginManifest,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 export type PluginPanelScope = EnvironmentId | "client";

@@ -1,12 +1,12 @@
-import type { VerifiedRouteBinding } from "@t3tools/contracts";
-import { ClientCapabilities, PlatformConnectionSource } from "@t3tools/client-runtime/platform";
+import type { VerifiedRouteBinding } from "@xcode/contracts";
+import { ClientCapabilities, PlatformConnectionSource } from "@xcode/client-runtime/platform";
 import {
   ConnectionBlockedError,
   Connectivity,
   VerifiedRoutePolicy,
   Wakeups,
-} from "@t3tools/client-runtime/connection";
-import { SelfHostedRelayManagementFetch } from "@t3tools/client-runtime/self-hosted-relay";
+} from "@xcode/client-runtime/connection";
+import { SelfHostedRelayManagementFetch } from "@xcode/client-runtime/self-hosted-relay";
 import * as Clock from "effect/Clock";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";

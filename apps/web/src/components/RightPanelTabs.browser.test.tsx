@@ -1,8 +1,8 @@
 import "~/index.css";
 
-import { pluginPanelKey } from "@t3tools/client-runtime/plugins/commands";
-import { EnvironmentId, PluginContributionId, PluginId } from "@t3tools/contracts";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { pluginPanelKey } from "@xcode/client-runtime/plugins/commands";
+import { EnvironmentId, PluginContributionId, PluginId } from "@xcode/contracts";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@xcode/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { commands, page, userEvent } from "vite-plus/test/browser";
 

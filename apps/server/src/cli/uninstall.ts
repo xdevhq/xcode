@@ -3,7 +3,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
 
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,7 +24,7 @@ import {
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
+import { windowsSystem32Path } from "@xcode/shared/windowsSystem";
 import { findWindowsShim } from "./update.ts";
 
 export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
@@ -142,15 +142,15 @@ export function spawnWindowsRemoval(environment: NodeJS.ProcessEnv, dir: string)
       "/v:off",
       "/s",
       "/c",
-      '"start "" /wait "%T3_UNINSTALL_CONHOST%" --headless "%T3_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
+      '"start "" /wait "%XCODEAPP_UNINSTALL_CONHOST%" --headless "%XCODEAPP_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%XCODEAPP_UNINSTALL_RUNTIME%""',
     ],
     {
       cwd: NodePath.win32.dirname(ping),
       env: {
         ...process.env,
-        T3_UNINSTALL_CONHOST: conhost,
-        T3_UNINSTALL_PING: ping,
-        T3_UNINSTALL_RUNTIME: dir,
+        XCODEAPP_UNINSTALL_CONHOST: conhost,
+        XCODEAPP_UNINSTALL_PING: ping,
+        XCODEAPP_UNINSTALL_RUNTIME: dir,
       },
       windowsVerbatimArguments: true,
       detached: true,
@@ -287,7 +287,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   }
   for (const launcher of plan.launchers) {
     if (!(yield* ownsLauncher(launcher, plan.versionsDir))) {
-      yield* Console.log(`Left ${launcher}: it no longer runs this t3.`);
+      yield* Console.log(`Left ${launcher}: it no longer runs this xcode.`);
       continue;
     }
     yield* fs

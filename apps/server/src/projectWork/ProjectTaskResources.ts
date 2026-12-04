@@ -1,6 +1,6 @@
-import type { ProjectTeamRecord } from "@t3tools/contracts";
+import type { ProjectTeamRecord } from "@xcode/contracts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
-import { canonicalProjectWorkPayload } from "@t3tools/contracts";
+import { canonicalProjectWorkPayload } from "@xcode/contracts";
 /** The assignment freezes domain context; V2 owns workspace preparation and effective instruction/resource snapshots. */
 export const projectTaskAssignment = (
   state: ProjectWorkReducerState,

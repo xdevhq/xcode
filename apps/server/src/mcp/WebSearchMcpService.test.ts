@@ -4,8 +4,8 @@ import {
   ProviderInstanceId,
   type ServerSettings as ServerSettingsSchema,
   TextGenerationError,
-} from "@t3tools/contracts";
-import type { WebSearchInput, WebSearchResult } from "@t3tools/provider-core/server/textGeneration";
+} from "@xcode/contracts";
+import type { WebSearchInput, WebSearchResult } from "@xcode/provider-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -31,13 +31,13 @@ const setup = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-web-search-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-web-search-" });
     const calls: Array<WebSearchInput> = [];
     const context = yield* Layer.build(
       WebSearchMcpService.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            ServerConfig.layerTest(root, path.join(root, ".t3")),
+            ServerConfig.layerTest(root, path.join(root, ".xcode")),
             ServerSettings.layerTest({
               webSearchToolEnabled: true,
               webSearchModelSelection,
@@ -63,7 +63,7 @@ const setup = (
   });
 
 it.effect(
-  "searches in a fresh directory under T3's state, removed after, and returns sources",
+  "searches in a fresh directory under X Code's state, removed after, and returns sources",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

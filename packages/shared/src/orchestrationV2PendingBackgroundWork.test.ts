@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
+import { ProviderInstanceId, ProviderThreadId } from "@xcode/contracts";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
@@ -22,7 +22,7 @@ describe("turnItemUpdateCanEndBackgroundWork", () => {
   it.each([
     ["a finished command", { type: "command_execution", status: "completed" }, true],
     ["a running command", { type: "command_execution", status: "running" }, false],
-    // A T3 web search runs as dynamic_tool and is stored as web_search once it ends.
+    // An X Code web search runs as dynamic_tool and is stored as web_search once it ends.
     ["a finished web search", { type: "web_search", status: "failed" }, true],
     ["a finished file edit", { type: "file_change", status: "completed" }, false],
   ] as const)("%s", (_case, item, ends) => {

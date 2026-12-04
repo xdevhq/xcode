@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AssistantConfigurationRevision, CommandId, EnvironmentId } from "@t3tools/contracts";
+import { AssistantConfigurationRevision, CommandId, EnvironmentId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -109,8 +109,8 @@ it.effect(
         "Failure",
       );
       const sql = yield* SqlClient.SqlClient;
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_assistants`).length, 1);
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions`).length, 0);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_assistants`).length, 1);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions`).length, 0);
     }).pipe(Effect.provide(layer)),
 );
 

@@ -1,14 +1,14 @@
-import type { ConnectionTransientError } from "@t3tools/client-runtime/connection";
+import type { ConnectionTransientError } from "@xcode/client-runtime/connection";
 import {
   makeAccountStore,
   SelfHostedRelayAccountError,
-} from "@t3tools/client-runtime/self-hosted-relay";
+} from "@xcode/client-runtime/self-hosted-relay";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
 const accountKey = "self-hosted-relay-account.v1";
-const accountLock = "t3code:relay-account";
-const invalidationChannel = "t3code:relay-account-changed";
+const accountLock = "xcode:relay-account";
+const invalidationChannel = "xcode:relay-account-changed";
 
 export const withWebLock =
   <Failure>(locks: LockManager, name: string, onFailure: () => Failure) =>

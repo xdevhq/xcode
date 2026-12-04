@@ -1,9 +1,9 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Provider keys are validated with the parser that signs with them.
 import * as NodeCrypto from "node:crypto";
 
-import { RelayPushTransport, type RelayPushResult } from "@t3tools/relay-core/RelayPush";
-import * as RelayPushApns from "@t3tools/relay-core/RelayPushApns";
-import * as RelayPushFcm from "@t3tools/relay-core/RelayPushFcm";
+import { RelayPushTransport, type RelayPushResult } from "@xcode/relay-core/RelayPush";
+import * as RelayPushApns from "@xcode/relay-core/RelayPushApns";
+import * as RelayPushFcm from "@xcode/relay-core/RelayPushFcm";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

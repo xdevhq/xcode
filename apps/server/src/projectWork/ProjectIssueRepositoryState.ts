@@ -1,9 +1,5 @@
 import { assertOrdinaryAssistantDestination } from "../assistants/AssistantGuards.ts";
-import {
-  ProjectId,
-  ProjectIssueFailureReason,
-  ProjectIssueRepositoryKey,
-} from "@t3tools/contracts";
+import { ProjectId, ProjectIssueFailureReason, ProjectIssueRepositoryKey } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -61,7 +57,7 @@ export const readIssueBinding = Effect.fn("ProjectIssueRepositoryState.read")(fu
 ) {
   const rows = yield* sql<{ payload: string; bytes: number }>`
     SELECT payload_json AS payload, length(CAST(payload_json AS BLOB)) AS bytes
-    FROM t3_workflow_v2_issue_bindings WHERE project_id=${key.projectId}
+    FROM xcode_workflow_v2_issue_bindings WHERE project_id=${key.projectId}
     AND host=${key.host} AND repository_node_id=${key.repositoryNodeId}`;
   if (rows.length === 0) return undefined;
   const row = rows[0]!;
@@ -86,7 +82,7 @@ export const writeIssueBinding = Effect.fn("ProjectIssueRepositoryState.write")(
   const payload = yield* encodeState(state).pipe(
     Effect.mapError(() => new IssueBindingGatewayError({ reason: "invalid-storage" })),
   );
-  yield* sql`INSERT INTO t3_workflow_v2_issue_bindings
+  yield* sql`INSERT INTO xcode_workflow_v2_issue_bindings
     (project_id,host,repository_node_id,payload_json)
     VALUES (${state.projectId},${state.host},${state.repositoryNodeId},${payload})
     ON CONFLICT(project_id,host,repository_node_id) DO UPDATE SET payload_json=excluded.payload_json`;

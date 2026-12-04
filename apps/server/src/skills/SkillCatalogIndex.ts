@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 
-import type { ManagedSkillId, SkillContentHash } from "@t3tools/contracts";
+import type { ManagedSkillId, SkillContentHash } from "@xcode/contracts";
 
 import { ManagedSkillRepository, type SkillPackageEntry } from "./ManagedSkillRepository.ts";
 
@@ -112,7 +112,7 @@ export interface SkillCatalogIndexService {
 export class SkillCatalogIndex extends Context.Service<
   SkillCatalogIndex,
   SkillCatalogIndexService
->()("t3/skills/SkillCatalogIndex") {}
+>()("xcode/skills/SkillCatalogIndex") {}
 
 const unavailable = {
   code: "scan_failed",

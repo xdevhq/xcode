@@ -8,9 +8,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Migrator from "effect/sql/Migrator";
 
 import * as SqlError from "effect/sql/SqlError";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 
-import { assertUpstreamUpgradeCompatibility } from "./UpstreamUpgradeCompatibility.ts";
 import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
 import {
   assertWorkflowFeatureCompatibility,
@@ -29,7 +28,7 @@ export class ServerOwnsDatabaseError extends Schema.TaggedError<ServerOwnsDataba
   { stateDir: Schema.String },
 ) {
   override get message(): string {
-    return `Another X Code process, usually a running server, owns ${this.stateDir}, and this CLI would change its database schema. Use the \`t3\` that matches the running server, or stop that server, then retry. The database was not changed.`;
+    return `Another X Code process, usually a running server, owns ${this.stateDir}, and this CLI would change its database schema. Use the \`xcode\` that matches the running server, or stop that server, then retry. The database was not changed.`;
   }
 }
 
@@ -94,12 +93,6 @@ const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* assertUpstreamUpgradeCompatibility.pipe(
-        Effect.catchTags({
-          UpstreamUpgradeCompatibilityError: (cause) =>
-            new Migrator.MigrationError({ kind: "BadState", message: cause.message, cause }),
-        }),
-      );
       // CLI and server write from separate processes; wait rather than fail with SQLITE_BUSY.
       yield* sql`PRAGMA busy_timeout = 5000;`;
       yield* sql`PRAGMA foreign_keys = ON;`;
@@ -147,7 +140,7 @@ const makeLayerFromPath = <E, R>(makeSetup: (dbPath: string) => Layer.Layer<neve
         writerWorker: true,
         spanAttributes: {
           "db.name": path.basename(dbPath),
-          "service.name": "t3code-server",
+          "service.name": "xcode-server",
         },
       }),
     ).pipe(

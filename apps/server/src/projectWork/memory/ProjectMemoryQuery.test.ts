@@ -8,7 +8,7 @@ import {
   ProjectMemorySource,
   ProjectId,
   ProjectWorkTaskId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as DateTime from "effect/DateTime";
@@ -99,7 +99,7 @@ it.effect(
       yield* query.write(input, principal);
       yield* query.write(input, principal);
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_sources`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_sources`)[0]?.count,
         1,
       );
       const current = yield* decodeCurrent(
@@ -162,7 +162,7 @@ it.effect(
         "Failure",
       );
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_memory_grants WHERE revoked_at IS NULL`)[0]
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_memory_grants WHERE revoked_at IS NULL`)[0]
           ?.count,
         raced[0]._tag === "Success" ? 1 : 0,
       );
@@ -269,7 +269,7 @@ it.effect("oversized first source returns a continuation to later bounded memory
       },
     };
     const payload = yield* encodeSource(oversized);
-    yield* sql`INSERT INTO t3_workflow_v2_memory_sources SELECT environment_id,owner_kind,owner_id,${oversized.sourceId},source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision,task_id,${payload} FROM t3_workflow_v2_memory_sources WHERE source_id=${source.sourceId}`;
+    yield* sql`INSERT INTO xcode_workflow_v2_memory_sources SELECT environment_id,owner_kind,owner_id,${oversized.sourceId},source_revision,generation,owner_revision,content_hash,status,work_kind,work_id,work_revision,task_id,${payload} FROM xcode_workflow_v2_memory_sources WHERE source_id=${source.sourceId}`;
     const query = yield* Query.ProjectMemoryQuery;
     const input = {
       operation: "memory-current" as const,
@@ -311,7 +311,7 @@ it.effect(
       const memory = yield* Memory.ProjectMemoryService;
       const source = yield* memory.capture(captureInput());
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`INSERT INTO t3_workflow_v2_memory_observations(operation_key,observation_key,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,body,quote,source_start,source_end) VALUES('extraction','fact',${env},'project',${scope.owner.projectId},0,${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'Prefer focused tests','focused tests',4,17)`;
+      yield* sql`INSERT INTO xcode_workflow_v2_memory_observations(operation_key,observation_key,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,body,quote,source_start,source_end) VALUES('extraction','fact',${env},'project',${scope.owner.projectId},0,${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'Prefer focused tests','focused tests',4,17)`;
       const principal = { ...human, environmentId: env, projectId: scope.owner.projectId };
       const read = () =>
         query
@@ -346,7 +346,7 @@ it.effect(
       assert.equal(updated.knowledge!.length, 1);
       assert.equal(updated.knowledge![0]!.body, "Prefer focused tests");
       assert.equal(updated.knowledge![0]!.sourceId, observation.observationId);
-      yield* sql`UPDATE t3_workflow_v2_memory_observations SET status='retracted'`;
+      yield* sql`UPDATE xcode_workflow_v2_memory_observations SET status='retracted'`;
       assert.equal((yield* read()).items.length, 0);
       assert.equal(
         (yield* Effect.result(

@@ -1,4 +1,4 @@
-import { ProjectTerminalSummary, type ProjectId } from "@t3tools/contracts";
+import { ProjectTerminalSummary, type ProjectId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -100,26 +100,26 @@ export const makeSqlPersistence = Effect.fn("ProjectTerminalStore.make")(functio
     ),
     load: sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_project_terminals`.pipe(
+    }>`SELECT payload_json FROM xcode_workflow_v2_project_terminals`.pipe(
       Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRecord(row.payload_json))),
       Effect.mapError((cause) => new ProjectTerminalPersistenceError({ cause })),
     ),
     loadExits: sql<{
       terminal_json: string;
-    }>`SELECT terminal_json FROM t3_workflow_v2_terminal_exits`.pipe(
+    }>`SELECT terminal_json FROM xcode_workflow_v2_terminal_exits`.pipe(
       Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeExit(row.terminal_json))),
       Effect.mapError((cause) => new ProjectTerminalPersistenceError({ cause })),
     ),
     saveExit: Effect.fn("ProjectTerminalStore.saveExit")(
       function* (terminal: ProjectTerminalSummary) {
         const payload = yield* encodeExit(terminal);
-        yield* sql`INSERT INTO t3_workflow_v2_terminal_exits(project_id,terminal_id,generation,terminal_json) VALUES(${terminal.projectId},${terminal.terminalId},${terminal.generation},${payload}) ON CONFLICT(project_id,terminal_id,generation) DO NOTHING`;
+        yield* sql`INSERT INTO xcode_workflow_v2_terminal_exits(project_id,terminal_id,generation,terminal_json) VALUES(${terminal.projectId},${terminal.terminalId},${terminal.generation},${payload}) ON CONFLICT(project_id,terminal_id,generation) DO NOTHING`;
       },
       Effect.mapError((cause) => new ProjectTerminalPersistenceError({ cause })),
     ),
     remove: Effect.fn("ProjectTerminalStore.remove")(
       function* (handle: { projectId: ProjectId; terminalId: string; generation: string }) {
-        yield* sql`DELETE FROM t3_workflow_v2_project_terminals WHERE project_id=${handle.projectId} AND terminal_id=${handle.terminalId} AND generation=${handle.generation}`;
+        yield* sql`DELETE FROM xcode_workflow_v2_project_terminals WHERE project_id=${handle.projectId} AND terminal_id=${handle.terminalId} AND generation=${handle.generation}`;
       },
       Effect.mapError((cause) => new ProjectTerminalPersistenceError({ cause })),
     ),
@@ -127,7 +127,7 @@ export const makeSqlPersistence = Effect.fn("ProjectTerminalStore.make")(functio
       function* (record: ProjectTerminalRecord) {
         const terminal = record.terminal;
         const payload = yield* encodeRecord(record);
-        yield* sql`INSERT INTO t3_workflow_v2_project_terminals (project_id, terminal_id, generation, payload_json)
+        yield* sql`INSERT INTO xcode_workflow_v2_project_terminals (project_id, terminal_id, generation, payload_json)
         VALUES (${terminal.projectId}, ${terminal.terminalId}, ${terminal.generation}, ${payload})
         ON CONFLICT(project_id, terminal_id) DO UPDATE SET generation=excluded.generation, payload_json=excluded.payload_json`;
       },

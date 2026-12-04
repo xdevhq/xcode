@@ -1,8 +1,8 @@
 import { msg } from "gt-i18n";
 import { translatableDetail } from "../errors/translatable.ts";
-import { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayDirectoryDiscovery } from "@t3tools/contracts/selfHostedRelayDirectory";
+import { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayDirectoryDiscovery } from "@xcode/contracts/selfHostedRelayDirectory";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -59,7 +59,6 @@ import {
   routesAfterRemoving,
   targetWithLabel,
   upsertRoute,
-  withoutHostedConnect,
   type ReportedEndpoint,
 } from "./routes.ts";
 
@@ -227,7 +226,7 @@ export class EnvironmentRegistry extends Context.Service<
       stream: Stream.Stream<A, E, R>,
     ) => Stream.Stream<A, E, Exclude<R, EnvironmentSupervisor.EnvironmentSupervisor>>;
   }
->()("@t3tools/client-runtime/connection/registry/EnvironmentRegistry") {}
+>()("@xcode/client-runtime/connection/registry/EnvironmentRegistry") {}
 
 function relayDirectorySourceKey(source: Parameters<ApplyRelayDirectorySnapshot>[0]): string {
   return JSON.stringify([source.relayId, source.key]);
@@ -299,15 +298,13 @@ export const make = Effect.gen(function* () {
         const first = routes[0]!;
         return [
           environmentId,
-          withoutHostedConnect(
-            entryWithRoutes(
-              {
-                target: first.target,
-                profile: first.profile,
-                enabled: !disabledEnvironmentIds.has(environmentId),
-              },
-              routes,
-            ),
+          entryWithRoutes(
+            {
+              target: first.target,
+              profile: first.profile,
+              enabled: !disabledEnvironmentIds.has(environmentId),
+            },
+            routes,
           ),
         ] as const;
       }),
@@ -533,10 +530,9 @@ export const make = Effect.gen(function* () {
   }).pipe(Effect.withSpan("EnvironmentRegistry.start"));
 
   const installEntryLocked = Effect.fn("EnvironmentRegistry.installEntryLocked")(function* (
-    savedEntry: ConnectionCatalogEntry,
+    entry: ConnectionCatalogEntry,
     options?: { readonly retainEquivalentRuntime?: boolean },
   ) {
-    const entry = withoutHostedConnect(savedEntry);
     const target = entry.target;
     const previous = (yield* SubscriptionRef.get(entries)).get(target.environmentId);
     const existingScope = (yield* SubscriptionRef.get(serviceScopes)).get(target.environmentId);
@@ -597,12 +593,7 @@ export const make = Effect.gen(function* () {
     if (pullRequestRoutingConnectionKey(previous) === pullRequestRoutingConnectionKey(next)) {
       return { entry: next, addressesChanged: false };
     }
-    const {
-      unsupportedReason: _reason,
-      serverUpdateRequired: _update,
-      connectRepairRequired: _repair,
-      ...rest
-    } = next;
+    const { unsupportedReason: _reason, serverUpdateRequired: _update, ...rest } = next;
     return { entry: rest, addressesChanged: true };
   };
 
@@ -656,7 +647,7 @@ export const make = Effect.gen(function* () {
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
         let entry = registered;
         if (previous !== undefined) {
-          // Keep the saved label (a local rename) unless T3 Connect, which owns relay labels, sent it.
+          // Keep the saved label (a local rename) unless a relay target, which owns its label, sent it.
           const route =
             incoming.target._tag === "RelayConnectionTarget" ||
             options?.useRegistrationLabel === true
@@ -1204,7 +1195,6 @@ export const make = Effect.gen(function* () {
                     target._tag !== "BearerConnectionTarget" ||
                     isLearned(activeRoute) ||
                     profile?._tag !== "BearerConnectionProfile" ||
-                    profile.authorization !== undefined ||
                     profile.connectionId !== target.connectionId ||
                     profile.environmentId !== environmentId ||
                     Option.isNone(yield* credentials.get(target.connectionId))
@@ -1324,7 +1314,7 @@ export const make = Effect.gen(function* () {
         const entry = yield* getEntry(environmentId);
         const retryUnsupported = enabled && entry.unsupportedReason !== undefined;
         // Either direction would persist a choice that outlives the re-pair it waits for.
-        if (entry.connectRepairRequired || (retryUnsupported && !hasSavedBearerRoute(entry))) {
+        if (retryUnsupported && !hasSavedBearerRoute(entry)) {
           return yield* new ConnectionBlockedError({
             reason: "unsupported",
             ...(entry.unsupportedReason === undefined
@@ -1414,7 +1404,6 @@ export const make = Effect.gen(function* () {
         const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
         if (
           entry === undefined ||
-          entry.connectRepairRequired === true ||
           (entry.unsupportedReason === (error?.message ?? undefined) &&
             entry.serverUpdateRequired === (error?.serverUpdateRequired ?? undefined))
         )

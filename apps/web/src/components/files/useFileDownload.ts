@@ -1,7 +1,7 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AuthFilesystemReadScope, type EnvironmentId } from "@t3tools/contracts";
-import { RELAY_MEDIA_DOWNLOAD_MS } from "@t3tools/shared/relayMediaDownload";
+import { thrownErrorMessage } from "@xcode/client-runtime/errors";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
+import { AuthFilesystemReadScope, type EnvironmentId } from "@xcode/contracts";
+import { RELAY_MEDIA_DOWNLOAD_MS } from "@xcode/shared/relayMediaDownload";
 import { msg, useGT } from "gt-react";
 
 import { isLearnedAssetGrant, resolveAssetUrl } from "~/assets/assetUrls";

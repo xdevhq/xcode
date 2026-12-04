@@ -1,0 +1,4 @@
+interface:
+  display_name: "X Code App Testing"
+  short_description: "Test web and desktop in X Code's Browser panel"
+  default_prompt: "Use $test-xcode-app to verify the affected web or desktop flow through X Code's Browser panel."

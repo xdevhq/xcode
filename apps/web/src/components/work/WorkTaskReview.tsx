@@ -1,4 +1,4 @@
-import type { ProjectWorkCriterionId } from "@t3tools/contracts";
+import type { ProjectWorkCriterionId } from "@xcode/contracts";
 import { useState } from "react";
 
 import { randomUUID } from "../../lib/utils";
@@ -32,7 +32,7 @@ import {
   reviewSummary,
   splitArguments,
   type WorkGate,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { guidedFields, teamFields, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
 
 const GATE_LABEL: Record<string, string> = {

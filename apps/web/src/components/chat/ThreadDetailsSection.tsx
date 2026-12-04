@@ -5,9 +5,9 @@ import { createContext, type ComponentProps, type ReactNode, useContext } from "
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { cn } from "../../lib/utils";
 
-const COLLAPSED_SECTIONS_KEY = "t3code:thread-details:collapsed-sections";
+const COLLAPSED_SECTIONS_KEY = "xcode:thread-details:collapsed-sections";
 // Sections opened while the card was too short for them; they stay open and the card scrolls.
-const EXPANDED_SECTIONS_KEY = "t3code:thread-details:expanded-sections";
+const EXPANDED_SECTIONS_KEY = "xcode:thread-details:expanded-sections";
 const SectionIds = Schema.Array(Schema.String);
 const NO_SECTIONS: ReadonlyArray<string> = [];
 

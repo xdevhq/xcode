@@ -1,4 +1,4 @@
-import { modelSelectionsEqual } from "@t3tools/shared/model";
+import { modelSelectionsEqual } from "@xcode/shared/model";
 import {
   CommandId,
   type OrchestrationV2Run,
@@ -15,7 +15,7 @@ import {
   NodeId,
   type ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
 import * as Context from "effect/Context";
@@ -99,7 +99,7 @@ interface ProviderBatchPublication {
   eventCount: number;
 }
 const CurrentProviderBatch = Context.Reference<ProviderBatchPublication | undefined>(
-  "t3/orchestration-v2/EventSink/CurrentProviderBatch",
+  "xcode/orchestration-v2/EventSink/CurrentProviderBatch",
   { defaultValue: () => undefined },
 );
 // Projecting `provider-thread.updated` also rewrites its app thread's row.
@@ -322,12 +322,12 @@ export interface EventSinkV2Shape {
 }
 
 export class EventSinkV2 extends Context.Service<EventSinkV2, EventSinkV2Shape>()(
-  "t3/orchestration-v2/EventSink/EventSinkV2",
+  "xcode/orchestration-v2/EventSink/EventSinkV2",
 ) {}
 
 // Cancellation notifications are deferred until the surrounding SQL transaction commits.
 class CommitCancellations extends Context.Reference<Array<string> | undefined>(
-  "t3/orchestration-v2/EventSink/CommitCancellations",
+  "xcode/orchestration-v2/EventSink/CommitCancellations",
   { defaultValue: () => undefined },
 ) {}
 
@@ -829,7 +829,7 @@ const layerBase: Layer.Layer<
               requested_snapshot_json: string;
               applied_snapshot_json: string | null;
             }>`
-              SELECT requested_snapshot_json,applied_snapshot_json FROM t3_workflow_v2_instruction_deliveries
+              SELECT requested_snapshot_json,applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries
               WHERE run_attempt_id=${receipt.runAttemptId} AND thread_id=${receipt.threadId}
               AND run_id=${receipt.runId} AND provider_thread_id=${receipt.providerThreadId}
               AND provider_session_id=${receipt.providerSessionId}`;
@@ -840,7 +840,7 @@ const layerBase: Layer.Layer<
               retained.applied_snapshot_json !== null
             )
               return { committed: [], outcomes: [] };
-            yield* sql`UPDATE t3_workflow_v2_instruction_deliveries SET applied_snapshot_json=${receipt.snapshotJson},state='applied',applied_at=${receipt.appliedAt}
+            yield* sql`UPDATE xcode_workflow_v2_instruction_deliveries SET applied_snapshot_json=${receipt.snapshotJson},state='applied',applied_at=${receipt.appliedAt}
               WHERE run_attempt_id=${receipt.runAttemptId}`;
             const records = yield* projectionStore.getThreadRecords(receipt.threadId, [
               "runs",
@@ -856,7 +856,7 @@ const layerBase: Layer.Layer<
             );
             const latest = yield* sql<{
               run_attempt_id: string;
-            }>`SELECT run_attempt_id FROM t3_workflow_v2_instruction_deliveries WHERE provider_session_id=${receipt.providerSessionId} ORDER BY rowid DESC LIMIT 1`;
+            }>`SELECT run_attempt_id FROM xcode_workflow_v2_instruction_deliveries WHERE provider_session_id=${receipt.providerSessionId} ORDER BY rowid DESC LIMIT 1`;
             instructionEvents = events.flatMap(
               (event): ReadonlyArray<OrchestrationV2DomainEvent> => {
                 if (event.type === "run.updated") {

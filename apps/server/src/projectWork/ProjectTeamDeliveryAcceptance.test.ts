@@ -8,7 +8,7 @@ import {
   ProjectWorkTask,
   type ProjectTeamDeliveryAcceptanceProof,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import {
   emptyProjectWorkReducerState,

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - This host-side fixture creates an isolated local T3 environment.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - This host-side fixture creates an isolated local X Code environment.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -7,7 +7,7 @@ import * as NodeUtil from "node:util";
 
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
-const SHOWCASE_PROJECT_ID = "t3code";
+const SHOWCASE_PROJECT_ID = "xcode";
 const SHOWCASE_THREAD_ID = "remote-command-center";
 
 export const SHOWCASE_SCENES = [
@@ -39,7 +39,7 @@ const PROJECT_SCRIPTS = JSON.stringify([
 ]);
 
 const SHOWCASE_TERMINAL_PROMPT =
-  "\u001b[1;32m→\u001b[0m \u001b[1;36mt3code\u001b[0m \u001b[1;34mgit:(\u001b[1;31mfeat/remote-command-center\u001b[1;34m)\u001b[0m \u001b[1;33m✗\u001b[0m ";
+  "\u001b[1;32m→\u001b[0m \u001b[1;36mxcode\u001b[0m \u001b[1;34mgit:(\u001b[1;31mfeat/remote-command-center\u001b[1;34m)\u001b[0m \u001b[1;33m✗\u001b[0m ";
 
 const SHOWCASE_TERMINAL_BUFFER = [
   `${SHOWCASE_TERMINAL_PROMPT}vpr dev`,
@@ -48,7 +48,7 @@ const SHOWCASE_TERMINAL_BUFFER = [
   "",
   "  \u001b[32m→\u001b[0m  \u001b[2mLocal:\u001b[0m    \u001b[4;36mhttp://127.0.0.1:5173/\u001b[0m",
   "  \u001b[32m→\u001b[0m  \u001b[2mNetwork:\u001b[0m  \u001b[4;36mhttp://192.168.1.24:5173/\u001b[0m",
-  "  \u001b[32m→\u001b[0m  \u001b[2mProject:\u001b[0m  \u001b[1mt3code\u001b[0m \u001b[2m(~/Code/t3code)\u001b[0m",
+  "  \u001b[32m→\u001b[0m  \u001b[2mProject:\u001b[0m  \u001b[1mxcode\u001b[0m \u001b[2m(~/Code/xcode)\u001b[0m",
   "",
   "  \u001b[32m✓ 612 passed\u001b[0m   \u001b[33m△ 2 warnings\u001b[0m   \u001b[31m✗ 0 failed\u001b[0m",
   "",
@@ -83,7 +83,7 @@ export function RemoteHandoffCard(props: { machine: string; latencyMs: number })
 `;
 
 const PROJECT_FAVICONS = {
-  t3code: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  xcode: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <rect width="128" height="128" rx="10" fill="#000"/>
   <path fill-rule="evenodd" d="M85.71,49.62L86.84,49.62L87.65,50.59L87.65,51.56L86.52,52.53L85.87,52.53L85.54,52.37L84.74,51.40L84.74,50.59L84.90,50.27ZM94.93,44.93L94.61,44.12L93.47,43.15L91.37,43.15L90.88,43.31L89.91,44.28L80.37,44.28L77.62,47.19L82.63,47.19L83.28,46.39L89.91,46.22L91.21,47.36L93.47,47.36L94.44,46.71L94.93,45.58ZM97.68,38.78L98.81,38.94L99.62,39.91L99.62,40.88L99.46,41.21L98.49,42.02L97.52,42.02L97.20,41.85L96.71,41.37L96.39,40.72L96.39,40.07L96.71,39.43ZM100.59,38.29L99.95,37.65L98.98,37.16L97.20,37.16L95.90,37.81L95.09,38.78L94.93,39.43L94.61,39.75L90.88,39.75L90.72,39.59L92.34,37.81L92.34,37.49L76.16,37.49L76.00,37.65L75.35,37.65L73.73,38.46L67.91,44.61L67.91,44.77L62.40,50.59L62.40,50.75L61.76,51.24L54.31,43.15L54.31,42.99L52.53,41.21L52.53,41.05L50.27,38.78L50.27,38.62L48.97,37.49L28.58,37.49L30.53,40.07L33.92,43.96L34.57,44.93L35.54,45.90L50.27,63.70L43.15,71.63L43.15,71.79L41.69,73.25L37.16,78.59L35.87,79.88L35.87,80.04L30.36,86.19L24.05,93.64L43.63,93.64L43.80,93.47L44.28,93.47L45.58,92.83L46.71,91.86L52.53,84.90L53.67,83.77L54.48,82.63L60.46,75.84L61.27,76.48L73.41,91.21L74.70,92.50L76.48,93.47L77.13,93.47L77.29,93.64L96.55,93.64L82.47,75.84L81.66,75.03L79.72,72.44L78.91,71.63L77.62,69.85L76.81,69.04L72.11,63.21L73.25,61.76L79.07,55.45L80.53,53.67L75.67,53.67L69.69,59.98L69.52,59.98L68.23,58.52L68.55,57.87L74.38,51.73L82.96,51.73L83.28,52.05L83.60,52.86L84.41,53.67L85.54,54.15L86.84,54.15L87.97,53.67L88.78,52.86L89.27,51.89L89.27,50.11L88.78,49.14L87.65,48.17L86.68,47.84L85.06,48.00L84.41,48.33L83.60,49.14L73.08,49.14L66.45,56.26L66.29,56.26L65.16,55.12L64.99,54.64L69.85,49.46L69.85,49.30L72.11,47.03L74.86,47.03L79.07,42.50L86.68,42.50L87.81,41.53L87.97,41.69L88.30,41.53L92.02,41.53L92.18,41.69L94.44,41.69L94.77,41.53L96.06,43.15L97.03,43.63L98.98,43.63L99.95,43.15L100.76,42.34L101.24,41.21L101.24,39.59Z" fill="#fff"/>
 </svg>`,
@@ -104,11 +104,11 @@ const PROJECT_FAVICONS = {
 
 export const SHOWCASE_PROJECTS = [
   {
-    id: "t3code",
+    id: "xcode",
     title: "X Code",
-    directory: "t3code",
+    directory: "xcode",
     repositoryUrl: "https://github.com/xdevhq/xcode.git",
-    favicon: PROJECT_FAVICONS.t3code,
+    favicon: PROJECT_FAVICONS.xcode,
   },
   {
     id: "react",
@@ -130,7 +130,7 @@ export const SHOWCASE_ENVIRONMENTS = [
   {
     id: "moonbase-terminal",
     label: "Moonbase Terminal",
-    projectIds: ["t3code"],
+    projectIds: ["xcode"],
   },
   {
     id: "suspense-station",
@@ -147,7 +147,7 @@ export const SHOWCASE_ENVIRONMENTS = [
 export const SHOWCASE_THREADS = [
   {
     id: SHOWCASE_THREAD_ID,
-    projectId: "t3code",
+    projectId: "xcode",
     title: "Make remote coding feel local ✦",
     branch: "feat/remote-command-center",
     minutesAgo: 3,
@@ -158,7 +158,7 @@ export const SHOWCASE_THREADS = [
   },
   {
     id: "pocket-command-center",
-    projectId: "t3code",
+    projectId: "xcode",
     title: "Put the command center in your pocket",
     branch: "feat/pocket-command-center",
     minutesAgo: 21,
@@ -215,7 +215,7 @@ export const SHOWCASE_THREADS = [
   },
   {
     id: "handoff-haptics",
-    projectId: "t3code",
+    projectId: "xcode",
     title: "Tune the handoff haptics",
     branch: "feat/handoff-haptics",
     minutesAgo: 5 * 60,
@@ -276,15 +276,15 @@ async function initializeRepository(input: {
   await runGit(input.workspaceRoot, ["commit", "-m", input.commitMessage]);
 }
 
-async function seedT3CodeWorkspace(workspaceRoot: string): Promise<void> {
+async function seedXcodeCodeWorkspace(workspaceRoot: string): Promise<void> {
   await NodeFSP.mkdir(NodePath.join(workspaceRoot, "apps/mobile/src/features/home"), {
     recursive: true,
   });
   await NodeFSP.writeFile(
     NodePath.join(workspaceRoot, "package.json"),
-    `${JSON.stringify({ name: "t3code", private: true, scripts: { test: "vp test" } }, null, 2)}\n`,
+    `${JSON.stringify({ name: "xcode", private: true, scripts: { test: "vp test" } }, null, 2)}\n`,
   );
-  await NodeFSP.writeFile(NodePath.join(workspaceRoot, "favicon.svg"), PROJECT_FAVICONS.t3code);
+  await NodeFSP.writeFile(NodePath.join(workspaceRoot, "favicon.svg"), PROJECT_FAVICONS.xcode);
   await NodeFSP.writeFile(
     NodePath.join(workspaceRoot, "apps/mobile/src/features/home/environmentPresence.ts"),
     BASE_ENVIRONMENT_PRESENCE,
@@ -554,7 +554,7 @@ export async function seedShowcaseEnvironment(input: {
   if (!workspaceRoot) throw new Error("The primary showcase workspace is not configured.");
   const dbPath = NodePath.join(input.baseDir, "userdata", "statev2.sqlite");
   if (primaryProject.id === SHOWCASE_PROJECT_ID) {
-    await seedT3CodeWorkspace(workspaceRoot);
+    await seedXcodeCodeWorkspace(workspaceRoot);
   }
   await Promise.all(
     projects

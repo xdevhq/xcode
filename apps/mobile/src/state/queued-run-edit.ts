@@ -5,19 +5,19 @@ import type {
   OrchestrationMessageContext,
   RunId,
   UploadChatAttachment,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Equal from "effect/Equal";
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
 import {
   replaceComposerContextReferences,
   stripAttachmentOnlyBootstrapPrompt,
-} from "@t3tools/shared/composerContextReferences";
+} from "@xcode/shared/composerContextReferences";
 import {
   makeQueuedRunEditStore,
   resolveQueuedEditExit,
   type QueuedRunsAtom,
-} from "@t3tools/client-runtime/queued-run-edit";
+} from "@xcode/client-runtime/queued-run-edit";
 
 import { m } from "../i18n/messages";
 import { referencedComposerContext, uploadedComposerContext } from "../lib/composerContext";

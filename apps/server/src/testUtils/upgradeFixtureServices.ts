@@ -2,8 +2,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as CheckpointService from "../orchestration-v2/CheckpointService.ts";
 import * as CommandPolicy from "../orchestration-v2/CommandPolicy.ts";
@@ -48,7 +48,7 @@ export class UpgradeFixtureScheduler extends Context.Service<
     readonly sources: Effect.Effect<ReadonlyArray<string>>;
     readonly nativeAttempts: Effect.Effect<ReadonlyArray<string>>;
   }
->()("t3/testUtils/upgradeFixtureServices/UpgradeFixtureScheduler") {}
+>()("xcode/testUtils/upgradeFixtureServices/UpgradeFixtureScheduler") {}
 
 export const layerFixtureServicesForMode = (mode: "preservation" | "controlled-fixture") =>
   Layer.unwrap(

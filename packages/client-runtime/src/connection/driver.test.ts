@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -458,7 +458,7 @@ it.effect("re-prepares a saved route after reconnect while the relay is unavaila
     expect(yield* Ref.get(opened)).toEqual([wsBaseUrl + "/ws"]);
     expect(descriptorReads).toEqual(
       Array.from({ length: 2 }, () => ({
-        url: httpBaseUrl + "/.well-known/t3/environment",
+        url: httpBaseUrl + "/.well-known/xcode/environment",
         cache: "no-store",
       })),
     );

@@ -1,4 +1,4 @@
-import { canonicalProjectWorkPayload } from "@t3tools/contracts";
+import { canonicalProjectWorkPayload } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,10 +18,10 @@ export class ProjectWorkHumanPublicationRequest extends Context.Service<
       principal: ProjectWorkPrincipal,
     ) => Effect.Effect<Journal.DeliveryOperation, Journal.PublicationError>;
   }
->()("t3/projectWork/ProjectWorkHumanPublicationRequest") {}
+>()("xcode/projectWork/ProjectWorkHumanPublicationRequest") {}
 function publicationMatches(
   operation: Journal.DeliveryOperation,
-  outcome: import("@t3tools/contracts").ProjectWorkPublicationOutcome,
+  outcome: import("@xcode/contracts").ProjectWorkPublicationOutcome,
 ): boolean {
   const request = operation.decision.request;
   return (

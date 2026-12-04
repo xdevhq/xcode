@@ -1,4 +1,4 @@
-import { type OrchestrationV2PlanStep, PlanId, type ThreadId } from "@t3tools/contracts";
+import { type OrchestrationV2PlanStep, PlanId, type ThreadId } from "@xcode/contracts";
 
 export const CHECKLIST_STATUSES = ["pending", "in_progress", "done"] as const;
 export type ChecklistStatus = (typeof CHECKLIST_STATUSES)[number];
@@ -16,7 +16,7 @@ const FROM_PLAN_STATUS: Record<OrchestrationV2PlanStep["status"], string> = {
 };
 
 /** One checklist per thread, so update and clear never have to pick between lists. */
-export const checklistPlanId = (threadId: ThreadId) => PlanId.make(`t3-checklist:${threadId}`);
+export const checklistPlanId = (threadId: ThreadId) => PlanId.make(`xcode-checklist:${threadId}`);
 
 /** The first step starts in progress: a fresh checklist means the work has begun. */
 export function createChecklistSteps(

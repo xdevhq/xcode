@@ -1,9 +1,9 @@
-import { EnvironmentId, ThreadId, type DesktopRelayBridge } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId, type DesktopRelayBridge } from "@xcode/contracts";
 import type {
   PreviewStreamControl,
   PreviewStreamEvents,
   PreviewStreamInput,
-} from "@t3tools/client-runtime/preview/server-browser-stream";
+} from "@xcode/client-runtime/preview/server-browser-stream";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
@@ -35,7 +35,7 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
   useAssetUrlState: mocks.assetUrlState,
 }));
 
-vi.mock(import("@t3tools/client-runtime/preview/server-browser-stream"), async (original) => ({
+vi.mock(import("@xcode/client-runtime/preview/server-browser-stream"), async (original) => ({
   ...(await original()),
   createPreviewStreamClient: mocks.createClient as never,
   createPreviewFramePainter: (_canvas, onPainted) => {
@@ -223,7 +223,7 @@ describe("enrolled Electron widget stream", () => {
       const [target, , openSocket] = mocks.createClient.mock.lastCall!;
       expect(target).toMatchObject({
         asset: {
-          verifiedAssetUrl: `${src}?t3-color-scheme=dark`,
+          verifiedAssetUrl: `${src}?xcode-color-scheme=dark`,
           appearance: "dark",
           widget: "mcp-app",
         },

@@ -2,8 +2,8 @@ import * as Schema from "effect/Schema";
 
 import { EnvironmentId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-export const RELAY_ADMISSION_PATH = "/.well-known/t3/relay-admission";
-export const RELAY_ADMISSION_HEADER = "T3-Relay-Admission";
+export const RELAY_ADMISSION_PATH = "/.well-known/xcode/relay-admission";
+export const RELAY_ADMISSION_HEADER = "Xcode-Relay-Admission";
 export const RELAY_ADMISSION_ACTIVE = { status: 204, marker: "active" } as const;
 export const RELAY_ADMISSION_RETIRED = { status: 410, marker: "retired" } as const;
 
@@ -53,22 +53,3 @@ export const RelayAgentActivityAggregateState = Schema.Struct({
   activities: Schema.Array(RelayAgentActivityAggregateRow),
 });
 export type RelayAgentActivityAggregateState = typeof RelayAgentActivityAggregateState.Type;
-
-const RelaySignedJwtRegisteredClaims = {
-  iss: TrimmedNonEmptyString,
-  aud: TrimmedNonEmptyString,
-  sub: TrimmedNonEmptyString,
-  jti: TrimmedNonEmptyString,
-  iat: Schema.Int,
-  exp: Schema.Int,
-} as const;
-
-/** Verify x-t3-relay-delivery with the relay mint key before trusting delivery id, time, or trace context. */
-export const RelayHookDeliveryProofPayload = Schema.Struct({
-  ...RelaySignedJwtRegisteredClaims,
-  environmentId: EnvironmentId,
-  deliveryId: TrimmedNonEmptyString,
-  receivedAt: TrimmedNonEmptyString,
-  hookId: TrimmedNonEmptyString,
-});
-export type RelayHookDeliveryProofPayload = typeof RelayHookDeliveryProofPayload.Type;

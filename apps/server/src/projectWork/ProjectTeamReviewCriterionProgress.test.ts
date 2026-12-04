@@ -1,8 +1,4 @@
-import {
-  ProjectWorkCriterionId,
-  ProjectWorkEvidenceId,
-  ProjectWorkTaskId,
-} from "@t3tools/contracts";
+import { ProjectWorkCriterionId, ProjectWorkEvidenceId, ProjectWorkTaskId } from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 import { emptyProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import { invalidateReviewCriterionProgress } from "./ProjectTeamReviewCriterionProgress.ts";

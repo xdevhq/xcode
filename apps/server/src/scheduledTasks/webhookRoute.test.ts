@@ -16,27 +16,20 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@t3tools/contracts/selfHostedRelayHooks";
-import { signSelfHostedRelayHookDelivery } from "@t3tools/shared/selfHostedRelayHookProof";
-import { RELAY_HOOK_DELIVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import { SELF_HOSTED_RELAY_HOOK_PROOF_HEADER } from "@xcode/contracts/selfHostedRelayHooks";
+import { signSelfHostedRelayHookDelivery } from "@xcode/shared/selfHostedRelayHookProof";
 import {
   EnvironmentHttpApi,
   EnvironmentId,
   ScheduledTaskWebhookDeliveryId,
   ScheduledTaskError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   ScheduledTaskService,
   type WebhookTriggerRequest,
   type WebhookTriggerResult,
 } from "./ScheduledTaskService.ts";
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import {
-  CLOUD_MINT_PUBLIC_KEY,
-  RELAY_ISSUER_SECRET,
-  RELAY_URL_SECRET,
-} from "./RelayDeliveryProof.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as RelayDeliveryProof from "./RelayDeliveryProof.ts";
 import { WEBHOOK_MAX_BODY_BYTES } from "./webhookRoute.ts";
@@ -47,8 +40,7 @@ import * as Workflows from "../workflows/Workflows.ts";
 class WebhookTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.webhooks) {}
 
 const environmentId = EnvironmentId.make("env-1");
-const relayIssuer = "https://relay.example.test";
-const mintKeys = NodeCrypto.generateKeyPairSync("ed25519", {
+const otherKeys = NodeCrypto.generateKeyPairSync("ed25519", {
   privateKeyEncoding: { format: "pem", type: "pkcs8" },
   publicKeyEncoding: { format: "pem", type: "spki" },
 });
@@ -57,36 +49,6 @@ const selfHostedKeys = NodeCrypto.generateKeyPairSync("ed25519", {
   privateKeyEncoding: { format: "pem", type: "pkcs8" },
   publicKeyEncoding: { format: "pem", type: "spki" },
 });
-const linkedSecrets: ReadonlyMap<string, string> = new Map([
-  [CLOUD_MINT_PUBLIC_KEY, mintKeys.publicKey],
-  [RELAY_ISSUER_SECRET, relayIssuer],
-]);
-
-const relayProof = Effect.fn("relayProof")(function* (claims: {
-  readonly deliveryId: string;
-  readonly receivedAt: string;
-  readonly hookId: string;
-  readonly privateKey?: string;
-}) {
-  const now = Math.floor((yield* Clock.currentTimeMillis) / 1_000);
-  return yield* signRelayJwt({
-    privateKey: claims.privateKey ?? mintKeys.privateKey,
-    typ: RELAY_HOOK_DELIVERY_TYP,
-    payload: {
-      iss: relayIssuer,
-      aud: `t3-env:${environmentId}`,
-      sub: environmentId,
-      jti: `proof:${claims.deliveryId}`,
-      iat: now,
-      exp: now + 3_600,
-      environmentId,
-      deliveryId: claims.deliveryId,
-      receivedAt: claims.receivedAt,
-      hookId: claims.hookId,
-    },
-  }).pipe(Effect.provide(PlatformNodeCrypto.layerSignature));
-});
-
 const workflowDeliveries: Array<Parameters<Workflows.Workflows["Service"]["deliver"]>[0]> = [];
 const hooks = Layer.mock(Workflows.Workflows)({
   deliver: (delivery) =>
@@ -105,7 +67,6 @@ const handlerFor = (
   trigger: (
     request: WebhookTriggerRequest,
   ) => Effect.Effect<WebhookTriggerResult, ScheduledTaskError>,
-  secrets: ReadonlyMap<string, string> = linkedSecrets,
   selfHostedAuthority: (typeof RelayDeliveryProof.SelfHostedRelayHookAuthority)["Service"] = null,
   getEnvironmentId = Effect.succeed(environmentId),
   signatureLayer: Layer.Layer<Signature.Signature> = PlatformNodeCrypto.layerSignature,
@@ -123,16 +84,6 @@ const handlerFor = (
       ),
       Layer.provide(Layer.mock(ScheduledTaskService)({ triggerWebhook: trigger })),
       Layer.provide([hooks, ManagedPolicy.layerTest()]),
-      Layer.provide(
-        Layer.mock(ServerSecretStore.ServerSecretStore)({
-          get: (name) =>
-            Effect.succeed(
-              Option.map(Option.fromUndefinedOr(secrets.get(name)), (value) =>
-                new TextEncoder().encode(value),
-              ),
-            ),
-        }),
-      ),
       Layer.provide(
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getEnvironmentId,
@@ -156,18 +107,6 @@ const post = (
 ) => new Request(`http://env.local${path}`, { method: "POST", body, headers });
 
 describe("webhook route", () => {
-  it("answers a retired T3 Connect delivery with 410 and its outcome", async () => {
-    const { handler, dispose } = handlerFor(() => Effect.succeed({ _tag: "hosted_retired" }));
-    try {
-      const response = await handler(post("/api/hooks/id/tok", "{}"));
-      expect(response.status).toBe(410);
-      expect(response.headers.get("x-t3-hook-outcome")).toBe("hosted_retired");
-      expect(await response.json()).toMatchObject({ error: "hosted_hook_retired" });
-    } finally {
-      await dispose();
-    }
-  });
-
   it("rejects missing or invalid self-hosted proof without calling the task service", async () => {
     let calls = 0;
     const { handler, dispose } = handlerFor(() => {
@@ -182,7 +121,7 @@ describe("webhook route", () => {
       for (const headers of attempts) {
         const response = await handler(post("/api/relay-hooks/id/tok", "{}", headers));
         expect(response.status).toBe(401);
-        expect(response.headers.get("x-t3-hook-outcome")).toBe("invalid_relay_proof");
+        expect(response.headers.get("x-xcode-hook-outcome")).toBe("invalid_relay_proof");
         expect(await response.json()).toEqual({ error: "invalid_relay_proof" });
       }
       expect(calls).toBe(0);
@@ -231,7 +170,6 @@ describe("webhook route", () => {
             outcome: "accepted",
           });
         },
-        new Map([[RELAY_URL_SECRET, "https://untrusted-address-hint.test"]]),
         { relayId, publicKey: selfHostedKeys.publicKey },
       );
       const send = ({
@@ -255,7 +193,7 @@ describe("webhook route", () => {
           ),
         );
       try {
-        const wronglySigned = yield* sign({ privateKey: mintKeys.privateKey });
+        const wronglySigned = yield* sign({ privateKey: otherKeys.privateKey });
         for (const change of [
           { target: rawTarget.replace("%69", "i") },
           { target: rawTarget.replace("%6f", "o") },
@@ -265,15 +203,15 @@ describe("webhook route", () => {
         ]) {
           const response = yield* send(change);
           expect(response.status).toBe(401);
-          expect(response.headers.get("x-t3-hook-outcome")).toBe("invalid_relay_proof");
+          expect(response.headers.get("x-xcode-hook-outcome")).toBe("invalid_relay_proof");
         }
         expect(received).toHaveLength(0);
         const response = yield* send({
           requestHeaders: {
             ...headers,
             "x-unsigned-signature": "unsigned-value",
-            "x-t3-relay-delivery-id": "untrusted-id",
-            "x-t3-relay-received-at": "untrusted-time",
+            "x-xcode-relay-delivery-id": "untrusted-id",
+            "x-xcode-relay-received-at": "untrusted-time",
           },
         });
         expect(response.status).toBe(202);
@@ -326,7 +264,6 @@ describe("webhook route", () => {
         calls += 1;
         return Effect.succeed({ _tag: "not_found" });
       },
-      new Map(),
       { relayId, publicKey: selfHostedKeys.publicKey },
       Effect.die(new Error("private runtime details")),
     );
@@ -335,7 +272,7 @@ describe("webhook route", () => {
         post("/api/relay-hooks/id/tok", "{}", { [SELF_HOSTED_RELAY_HOOK_PROOF_HEADER]: "proof" }),
       );
       expect(response.status).toBe(500);
-      expect(response.headers.get("x-t3-hook-outcome")).toBe("error");
+      expect(response.headers.get("x-xcode-hook-outcome")).toBe("error");
       expect(await response.json()).toEqual({ error: "internal_error" });
       expect(calls).toBe(0);
     } finally {
@@ -376,7 +313,6 @@ describe("webhook route", () => {
           calls += 1;
           return Effect.succeed({ _tag: "not_found" });
         },
-        new Map(),
         { relayId, publicKey: selfHostedKeys.publicKey },
         Effect.succeed(environmentId),
         signatureLayer,
@@ -386,7 +322,7 @@ describe("webhook route", () => {
           handler(post(rawTarget, "{}", { [SELF_HOSTED_RELAY_HOOK_PROOF_HEADER]: proof })),
         );
         expect(response.status).toBe(500);
-        expect(response.headers.get("x-t3-hook-outcome")).toBe("error");
+        expect(response.headers.get("x-xcode-hook-outcome")).toBe("error");
         expect(yield* Effect.promise(() => response.json())).toEqual({ error: "internal_error" });
         expect(calls).toBe(0);
       } finally {
@@ -422,87 +358,28 @@ describe("webhook route", () => {
     }),
   );
 
-  it.live("trusts the relay's delivery id and receive time only with its signed proof", () =>
-    Effect.gen(function* () {
-      const received: Array<WebhookTriggerRequest> = [];
-      const { handler, dispose } = handlerFor((request) => {
-        received.push(request);
-        return Effect.succeed({
-          _tag: "accepted",
-          deliveryId: ScheduledTaskWebhookDeliveryId.make("delivery:1"),
-          outcome: "accepted",
-        });
-      });
-      const send = (path: string, headers: Record<string, string>) =>
-        Effect.promise(() => handler(post(path, "{}", headers)));
-      const receivedAt = "2026-10-04T10:00:00.000Z";
-      const relayHeaders = {
-        "x-t3-relay-delivery-id": "relay-1",
-        "x-t3-relay-received-at": receivedAt,
-      };
-      const forged = NodeCrypto.generateKeyPairSync("ed25519", {
-        privateKeyEncoding: { format: "pem", type: "pkcs8" },
-        publicKeyEncoding: { format: "pem", type: "spki" },
-      });
-      const proof = yield* relayProof({ deliveryId: "relay-1", receivedAt, hookId: "id" });
-      const forgedProof = yield* relayProof({
-        deliveryId: "relay-1",
-        receivedAt,
-        hookId: "id",
-        privateKey: forged.privateKey,
-      });
-      yield* send("/api/hooks/id/tok", { ...relayHeaders, "x-t3-relay-delivery": proof });
-      yield* send("/api/hooks/id/tok", relayHeaders);
-      yield* send("/api/hooks/id/tok", { ...relayHeaders, "x-t3-relay-delivery": forgedProof });
-      yield* send("/api/hooks/id/tok", {
-        ...relayHeaders,
-        "x-t3-relay-delivery-id": "relay-2",
-        "x-t3-relay-delivery": proof,
-      });
-      yield* send("/api/hooks/other/tok", { ...relayHeaders, "x-t3-relay-delivery": proof });
-      yield* Effect.promise(() => dispose());
-      expect(received.map((request) => request.relayDeliveryId)).toEqual([
-        "relay-1",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      expect(received[0]?.receivedAt).toBe(receivedAt);
-      expect(received[0]?.relayIssuer).toBe(relayIssuer);
-      expect(received.map((request) => request.relaySource)).toEqual([
-        "hosted",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      expect(received.slice(1).every((request) => request.receivedAt === undefined)).toBe(true);
-    }),
-  );
-
-  it.live("trusts no relay headers on an environment not linked to T3 Connect", () =>
-    Effect.gen(function* () {
-      const received: Array<WebhookTriggerRequest> = [];
-      const { handler, dispose } = handlerFor((request) => {
-        received.push(request);
-        return Effect.succeed({ _tag: "not_found" });
-      }, new Map());
-      const receivedAt = "2026-10-04T10:00:00.000Z";
-      const proof = yield* relayProof({ deliveryId: "relay-1", receivedAt, hookId: "id" });
-      yield* Effect.promise(() =>
-        handler(
-          post("/api/hooks/id/tok", "{}", {
-            "x-t3-relay-delivery-id": "relay-1",
-            "x-t3-relay-received-at": receivedAt,
-            "x-t3-relay-delivery": proof,
-          }),
-        ),
+  it("never takes relay metadata from a direct request's headers", async () => {
+    const received: Array<WebhookTriggerRequest> = [];
+    const { handler, dispose } = handlerFor((request) => {
+      received.push(request);
+      return Effect.succeed({ _tag: "not_found" });
+    });
+    try {
+      await handler(
+        post("/api/hooks/id/tok", "{}", {
+          "x-xcode-relay-delivery-id": "relay-1",
+          "x-xcode-relay-received-at": "2026-10-04T10:00:00.000Z",
+          "x-xcode-relay-delivery": "forged",
+        }),
       );
-      yield* Effect.promise(() => dispose());
+      expect(received[0]).toMatchObject({ hookId: "id", token: "tok" });
       expect(received[0]?.relayDeliveryId).toBeUndefined();
-    }),
-  );
+      expect(received[0]?.relaySource).toBeUndefined();
+      expect(received[0]?.receivedAt).toBeUndefined();
+    } finally {
+      await dispose();
+    }
+  });
 
   it("keeps a browser's session cookie out of the request a task reads", async () => {
     const received: Array<WebhookTriggerRequest> = [];
@@ -517,7 +394,7 @@ describe("webhook route", () => {
     try {
       const response = await handler(
         new Request("http://env.local/api/hooks/id/tok", {
-          headers: { Cookie: "t3_session=session-secret", "x-github-event": "push" },
+          headers: { Cookie: "xcode_session=session-secret", "x-github-event": "push" },
         }),
       );
       expect(response.status).toBe(202);
@@ -548,7 +425,7 @@ describe("webhook route", () => {
       try {
         const response = await handler(post("/api/hooks/id/tok", "{}"));
         expect(response.status).toBe(status);
-        expect(response.headers.get("x-t3-hook-outcome")).toBe(outcome);
+        expect(response.headers.get("x-xcode-hook-outcome")).toBe(outcome);
         if (status === 429) expect(await response.json()).toEqual({ error: outcome });
       } finally {
         await dispose();
@@ -607,7 +484,7 @@ describe("webhook route", () => {
       );
       expect(response.status).toBe(405);
       expect(response.headers.get("allow")).toBe("GET, POST, PUT, PATCH");
-      expect(response.headers.get("x-t3-hook-outcome")).toBe("method_not_allowed");
+      expect(response.headers.get("x-xcode-hook-outcome")).toBe("method_not_allowed");
       expect(calls).toBe(0);
       const get = await handler(new Request("http://env.local/api/hooks/id/tok"));
       expect(get.status).toBe(202);

@@ -3,7 +3,7 @@ import type {
   ProjectTeamIntegrationSource,
   ProjectWorkPublicationOutcome,
   ProjectWorkPublicationRequest,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type {
@@ -54,4 +54,4 @@ export class ProjectWorkPublicationHost extends Context.Service<
       operation: DeliveryOperation,
     ) => Effect.Effect<MergeConfirmation | undefined, PublicationError>;
   }
->()("t3/projectWork/ProjectWorkPublicationHost") {}
+>()("xcode/projectWork/ProjectWorkPublicationHost") {}

@@ -4,16 +4,16 @@ import {
   ProjectWorkCriterionRevokeWaiverCommand,
   ProjectWorkIssueRefineCommand,
   ProjectWorkDecisionProposeCommand,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { Tool } from "effect/ai";
 import { ProjectWorkToolkit } from "../mcp/toolkits/projectWork/tools.ts";
 
 const decodeRead = Schema.decodeUnknownSync(
-  ProjectWorkToolkit.tools.t3_project_work_read.parametersSchema,
+  ProjectWorkToolkit.tools.xcode_project_work_read.parametersSchema,
 );
 const decodeWrite = Schema.decodeUnknownSync(
-  ProjectWorkToolkit.tools.t3_project_work_write.parametersSchema,
+  ProjectWorkToolkit.tools.xcode_project_work_write.parametersSchema,
 );
 const decodeRevoke = Schema.decodeSync(ProjectWorkCriterionRevokeWaiverCommand);
 const decodeRefinement = Schema.decodeSync(ProjectWorkIssueRefineCommand);

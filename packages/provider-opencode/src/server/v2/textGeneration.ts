@@ -2,18 +2,18 @@
 import * as NodeURL from "node:url";
 
 import { AbsolutePath, Location, Model, Provider, Session } from "@opencode/client/effect";
-import { TextGenerationError } from "@t3tools/contracts";
+import { TextGenerationError } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { isProviderNativeImageAttachment } from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { isProviderNativeImageAttachment } from "@xcode/provider-core/server/attachmentPrompt";
+import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
-import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
+import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
 
 const isTextGenerationError = Schema.is(TextGenerationError);
 
@@ -136,7 +136,7 @@ const runOnServer = Effect.fn("Opencode2TextGeneration.runOnServer")(function* (
         .pipe(Effect.timeout("5 seconds"), Effect.ignore({ log: true })),
     );
     const images: Array<{ uri: string; name: string }> = [];
-    // As in the adapter: an external server may not share T3's attachment directory, and
+    // As in the adapter: an external server may not share X Code's attachment directory, and
     // OpenCode rejects the whole prompt if an attached file is missing.
     for (const attachment of connection.external ? [] : (input.attachments ?? [])) {
       if (!isProviderNativeImageAttachment(attachment)) continue;

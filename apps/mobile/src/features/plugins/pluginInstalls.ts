@@ -1,12 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ClientPluginRecord } from "@t3tools/client-runtime/plugins/client-packages";
+import type { ClientPluginRecord } from "@xcode/client-runtime/plugins/client-packages";
 import {
   CLIENT_PLUGIN_SCOPE_LABEL,
   parsePluginPanelKey,
   type PluginInstallEntry,
   type PluginPanelKey,
-} from "@t3tools/client-runtime/plugins/commands";
-import type { EnvironmentId, PluginInstallRecord } from "@t3tools/contracts";
+} from "@xcode/client-runtime/plugins/commands";
+import type { EnvironmentId, PluginInstallRecord } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 

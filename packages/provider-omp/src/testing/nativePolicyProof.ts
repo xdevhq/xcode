@@ -13,9 +13,9 @@ import * as NodeURL from "node:url";
 if (!process.argv.includes("--isolated")) throw new Error("--isolated is required");
 const python = process.argv[process.argv.indexOf("--python") + 1];
 if (!python || python.startsWith("--")) throw new Error("--python is required");
-const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-omp-native-"));
+const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-omp-native-"));
 try {
-  for (const name of ["home", "cwd", "tmp", "agent", "t3"])
+  for (const name of ["home", "cwd", "tmp", "agent", "xcode"])
     NodeFS.mkdirSync(NodePath.join(root, name));
   const pythonPath = python.includes("/")
     ? NodeFS.realpathSync(python)
@@ -37,7 +37,7 @@ try {
     HOME: NodePath.join(root, "home"),
     TMPDIR: NodePath.join(root, "tmp"),
     XDG_CONFIG_HOME: NodePath.join(root, "home", ".config"),
-    T3CODE_HOME: NodePath.join(root, "t3"),
+    XCODEAPP_HOME: NodePath.join(root, "xcode"),
     PI_CODING_AGENT_DIR: NodePath.join(root, "agent"),
     LANG: "C.UTF-8",
     TERM: "dumb",

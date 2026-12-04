@@ -22,7 +22,7 @@ import {
   type ProjectWorkEvidence,
   type ProjectWorkRelationship,
   type ProjectWorkBlocker,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -160,20 +160,20 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   const state = emptyProjectWorkProjectionState(projectId);
   const teamRows = yield* sql<{
     payload: string;
-  }>`SELECT payload_json AS payload FROM t3_workflow_v2_team_records WHERE project_id = ${projectId} ORDER BY record_id`;
+  }>`SELECT payload_json AS payload FROM xcode_workflow_v2_team_records WHERE project_id = ${projectId} ORDER BY record_id`;
   (state.foundationRecords ??= []).push(...teamRows.map((row) => decodeTeamRecord(row.payload)));
 
   const tasks = yield* sql<
     Record<string, unknown>
-  >`SELECT task_id AS taskId, project_id AS projectId, title, summary, state, specification_json AS specificationJson, assignee_json AS assigneeJson, watchers_json AS watchersJson, approval_json AS approvalJson, revision, spec_revision AS specRevision, active_attempt_id AS activeAttemptId, failure_kind AS failureKind, blocker_id AS blockerId, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt, canceled_at AS canceledAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_tasks WHERE project_id = ${projectId}`;
+  >`SELECT task_id AS taskId, project_id AS projectId, title, summary, state, specification_json AS specificationJson, assignee_json AS assigneeJson, watchers_json AS watchersJson, approval_json AS approvalJson, revision, spec_revision AS specRevision, active_attempt_id AS activeAttemptId, failure_kind AS failureKind, blocker_id AS blockerId, created_at AS createdAt, updated_at AS updatedAt, completed_at AS completedAt, canceled_at AS canceledAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_tasks WHERE project_id = ${projectId}`;
   state.tasks.push(...tasks.map(taskFrom));
   const attempts = yield* sql<
     Record<string, unknown>
-  >`SELECT attempt_id AS attemptId, task_id AS taskId, state, lease_token AS leaseToken, leased_until AS leasedUntil, started_at AS startedAt, ended_at AS endedAt, failure_kind AS failureKind, failure_reason AS failureReason, failure_evidence_ids_json AS failureEvidenceIdsJson, failure_resolved_at AS failureResolvedAt, failure_resolution_reason AS failureResolutionReason, failure_resolution_evidence_ids_json AS failureResolutionEvidenceIdsJson, failure_resolution_attribution_json AS failureResolutionAttributionJson, checkpoint_ids_json AS checkpointIdsJson, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_attempts WHERE project_id = ${projectId}`;
+  >`SELECT attempt_id AS attemptId, task_id AS taskId, state, lease_token AS leaseToken, leased_until AS leasedUntil, started_at AS startedAt, ended_at AS endedAt, failure_kind AS failureKind, failure_reason AS failureReason, failure_evidence_ids_json AS failureEvidenceIdsJson, failure_resolved_at AS failureResolvedAt, failure_resolution_reason AS failureResolutionReason, failure_resolution_evidence_ids_json AS failureResolutionEvidenceIdsJson, failure_resolution_attribution_json AS failureResolutionAttributionJson, checkpoint_ids_json AS checkpointIdsJson, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_attempts WHERE project_id = ${projectId}`;
   state.attempts.push(...attempts.map(attemptFrom));
   const criteria = yield* sql<
     Record<string, unknown>
-  >`SELECT criterion_id AS criterionId, task_id AS taskId, description, required, status, satisfied_by_evidence_ids_json AS satisfiedJson, waiver_json AS waiverJson, revision, updated_at AS updatedAt FROM t3_workflow_v2_work_criteria WHERE project_id = ${projectId}`;
+  >`SELECT criterion_id AS criterionId, task_id AS taskId, description, required, status, satisfied_by_evidence_ids_json AS satisfiedJson, waiver_json AS waiverJson, revision, updated_at AS updatedAt FROM xcode_workflow_v2_work_criteria WHERE project_id = ${projectId}`;
   state.criteria.push(
     ...criteria.map(
       (row) =>
@@ -192,7 +192,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const evidence = yield* sql<
     Record<string, unknown>
-  >`SELECT *, evidence_id AS evidenceId, task_id AS taskId, criterion_id AS criterionId, kind, summary, detail, uri, recorded_at AS recordedAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_evidence WHERE project_id = ${projectId}`;
+  >`SELECT *, evidence_id AS evidenceId, task_id AS taskId, criterion_id AS criterionId, kind, summary, detail, uri, recorded_at AS recordedAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_evidence WHERE project_id = ${projectId}`;
   state.evidence.push(
     ...evidence.map(
       (row) =>
@@ -217,7 +217,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const relationships = yield* sql<
     Record<string, unknown>
-  >`SELECT relationship_id AS relationshipId, from_task_id AS fromTaskId, to_task_id AS toTaskId, kind, revision, created_at AS createdAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_relationships WHERE project_id = ${projectId}`;
+  >`SELECT relationship_id AS relationshipId, from_task_id AS fromTaskId, to_task_id AS toTaskId, kind, revision, created_at AS createdAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_relationships WHERE project_id = ${projectId}`;
   state.relationships.push(
     ...relationships.map(
       (row) =>
@@ -237,7 +237,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const blockers = yield* sql<
     Record<string, unknown>
-  >`SELECT blocker_id AS blockerId, task_id AS taskId, reason, resolver, reference_ids_json AS referenceIdsJson, attention, resolved_at AS resolvedAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_blockers WHERE project_id = ${projectId}`;
+  >`SELECT blocker_id AS blockerId, task_id AS taskId, reason, resolver, reference_ids_json AS referenceIdsJson, attention, resolved_at AS resolvedAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_blockers WHERE project_id = ${projectId}`;
   state.blockers.push(
     ...blockers.map(
       (row) =>
@@ -258,7 +258,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const attention = yield* sql<
     Record<string, unknown>
-  >`SELECT task_id AS taskId, reason, detail, seen_at AS seenAt, resolved_at AS resolvedAt, revision FROM t3_workflow_v2_work_attention WHERE project_id = ${projectId}`;
+  >`SELECT task_id AS taskId, reason, detail, seen_at AS seenAt, resolved_at AS resolvedAt, revision FROM xcode_workflow_v2_work_attention WHERE project_id = ${projectId}`;
   state.attention.push(
     ...attention.map((row) => ({
       taskId: ProjectWorkTaskId.make(String(row.taskId)),
@@ -271,7 +271,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const checkpoints = yield* sql<
     Record<string, unknown>
-  >`SELECT checkpoint_id AS checkpointId, task_id AS taskId, attempt_id AS attemptId, ref, captured_at AS capturedAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_checkpoints WHERE project_id = ${projectId}`;
+  >`SELECT checkpoint_id AS checkpointId, task_id AS taskId, attempt_id AS attemptId, ref, captured_at AS capturedAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_checkpoints WHERE project_id = ${projectId}`;
   state.checkpoints.push(
     ...checkpoints.map(
       (row) =>
@@ -291,7 +291,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const activities = yield* sql<
     Record<string, unknown>
-  >`SELECT activity_id AS activityId, task_id AS taskId, attempt_id AS attemptId, kind, summary, detail, occurred_at AS occurredAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_activity WHERE project_id = ${projectId}`;
+  >`SELECT activity_id AS activityId, task_id AS taskId, attempt_id AS attemptId, kind, summary, detail, occurred_at AS occurredAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_activity WHERE project_id = ${projectId}`;
   state.activities.push(
     ...activities.map(
       (row) =>
@@ -315,7 +315,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const knowledge = yield* sql<
     Record<string, unknown>
-  >`SELECT knowledge_id AS knowledgeId, title, body, source_kind AS sourceKind, source_id AS sourceId, revision, supersedes_knowledge_id AS supersedesKnowledgeId, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_knowledge WHERE project_id = ${projectId}`;
+  >`SELECT knowledge_id AS knowledgeId, title, body, source_kind AS sourceKind, source_id AS sourceId, revision, supersedes_knowledge_id AS supersedesKnowledgeId, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_knowledge WHERE project_id = ${projectId}`;
   state.knowledge.push(
     ...knowledge.map(
       (row) =>
@@ -344,7 +344,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const decisions = yield* sql<
     Record<string, unknown>
-  >`SELECT decision_id AS decisionId, title, body, state, supersedes_decision_id AS supersedesDecisionId, rejection_reason AS rejectionReason, rejected_at AS rejectedAt, state_transition_attribution_json AS stateTransitionAttributionJson, revision, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM t3_workflow_v2_work_decisions WHERE project_id = ${projectId}`;
+  >`SELECT decision_id AS decisionId, title, body, state, supersedes_decision_id AS supersedesDecisionId, rejection_reason AS rejectionReason, rejected_at AS rejectedAt, state_transition_attribution_json AS stateTransitionAttributionJson, revision, created_at AS createdAt, updated_at AS updatedAt, attribution_json AS attributionJson FROM xcode_workflow_v2_work_decisions WHERE project_id = ${projectId}`;
   state.decisions.push(
     ...decisions.map(
       (row) =>
@@ -377,7 +377,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const comments = yield* sql<
     Record<string, unknown>
-  >`SELECT comment_id AS commentId, task_id AS taskId, body, created_at AS createdAt, revision, attribution_json AS attributionJson FROM t3_workflow_v2_work_comments WHERE project_id = ${projectId}`;
+  >`SELECT comment_id AS commentId, task_id AS taskId, body, created_at AS createdAt, revision, attribution_json AS attributionJson FROM xcode_workflow_v2_work_comments WHERE project_id = ${projectId}`;
   state.comments.push(
     ...comments.map(
       (row) =>
@@ -396,7 +396,7 @@ const readProjectWorkState = Effect.fn("ProjectWorkProjection.readProjectWorkSta
   );
   const eventRows = yield* sql<
     Record<string, unknown>
-  >`SELECT payload_json AS payloadJson FROM t3_workflow_v2_work_events WHERE project_id = ${projectId} ORDER BY sequence ASC`;
+  >`SELECT payload_json AS payloadJson FROM xcode_workflow_v2_work_events WHERE project_id = ${projectId} ORDER BY sequence ASC`;
   state.history = eventRows.map((row) => {
     const event = JSON.parse(String(row.payloadJson)) as {
       readonly eventId: string;
@@ -513,12 +513,12 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
       (record) => record.recordId,
     );
     if (previous === undefined)
-      yield* sql`DELETE FROM t3_workflow_v2_team_records WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_team_records WHERE project_id = ${projectId}`;
     for (const record of teamRecords) {
-      yield* sql`INSERT INTO t3_workflow_v2_team_records (record_id, project_id, kind, task_id, revision, payload_json) VALUES (${record.recordId}, ${projectId}, ${record.kind}, ${"taskId" in record ? (record.taskId ?? null) : null}, ${record.revision}, ${json(record)}) ON CONFLICT(record_id) DO UPDATE SET kind = excluded.kind, task_id = excluded.task_id, revision = excluded.revision, payload_json = excluded.payload_json`;
+      yield* sql`INSERT INTO xcode_workflow_v2_team_records (record_id, project_id, kind, task_id, revision, payload_json) VALUES (${record.recordId}, ${projectId}, ${record.kind}, ${"taskId" in record ? (record.taskId ?? null) : null}, ${record.revision}, ${json(record)}) ON CONFLICT(record_id) DO UPDATE SET kind = excluded.kind, task_id = excluded.task_id, revision = excluded.revision, payload_json = excluded.payload_json`;
     }
     if (previous !== undefined) {
-      yield* sql`DELETE FROM t3_workflow_v2_work_changed_fts`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_changed_fts`;
       const synchronize = <A>(input: {
         readonly table: string;
         readonly column: string;
@@ -539,14 +539,14 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
                 [projectId, id],
               );
               if (input.kind !== undefined) {
-                yield* sql`INSERT OR IGNORE INTO t3_workflow_v2_work_changed_fts (record_kind, record_id) VALUES (${input.kind}, ${id})`;
+                yield* sql`INSERT OR IGNORE INTO xcode_workflow_v2_work_changed_fts (record_kind, record_id) VALUES (${input.kind}, ${id})`;
               }
             });
           },
           { discard: true },
         );
       yield* synchronize({
-        table: "t3_workflow_v2_work_tasks",
+        table: "xcode_workflow_v2_work_tasks",
         column: "task_id",
         kind: "task",
         next: state.tasks,
@@ -555,7 +555,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.taskId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_attempts",
+        table: "xcode_workflow_v2_work_attempts",
         column: "attempt_id",
         next: state.attempts,
         allNext: nextState.attempts,
@@ -563,7 +563,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.attemptId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_criteria",
+        table: "xcode_workflow_v2_work_criteria",
         column: "criterion_id",
         kind: "criterion",
         next: state.criteria,
@@ -572,7 +572,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.criterionId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_evidence",
+        table: "xcode_workflow_v2_work_evidence",
         column: "evidence_id",
         kind: "evidence",
         next: state.evidence,
@@ -581,7 +581,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.evidenceId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_relationships",
+        table: "xcode_workflow_v2_work_relationships",
         column: "relationship_id",
         next: state.relationships,
         allNext: nextState.relationships,
@@ -589,7 +589,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.relationshipId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_blockers",
+        table: "xcode_workflow_v2_work_blockers",
         column: "blocker_id",
         kind: "blocker",
         next: state.blockers,
@@ -598,7 +598,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.blockerId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_checkpoints",
+        table: "xcode_workflow_v2_work_checkpoints",
         column: "checkpoint_id",
         next: state.checkpoints,
         allNext: nextState.checkpoints,
@@ -606,7 +606,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.checkpointId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_activity",
+        table: "xcode_workflow_v2_work_activity",
         column: "activity_id",
         kind: "activity",
         next: state.activities,
@@ -615,7 +615,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.activityId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_knowledge",
+        table: "xcode_workflow_v2_work_knowledge",
         column: "knowledge_id",
         kind: "knowledge",
         next: state.knowledge,
@@ -624,7 +624,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.knowledgeId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_decisions",
+        table: "xcode_workflow_v2_work_decisions",
         column: "decision_id",
         kind: "decision",
         next: state.decisions,
@@ -633,7 +633,7 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
         key: (value) => String(value.decisionId),
       });
       yield* synchronize({
-        table: "t3_workflow_v2_work_comments",
+        table: "xcode_workflow_v2_work_comments",
         column: "comment_id",
         kind: "comment",
         next: state.comments,
@@ -651,61 +651,61 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ),
         ],
         (value) =>
-          sql`DELETE FROM t3_workflow_v2_work_attention WHERE project_id = ${projectId} AND task_id = ${value.taskId} AND reason = ${value.reason}`,
+          sql`DELETE FROM xcode_workflow_v2_work_attention WHERE project_id = ${projectId} AND task_id = ${value.taskId} AND reason = ${value.reason}`,
         { discard: true },
       );
-      yield* sql`DELETE FROM t3_workflow_v2_work_search_fts WHERE project_id = ${projectId} AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = t3_workflow_v2_work_search_fts.record_kind AND changed.record_id = t3_workflow_v2_work_search_fts.record_id)`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_search_fts WHERE project_id = ${projectId} AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = xcode_workflow_v2_work_search_fts.record_kind AND changed.record_id = xcode_workflow_v2_work_search_fts.record_id)`;
     } else {
-      yield* sql`DELETE FROM t3_workflow_v2_work_tasks WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_attempts WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_criteria WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_evidence WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_relationships WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_blockers WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_knowledge WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_decisions WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_comments WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_attention WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_activity WHERE project_id = ${projectId}`;
-      yield* sql`DELETE FROM t3_workflow_v2_work_checkpoints WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_tasks WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_attempts WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_criteria WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_evidence WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_relationships WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_blockers WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_knowledge WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_decisions WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_comments WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_attention WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_activity WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_checkpoints WHERE project_id = ${projectId}`;
     }
     for (const task of state.tasks) {
-      yield* sql`INSERT INTO t3_workflow_v2_work_tasks (task_id, project_id, title, summary, state, specification_json, assignee_json, watchers_json, approval_json, revision, spec_revision, active_attempt_id, failure_kind, blocker_id, created_at, updated_at, completed_at, canceled_at, attribution_json) VALUES (${task.taskId}, ${projectId}, ${task.title}, ${task.summary ?? null}, ${task.state}, ${task.specification === undefined ? null : json(task.specification)}, ${task.assignee === undefined ? null : json(task.assignee)}, ${json(task.watchers ?? [])}, ${task.approval === undefined ? null : json(task.approval)}, ${task.revision}, ${task.specRevision}, ${task.activeAttemptId ?? null}, ${task.failureKind ?? null}, ${task.blockerId ?? null}, ${task.createdAt}, ${task.updatedAt}, ${task.completedAt ?? null}, ${task.canceledAt ?? null}, ${task.attribution === undefined ? null : json(task.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_tasks (task_id, project_id, title, summary, state, specification_json, assignee_json, watchers_json, approval_json, revision, spec_revision, active_attempt_id, failure_kind, blocker_id, created_at, updated_at, completed_at, canceled_at, attribution_json) VALUES (${task.taskId}, ${projectId}, ${task.title}, ${task.summary ?? null}, ${task.state}, ${task.specification === undefined ? null : json(task.specification)}, ${task.assignee === undefined ? null : json(task.assignee)}, ${json(task.watchers ?? [])}, ${task.approval === undefined ? null : json(task.approval)}, ${task.revision}, ${task.specRevision}, ${task.activeAttemptId ?? null}, ${task.failureKind ?? null}, ${task.blockerId ?? null}, ${task.createdAt}, ${task.updatedAt}, ${task.completedAt ?? null}, ${task.canceledAt ?? null}, ${task.attribution === undefined ? null : json(task.attribution)})`;
     }
     for (const attempt of state.attempts)
-      yield* sql`INSERT INTO t3_workflow_v2_work_attempts (attempt_id, project_id, task_id, state, lease_token, leased_until, started_at, ended_at, failure_kind, failure_reason, failure_evidence_ids_json, failure_resolved_at, failure_resolution_reason, failure_resolution_evidence_ids_json, failure_resolution_attribution_json, checkpoint_ids_json, revision, updated_at, attribution_json) VALUES (${attempt.attemptId}, ${projectId}, ${attempt.taskId}, ${attempt.state}, ${attempt.leaseToken ?? null}, ${attempt.leasedUntil ?? null}, ${attempt.startedAt ?? null}, ${attempt.endedAt ?? null}, ${attempt.failureKind ?? null}, ${attempt.failureReason ?? null}, ${json(attempt.failureEvidenceIds ?? [])}, ${attempt.failureResolvedAt ?? null}, ${attempt.failureResolutionReason ?? null}, ${json(attempt.failureResolutionEvidenceIds ?? [])}, ${attempt.failureResolutionAttribution === undefined ? null : json(attempt.failureResolutionAttribution)}, ${json(attempt.checkpointIds)}, ${attempt.revision}, ${attempt.endedAt ?? attempt.startedAt ?? ""}, ${attempt.attribution === undefined ? null : json(attempt.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_attempts (attempt_id, project_id, task_id, state, lease_token, leased_until, started_at, ended_at, failure_kind, failure_reason, failure_evidence_ids_json, failure_resolved_at, failure_resolution_reason, failure_resolution_evidence_ids_json, failure_resolution_attribution_json, checkpoint_ids_json, revision, updated_at, attribution_json) VALUES (${attempt.attemptId}, ${projectId}, ${attempt.taskId}, ${attempt.state}, ${attempt.leaseToken ?? null}, ${attempt.leasedUntil ?? null}, ${attempt.startedAt ?? null}, ${attempt.endedAt ?? null}, ${attempt.failureKind ?? null}, ${attempt.failureReason ?? null}, ${json(attempt.failureEvidenceIds ?? [])}, ${attempt.failureResolvedAt ?? null}, ${attempt.failureResolutionReason ?? null}, ${json(attempt.failureResolutionEvidenceIds ?? [])}, ${attempt.failureResolutionAttribution === undefined ? null : json(attempt.failureResolutionAttribution)}, ${json(attempt.checkpointIds)}, ${attempt.revision}, ${attempt.endedAt ?? attempt.startedAt ?? ""}, ${attempt.attribution === undefined ? null : json(attempt.attribution)})`;
     for (const criterion of state.criteria) {
-      yield* sql`INSERT INTO t3_workflow_v2_work_criteria (criterion_id, project_id, task_id, description, required, status, satisfied_by_evidence_ids_json, waiver_json, revision, updated_at) VALUES (${criterion.criterionId}, ${projectId}, ${criterion.taskId}, ${criterion.description}, ${criterion.required ? 1 : 0}, ${criterion.status}, ${json(criterion.satisfiedByEvidenceIds)}, ${criterion.waiver === undefined ? null : json(criterion.waiver)}, ${criterion.revision}, ${criterion.updatedAt})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_criteria (criterion_id, project_id, task_id, description, required, status, satisfied_by_evidence_ids_json, waiver_json, revision, updated_at) VALUES (${criterion.criterionId}, ${projectId}, ${criterion.taskId}, ${criterion.description}, ${criterion.required ? 1 : 0}, ${criterion.status}, ${json(criterion.satisfiedByEvidenceIds)}, ${criterion.waiver === undefined ? null : json(criterion.waiver)}, ${criterion.revision}, ${criterion.updatedAt})`;
     }
     for (const evidence of state.evidence) {
       if (evidence.scopeHash !== undefined || evidence.outputArtifactIds !== undefined)
-        yield* sql`INSERT INTO t3_workflow_v2_work_evidence (evidence_id, project_id, task_id, criterion_id, kind, summary, detail, uri, recorded_at, revision, attribution_json, scope_hash, output_artifact_ids_json) VALUES (${evidence.evidenceId}, ${projectId}, ${evidence.taskId ?? null}, ${evidence.criterionId ?? null}, ${evidence.kind}, ${evidence.summary}, ${evidence.detail ?? null}, ${evidence.uri ?? null}, ${evidence.recordedAt}, ${evidence.revision}, ${evidence.attribution === undefined ? null : json(evidence.attribution)}, ${evidence.scopeHash ?? null}, ${evidence.outputArtifactIds === undefined ? null : json(evidence.outputArtifactIds)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_work_evidence (evidence_id, project_id, task_id, criterion_id, kind, summary, detail, uri, recorded_at, revision, attribution_json, scope_hash, output_artifact_ids_json) VALUES (${evidence.evidenceId}, ${projectId}, ${evidence.taskId ?? null}, ${evidence.criterionId ?? null}, ${evidence.kind}, ${evidence.summary}, ${evidence.detail ?? null}, ${evidence.uri ?? null}, ${evidence.recordedAt}, ${evidence.revision}, ${evidence.attribution === undefined ? null : json(evidence.attribution)}, ${evidence.scopeHash ?? null}, ${evidence.outputArtifactIds === undefined ? null : json(evidence.outputArtifactIds)})`;
       else
-        yield* sql`INSERT INTO t3_workflow_v2_work_evidence (evidence_id, project_id, task_id, criterion_id, kind, summary, detail, uri, recorded_at, revision, attribution_json) VALUES (${evidence.evidenceId}, ${projectId}, ${evidence.taskId ?? null}, ${evidence.criterionId ?? null}, ${evidence.kind}, ${evidence.summary}, ${evidence.detail ?? null}, ${evidence.uri ?? null}, ${evidence.recordedAt}, ${evidence.revision}, ${evidence.attribution === undefined ? null : json(evidence.attribution)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_work_evidence (evidence_id, project_id, task_id, criterion_id, kind, summary, detail, uri, recorded_at, revision, attribution_json) VALUES (${evidence.evidenceId}, ${projectId}, ${evidence.taskId ?? null}, ${evidence.criterionId ?? null}, ${evidence.kind}, ${evidence.summary}, ${evidence.detail ?? null}, ${evidence.uri ?? null}, ${evidence.recordedAt}, ${evidence.revision}, ${evidence.attribution === undefined ? null : json(evidence.attribution)})`;
     }
     for (const relationship of state.relationships)
-      yield* sql`INSERT INTO t3_workflow_v2_work_relationships (relationship_id, project_id, from_task_id, to_task_id, kind, revision, created_at, attribution_json) VALUES (${relationship.relationshipId}, ${projectId}, ${relationship.fromTaskId}, ${relationship.toTaskId}, ${relationship.kind}, ${relationship.revision}, ${relationship.createdAt}, ${relationship.attribution === undefined ? null : json(relationship.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_relationships (relationship_id, project_id, from_task_id, to_task_id, kind, revision, created_at, attribution_json) VALUES (${relationship.relationshipId}, ${projectId}, ${relationship.fromTaskId}, ${relationship.toTaskId}, ${relationship.kind}, ${relationship.revision}, ${relationship.createdAt}, ${relationship.attribution === undefined ? null : json(relationship.attribution)})`;
     for (const blocker of state.blockers)
-      yield* sql`INSERT INTO t3_workflow_v2_work_blockers (blocker_id, project_id, task_id, reason, resolver, reference_ids_json, attention, resolved_at, revision, attribution_json) VALUES (${blocker.blockerId}, ${projectId}, ${blocker.taskId}, ${blocker.reason}, ${blocker.resolver}, ${json(blocker.referenceIds)}, ${blocker.attention ? 1 : 0}, ${blocker.resolvedAt ?? null}, ${blocker.revision}, ${blocker.attribution === undefined ? null : json(blocker.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_blockers (blocker_id, project_id, task_id, reason, resolver, reference_ids_json, attention, resolved_at, revision, attribution_json) VALUES (${blocker.blockerId}, ${projectId}, ${blocker.taskId}, ${blocker.reason}, ${blocker.resolver}, ${json(blocker.referenceIds)}, ${blocker.attention ? 1 : 0}, ${blocker.resolvedAt ?? null}, ${blocker.revision}, ${blocker.attribution === undefined ? null : json(blocker.attribution)})`;
     for (const checkpoint of state.checkpoints)
-      yield* sql`INSERT INTO t3_workflow_v2_work_checkpoints (checkpoint_id, project_id, task_id, attempt_id, ref, captured_at, revision, attribution_json) VALUES (${checkpoint.checkpointId}, ${projectId}, ${checkpoint.taskId}, ${checkpoint.attemptId}, ${checkpoint.ref ?? null}, ${checkpoint.capturedAt}, ${checkpoint.revision}, ${checkpoint.attribution === undefined ? null : json(checkpoint.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_checkpoints (checkpoint_id, project_id, task_id, attempt_id, ref, captured_at, revision, attribution_json) VALUES (${checkpoint.checkpointId}, ${projectId}, ${checkpoint.taskId}, ${checkpoint.attemptId}, ${checkpoint.ref ?? null}, ${checkpoint.capturedAt}, ${checkpoint.revision}, ${checkpoint.attribution === undefined ? null : json(checkpoint.attribution)})`;
     for (const activity of state.activities)
-      yield* sql`INSERT INTO t3_workflow_v2_work_activity (activity_id, project_id, task_id, attempt_id, kind, summary, detail, occurred_at, revision, attribution_json) VALUES (${activity.activityId}, ${projectId}, ${activity.taskId ?? null}, ${activity.attemptId ?? null}, ${activity.kind}, ${activity.summary}, ${activity.detail ?? null}, ${activity.occurredAt}, ${activity.revision}, ${activity.attribution === undefined ? null : json(activity.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_activity (activity_id, project_id, task_id, attempt_id, kind, summary, detail, occurred_at, revision, attribution_json) VALUES (${activity.activityId}, ${projectId}, ${activity.taskId ?? null}, ${activity.attemptId ?? null}, ${activity.kind}, ${activity.summary}, ${activity.detail ?? null}, ${activity.occurredAt}, ${activity.revision}, ${activity.attribution === undefined ? null : json(activity.attribution)})`;
     for (const knowledge of state.knowledge)
-      yield* sql`INSERT INTO t3_workflow_v2_work_knowledge (knowledge_id, project_id, title, body, source_kind, source_id, revision, supersedes_knowledge_id, created_at, updated_at, attribution_json) VALUES (${knowledge.knowledgeId}, ${projectId}, ${knowledge.title}, ${knowledge.body}, ${knowledge.sourceKind}, ${knowledge.sourceId}, ${knowledge.revision}, ${knowledge.supersedesKnowledgeId ?? null}, ${knowledge.createdAt}, ${knowledge.updatedAt}, ${knowledge.attribution === undefined ? null : json(knowledge.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_knowledge (knowledge_id, project_id, title, body, source_kind, source_id, revision, supersedes_knowledge_id, created_at, updated_at, attribution_json) VALUES (${knowledge.knowledgeId}, ${projectId}, ${knowledge.title}, ${knowledge.body}, ${knowledge.sourceKind}, ${knowledge.sourceId}, ${knowledge.revision}, ${knowledge.supersedesKnowledgeId ?? null}, ${knowledge.createdAt}, ${knowledge.updatedAt}, ${knowledge.attribution === undefined ? null : json(knowledge.attribution)})`;
     for (const decision of state.decisions)
-      yield* sql`INSERT INTO t3_workflow_v2_work_decisions (decision_id, project_id, title, body, state, supersedes_decision_id, rejection_reason, rejected_at, state_transition_attribution_json, revision, created_at, updated_at, attribution_json) VALUES (${decision.decisionId}, ${projectId}, ${decision.title}, ${decision.body}, ${decision.state}, ${decision.supersedesDecisionId ?? null}, ${decision.rejectionReason ?? null}, ${decision.rejectedAt ?? null}, ${decision.stateTransitionAttribution === undefined ? null : json(decision.stateTransitionAttribution)}, ${decision.revision}, ${decision.createdAt}, ${decision.updatedAt}, ${decision.attribution === undefined ? null : json(decision.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_decisions (decision_id, project_id, title, body, state, supersedes_decision_id, rejection_reason, rejected_at, state_transition_attribution_json, revision, created_at, updated_at, attribution_json) VALUES (${decision.decisionId}, ${projectId}, ${decision.title}, ${decision.body}, ${decision.state}, ${decision.supersedesDecisionId ?? null}, ${decision.rejectionReason ?? null}, ${decision.rejectedAt ?? null}, ${decision.stateTransitionAttribution === undefined ? null : json(decision.stateTransitionAttribution)}, ${decision.revision}, ${decision.createdAt}, ${decision.updatedAt}, ${decision.attribution === undefined ? null : json(decision.attribution)})`;
     for (const comment of state.comments)
-      yield* sql`INSERT INTO t3_workflow_v2_work_comments (comment_id, project_id, task_id, body, created_at, revision, attribution_json) VALUES (${comment.commentId}, ${projectId}, ${comment.taskId ?? null}, ${comment.body}, ${comment.createdAt}, ${comment.revision}, ${comment.attribution === undefined ? null : json(comment.attribution)})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_comments (comment_id, project_id, task_id, body, created_at, revision, attribution_json) VALUES (${comment.commentId}, ${projectId}, ${comment.taskId ?? null}, ${comment.body}, ${comment.createdAt}, ${comment.revision}, ${comment.attribution === undefined ? null : json(comment.attribution)})`;
     for (const attention of state.attention)
-      yield* sql`INSERT INTO t3_workflow_v2_work_attention (project_id, task_id, reason, detail, seen_at, resolved_at, revision) VALUES (${projectId}, ${attention.taskId}, ${attention.reason}, ${attention.detail ?? null}, ${attention.seenAt ?? null}, ${attention.resolvedAt ?? null}, ${attention.revision})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_work_attention (project_id, task_id, reason, detail, seen_at, resolved_at, revision) VALUES (${projectId}, ${attention.taskId}, ${attention.reason}, ${attention.detail ?? null}, ${attention.seenAt ?? null}, ${attention.resolvedAt ?? null}, ${attention.revision})`;
 
     // Replace FTS with the project projection so command and rebuild snapshots agree.
     // Keep provenance as JSON for source and revision metadata alongside snippets.
     if (previous === undefined)
-      yield* sql`DELETE FROM t3_workflow_v2_work_search_fts WHERE project_id = ${projectId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_work_search_fts WHERE project_id = ${projectId}`;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'task', task_id, title,
         COALESCE(summary, '') || CASE WHEN specification_json IS NULL THEN '' ELSE ' ' || specification_json END,
@@ -714,19 +714,19 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.state', state)
         END,
         revision
-      FROM t3_workflow_v2_work_tasks WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'task' AND changed.record_id = task_id)`}
+      FROM xcode_workflow_v2_work_tasks WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'task' AND changed.record_id = task_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'criterion', criterion_id, 'Criterion ' || criterion_id, description,
         json_object('taskId', task_id), revision
-      FROM t3_workflow_v2_work_criteria WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'criterion' AND changed.record_id = criterion_id)`}
+      FROM xcode_workflow_v2_work_criteria WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'criterion' AND changed.record_id = criterion_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'evidence', evidence_id, kind, summary || CASE WHEN detail IS NULL THEN '' ELSE ' ' || detail END,
         CASE WHEN attribution_json IS NULL
@@ -734,11 +734,11 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.criterionId', criterion_id)
         END,
         revision
-      FROM t3_workflow_v2_work_evidence WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'evidence' AND changed.record_id = evidence_id)`}
+      FROM xcode_workflow_v2_work_evidence WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'evidence' AND changed.record_id = evidence_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'blocker', blocker_id, resolver, reason,
         CASE WHEN attribution_json IS NULL
@@ -746,11 +746,11 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.taskId', task_id, '$.attention', attention)
         END,
         revision
-      FROM t3_workflow_v2_work_blockers WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'blocker' AND changed.record_id = blocker_id)`}
+      FROM xcode_workflow_v2_work_blockers WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'blocker' AND changed.record_id = blocker_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'knowledge', knowledge_id, title, body,
         CASE WHEN attribution_json IS NULL
@@ -758,11 +758,11 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.sourceKind', source_kind, '$.sourceId', source_id)
         END,
         revision
-      FROM t3_workflow_v2_work_knowledge WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'knowledge' AND changed.record_id = knowledge_id)`}
+      FROM xcode_workflow_v2_work_knowledge WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'knowledge' AND changed.record_id = knowledge_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'decision', decision_id, title, body,
         CASE WHEN attribution_json IS NULL
@@ -770,11 +770,11 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.state', state)
         END,
         revision
-      FROM t3_workflow_v2_work_decisions WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'decision' AND changed.record_id = decision_id)`}
+      FROM xcode_workflow_v2_work_decisions WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'decision' AND changed.record_id = decision_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'comment', comment_id, 'Comment', body,
         CASE WHEN attribution_json IS NULL
@@ -782,11 +782,11 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json(attribution_json), '$.taskId', task_id)
         END,
         revision
-      FROM t3_workflow_v2_work_comments WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'comment' AND changed.record_id = comment_id)`}
+      FROM xcode_workflow_v2_work_comments WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'comment' AND changed.record_id = comment_id)`}
     `;
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_search_fts
+      INSERT INTO xcode_workflow_v2_work_search_fts
         (project_id, record_kind, record_id, title, body, provenance_json, revision)
       SELECT project_id, 'activity', activity_id, kind, summary || CASE WHEN detail IS NULL THEN '' ELSE ' ' || detail END,
         CASE WHEN attribution_json IS NULL
@@ -794,16 +794,16 @@ export const persistProjectWorkState = Effect.fn("ProjectWorkProjection.persistP
           ELSE json_set(json_set(json(attribution_json), '$.taskId', task_id), '$.attemptId', attempt_id)
         END,
         revision
-      FROM t3_workflow_v2_work_activity WHERE project_id = ${projectId}
-        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM t3_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'activity' AND changed.record_id = activity_id)`}
+      FROM xcode_workflow_v2_work_activity WHERE project_id = ${projectId}
+        ${previous === undefined ? sql`` : sql`AND EXISTS (SELECT 1 FROM xcode_workflow_v2_work_changed_fts changed WHERE changed.record_kind = 'activity' AND changed.record_id = activity_id)`}
     `;
-    yield* sql`INSERT INTO t3_workflow_v2_work_projection_state (projector, last_applied_sequence, rebuild_generation, updated_at) VALUES (${"project-work:" + projectId}, ${options.lastAppliedSequence ?? state.revision}, 0, ${options.updatedAt ?? state.history?.at(-1)?.occurredAt ?? "1970-01-01T00:00:00.000Z"}) ON CONFLICT(projector) DO UPDATE SET last_applied_sequence = excluded.last_applied_sequence, updated_at = excluded.updated_at`;
+    yield* sql`INSERT INTO xcode_workflow_v2_work_projection_state (projector, last_applied_sequence, rebuild_generation, updated_at) VALUES (${"project-work:" + projectId}, ${options.lastAppliedSequence ?? state.revision}, 0, ${options.updatedAt ?? state.history?.at(-1)?.occurredAt ?? "1970-01-01T00:00:00.000Z"}) ON CONFLICT(projector) DO UPDATE SET last_applied_sequence = excluded.last_applied_sequence, updated_at = excluded.updated_at`;
     const stateJson = yield* encodeJson({
       ...nextState,
       checkpointVersion: PROJECT_WORK_CHECKPOINT_VERSION,
     }).pipe(Effect.orDie);
     yield* sql`
-      INSERT INTO t3_workflow_v2_work_reducer_checkpoints
+      INSERT INTO xcode_workflow_v2_work_reducer_checkpoints
         (project_id, last_sequence, state_json, updated_at)
       VALUES
         (${projectId}, ${options.lastAppliedSequence ?? state.revision}, ${stateJson},
@@ -869,7 +869,7 @@ export interface ProjectWorkProjectionShape {
 export class ProjectWorkProjection extends Context.Service<
   ProjectWorkProjection,
   ProjectWorkProjectionShape
->()("t3/projectWork/ProjectWorkProjection") {}
+>()("xcode/projectWork/ProjectWorkProjection") {}
 
 const makeProjectWorkProjection = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -889,7 +889,7 @@ const makeProjectWorkProjection = Effect.gen(function* () {
           const rows = yield* sql<Record<string, unknown>>`
               SELECT sequence, event_id AS eventId, project_id AS projectId,
                 event_type AS eventType, occurred_at AS occurredAt, payload_json AS payloadJson
-              FROM t3_workflow_v2_work_events
+              FROM xcode_workflow_v2_work_events
               WHERE project_id = ${projectId}
               ORDER BY sequence ASC
             `;
@@ -911,7 +911,7 @@ const makeProjectWorkProjection = Effect.gen(function* () {
           const updatedAt = events.at(-1)?.occurredAt ?? "1970-01-01T00:00:00.000Z";
           const cursorRows = yield* sql<Record<string, unknown>>`
               SELECT rebuild_generation AS rebuildGeneration
-              FROM t3_workflow_v2_work_projection_state
+              FROM xcode_workflow_v2_work_projection_state
               WHERE projector = ${"project-work:" + projectId}
             `;
           const rebuildGeneration =
@@ -921,7 +921,7 @@ const makeProjectWorkProjection = Effect.gen(function* () {
             updatedAt,
           });
           yield* sql`
-              INSERT INTO t3_workflow_v2_work_projection_state
+              INSERT INTO xcode_workflow_v2_work_projection_state
                 (projector, last_applied_sequence, rebuild_generation, updated_at)
               VALUES
                 (${"project-work:" + projectId}, ${lastAppliedSequence}, ${rebuildGeneration}, ${updatedAt})

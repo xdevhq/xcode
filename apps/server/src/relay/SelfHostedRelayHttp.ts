@@ -15,21 +15,21 @@ import {
   SelfHostedRelayRuntimeStatus,
   SelfHostedRelaySessionCredential,
   SelfHostedRelaySetDeviceEntitlementInput,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import {
   SelfHostedRelayDeviceList,
   SelfHostedRelayGrantList,
   SelfHostedRelayHookPolicyList,
   SelfHostedRelaySetForwardingInput,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
+} from "@xcode/contracts/selfHostedRelayAdmin";
 import {
   SELF_HOSTED_RELAY_HOOK_POLICY_PATH,
   SelfHostedRelayHookPolicyResult,
   SelfHostedRelayHookPolicyV1,
   SelfHostedRelayHookTarget,
-} from "@t3tools/contracts/selfHostedRelayHooks";
-import { RelayPush } from "@t3tools/relay-core/RelayPush";
-import { RelayRuntime } from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelayHooks";
+import { RelayPush } from "@xcode/relay-core/RelayPush";
+import { RelayRuntime } from "@xcode/relay-core/RelayRuntime";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -114,7 +114,7 @@ export const json =
 
 /** The `Host` a management listener answers to; null is the loopback listener. */
 export class ManagementAuthority extends Context.Reference<string | null>(
-  "t3/relay/SelfHostedRelayHttp/ManagementAuthority",
+  "xcode/relay/SelfHostedRelayHttp/ManagementAuthority",
   { defaultValue: () => null },
 ) {}
 

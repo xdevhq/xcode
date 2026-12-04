@@ -1,10 +1,10 @@
-import type { ManagedPolicyDocument } from "@t3tools/contracts";
+import type { ManagedPolicyDocument } from "@xcode/contracts";
 import {
   WINDOWS_POLICY_KEY,
   WINDOWS_POLICY_GROUPS,
   WINDOWS_POLICY_LISTS,
   WINDOWS_POLICY_VALUES,
-} from "@t3tools/shared/managedPolicyFile";
+} from "@xcode/shared/managedPolicyFile";
 
 import { knownDriverLabels } from "./managedProviders.ts";
 
@@ -102,12 +102,6 @@ const policies = (): ReadonlyArray<Policy> => [
     ],
   },
   {
-    id: "Connect",
-    title: "Allow T3 Connect (retired)",
-    help: "T3 Connect was removed, so this setting has no effect. Remote access follows Allowed clients.",
-    toggle: "Connect",
-  },
-  {
     id: "WebhookTasks",
     title: "Allow webhook tasks",
     help: "Disabled stops scheduled tasks from using webhook triggers. Existing webhook tasks are kept but do not run.",
@@ -128,7 +122,7 @@ const policies = (): ReadonlyArray<Policy> => [
   {
     id: "WorktreeLayoutCommands",
     title: "Allow project worktree layout commands",
-    help: "Disabled stops X Code from running the worktreeLayout commands a project's t3.json declares, whether or not a user approved them. Such a project gets no new worktree threads; existing thread folders are restored and removed without the project's commands.",
+    help: "Disabled stops X Code from running the worktreeLayout commands a project's xcode.json declares, whether or not a user approved them. Such a project gets no new worktree threads; existing thread folders are restored and removed without the project's commands.",
     toggle: "WorktreeLayoutCommands",
   },
   {

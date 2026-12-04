@@ -1,9 +1,9 @@
-import * as Work from "@t3tools/contracts";
+import * as Work from "@xcode/contracts";
 import {
   OrchestratorMcpFailure,
   ProjectWorkReadIntent,
   ProjectWorkWriteResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -19,7 +19,7 @@ const shared = {
     ThreadManagement.ThreadManagementService,
   ],
 };
-const read = Tool.make("t3_project_work_read", {
+const read = Tool.make("xcode_project_work_read", {
   ...shared,
   description:
     "Read human Work tasks, criteria, evidence, relationships, blockers, decisions, comments, knowledge, attention, activities, checkpoints, search, briefings and exports. Collection pages contain at most 128 records; request envelope=true for revision and pagination metadata. A thread caller can access only its own project. Team records and pending questions are readable through foundation-records; supervision returns bounded team metadata. Verification and memory are unavailable.",
@@ -52,7 +52,7 @@ const read = Tool.make("t3_project_work_read", {
 })
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
-const write = Tool.make("t3_project_work_write", {
+const write = Tool.make("xcode_project_work_write", {
   ...shared,
   description:
     "Record human Work task planning, specification, criteria, evidence, dependencies, blockers, decisions, comments and knowledge. Reuse commandId and identical payload to retry; expectedRevision rejects stale edits. Attribution is assigned from your actual MCP session. Human approvals remain human-only. Current managed workers can send scoped messages, ask questions, propose their planning output and report their own assignment. Human approvals, dispatch, memory and publication are unavailable through this tool.",

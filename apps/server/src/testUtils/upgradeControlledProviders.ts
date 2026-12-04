@@ -6,8 +6,8 @@ import {
   ProviderTurnId,
   TurnItemId,
   type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
-import * as Adapter from "@t3tools/provider-core/server/ProviderAdapter";
+} from "@xcode/contracts";
+import * as Adapter from "@xcode/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -16,7 +16,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@xcode/contracts";
 import * as Registry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 
 export const controlledProviderId = ProviderInstanceId.make("codex");
@@ -49,7 +49,7 @@ export class ControlledProviderTranscript extends Context.Service<
       ReadonlyArray<{ readonly threadId: string; readonly runId: string; readonly text: string }>
     >;
   }
->()("t3/testUtils/upgradeControlledProviders/ControlledProviderTranscript") {}
+>()("xcode/testUtils/upgradeControlledProviders/ControlledProviderTranscript") {}
 
 /** Fixed in-memory replies exercise V2 admission, provider ingestion and terminal outbox effects. */
 export const layerControlledProviders = Layer.unwrap(

@@ -1,8 +1,8 @@
 import { page } from "vite-plus/test/browser";
 import { Atom, AsyncResult } from "effect/reactivity";
-import type { OrchestrationV2GetTurnItemResult } from "@t3tools/contracts";
+import type { OrchestrationV2GetTurnItemResult } from "@xcode/contracts";
 import type { TurnItemSource } from "./timelineRowContext";
-import { makeOmpEvalEnvelope } from "@t3tools/shared/ompEval";
+import { makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import {
   EnvironmentId,
   ProviderDriverKind,
@@ -10,7 +10,7 @@ import {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -107,7 +107,7 @@ describe("V2ItemInspector", () => {
       commandOutput: () => Atom.make(AsyncResult.initial<never, unknown>()),
     };
     const output = (revision: number, attachmentRevision: number, count: number) => ({
-      t3OmpEval: makeOmpEvalEnvelope({
+      xcodeOmpEval: makeOmpEvalEnvelope({
         revision,
         attachmentRevision,
         language: "text",
@@ -215,7 +215,7 @@ describe("V2ItemInspector", () => {
       input: { language: "text", code: "" },
       outputOmitted: true,
       output: {
-        t3OmpEval: makeOmpEvalEnvelope({
+        xcodeOmpEval: makeOmpEvalEnvelope({
           revision: 1,
           status: "completed",
           language: "text",
@@ -268,7 +268,7 @@ describe("V2ItemInspector", () => {
       input: { code: "", language: "text", title: "Compute result" },
       outputOmitted: true,
       output: {
-        t3OmpEval: makeOmpEvalEnvelope({
+        xcodeOmpEval: makeOmpEvalEnvelope({
           revision: 1,
           status: "running",
           language: "text",
@@ -297,7 +297,7 @@ describe("V2ItemInspector", () => {
     );
     await expect.element(screen.getByText("first fetched body")).toBeVisible();
     const snapshot = (revision: number, status: "running" | "completed") => ({
-      t3OmpEval: makeOmpEvalEnvelope({
+      xcodeOmpEval: makeOmpEvalEnvelope({
         revision,
         status,
         language: "text",

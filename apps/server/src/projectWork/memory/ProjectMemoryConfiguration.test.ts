@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -53,8 +53,8 @@ it.effect("refuses foreign route authority and stale owner revisions", () =>
         .pipe(Effect.result))._tag,
       "Failure",
     );
-    yield* sql`INSERT INTO t3_workflow_v2_memory_owners VALUES('env','project','project',1,0)`;
+    yield* sql`INSERT INTO xcode_workflow_v2_memory_owners VALUES('env','project','project',1,0)`;
     assert.equal((yield* configuration.set(scope, 0, {}).pipe(Effect.result))._tag, "Failure");
-    assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_memory_configuration`).length, 0);
+    assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_memory_configuration`).length, 0);
   }).pipe(Effect.provide(layer)),
 );

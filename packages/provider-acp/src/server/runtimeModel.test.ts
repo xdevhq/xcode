@@ -137,7 +137,7 @@ describe("AcpRuntimeModel", () => {
     } as EffectAcpSchema.InitializeResponse);
 
     expect(response.modes).toBeUndefined();
-    expect(response._meta).toMatchObject({ t3SessionLoadReady: "replay_idle" });
+    expect(response._meta).toMatchObject({ xcodeSessionLoadReady: "replay_idle" });
   });
 
   it("keeps initialize mode state whose modes have null descriptions", () => {
@@ -765,7 +765,7 @@ describe("AcpRuntimeModel", () => {
       { locations: [...inside, {}] },
       { locations: inside, rawInput: { path: 7 } },
       { locations: inside, content: [{ type: "diff", changes: [{ operation: "_swap" }] }] },
-      { locations: inside, content: [{ type: "_t3_unknown", originalType: "_patch", raw: {} }] },
+      { locations: inside, content: [{ type: "_xcode_unknown", originalType: "_patch", raw: {} }] },
     ]) {
       const tracked = trackedToolCall(update);
       // The card still lists the paths it can show.
@@ -1274,7 +1274,7 @@ describe("AcpRuntimeModel", () => {
   it("turns future ACP content and session updates into explicit placeholders", () => {
     expect(
       acpContentBlockDisplayText({
-        type: "_t3_unknown",
+        type: "_xcode_unknown",
         originalType: "chart",
         raw: { type: "chart", points: [] },
       }),
@@ -1284,7 +1284,7 @@ describe("AcpRuntimeModel", () => {
       parseSessionUpdateEvent({
         sessionId: "session-1",
         update: {
-          sessionUpdate: "_t3_unknown",
+          sessionUpdate: "_xcode_unknown",
           originalSessionUpdate: "timeline_update",
           raw: { sessionUpdate: "timeline_update", entries: [] },
         },
@@ -1626,14 +1626,14 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "exec-f4591587-0754-4bb4-990b-f2767894ba93",
       kind: "execute",
-      title: "mcp.t3-code.orchestrator_capabilities",
+      title: "mcp.xcode.orchestrator_capabilities",
       status: "in_progress",
-      rawInput: { server: "t3-code", tool: "orchestrator_capabilities", arguments: {} },
+      rawInput: { server: "xcode", tool: "orchestrator_capabilities", arguments: {} },
       _meta: { is_mcp_tool_call: true },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "orchestrator_capabilities",
     });
   });
@@ -1660,7 +1660,7 @@ describe("extractMcpToolCallIdentity", () => {
     });
   });
 
-  it("recovers T3 identity from acp-mcp-call fallback commands", () => {
+  it("recovers X Code identity from acp-mcp-call fallback commands", () => {
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "exec-1",
@@ -1672,19 +1672,19 @@ describe("extractMcpToolCallIdentity", () => {
     expect(
       extractMcpToolCallIdentity(toolCall, {
         embeddedTerminalCommands: [
-          '/usr/bin/node /srv/t3/bin.ts acp-mcp-call delegate_task {"task":"x"}',
+          '/usr/bin/node /srv/xcode/bin.ts acp-mcp-call delegate_task {"task":"x"}',
         ],
       }),
-    ).toEqual({ server: "t3-code", tool: "delegate_task", input: { task: "x" } });
+    ).toEqual({ server: "xcode", tool: "delegate_task", input: { task: "x" } });
   });
 
-  it("recovers T3 identity from pi-acp title-only fallback execs", () => {
+  it("recovers X Code identity from pi-acp title-only fallback execs", () => {
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "call_JdxnvzjHHrbvyASTLVekLYWV|fc_08f5a805a7159aa6016a7ec4afad548191",
       kind: "execute",
       title:
-        '"$T3_ACP_MCP_NODE" "$T3_ACP_MCP_ENTRYPOINT" acp-mcp-call orchestrator_capabilities \'{}\'',
+        '"$XCODEAPP_ACP_MCP_NODE" "$XCODEAPP_ACP_MCP_ENTRYPOINT" acp-mcp-call orchestrator_capabilities \'{}\'',
       status: "in_progress",
       rawInput: null,
       content: [
@@ -1697,18 +1697,18 @@ describe("extractMcpToolCallIdentity", () => {
 
     expect(toolCall.title).toBe("Ran command");
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "orchestrator_capabilities",
       input: {},
     });
   });
 
-  it("recovers T3 identity from server-namespaced titles across titleless updates", () => {
+  it("recovers X Code identity from server-namespaced titles across titleless updates", () => {
     const created = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "chatcmpl-tool-b2a6142ee1a510a5",
       kind: "other",
-      title: "t3-code_orchestrator_capabilities",
+      title: "xcode_orchestrator_capabilities",
       status: "pending",
       locations: [],
       rawInput: {},
@@ -1723,19 +1723,19 @@ describe("extractMcpToolCallIdentity", () => {
 
     expect(merged.title).toBe(created.title);
     expect(extractMcpToolCallIdentity(merged)).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "orchestrator_capabilities",
     });
   });
 
-  it("recovers T3 identity across the registry agents' naming conventions", () => {
+  it("recovers X Code identity across the registry agents' naming conventions", () => {
     for (const title of [
-      "t3-code___delegate_task",
-      "t3-code-delegate_task",
-      'mcp__t3_code__delegate_task: {"mode":"async"}',
-      't3-code__delegate_task: {"mode":"async"}',
-      "delegate_task_t3-code",
-      "t3-code/delegate_task",
+      "xcode___delegate_task",
+      "xcode-delegate_task",
+      'mcp__xcode__delegate_task: {"mode":"async"}',
+      'xcode__delegate_task: {"mode":"async"}',
+      "delegate_task_xcode",
+      "xcode/delegate_task",
       "delegate_task",
       'delegate_task: {"mode":"async"}',
       // Kimi retitles with partial JSON and middle-truncates args over 50 characters.
@@ -1743,8 +1743,8 @@ describe("extractMcpToolCallIdentity", () => {
       'delegate_task: {"mode":"async","task":"Ru...cho child-result-42\'"}',
       // Antigravity: "Running <tool>" before agy 1.5.8, "Run mcp_<server>_<tool>" since, "?" on prompts.
       "Running delegate_task",
-      "Run mcp_t3-code_delegate_task",
-      "Run mcp_t3-code_delegate_task?",
+      "Run mcp_xcode_delegate_task",
+      "Run mcp_xcode_delegate_task?",
     ]) {
       const toolCall = toolCallFromUpdate({
         sessionUpdate: "tool_call",
@@ -1754,13 +1754,13 @@ describe("extractMcpToolCallIdentity", () => {
         status: "pending",
       });
       expect(extractMcpToolCallIdentity(toolCall), title).toEqual({
-        server: "t3-code",
+        server: "xcode",
         tool: "delegate_task",
       });
     }
   });
 
-  it("unwraps T3 tool_call proxy invocations to the target tool and arguments", () => {
+  it("unwraps X Code tool_call proxy invocations to the target tool and arguments", () => {
     const htmlArgs = { title: "Chart", html: "<p>hi</p>", height: 320 };
     expect(
       extractMcpToolCallIdentity(
@@ -1768,13 +1768,13 @@ describe("extractMcpToolCallIdentity", () => {
           sessionUpdate: "tool_call",
           toolCallId: "proxy-1",
           kind: "other",
-          title: "Run mcp_t3-code_tool_call",
+          title: "Run mcp_xcode_tool_call",
           status: "pending",
           rawInput: { name: "html_render", arguments: htmlArgs },
         }),
       ),
     ).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "html_render",
       input: htmlArgs,
     });
@@ -1788,20 +1788,20 @@ describe("extractMcpToolCallIdentity", () => {
           title: "Running tool_call",
           status: "pending",
           rawInput: {
-            server: "t3-code",
+            server: "xcode",
             tool: "tool_call",
-            arguments: { name: "t3_thread_read", arguments: { threadId: "thread-1" } },
+            arguments: { name: "xcode_thread_read", arguments: { threadId: "thread-1" } },
           },
           _meta: { is_mcp_tool_call: true },
         }),
       ),
     ).toEqual({
-      server: "t3-code",
-      tool: "t3_thread_read",
+      server: "xcode",
+      tool: "xcode_thread_read",
       input: { threadId: "thread-1" },
     });
 
-    // A bare non-T3 `tool_call` title must not be misclassified as a T3 proxy call.
+    // A bare non-X Code `tool_call` title must not be misclassified as an X Code proxy call.
     expect(
       extractMcpToolCallIdentity(
         toolCallFromUpdate({
@@ -1816,7 +1816,7 @@ describe("extractMcpToolCallIdentity", () => {
     ).toBeUndefined();
   });
 
-  it("recovers T3 identity from Hermes editor-renamed MCP tool titles", () => {
+  it("recovers X Code identity from Hermes editor-renamed MCP tool titles", () => {
     const identityFor = (title: string) =>
       extractMcpToolCallIdentity(
         toolCallFromUpdate({
@@ -1829,8 +1829,8 @@ describe("extractMcpToolCallIdentity", () => {
         }),
       );
 
-    expect(identityFor("mcp__editor_t3_code_f6129534__html_render")).toEqual({
-      server: "t3-code",
+    expect(identityFor("mcp__editor_xcode_f6129534__html_render")).toEqual({
+      server: "xcode",
       tool: "html_render",
     });
     expect(identityFor("mcp__editor_github_1234abcd__html_render")).toEqual({
@@ -1839,22 +1839,22 @@ describe("extractMcpToolCallIdentity", () => {
     });
   });
 
-  it("recovers T3 identity from Kiro's @-scoped titles", () => {
-    for (const tool of ["html_render", "t3_thread_read", "delegate_task"]) {
+  it("recovers X Code identity from Kiro's @-scoped titles", () => {
+    for (const tool of ["html_render", "xcode_thread_read", "delegate_task"]) {
       const toolCall = toolCallFromUpdate({
         sessionUpdate: "tool_call",
         toolCallId: "kiro-1",
         kind: "other",
-        title: `@t3-code/${tool}`,
+        title: `@xcode/${tool}`,
         status: "pending",
-        rawInput: { tool_id: `t3-code::${tool}`, arguments: { threadId: "thread-1" } },
+        rawInput: { tool_id: `xcode::${tool}`, arguments: { threadId: "thread-1" } },
       });
-      expect(extractMcpToolCallIdentity(toolCall), tool).toEqual({ server: "t3-code", tool });
+      expect(extractMcpToolCallIdentity(toolCall), tool).toEqual({ server: "xcode", tool });
     }
   });
 
   // regression: #33667 OMP mounts MCP tools as xd:// devices and calls them through `write`.
-  it("recovers T3 identity from OMP xd:// device writes but not its doc reads", () => {
+  it("recovers X Code identity from OMP xd:// device writes but not its doc reads", () => {
     const args = {
       html: '<svg width="320" height="120"><rect width="300" height="100" fill="#4f46e5"/></svg>',
       title: "Static SVG",
@@ -1870,7 +1870,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Rendering static SVG",
       kind: "execute",
       status: "pending",
-      rawInput: { path: "xd://mcp__t3_code_html_render", content: JSON.stringify(args) },
+      rawInput: { path: "xd://mcp__xcode_html_render", content: JSON.stringify(args) },
     });
     const completed = mergeToolCallState(
       created,
@@ -1882,12 +1882,12 @@ describe("extractMcpToolCallIdentity", () => {
           content: [{ type: "text", text }],
           details: {
             xdev: {
-              tool: "mcp__t3_code_html_render",
+              tool: "mcp__xcode_html_render",
               mode: "execute",
               args,
               tier: "write",
               inner: {
-                serverName: "t3-code",
+                serverName: "xcode",
                 mcpToolName: "html_render",
                 rawContent: [{ type: "text", text }],
                 provider: "acp",
@@ -1906,16 +1906,16 @@ describe("extractMcpToolCallIdentity", () => {
       title: "Reading html_render schema",
       kind: "read",
       status: "pending",
-      rawInput: { path: "xd://mcp__t3_code_html_render" },
+      rawInput: { path: "xd://mcp__xcode_html_render" },
     });
 
-    const expected = { server: "t3-code", tool: "html_render", input: args };
+    const expected = { server: "xcode", tool: "html_render", input: args };
     expect(extractMcpToolCallIdentity(created), "pending write").toEqual(expected);
     expect(extractMcpToolCallIdentity(completed), "completed write").toEqual(expected);
     expect(extractMcpToolCallIdentity(docRead), "doc read").toBeUndefined();
   });
 
-  it("does not claim an agent's own tool that shares a T3 tool name", () => {
+  it("does not claim an agent's own tool that shares an X Code tool name", () => {
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "own-delegate-1",
@@ -1926,7 +1926,7 @@ describe("extractMcpToolCallIdentity", () => {
     expect(extractMcpToolCallIdentity(toolCall)).toBeUndefined();
   });
 
-  it("recovers T3 identity from goose _meta despite LLM-rewritten titles", () => {
+  it("recovers X Code identity from goose _meta despite LLM-rewritten titles", () => {
     // goose titles change asynchronously; only _meta.goose.toolCall is stable.
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
@@ -1935,19 +1935,19 @@ describe("extractMcpToolCallIdentity", () => {
       status: "in_progress",
       _meta: {
         goose: {
-          toolCall: { toolName: "t3-code__task_status", extensionName: "t3-code" },
+          toolCall: { toolName: "xcode__task_status", extensionName: "xcode" },
           messageId: "message-1",
         },
       },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "task_status",
     });
   });
 
-  it("recovers T3 identity from qwen serverId meta regardless of prefix format", () => {
+  it("recovers X Code identity from qwen serverId meta regardless of prefix format", () => {
     // qwen-code 0.21.12 serverId asserts MCP origin even when tool prefixes change.
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
@@ -1955,12 +1955,12 @@ describe("extractMcpToolCallIdentity", () => {
       kind: "other",
       title: "unrelated display title",
       status: "pending",
-      _meta: { toolName: "mcp::t3-code::t3_thread_send", serverId: "t3-code", provenance: "mcp" },
+      _meta: { toolName: "mcp::xcode::xcode_thread_send", serverId: "xcode", provenance: "mcp" },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
-      tool: "t3_thread_send",
+      server: "xcode",
+      tool: "xcode_thread_send",
     });
   });
 
@@ -2001,12 +2001,12 @@ describe("extractMcpToolCallIdentity", () => {
     },
   );
 
-  it("uses the asserted server instead of a misleading T3 title", () => {
+  it("uses the asserted server instead of a misleading X Code title", () => {
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "foreign-1",
       kind: "other",
-      title: "t3-code_delegate_task",
+      title: "xcode_delegate_task",
       status: "pending",
       _meta: { toolName: "delegate_task", serverId: "other-orchestrator" },
     });
@@ -2019,9 +2019,9 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("does not brand path-like or unknown-tool titles", () => {
     for (const title of [
-      "t3-code/README.md",
-      "t3-code_not_a_real_tool",
-      "Run mcp_t3-code_not_a_real_tool",
+      "xcode/README.md",
+      "xcode_not_a_real_tool",
+      "Run mcp_xcode_not_a_real_tool",
       "Run manage_task",
     ]) {
       const toolCall = toolCallFromUpdate({
@@ -2064,7 +2064,7 @@ describe("extractMcpToolCallIdentity", () => {
     expect(extractMcpToolCallIdentity(toolCall)).toBeUndefined();
   });
 
-  it("unwraps T3 tool_call when Antigravity routes it through call_mcp_tool", () => {
+  it("unwraps X Code tool_call when Antigravity routes it through call_mcp_tool", () => {
     const toolCall = toolCallFromUpdate({
       sessionUpdate: "tool_call",
       toolCallId: "call-mcp-proxy-1",
@@ -2072,7 +2072,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "MCP Tool tool_call",
       status: "completed",
       rawInput: {
-        ServerName: "t3-code",
+        ServerName: "xcode",
         ToolName: "tool_call",
         Arguments: {
           name: "html_render",
@@ -2082,7 +2082,7 @@ describe("extractMcpToolCallIdentity", () => {
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "xcode",
       tool: "html_render",
       input: { title: "Chart", html: "<p>hi</p>", height: 240 },
     });
@@ -2099,12 +2099,12 @@ describe("embeddedTerminalIdsFromSessionUpdate", () => {
           toolCallId: "call_1",
           status: "in_progress",
           content: [
-            { type: "terminal", terminalId: "t3-term-9" },
+            { type: "terminal", terminalId: "xcode-term-9" },
             { type: "content", content: { type: "text", text: "noise" } },
           ],
         },
       }),
-    ).toEqual({ toolCallId: "call_1", terminalIds: ["t3-term-9"] });
+    ).toEqual({ toolCallId: "call_1", terminalIds: ["xcode-term-9"] });
     expect(
       embeddedTerminalIdsFromSessionUpdate({
         sessionId: "session-1",

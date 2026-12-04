@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test X Code Mobile"
+  short_description: "Test iOS and Android in X Code's Device panel"
+  default_prompt: "Use $test-xcode-mobile to verify the affected native mobile flow through X Code's Device panel and AgentDevice."

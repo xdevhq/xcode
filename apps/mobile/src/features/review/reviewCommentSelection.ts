@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { type OrchestrationMessageContext, ReviewCommentContextRecord } from "@t3tools/contracts";
+import { type OrchestrationMessageContext, ReviewCommentContextRecord } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
-import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
+import { upgradeLegacyContextMessage } from "@xcode/shared/composerContextLegacy";
 import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
+} from "@xcode/shared/composerContextReferences";
 
 import type { ReviewRenderableLineRow } from "./reviewModel";
 import { msg } from "gt-react-native";

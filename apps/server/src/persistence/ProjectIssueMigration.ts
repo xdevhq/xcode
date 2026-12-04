@@ -3,8 +3,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_issue_bindings",
-    sql: `CREATE TABLE t3_workflow_v2_issue_bindings (
+    name: "xcode_workflow_v2_issue_bindings",
+    sql: `CREATE TABLE xcode_workflow_v2_issue_bindings (
       project_id TEXT NOT NULL,
       host TEXT NOT NULL,
       repository_node_id TEXT NOT NULL,
@@ -14,8 +14,8 @@ const objects = [
   },
   {
     type: "table",
-    name: "t3_workflow_v2_issue_pages",
-    sql: `CREATE TABLE t3_workflow_v2_issue_pages (
+    name: "xcode_workflow_v2_issue_pages",
+    sql: `CREATE TABLE xcode_workflow_v2_issue_pages (
       project_id TEXT NOT NULL,
       host TEXT NOT NULL,
       repository_node_id TEXT NOT NULL,

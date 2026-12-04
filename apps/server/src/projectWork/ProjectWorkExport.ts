@@ -13,7 +13,7 @@ import {
   ProjectWorkCommentRead,
   ProjectWorkAttentionRead,
   ProjectWorkCheckpointRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -260,7 +260,7 @@ export interface ProjectWorkExportShape {
 }
 
 export class ProjectWorkExport extends Context.Service<ProjectWorkExport, ProjectWorkExportShape>()(
-  "t3/projectWork/ProjectWorkExport",
+  "xcode/projectWork/ProjectWorkExport",
 ) {}
 
 export const layer = Layer.effect(

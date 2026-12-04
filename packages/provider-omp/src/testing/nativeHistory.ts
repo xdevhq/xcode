@@ -12,9 +12,9 @@ const stringify = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { makeOmpProviderSession } from "../server/session.ts";
-const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-omp-native-history-"));
+const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-omp-native-history-"));
 const bun =
-  process.env.T3_OMP_PROOF_BUN ?? "/home/user/.local/share/mise/installs/bun/1.4.4/bin/bun";
+  process.env.XCODEAPP_OMP_PROOF_BUN ?? "/home/user/.local/share/mise/installs/bun/1.4.4/bin/bun";
 const native = await NodeFSP.realpath(
   NodeURL.fileURLToPath(new URL("../../node_modules/@oh-my-pi/pi-coding-agent", import.meta.url)),
 );
@@ -164,7 +164,7 @@ try {
           config: { ...config, sessionFile: fixture.file, forkEntry: fixture.entry },
         });
         const rolled = yield* resumed.request({ type: "get_entries" });
-        NodeAssert.match(stringify(rolled), /t3_owned_branch/);
+        NodeAssert.match(stringify(rolled), /xcode_owned_branch/);
         yield* resumed.request({ type: "set_todos", phases: [] });
         NodeAssert.deepEqual(
           ((yield* resumed.request({ type: "get_state" })) as { todoPhases: unknown[] }).todoPhases,

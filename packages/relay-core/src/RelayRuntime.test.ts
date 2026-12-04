@@ -5,18 +5,18 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import {
   SelfHostedRelayDeviceId,
   type SelfHostedRelayEnvironmentScope as RelayEntitlementScope,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as RelayRuntime from "./RelayRuntime.ts";
 
 const makeHome = Effect.acquireRelease(
-  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-runtime-"))),
+  Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-runtime-"))),
   (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
 );
 
@@ -246,7 +246,7 @@ it.effect("upgrades a v5 relay to v6 push storage and keeps stored P3 registrati
         preferences: stored.preferences,
         push: {
           platform: "android",
-          appId: "codes.t3.private",
+          appId: "codes.xcode.private",
           apiLevel: 35,
           notificationPermission: "granted",
           fcmToken: "fcm-secret-token",
@@ -254,7 +254,7 @@ it.effect("upgrades a v5 relay to v6 push storage and keeps stored P3 registrati
       });
       assert.deepEqual(registered.push, {
         platform: "android",
-        appId: "codes.t3.private",
+        appId: "codes.xcode.private",
         apiLevel: 35,
         notificationPermission: "granted",
         hasFcmToken: true,

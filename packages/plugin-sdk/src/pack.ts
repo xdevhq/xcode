@@ -4,13 +4,13 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 
-import type { PluginManifest } from "@t3tools/contracts";
-import { decodePluginManifest } from "@t3tools/shared/pluginManifest";
+import type { PluginManifest } from "@xcode/contracts";
+import { decodePluginManifest } from "@xcode/shared/pluginManifest";
 import * as Result from "effect/Result";
 import * as esbuild from "esbuild";
 import JSZip from "jszip";
 
-const MANIFEST_FILE = "t3-plugin.json";
+const MANIFEST_FILE = "xcode-plugin.json";
 const BACKEND_SOURCE = "backend/index.ts";
 const MAX_PANEL_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
@@ -172,7 +172,7 @@ const escapeOf = (
  * so strings and comments never match. Aliasing a root (`const p = process`) is not followed.
  */
 async function loaderEscapes(code: string): Promise<Array<string>> {
-  const tag = `__t3_${NodeCrypto.randomBytes(8).toString("hex")}`;
+  const tag = `__xcode_${NodeCrypto.randomBytes(8).toString("hex")}`;
   const marked = await esbuild.transform(code, {
     loader: "js",
     minifyWhitespace: true,
@@ -264,7 +264,7 @@ async function packBackend(dir: string, entry: string): Promise<string> {
 }
 
 /**
- * Packs the plugin source directory `dir` into a `.t3plugin` archive at `outFile`.
+ * Packs the plugin source directory `dir` into a `.xcodeplugin` archive at `outFile`.
  * The archive holds only the manifest, the self-contained panel HTML, and the bundled backend.
  */
 export async function packPlugin(dir: string, outFile: string): Promise<void> {

@@ -1,4 +1,4 @@
-import type { DesktopAttachedBackendTarget } from "@t3tools/contracts";
+import type { DesktopAttachedBackendTarget } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { readPrimaryEnvironmentTarget } from "./target";

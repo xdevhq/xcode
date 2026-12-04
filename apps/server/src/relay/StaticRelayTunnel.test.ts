@@ -11,14 +11,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@t3tools/contracts/relay";
+import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";
 import { requestUrls } from "../auth/McpOAuth.ts";
 import { requestUrl } from "../requestUrl.ts";
 import { openProofRequest, proofRequest, serveLoopback } from "./fixtures/p1bIngress.testkit.ts";
 import {
   connectStaticRelayTunnel,
   makeStaticRelayEdge,
-} from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/relay-core/RelayTunnelTransport";
 
 const relayCredentials = {
   key: NodeFS.readFileSync(new URL("../peer/fixtures/localhost-key.pem", import.meta.url)),
@@ -33,7 +33,7 @@ const environmentFingerprint = new NodeCrypto.X509Certificate(environmentCredent
   .fingerprint256;
 
 const publicOrigin = "https://localhost";
-const canonicalOrigin = "https://canonical.t3.test";
+const canonicalOrigin = "https://canonical.xcode.test";
 const websocketOptions = {
   ca: relayCredentials.cert,
   servername: "localhost",
@@ -65,7 +65,7 @@ const serve = (
       publicOrigin,
       canonicalOrigin,
       admission: options?.admission ?? (() => "active"),
-      admissionBrowserOrigins: new Set(["https://app.t3.test"]),
+      admissionBrowserOrigins: new Set(["https://app.xcode.test"]),
       limits: options?.limits,
       ...(options?.onSlotAvailable === undefined
         ? {}
@@ -116,7 +116,7 @@ const serve = (
           publicOrigin,
           canonicalOrigin:
             options?.conflictingBinding === "canonical-origin"
-              ? "https://other.t3.test"
+              ? "https://other.xcode.test"
               : canonicalOrigin,
           backend,
           ...(options?.poolSize === undefined ? {} : { poolSize: options.poolSize }),
@@ -153,8 +153,8 @@ it.live("binds the upstream authority to the authenticated outbound socket", () 
           oauth: requestUrls(request),
           forwarded: request.headers.forwarded,
           source: request.headers["x-forwarded-for"],
-          private: request.headers["t3-relay-external-authority"],
-          delivery: request.headers["x-t3-relay-delivery-id"],
+          private: request.headers["xcode-relay-external-authority"],
+          delivery: request.headers["x-xcode-relay-delivery-id"],
           cookie: request.headers.cookie,
         });
       }),
@@ -171,18 +171,18 @@ it.live("binds the upstream authority to the authenticated outbound socket", () 
           cookie: "fixture=session",
           forwarded: "host=untrusted.test",
           "x-forwarded-for": "192.0.2.10",
-          "t3-relay-external-authority": "untrusted.test",
-          "x-t3-relay-delivery-id": "untrusted",
+          "xcode-relay-external-authority": "untrusted.test",
+          "x-xcode-relay-delivery-id": "untrusted",
         },
       }),
     );
     expect(result.status).toBe(200);
     expect(JSON.parse(result.body)).toEqual({
-      host: "canonical.t3.test",
+      host: "canonical.xcode.test",
       external: "https://localhost",
       oauth: {
-        issuer: "https://canonical.t3.test",
-        resource: "https://canonical.t3.test/mcp",
+        issuer: "https://canonical.xcode.test",
+        resource: "https://canonical.xcode.test/mcp",
       },
       cookie: "fixture=session",
     });
@@ -194,14 +194,14 @@ it.live("binds the upstream authority to the authenticated outbound socket", () 
       proofRequest(fixture.publicUrl, {
         method: "HEAD",
         path: RELAY_ADMISSION_PATH,
-        headers: { host: "localhost", origin: "https://app.t3.test" },
+        headers: { host: "localhost", origin: "https://app.xcode.test" },
       }),
     );
     expect(active.status).toBe(204);
     expect(active.headers).toMatchObject({
       [RELAY_ADMISSION_HEADER.toLowerCase()]: "active",
       "cache-control": "no-store",
-      "access-control-allow-origin": "https://app.t3.test",
+      "access-control-allow-origin": "https://app.xcode.test",
       "access-control-expose-headers": RELAY_ADMISSION_HEADER,
     });
     expect(active.headers["access-control-allow-credentials"]).toBeUndefined();
@@ -239,7 +239,7 @@ it.live("preserves late destination authentication headers within the response b
           "www-authenticate",
           'Bearer realm="destination"',
           "set-cookie",
-          "destination=session; Secure; HttpOnly; Path=/a,__Host-t3-relay=literal",
+          "destination=session; Secure; HttpOnly; Path=/a,__Host-xcode-relay=literal",
         ])
         .end();
     });
@@ -250,7 +250,7 @@ it.live("preserves late destination authentication headers within the response b
     expect(reply.status).toBe(401);
     expect(reply.headers["www-authenticate"]).toBe('Bearer realm="destination"');
     expect(reply.headers["set-cookie"]).toEqual([
-      "destination=session; Secure; HttpOnly; Path=/a,__Host-t3-relay=literal",
+      "destination=session; Secure; HttpOnly; Path=/a,__Host-xcode-relay=literal",
     ]);
     expect(reply.headers.h).toBeUndefined();
   }),
@@ -519,7 +519,7 @@ it.live("waits for an authenticated socket to finish registration before dispatc
           port,
           servername: "localhost",
           ca: relayCredentials.cert,
-          ALPNProtocols: ["t3-relay-http1"],
+          ALPNProtocols: ["xcode-relay-http1"],
         }),
       ),
       (socket) => Effect.sync(() => socket.destroy()),
@@ -710,7 +710,7 @@ it.live("reports tunnel TLS identity rejection before handing a socket to the ba
           const disconnected = Promise.withResolvers<void>();
           const server = NodeTls.createServer({
             ...relayCredentials,
-            ALPNProtocols: variant === "alpn" ? [] : ["t3-relay-http1"],
+            ALPNProtocols: variant === "alpn" ? [] : ["xcode-relay-http1"],
           });
           server.once("connection", (socket) => socket.once("close", () => disconnected.resolve()));
           const port = yield* Effect.acquireRelease(

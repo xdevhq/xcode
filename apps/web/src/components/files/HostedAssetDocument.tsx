@@ -1,10 +1,10 @@
-import type { PreviewAssetWidgetConnection } from "@t3tools/client-runtime/preview/server-browser-stream";
-import { MCP_APP_COLOR_SCHEME_PARAM } from "@t3tools/shared/mcpApp";
+import type { PreviewAssetWidgetConnection } from "@xcode/client-runtime/preview/server-browser-stream";
+import { MCP_APP_COLOR_SCHEME_PARAM } from "@xcode/shared/mcpApp";
 import type {
   EnvironmentId,
   PreviewAssetStreamOpen,
   PreviewAssetWidgetKind,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useGT } from "gt-react";
 import { lazy, Suspense, useEffect, useId, useState, useSyncExternalStore } from "react";
 
@@ -85,7 +85,7 @@ function HostedAssetView(props: HostedAssetDocumentProps) {
     readonly allowed: boolean;
   } | null>(null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the binding owned by Electron main
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- reads the binding owned by Electron main
   useEffect(() => {
     if (desktopOrigin === null) return;
     let stopped = false;

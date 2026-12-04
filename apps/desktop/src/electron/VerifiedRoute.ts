@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Electron's verifier needs synchronous X.509 key extraction.
 import * as NodeCrypto from "node:crypto";
-import type { VerifiedRouteBinding } from "@t3tools/contracts";
-import { RELAY_ADMISSION_PATH } from "@t3tools/contracts/relay";
+import type { VerifiedRouteBinding } from "@xcode/contracts";
+import { RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";
 import type { Session } from "electron";
 
 export interface VerifiedRouteEnrollment {
@@ -14,7 +14,7 @@ export interface VerifiedRouteEnrollment {
 
 const normalizeHostname = (hostname: string) => hostname.replace(/^\[|\]$|\.+$/g, "");
 
-const invalid = () => new Error("Invalid T3CODE_DESKTOP_VERIFIED_ROUTE enrollment.");
+const invalid = () => new Error("Invalid XCODEAPP_DESKTOP_VERIFIED_ROUTE enrollment.");
 
 export function parseVerifiedRouteEnrollments(
   value: string | undefined,

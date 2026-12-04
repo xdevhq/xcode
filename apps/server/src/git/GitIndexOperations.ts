@@ -17,7 +17,7 @@ import {
   type GitHistoryResult,
   type GitHistoryDiffInput,
   type GitHistoryDiffResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 
@@ -27,15 +27,7 @@ const MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const MAX_DISCOVERY_DIRECTORIES = 2_000;
 const MAX_REPOSITORIES = 100;
 const MAX_DEPTH = 6;
-const OMIT_DIRECTORIES = new Set([
-  ".git",
-  "node_modules",
-  ".t3",
-  ".xcode",
-  "dist",
-  "build",
-  ".cache",
-]);
+const OMIT_DIRECTORIES = new Set([".git", "node_modules", ".xcode", "dist", "build", ".cache"]);
 const digest = (value: string | Uint8Array) =>
   NodeCrypto.createHash("sha256").update(value).digest("hex");
 const failure = (cwd: string, detail: string, cause?: unknown) =>
@@ -310,7 +302,7 @@ export const make = Effect.gen(function* () {
                 return yield* failure(cwd, "Select changed files from the current review.");
               const temp = yield* fs.makeTempDirectoryScoped({
                 directory: nodePath.dirname(indexPath),
-                prefix: "t3-index-",
+                prefix: "xcode-index-",
               });
               const temporaryIndex = nodePath.join(temp, "index");
               const originalIndex = (yield* fs.exists(indexPath))
@@ -369,7 +361,7 @@ export const make = Effect.gen(function* () {
                   return yield* failure(cwd, "Resolve index conflicts before committing.");
                 const temp = yield* fs.makeTempDirectoryScoped({
                   directory: nodePath.dirname(indexPath),
-                  prefix: "t3-commit-",
+                  prefix: "xcode-commit-",
                 });
                 const temporaryIndex = nodePath.join(temp, "index");
                 yield* fs.copyFile(indexPath, temporaryIndex);

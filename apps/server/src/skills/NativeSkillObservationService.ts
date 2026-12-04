@@ -8,7 +8,7 @@ import type {
   SkillNativeObservationId,
   SkillNativeObservationWithPath,
   SkillReasonSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -80,7 +80,7 @@ export interface NativeSkillObservationServiceShape {
 export class NativeSkillObservationService extends Context.Service<
   NativeSkillObservationService,
   NativeSkillObservationServiceShape
->()("t3/skills/NativeSkillObservationService") {}
+>()("xcode/skills/NativeSkillObservationService") {}
 
 interface StoredNativeDiscovery {
   readonly result: SkillNativeDiscoveryResult;

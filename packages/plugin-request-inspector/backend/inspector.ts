@@ -11,7 +11,7 @@ import {
   type PluginWorkerStatus,
   reportStatus,
   type TopicEmitter,
-} from "@t3tools/plugin-sdk/backend";
+} from "@xcode/plugin-sdk/backend";
 
 import { type ExportEntry, type ExportFormat, exportRequests } from "../shared/exportFormats.ts";
 import { formatHeaders, type HeaderFormat } from "../shared/headerFormats.ts";
@@ -147,7 +147,7 @@ const UPLOADS: DraftKind = {
   tooLargeDetail: IMPORT_DETAILS.uploadTooLarge,
   missingDetail: IMPORT_DETAILS.uploadMissing,
 };
-const EXPORT_CREATOR = { name: "T3 Request Inspector", version: "0.2.1" } as const;
+const EXPORT_CREATOR = { name: "X Code Request Inspector", version: "0.2.1" } as const;
 
 export interface InspectorConfig {
   /** Default listen host for new proxies. */
@@ -920,7 +920,7 @@ export function createInspectorBackend(deps: InspectorDeps): PluginBackendDefini
   let control: Promise<unknown> = Promise.resolve();
 
   const nssDeps = (): NssDeps => ({
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- The packed backend has no Effect runtime.
+    // oxlint-disable-next-line xcode/no-global-process-runtime -- The packed backend has no Effect runtime.
     platform: deps.platform ?? process.platform,
     home: deps.home ?? NodeOS.homedir(),
     ...(deps.certFs === undefined ? {} : { fs: deps.certFs }),

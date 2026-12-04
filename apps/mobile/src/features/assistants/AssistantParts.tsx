@@ -1,4 +1,4 @@
-import type { EnvironmentId, ModelSelection } from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection } from "@xcode/contracts";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -9,7 +9,7 @@ import { ListRow } from "../../components/ui/ListRow";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
-import type { AssistantTone } from "@t3tools/client-runtime/assistant-presentation";
+import type { AssistantTone } from "@xcode/client-runtime/assistant-presentation";
 
 export const TONE_PREFIX: Record<AssistantTone, string> = {
   neutral: "",
@@ -89,7 +89,7 @@ export function AgentInput(props: {
 }) {
   return (
     <View className="gap-1.5">
-      <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
+      <Text textRole="footnote" className="font-xcode-medium text-foreground-muted">
         {props.label}
       </Text>
       <AppTextInput

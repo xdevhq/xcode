@@ -8,7 +8,7 @@ Use the **"Applying settings for …"** selector at the top of Settings (web/des
 
 - **All environments**: Bulk-edits every currently connected environment (offline environments keep their values). Controls show **Mixed** where environments disagree.
 - **Project scope**: Creates a project override for that setting without changing environment defaults. Settings that cannot be overridden appear read-only.
-- **Inheritance order**: `Project override` → `Environment setting` → `t3.json` in the repo → `Built-in default`. Leave a setting on **Inherit** to defer to the next tier.
+- **Inheritance order**: `Project override` → `Environment setting` → `xcode.json` in the repo → `Built-in default`. Leave a setting on **Inherit** to defer to the next tier.
 - Click the **layers icon** beside a server setting to inspect its inheritance chain, jump to overriding projects, or **Reset all** back to the environment default.
 - **Per-project providers**: With a project selected in **Settings → Providers**, toggling a provider enables or disables it for that project only (in either direction). Running turns finish; no new turns start on a disabled provider.
 
@@ -29,9 +29,9 @@ Configure worktrees in **Settings → Worktrees** (environment default or projec
 
 - **Projects inside another repository**: A project folder that sits inside a repository without being committed to it can't start a worktree; X Code names that repository's root instead of checking out the whole parent tree. Add the repository root as the project, or run `git init` in the folder and create an initial commit.
 
-- **Branch naming**: Choose a static prefix (default `t3/`), model-selected semantic prefix (`feat/`, `fix/`), or custom instructions. Falls back to the temporary branch name if generation fails or collides.
-- **Submodules** (under Advanced): Defaults to recursive checkout; set to **Top level only** or **Skip** (or `"worktreeSubmodules"` in `t3.json`) for repos with heavy nested submodules.
-- **Sparse checkout**: Set `"worktreeSparsePatternsPath"` in `t3.json` to a repo-relative file of Git sparse-checkout patterns (non-cone syntax; requires Git 2.35+; enables `extensions.worktreeConfig`). Set Submodules to **Skip** if you don't want submodules initialized under excluded paths.
+- **Branch naming**: Choose a static prefix (default `xcode/`), model-selected semantic prefix (`feat/`, `fix/`), or custom instructions. Falls back to the temporary branch name if generation fails or collides.
+- **Submodules** (under Advanced): Defaults to recursive checkout; set to **Top level only** or **Skip** (or `"worktreeSubmodules"` in `xcode.json`) for repos with heavy nested submodules.
+- **Sparse checkout**: Set `"worktreeSparsePatternsPath"` in `xcode.json` to a repo-relative file of Git sparse-checkout patterns (non-cone syntax; requires Git 2.35+; enables `extensions.worktreeConfig`). Set Submodules to **Skip** if you don't want submodules initialized under excluded paths.
 - **Worktree location** (per machine): Set an absolute path (e.g. `D:\worktrees` or `~/worktrees`) to store new worktrees elsewhere. Existing worktrees stay where they are; cleanup covers both folders.
 - **Fast worktree checkout (macOS beta)**: Enable **Settings → Labs → Fast worktree checkout** (Git 2.42+) to clone new worktrees via APFS copy-on-write from a local cache. Falls back to normal checkout for cross-drive paths, sparse checkouts, or Git LFS/filter repos.
 
@@ -63,7 +63,6 @@ Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desk
 Choose **On webhook** as a task's schedule to trigger runs from external services (e.g., GitHub PR or CI events). Copy the URL from the editor after saving; the sender must be able to reach the environment at that address. Click **Rotate** to replace the URL token; the old one stops working.
 
 - **Public URL through a relay**: A [self-hosted relay](./self-hosted-relay.md#public-webhooks) can provide a separate public URL. Turn on **Public URL through relay** in the task's editor; the URL appears once the environment is enrolled with a relay. The relay administrator must also turn on **Public** for that task in **Settings → Relay → Scheduled task public ingress**. Enabling a relay does not expose every webhook task, the direct URL keeps working, and the task's token and signature checks still apply.
-- **Old T3 Connect URLs**: After updating from a version with T3 Connect, a task's old T3 Connect URL answers `410 Gone` to new requests; the editor shows it beside the current URL. Point senders at the current URL. Requests T3 Connect already accepted are still delivered for 25 hours after the update.
 - **Prompt placeholders**: Insert `{{body.path}}`, `{{headers.name}}`, `{{query.name}}`, `{{body}}`, or `{{request}}`. Missing values render empty.
 - **Untrusted input protection**: Placeholder values are wrapped in `<webhook-data-…>` tags, and `$`/`@`/leading `/` tokens are neutralized so untrusted payloads can't invoke skills or commands.
 - **Signatures** (web/desktop setup): Enable **Require signature** to verify HMAC signatures (for GitHub, keep `x-hub-signature-256`, hex, and `sha256=` prefix with the same secret and `application/json`).

@@ -70,7 +70,7 @@ it("opens a render's issue link the way the thread's own links open", async () =
     root.render(<HtmlRenderWebView uri="https://assets.test/render.html" title="Links" nested />),
   );
 
-  const issueUrl = "https://github.com/pingdotgg/t3code/issues/41939";
+  const issueUrl = "https://github.com/northwind/xcode/issues/41939";
   await act(async () => harness.openWindow?.({ nativeEvent: { targetUrl: issueUrl } }));
 
   expect(harness.openedLinks).toEqual([issueUrl]);
@@ -86,7 +86,7 @@ it("opens a tapped render image in the image viewer with the page's other images
     ),
   );
 
-  expect(harness.injectedJavaScript).toContain("t3/notifications/open-image");
+  expect(harness.injectedJavaScript).toContain("xcode/notifications/open-image");
   const images = [
     { src: "data:image/png;base64,AAAA", name: "settings.png" },
     { src: "https://assets.test/profile.png", name: "profile.png" },
@@ -96,7 +96,7 @@ it("opens a tapped render image in the image viewer with the page's other images
       nativeEvent: {
         data: JSON.stringify({
           jsonrpc: "2.0",
-          method: "t3/notifications/open-image",
+          method: "xcode/notifications/open-image",
           params: { src: images[1]!.src, name: images[1]!.name, images, index: 1 },
         }),
       },

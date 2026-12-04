@@ -47,7 +47,7 @@ export const PeerLinkCreateInput = Schema.Struct({
   url: TrimmedNonEmptyString,
   /** Other candidate addresses, saved for explicit approval later. */
   alternateUrls: Schema.optionalKey(Schema.Array(TrimmedNonEmptyString)),
-  /** A pairing code from the peer (`t3 pair` there, or its Connections settings). */
+  /** A pairing code from the peer (`xcode-cli pair` there, or its Connections settings). */
   pairingCode: TrimmedNonEmptyString,
   access: AuthMcpClientAccess,
   /** The environment the selected address is expected to reach. */
@@ -73,7 +73,7 @@ export type PeerLinkRemoveResult = typeof PeerLinkRemoveResult.Type;
 export class PeerLinkError extends Schema.TaggedError<PeerLinkError>()("PeerLinkError", {
   reason: Schema.Literals([
     "unreachable",
-    "not_a_t3_environment",
+    "not_a_xcode_environment",
     "incompatible",
     "self",
     "pairing_rejected",
@@ -96,7 +96,7 @@ export const peerLinkFailureKind = (
 ): PeerLinkFailureKind =>
   error.answeredAs !== undefined
     ? "wrong_environment"
-    : error.reason === "unreachable" || error.reason === "not_a_t3_environment"
+    : error.reason === "unreachable" || error.reason === "not_a_xcode_environment"
       ? "unreachable"
       : error.reason === "pairing_rejected"
         ? "code_refused"

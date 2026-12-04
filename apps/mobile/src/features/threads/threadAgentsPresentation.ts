@@ -1,27 +1,27 @@
-import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
+import { resolveLinkedThreadOpen } from "@xcode/client-runtime/linked-thread";
 import {
   formatSubagentDisplayTitle,
   resolveSubagentMetadata,
   subagentCardDetail,
   subagentDetailPreview,
-} from "@t3tools/client-runtime/state/subagent-display";
+} from "@xcode/client-runtime/state/subagent-display";
 import {
   isActiveSubagentStatus,
   promptTitle,
   type RuntimeSubagent,
   type SubagentWorkflowGroup,
-} from "@t3tools/client-runtime/state/subagentRuntime";
-import { savedEffortLabel } from "@t3tools/client-runtime/state/thread-history-presentation";
-import { REASONING_EFFORT_OPTION_IDS } from "@t3tools/client-runtime/state/thread-execution";
+} from "@xcode/client-runtime/state/subagentRuntime";
+import { savedEffortLabel } from "@xcode/client-runtime/state/thread-history-presentation";
+import { REASONING_EFFORT_OPTION_IDS } from "@xcode/client-runtime/state/thread-execution";
 import type {
   EnvironmentId,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadProjection,
   ServerProvider,
   ThreadId,
-} from "@t3tools/contracts";
-import { resolveSelectableModel } from "@t3tools/shared/model";
-import { deriveTurnWorkCounts, type TurnWorkCounts } from "@t3tools/shared/turnWorkCounts";
+} from "@xcode/contracts";
+import { resolveSelectableModel } from "@xcode/shared/model";
+import { deriveTurnWorkCounts, type TurnWorkCounts } from "@xcode/shared/turnWorkCounts";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";

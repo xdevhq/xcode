@@ -36,7 +36,7 @@ it.live("only accepts external authority from the enrolled TLS ingress", () =>
       "x-forwarded-proto": "http",
       "x-forwarded-for": "192.0.2.10",
       "x-forwarded-port": "80",
-      "t3-proof-external-authority": "caller.test",
+      "xcode-proof-external-authority": "caller.test",
       connection: "x-hop-test",
       "x-hop-test": "private hop header",
     };
@@ -48,7 +48,7 @@ it.live("only accepts external authority from the enrolled TLS ingress", () =>
           proofRequest(ingress.privateUrl, {
             headers: {
               ...headers,
-              "t3-proof-external-authority": new URL(ingress.url).host,
+              "xcode-proof-external-authority": new URL(ingress.url).host,
             },
           }),
         catch: () => "tls-admission-rejected" as const,
@@ -72,7 +72,7 @@ it.live("only accepts external authority from the enrolled TLS ingress", () =>
             name === "host" ||
             name === "forwarded" ||
             name.startsWith("x-forwarded-") ||
-            name === "t3-proof-external-authority" ||
+            name === "xcode-proof-external-authority" ||
             name === "x-hop-test",
         ),
       ),

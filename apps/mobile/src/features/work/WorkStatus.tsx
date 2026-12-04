@@ -1,5 +1,5 @@
-import type { WorkTone } from "@t3tools/client-runtime/project-work-presentation";
-import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@t3tools/contracts";
+import type { WorkTone } from "@xcode/client-runtime/project-work-presentation";
+import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@xcode/contracts";
 import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 
@@ -123,7 +123,7 @@ export const WorkStatusChip = memo(function WorkStatusChip(props: {
           size={12}
         />
       )}
-      <Text textRole="label" numberOfLines={1} className={cn("font-t3-medium", palette.text)}>
+      <Text textRole="label" numberOfLines={1} className={cn("font-xcode-medium", palette.text)}>
         {props.label ?? workStateLabel(props.state)}
       </Text>
     </View>
@@ -153,7 +153,7 @@ export function WorkStatTile(props: {
         ) : null}
         <Text
           textRole="headline"
-          className="font-t3-bold text-foreground"
+          className="font-xcode-bold text-foreground"
           style={{ fontVariant: ["tabular-nums"] }}
         >
           {props.value}
@@ -213,7 +213,7 @@ export function WorkHeading(props: {
   return (
     <View className="flex-row items-center gap-3 px-2">
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
+        <Text textRole="footnote" className="font-xcode-medium text-foreground-muted">
           {props.title}
           {props.count === undefined || props.count === null ? "" : `  ${props.count}`}
         </Text>
@@ -235,7 +235,7 @@ export function WorkEmptyRow(props: { readonly title: string; readonly detail?: 
       <Text
         textRole={props.detail ? "body" : "footnote"}
         className={
-          props.detail ? "text-center font-t3-medium text-foreground" : "text-foreground-muted"
+          props.detail ? "text-center font-xcode-medium text-foreground" : "text-foreground-muted"
         }
       >
         {props.title}

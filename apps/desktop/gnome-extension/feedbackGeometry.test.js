@@ -11,7 +11,9 @@ it("activates only a window of the process authenticated by D-Bus", () => {
 });
 
 it("does not guess between ambiguous windows from the same process", () => {
-  expect(findCaptureDestination([window(42, "T3"), window(42, "T3")], 42, "T3")).toBeUndefined();
+  expect(
+    findCaptureDestination([window(42, "X Code"), window(42, "X Code")], 42, "X Code"),
+  ).toBeUndefined();
   expect(findCaptureDestination([window(42, "A"), window(42, "B")], 42, "C")).toBeUndefined();
 });
 

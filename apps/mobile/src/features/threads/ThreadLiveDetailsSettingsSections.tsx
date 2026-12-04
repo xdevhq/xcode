@@ -1,22 +1,22 @@
 import { useLocale, useMessages } from "gt-react-native";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
-import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
+import { resolveMergeBackTargetThreadId } from "@xcode/client-runtime/state/thread-relationships";
+import { resolveLatestMergeBackRun } from "@xcode/client-runtime/state/thread-workflows";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import { resolveChangesTotals } from "@t3tools/client-runtime/state/changes-totals";
-import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { shortPlanLabel, usageSummaryWindows } from "@t3tools/client-runtime/state/thread-details";
-import type { ScheduledTask } from "@t3tools/contracts";
+import { formatDiffCount } from "@xcode/client-runtime/diff-count";
+import { providerClients } from "@xcode/client-runtime/provider-clients";
+import { resolveChangesTotals } from "@xcode/client-runtime/state/changes-totals";
+import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { shortPlanLabel, usageSummaryWindows } from "@xcode/client-runtime/state/thread-details";
+import type { ScheduledTask } from "@xcode/contracts";
 import {
   collectLimitAccounts,
   findThreadLimitAccount,
   remainingPercent,
   resolveUsageLimitDriver,
   type LimitAccount,
-} from "@t3tools/shared/usageLimits";
-import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
+} from "@xcode/shared/usageLimits";
+import { formatDuration } from "@xcode/shared/usageLimitsCopy";
 import type { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
@@ -47,7 +47,7 @@ import {
   formatNextScheduledTaskRun,
 } from "../settings/scheduledTaskPresentation";
 import { AccountLimits, useBarColor } from "../usage/UsageLimitsSection";
-import { environmentIdsKey } from "@t3tools/client-runtime/state/usage";
+import { environmentIdsKey } from "@xcode/client-runtime/state/usage";
 import { limitsAutoRefreshSetAtom } from "../usage/usageLimitsRefresh";
 import {
   LinkedPullRequestRow,
@@ -158,7 +158,7 @@ export function ThreadUsageSection(props: {
           onPress={() => setShowAll((current) => !current)}
           className="min-h-11 justify-center border-t border-border-subtle px-4 active:opacity-70"
         >
-          <Text textRole="footnote" className="font-t3-medium text-primary-text">
+          <Text textRole="footnote" className="font-xcode-medium text-primary-text">
             {showAll ? "Show less" : `Show ${hiddenCount} more`}
           </Text>
         </Pressable>

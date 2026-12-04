@@ -1,7 +1,7 @@
 import {
   DEFAULT_EXTERNAL_NOTIFICATION_EVENTS,
   type ExternalNotificationDestination,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {

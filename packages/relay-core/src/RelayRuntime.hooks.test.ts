@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 import * as RelayRuntime from "./RelayRuntime.ts";
@@ -21,7 +21,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const homeDirectory = yield* Effect.acquireRelease(
-        Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-hooks-"))),
+        Effect.promise(() => NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-hooks-"))),
         (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
       );
       yield* RelayRuntime.RelayRuntime.pipe(

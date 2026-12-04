@@ -1,10 +1,10 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./xcode.ts";
 
-test("A new thread title does not split a joined emoji", WEB, async ({ t3, app, screen }) => {
-  await t3.project("demo");
-  await t3.open();
+test("A new thread title does not split a joined emoji", WEB, async ({ xcode, app, screen }) => {
+  await xcode.project("demo");
+  await xcode.open();
 
   const prefix = "Please review the changes we made in this module";
   const composer = screen.getByRole("textbox");

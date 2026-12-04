@@ -5,11 +5,11 @@ import * as NodePath from "node:path";
 import * as NodeHttp from "node:http";
 
 import * as Redacted from "effect/Redacted";
-import { RELAY_ADMISSION_PATH } from "@t3tools/contracts/relay";
+import { RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";
 import {
   RELAY_MEDIA_DOWNLOAD_HEADER,
   RELAY_MEDIA_DOWNLOAD_VALUE,
-} from "@t3tools/shared/relayMediaDownload";
+} from "@xcode/shared/relayMediaDownload";
 import type { VerifiedRouteEnrollment } from "./VerifiedRoute.ts";
 
 const invalidConfig = () =>
@@ -104,7 +104,7 @@ export const DESKTOP_RELAY_CHUNK = 64 * 1024;
 export const DESKTOP_RELAY_SOCKET_LIMIT = 16 * 1024 * 1024;
 export const DESKTOP_RELAY_HTTP_LIMIT = 512 * 1024 * 1024;
 const HTTP_READ = new Set([
-  "/.well-known/t3/environment",
+  "/.well-known/xcode/environment",
   "/api/auth/session",
   "/api/orchestration/shell",
   "/api/preview-stream/download",
@@ -177,7 +177,7 @@ const HEADER = new Set([
   RELAY_MEDIA_DOWNLOAD_HEADER,
   "traceparent",
   "tracestate",
-  "x-t3-orchestration-protocol",
+  "x-xcode-orchestration-protocol",
 ]);
 
 function parseTarget(input: unknown, protocol: "https:" | "wss:") {
@@ -283,7 +283,7 @@ export function parseRelaySocket(input: { readonly url: unknown; readonly protoc
       typeof protocol !== "string" ||
       protocol.length > 128 ||
       !/^[!#$%&'*+.^_`|~0-9a-z-]+$/i.test(protocol) ||
-      /^t3-relay\./i.test(protocol) ||
+      /^xcode-relay\./i.test(protocol) ||
       protocols.has(protocol)
     )
       return null;

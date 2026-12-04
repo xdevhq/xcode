@@ -1,31 +1,31 @@
 import * as Mime from "effect/http/Mime";
-import { SELF_HOSTED_RELAY_ADMIN_BACKUP_ROUTE_PREFIX } from "@t3tools/contracts/selfHostedRelayAdmin";
+import { SELF_HOSTED_RELAY_ADMIN_BACKUP_ROUTE_PREFIX } from "@xcode/contracts/selfHostedRelayAdmin";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
-} from "@t3tools/contracts";
-import { isDevProxiedPath } from "@t3tools/shared/devProxy";
+} from "@xcode/contracts";
+import { isDevProxiedPath } from "@xcode/shared/devProxy";
 import {
   injectMcpAppCookieBootstrap,
   injectMcpAppCsp,
   injectMcpAppDocumentBootstrap,
   injectMcpAppThemeBootstrap,
-} from "@t3tools/shared/mcpApp";
-import { FILE_PREVIEW_SCROLL_SCRIPT } from "@t3tools/shared/htmlRender";
-import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+} from "@xcode/shared/mcpApp";
+import { FILE_PREVIEW_SCROLL_SCRIPT } from "@xcode/shared/htmlRender";
+import { hostPreviewMimeTypeFromExtension } from "@xcode/shared/filePreview";
 import {
   DESKTOP_READINESS_CHALLENGE_MAX_LENGTH,
   DESKTOP_READINESS_CHALLENGE_PARAM,
   DESKTOP_READINESS_PROOF_PATH,
   desktopReadinessProof,
-} from "@t3tools/shared/desktopReadinessProof";
-import { decodeOtlpTraceRecords } from "@t3tools/shared/observability";
+} from "@xcode/shared/desktopReadinessProof";
+import { decodeOtlpTraceRecords } from "@xcode/shared/observability";
 import {
   RELAY_MEDIA_DOWNLOAD_HEADER,
   RELAY_MEDIA_DOWNLOAD_VALUE,
   RELAY_MEDIA_RANGE_BYTES,
-} from "@t3tools/shared/relayMediaDownload";
+} from "@xcode/shared/relayMediaDownload";
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

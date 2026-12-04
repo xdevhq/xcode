@@ -1,4 +1,4 @@
-import { AuthSessionId, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { AuthSessionId, OrchestratorMcpFailure } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { AssistantMemoryGateway } from "../../../assistants/AssistantMemoryGateway.ts";
 import * as Access from "../../McpToolAccess.ts";
@@ -10,7 +10,7 @@ const failure = () =>
     message: "Assistant memory requires current authorized canonical ownership.",
   });
 export const layer = Access.toLayer(AssistantMemoryToolkit, {
-  t3_assistant_memory_read: Access.reads((input) =>
+  xcode_assistant_memory_read: Access.reads((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
       const gateway = yield* AssistantMemoryGateway;
@@ -24,7 +24,7 @@ export const layer = Access.toLayer(AssistantMemoryToolkit, {
       return yield* gateway.read(input, AuthSessionId.make(scope.client.sessionId));
     }).pipe(Effect.mapError(failure)),
   ),
-  t3_assistant_memory_write: Access.writes((input) =>
+  xcode_assistant_memory_write: Access.writes((input) =>
     Effect.gen(function* () {
       const { scope } = yield* readCaller();
       const gateway = yield* AssistantMemoryGateway;

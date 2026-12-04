@@ -1,4 +1,4 @@
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@xcode/contracts";
 
 export function canShareWithGuest(
   permitted: boolean,

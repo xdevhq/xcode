@@ -1,4 +1,4 @@
-import { ExternalNotificationTestResult } from "@t3tools/contracts";
+import { ExternalNotificationTestResult } from "@xcode/contracts";
 import {
   formatSelfHostedRelayPairingLink,
   SelfHostedRelayGrant,
@@ -6,7 +6,7 @@ import {
   SelfHostedRelayPairingCredential,
   SelfHostedRelayRuntimeStatus,
   SelfHostedRelaySessionCredential,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import {
   isLoopbackHost,
   parseSelfHostedRelayAdminLink,
@@ -23,13 +23,13 @@ import {
   SelfHostedRelayDeviceList,
   SelfHostedRelayGrantList,
   SelfHostedRelayHookPolicyList,
-} from "@t3tools/contracts/selfHostedRelayAdmin";
-import { SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER } from "@t3tools/contracts/selfHostedRelayBackup";
+} from "@xcode/contracts/selfHostedRelayAdmin";
+import { SELF_HOSTED_RELAY_ARCHIVE_DIGEST_HEADER } from "@xcode/contracts/selfHostedRelayBackup";
 import {
   SelfHostedRelayDiagnostics,
   SelfHostedRelayExternalDestinationList,
-} from "@t3tools/contracts/selfHostedRelayNotifications";
-import { SelfHostedRelayPushStatus } from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayNotifications";
+import { SelfHostedRelayPushStatus } from "@xcode/contracts/selfHostedRelayPush";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -124,7 +124,7 @@ export class SelfHostedRelayAdmin extends Context.Service<
       SelfHostedRelayAdminError
     >;
   }
->()("t3/relay/SelfHostedRelayAdmin") {}
+>()("xcode/relay/SelfHostedRelayAdmin") {}
 
 const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;

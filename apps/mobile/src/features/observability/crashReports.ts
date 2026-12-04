@@ -1,4 +1,4 @@
-import type { SelfHostedRelayCrashReportKind } from "@t3tools/contracts/selfHostedRelayCrashReports";
+import type { SelfHostedRelayCrashReportKind } from "@xcode/contracts/selfHostedRelayCrashReports";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";

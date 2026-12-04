@@ -1,10 +1,10 @@
-import type { SelfHostedRelayDeviceAccount } from "@t3tools/client-runtime/self-hosted-relay";
+import type { SelfHostedRelayDeviceAccount } from "@xcode/client-runtime/self-hosted-relay";
 import {
   SelfHostedRelayDeviceId,
   SelfHostedRelayId,
   type SelfHostedRelayDeviceRegistration,
-} from "@t3tools/contracts/selfHostedRelay";
-import type { SelfHostedRelayRegisterLiveActivityResult } from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelay";
+import type { SelfHostedRelayRegisterLiveActivityResult } from "@xcode/contracts/selfHostedRelayPush";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("./capabilities", () => ({ supportsAgentAwarenessPush: () => true }));
@@ -67,7 +67,7 @@ function setup(
     pushAvailable: true,
     iosMajorVersion: 18,
     androidApiLevel: 0,
-    appIdentifier: "com.example.t3",
+    appIdentifier: "com.example.xcode",
     apsEnvironment: "production" as const,
     account: vi.fn(() => Promise.resolve(current)),
     onAccountChange: vi.fn((listener: () => void) => accountChanges.add(() => listener())),
@@ -155,7 +155,7 @@ describe("self-hosted relay registration", () => {
     expect(test.deps.configureAndroid).toHaveBeenCalledWith("phone-1", "relay-1", false);
     expect(test.deps.registerDevice.mock.calls[0]![0].push).toEqual({
       platform: "android",
-      appId: "com.example.t3",
+      appId: "com.example.xcode",
       apiLevel: 34,
       notificationPermission: "denied",
       fcmToken: "fcm-1",

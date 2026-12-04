@@ -1,14 +1,11 @@
-import type {
-  PluginAttachRequest,
-  PluginHostContext,
-} from "@t3tools/client-runtime/plugins/bridge";
+import type { PluginAttachRequest, PluginHostContext } from "@xcode/client-runtime/plugins/bridge";
 import {
   COMPOSER_CONTEXT_LABEL_MAX_CHARS,
   COMPOSER_CONTEXT_PLUGIN_SNAPSHOT_MAX_CHARS,
   PluginReferenceContextRecord,
   type PluginManifest,
-} from "@t3tools/contracts";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+} from "@xcode/contracts";
+import { formatComposerContextReference } from "@xcode/shared/composerContextReferences";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

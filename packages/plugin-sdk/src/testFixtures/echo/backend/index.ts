@@ -6,7 +6,7 @@ import {
   definePluginBackend,
   materializeAsset,
   type TopicEmitter,
-} from "@t3tools/plugin-sdk/backend";
+} from "@xcode/plugin-sdk/backend";
 
 import hello from "./hello.txt";
 

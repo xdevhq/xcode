@@ -1,5 +1,5 @@
 import { act, render, type Screen } from "../../../test/render";
-import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@xcode/contracts";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -35,8 +35,8 @@ vi.mock(import("~/state/pullRequests"), async (original) => ({
       targets.length === 0
         ? []
         : [
-            { login: "julius", name: "Julius", avatarUrl: null },
-            { login: "theo", name: "Theo", avatarUrl: null },
+            { login: "morgan", name: "Morgan", avatarUrl: null },
+            { login: "riley", name: "Riley", avatarUrl: null },
           ],
     references:
       targets.length === 0
@@ -124,24 +124,24 @@ it("completes @mentions and !references on Enter, and Escape closes the list unt
   permissions.allowed.add(secondary);
   await using screen = await openEditor({ value: "" });
   const textarea = screen.container.querySelector("textarea")!;
-  await userEvent.type(textarea, "Thanks @ju");
-  await expect.element(page.getByRole("option", { name: /julius/ })).toBeVisible();
+  await userEvent.type(textarea, "Thanks @mo");
+  await expect.element(page.getByRole("option", { name: /morgan/ })).toBeVisible();
 
   await userEvent.keyboard("{Enter}");
-  expect(textarea.value).toBe("Thanks @julius ");
+  expect(textarea.value).toBe("Thanks @morgan ");
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
 
   await userEvent.type(textarea, "and @");
-  await expect.element(page.getByRole("option", { name: /theo/ })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /riley/ })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
-  await userEvent.type(textarea, "t");
-  await expect.element(page.getByRole("option", { name: /theo/ })).toBeVisible();
+  await userEvent.type(textarea, "r");
+  await expect.element(page.getByRole("option", { name: /riley/ })).toBeVisible();
 
   await userEvent.type(textarea, " fixes !1");
   await expect.element(page.getByRole("option", { name: /Fix/ })).toBeVisible();
   await userEvent.keyboard("{Enter}");
-  expect(textarea.value).toBe("Thanks @julius and @t fixes !12 ");
+  expect(textarea.value).toBe("Thanks @morgan and @r fixes !12 ");
   expect(onCancel).not.toHaveBeenCalled();
   expect(onSave).not.toHaveBeenCalled();
 });
@@ -157,8 +157,8 @@ it.each(["ArrowUp", "ArrowDown"])(
     const middle = "previous line\n".length;
     textarea.setSelectionRange(middle, middle);
     await userEvent.keyboard("@");
-    const first = page.getByRole("option", { name: /julius/ });
-    const second = page.getByRole("option", { name: /theo/ });
+    const first = page.getByRole("option", { name: /morgan/ });
+    const second = page.getByRole("option", { name: /riley/ });
     await expect.element(first).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowDown}");
     await expect.element(second).toHaveAttribute("aria-selected", "true");

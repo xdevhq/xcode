@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeZlib from "node:zlib";
 
-import { PLUGIN_LIMITS } from "@t3tools/contracts";
+import { PLUGIN_LIMITS } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { BODY_LIMITS, makeBodyReader, makeDraftStore } from "./bodies.ts";

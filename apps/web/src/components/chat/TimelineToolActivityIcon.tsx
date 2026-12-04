@@ -1,7 +1,7 @@
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { type ToolActivityIcon } from "@t3tools/contracts";
-import { toolActivityFaviconUrl } from "@t3tools/shared/favicon";
-import { getProjectFaviconCacheKey } from "@t3tools/shared/projectFavicon";
+import { type ToolActivityIcon } from "@xcode/contracts";
+import { toolActivityFaviconUrl } from "@xcode/shared/favicon";
+import { getProjectFaviconCacheKey } from "@xcode/shared/projectFavicon";
 import { use, useState } from "react";
 import { XCodeMark } from "../XCodeMark";
 import {
@@ -51,7 +51,7 @@ export type WorkEntryIconName =
   | "square-pen"
   | "terminal"
   | "pull-request"
-  | "t3-code"
+  | "xcode"
   | "wrench"
   | "x"
   | "zap";
@@ -244,7 +244,7 @@ function WorkEntryIcon({ name, className }: { name: WorkEntryIconName; className
       return <Code2Icon className={className} aria-hidden />;
     case "device":
       return <SmartphoneIcon className={className} aria-hidden />;
-    case "t3-code":
+    case "xcode":
       return <XCodeMark className={className} aria-hidden />;
     case "check":
       return <CheckIcon className={className} aria-hidden />;

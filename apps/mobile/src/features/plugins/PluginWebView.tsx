@@ -1,11 +1,11 @@
 import { SecureWebView } from "../../native/secureWebView";
-import { mcpAppStyleVariables } from "@t3tools/client-runtime/mcp-apps";
+import { mcpAppStyleVariables } from "@xcode/client-runtime/mcp-apps";
 import {
   makePluginBridge,
   type PluginBridge,
   type PluginBridgeOptions,
   type PluginHostContext,
-} from "@t3tools/client-runtime/plugins/bridge";
+} from "@xcode/client-runtime/plugins/bridge";
 import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { type WebView, type WebViewMessageEvent } from "react-native-webview";
@@ -50,7 +50,7 @@ export function PluginWebView(props: {
   const bridgeRef = useRef<PluginBridge | null>(null);
   const live = { theme, size, props };
   const latest = useRef(live);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes theme, size and chat target to the panel's bridge in the WebView
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- pushes theme, size and chat target to the panel's bridge in the WebView
   useEffect(() => {
     latest.current = live;
     bridgeRef.current?.updateHostContext();
@@ -82,7 +82,7 @@ export function PluginWebView(props: {
       pluginVersion: options().pluginVersion,
       post: (message) =>
         view.injectJavaScript(
-          `window.__t3PluginReceive&&window.__t3PluginReceive(${JSON.stringify(message)});true;`,
+          `window.__xcodePluginReceive&&window.__xcodePluginReceive(${JSON.stringify(message)});true;`,
         ),
       hostContext,
       state: { get: () => options().state.get(), set: (value) => options().state.set(value) },

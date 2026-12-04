@@ -1,0 +1,21 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["XcodeNativeControlsModule", "XcodeKeyboardCommandsModule"],
+    "appDelegateSubscribers": [
+      "XcodeWorkspaceOrientationSubscriber",
+      "XcodeMenuDismissTouchGateSubscriber",
+      "XcodeBackgroundGraceSubscriber"
+    ]
+  },
+  "android": {
+    "modules": [
+      "expo.modules.xcodenativecontrols.XcodeNativeControlsModule",
+      "expo.modules.xcodenativecontrols.XcodeVerifiedNetworkModule",
+      "expo.modules.xcodenativecontrols.XcodeWorkspaceNavigationModule",
+      "expo.modules.xcodenativecontrols.XcodeKeyboardCommandsModule",
+      "expo.modules.xcodenativecontrols.XcodeFoldPostureModule",
+      "expo.modules.xcodenativecontrols.XcodeSecretInputModule"
+    ]
+  }
+}

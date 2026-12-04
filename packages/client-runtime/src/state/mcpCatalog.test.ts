@@ -12,7 +12,7 @@ import {
   WS_METHODS,
   type McpCatalogSnapshot,
   type AuthSessionState,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Exit from "effect/Exit";

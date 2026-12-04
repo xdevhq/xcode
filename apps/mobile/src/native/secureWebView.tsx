@@ -21,7 +21,7 @@ async function blockNetworkLoads(host: ComponentRef<typeof View>): Promise<boole
     const tag = findNodeHandle(host);
     if (tag === null || tag === undefined) return false;
     const native = requireOptionalNativeModule<WebViewNetworkFence>(
-      Platform.OS === "ios" ? "T3WebSocket" : "T3VerifiedNetwork",
+      Platform.OS === "ios" ? "XcodeWebSocket" : "XcodeVerifiedNetwork",
     );
     return (await native?.blockWebViewNetworkLoads?.(tag)) === true;
   } catch {

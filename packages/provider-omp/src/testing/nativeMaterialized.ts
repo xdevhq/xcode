@@ -88,7 +88,7 @@ const readSync=fs.readFileSync;fs.readFileSync=function(path,...args){check(path
     runtimeConfigPath,
     JSON.stringify({
       policyManifest: ownedPolicyManifest,
-      instructions: "T3 native scoped instruction proof",
+      instructions: "X Code native scoped instruction proof",
       cwd,
       agentDir: env.PI_CODING_AGENT_DIR,
       mode: "approval-required",
@@ -103,11 +103,11 @@ const readSync=fs.readFileSync;fs.readFileSync=function(path,...args){check(path
     binaryPath: NodePath.join(root, "dist/cli.js"),
     bunPath: process.execPath,
     launchArgs: `--config ${JSON.stringify(overlay)}`,
-    env: { ...env, T3_MCP_BEARER: "MUST_CLEAR", NODE_OPTIONS: "MUST_CLEAR" },
+    env: { ...env, XCODEAPP_MCP_BEARER: "MUST_CLEAR", NODE_OPTIONS: "MUST_CLEAR" },
     assets,
     runtimeConfigPath,
   });
-  NodeAssert.equal(launch.env.T3_MCP_BEARER, undefined);
+  NodeAssert.equal(launch.env.XCODEAPP_MCP_BEARER, undefined);
   NodeAssert.equal(launch.env.NODE_OPTIONS, undefined);
   const networkBoundary = NodePath.join(stage, "network-boundary.ts");
   await NodeFSP.copyFile(new URL("./nativeNetworkBoundary.ts", import.meta.url), networkBoundary);
@@ -164,7 +164,9 @@ const readSync=fs.readFileSync;fs.readFileSync=function(path,...args){check(path
         }
         if (frame.type === "response" && frame.id === "state") {
           NodeAssert.equal(frame.success, true);
-          NodeAssert.ok(JSON.stringify(frame.data).includes("T3 native scoped instruction proof"));
+          NodeAssert.ok(
+            JSON.stringify(frame.data).includes("X Code native scoped instruction proof"),
+          );
           state = true;
           child.stdin.end();
         }

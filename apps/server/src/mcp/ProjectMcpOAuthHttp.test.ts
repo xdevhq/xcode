@@ -75,7 +75,7 @@ it.effect("serves an HTTPS Client ID Metadata Document without secrets", () =>
   ProjectMcpOAuthHttp.handleProjectMcpOAuthClientMetadataRequest().pipe(
     Effect.provideService(
       HttpServerRequest.HttpServerRequest,
-      requestFor("https://t3.example.test/oauth/project-mcp/client-metadata"),
+      requestFor("https://xcode.example.test/oauth/project-mcp/client-metadata"),
     ),
     Effect.map(HttpServerResponse.toWeb),
     Effect.tap((response) =>
@@ -84,10 +84,10 @@ it.effect("serves an HTTPS Client ID Metadata Document without secrets", () =>
         const metadata = (yield* Effect.promise(() => response.json())) as Record<string, unknown>;
         assert.equal(
           metadata.client_id,
-          "https://t3.example.test/oauth/project-mcp/client-metadata",
+          "https://xcode.example.test/oauth/project-mcp/client-metadata",
         );
         assert.deepEqual(metadata.redirect_uris, [
-          "https://t3.example.test/oauth/project-mcp/callback",
+          "https://xcode.example.test/oauth/project-mcp/callback",
         ]);
       }),
     ),
@@ -98,7 +98,7 @@ it.effect("does not advertise a Client ID Metadata Document over non-TLS HTTP", 
   ProjectMcpOAuthHttp.handleProjectMcpOAuthClientMetadataRequest().pipe(
     Effect.provideService(
       HttpServerRequest.HttpServerRequest,
-      requestFor("http://t3.example.test/oauth/project-mcp/client-metadata"),
+      requestFor("http://xcode.example.test/oauth/project-mcp/client-metadata"),
     ),
     Effect.map(HttpServerResponse.toWeb),
     Effect.tap((response) =>

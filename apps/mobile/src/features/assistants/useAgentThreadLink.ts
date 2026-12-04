@@ -1,5 +1,5 @@
 import { useNavigation } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useMemo } from "react";
 
 import { assistantsEnvironment } from "../../state/assistants";

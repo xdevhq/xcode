@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProjectId, ProjectWorkTaskId, ProviderInstanceId } from "@t3tools/contracts";
+import { CommandId, ProjectId, ProjectWorkTaskId, ProviderInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

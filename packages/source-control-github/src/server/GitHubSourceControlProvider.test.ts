@@ -1,5 +1,5 @@
-import { SourceControlProviderKind, SourceControlProviderError } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { SourceControlProviderKind, SourceControlProviderError } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
@@ -12,11 +12,11 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
-import { userFacingSourceControlDetail } from "@t3tools/source-control-core/server/SourceControlProvider";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import { userFacingSourceControlDetail } from "@xcode/source-control-core/server/SourceControlProvider";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 
-import type * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
-import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import type * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
+import * as TestSourceControlHost from "@xcode/source-control-testing/TestSourceControlHost";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
@@ -1375,7 +1375,7 @@ describe("guarded publication", () => {
     number: 7,
     html_url: "https://github.com/acme/web/pull/7",
     state: "closed",
-    body: `<!-- t3-publication:${marker} -->`,
+    body: `<!-- xcode-publication:${marker} -->`,
     merged_at: "2026-01-02T00:00:00Z",
     merge_commit_sha: "d".repeat(40),
     base: { ref: "main", sha: target.baseSha, repo: { node_id: "repo-id", full_name: "acme/web" } },

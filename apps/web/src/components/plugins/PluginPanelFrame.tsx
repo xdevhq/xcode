@@ -1,17 +1,17 @@
-import { mcpAppStyleVariables } from "@t3tools/client-runtime/mcp-apps";
-import type { PreviewAssetWidgetConnection } from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { mcpAppStyleVariables } from "@xcode/client-runtime/mcp-apps";
+import type { PreviewAssetWidgetConnection } from "@xcode/client-runtime/preview/server-browser-stream";
+import type { EnvironmentId } from "@xcode/contracts";
 import {
   makePluginBridge,
   type PluginBridge,
   type PluginBridgeOptions,
   type PluginHostContext,
-} from "@t3tools/client-runtime/plugins/bridge";
+} from "@xcode/client-runtime/plugins/bridge";
 import {
   injectMcpAppCookieBootstrap,
   injectMcpAppCsp,
   injectMcpAppThemeBootstrap,
-} from "@t3tools/shared/mcpApp";
+} from "@xcode/shared/mcpApp";
 import { useEffect, useRef, useState } from "react";
 
 import { HostedAssetDocument } from "~/components/files/HostedAssetDocument";
@@ -21,11 +21,11 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { listenToWidgetFrame } from "../widgetFrameConnection";
 
-// Exclude activation left by input elsewhere in T3, as MCP app frames do.
+// Exclude activation left by input elsewhere in X Code, as MCP app frames do.
 const PAGE_ACTIVATION_MS = 5_000;
 
 // Frame input does not bubble here. A panel can refocus itself, so focus alone
-// cannot exclude activation from input elsewhere in T3.
+// cannot exclude activation from input elsewhere in X Code.
 let lastPageInputAt = Number.NEGATIVE_INFINITY;
 if (typeof window !== "undefined") {
   const note = () => {
@@ -158,7 +158,7 @@ export function PluginPanelFrame(props: {
     };
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes theme, size and chat target to the panel's bridge in the iframe
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- pushes theme, size and chat target to the panel's bridge in the iframe
   useEffect(() => {
     bridgeRef.current?.updateHostContext();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Context changes trigger a resend.

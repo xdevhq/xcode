@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type EnvironmentId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,8 +8,8 @@ import {
   createAttachmentUploadRegistry,
   type AttachmentUploadError,
   type AttachmentUploadStatus,
-} from "@t3tools/client-runtime/state/attachment-uploads";
-import { verifyPersistedAttachmentUpload } from "@t3tools/client-runtime/state/attachments";
+} from "@xcode/client-runtime/state/attachment-uploads";
+import { verifyPersistedAttachmentUpload } from "@xcode/client-runtime/state/attachments";
 import { Atom } from "effect/reactivity";
 import Storage from "expo-sqlite/kv-store";
 
@@ -42,7 +42,6 @@ import { editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 import {
   ComposerDraftPersistenceError,
   type ComposerDraft,
-  composerCloudDraftsAtom,
   composerDraftsAtom,
   composerDraftUploadSourcesAtom,
   ensureComposerDraftsLoaded,
@@ -299,15 +298,7 @@ const recordComposerAttachmentUpload = Effect.fn("ComposerAttachments.recordUplo
     candidate.id !== attachment.id ||
     (candidate.uploadEnvironmentId === environmentId &&
       candidate.uploadedAttachmentId === uploadedId);
-  const archives = Object.values(appAtomRegistry.get(composerCloudDraftsAtom).signedOut);
-  return (
-    references.every(savedReference) &&
-    archives.every(
-      (archive) =>
-        Object.values(archive.drafts).every((draft) => draft.attachments.every(savedReference)) &&
-        archive.queuedMessages.every((message) => message.attachments.every(savedReference)),
-    )
-  );
+  return references.every(savedReference);
 });
 
 const activeUploads = new Map<string, Promise<void>>();
@@ -324,7 +315,7 @@ const runComposerUpload = Effect.fn("ComposerAttachments.transfer")(function* (
   reportProgress: (progress: number) => void,
 ) {
   const key = composerAttachmentUploadKey(environmentId, attachment.id);
-  const storageKey = `t3code.attachment-upload.unknown:${key}`;
+  const storageKey = `xcode.attachment-upload.unknown:${key}`;
   const clearOutcome = async () => {
     try {
       await Storage.removeItemAsync(storageKey);

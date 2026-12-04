@@ -2,7 +2,7 @@ import {
   SelfHostedRelayAccountStore,
   SelfHostedRelayDevices,
   SelfHostedRelayManagementFetch,
-} from "@t3tools/client-runtime/self-hosted-relay";
+} from "@xcode/client-runtime/self-hosted-relay";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { fetch as fetchManagement } from "expo/fetch";

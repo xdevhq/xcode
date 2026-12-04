@@ -8,7 +8,7 @@ import {
   MemoryOwner,
   ModelSelection,
   memoryOwnerEquals,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { ProjectMemoryFactPolicy } from "./ProjectMemoryFactPolicy.ts";
 import * as Option from "effect/Option";
 import * as Context from "effect/Context";
@@ -128,7 +128,7 @@ export class ProjectMemoryProcessing extends Context.Service<
       after?: string,
     ) => Effect.Effect<ReadonlyArray<string>, MemoryProcessingError>;
   }
->()("t3/projectWork/memory/ProjectMemoryProcessing") {}
+>()("xcode/projectWork/memory/ProjectMemoryProcessing") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -153,11 +153,11 @@ const make = Effect.gen(function* () {
     tuple: MemorySourceTuple,
     key: string,
   ) {
-    yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
     yield* authority.enqueueCleanup(tuple, key);
   });
   const load = Effect.fn("ProjectMemoryProcessing.load")(function* (key: string) {
-    return (yield* sql<Row>`SELECT * FROM t3_workflow_v2_memory_processing WHERE operation_key=${key} AND length(CAST(input_json AS BLOB))<=65536 AND (result_json IS NULL OR length(CAST(result_json AS BLOB))<=524288)`)[0];
+    return (yield* sql<Row>`SELECT * FROM xcode_workflow_v2_memory_processing WHERE operation_key=${key} AND length(CAST(input_json AS BLOB))<=65536 AND (result_json IS NULL OR length(CAST(result_json AS BLOB))<=524288)`)[0];
   }, Effect.mapError(storage));
   const authorizeExternal = Effect.fn("ProjectMemoryProcessing.authorizeExternal")(function* (
     input: ExtractionInput,
@@ -186,7 +186,7 @@ const make = Effect.gen(function* () {
     )
       return;
     const retained = yield* load(key);
-    yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='superseded' WHERE operation_key=${key}`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='superseded' WHERE operation_key=${key}`;
     if (retained?.destination_json) yield* authority.enqueueCleanup(input.tuple, key);
     return yield* new MemoryProcessingError({ reason: "conflict" });
   });
@@ -202,7 +202,7 @@ const make = Effect.gen(function* () {
       const prior = yield* load(key);
       if (prior && prior.input_json !== encoded)
         return yield* new MemoryProcessingError({ reason: "conflict" });
-      yield* sql`INSERT OR IGNORE INTO t3_workflow_v2_memory_processing
+      yield* sql`INSERT OR IGNORE INTO xcode_workflow_v2_memory_processing
       (operation_key,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,operation,status,input_json,updated_at)
       VALUES(${key},${t.environmentId},${t.owner.kind},${ownerId(t.owner)},${t.ownerRevision},${t.sourceId},${t.sourceRevision},${t.generation},${t.contentHash},'extraction','pending',${encoded},'')`;
       return key;
@@ -243,7 +243,7 @@ const make = Effect.gen(function* () {
           if (retainedFacts !== undefined)
             yield* factPolicy.value.filter(input.tuple, retainedFacts);
         }
-        yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
+        yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
         return;
       }
       if (row.result_json === null && input.extractionRoute) yield* authorizeExternal(input, key);
@@ -282,7 +282,7 @@ const make = Effect.gen(function* () {
       );
       if (validated.facts.some((fact) => !source.content.includes(fact.quote)))
         return yield* new MemoryProcessingError({ reason: "invalid-facts" });
-      yield* sql`UPDATE t3_workflow_v2_memory_processing SET result_json=${yield* encodeResult(validated)},status='extracted' WHERE operation_key=${key} AND result_json IS NULL`;
+      yield* sql`UPDATE xcode_workflow_v2_memory_processing SET result_json=${yield* encodeResult(validated)},status='extracted' WHERE operation_key=${key} AND result_json IS NULL`;
       const receipt = yield* load(key);
       if (!receipt?.result_json) return yield* new MemoryProcessingError({ reason: "conflict" });
       const retainedResult = yield* decodeResult(receipt.result_json).pipe(
@@ -301,18 +301,18 @@ const make = Effect.gen(function* () {
             for (const fact of publishFacts) {
               const start = current.content.indexOf(fact.quote);
               if (start < 0) return yield* new MemoryProcessingError({ reason: "invalid-facts" });
-              yield* sql`INSERT OR IGNORE INTO t3_workflow_v2_memory_observations
+              yield* sql`INSERT OR IGNORE INTO xcode_workflow_v2_memory_observations
           (operation_key,observation_key,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,body,quote,source_start,source_end,body_hash)
           VALUES(${key},${fact.key},${t.environmentId},${t.owner.kind},${ownerId(t.owner)},${t.ownerRevision},${t.sourceId},${t.sourceRevision},${t.generation},${t.contentHash},${fact.body},${fact.quote},${start},${start + fact.quote.length},${memoryHash(fact.body)})`;
             }
-            yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='completed' WHERE operation_key=${key}`;
+            yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='completed' WHERE operation_key=${key}`;
           }),
         )
         .pipe(
           Effect.catchTags({
             ProjectMemoryError: (error) =>
               error.reason === "stale" || error.reason === "forbidden"
-                ? sql`UPDATE t3_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`.pipe(
+                ? sql`UPDATE xcode_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`.pipe(
                     Effect.asVoid,
                   )
                 : Effect.fail(error),
@@ -324,7 +324,7 @@ const make = Effect.gen(function* () {
       effect.pipe(
         Effect.tapError((error) =>
           error.reason === "invalid-facts"
-            ? sql`UPDATE t3_workflow_v2_memory_processing SET status='failed' WHERE operation_key=${key}`.pipe(
+            ? sql`UPDATE xcode_workflow_v2_memory_processing SET status='failed' WHERE operation_key=${key}`.pipe(
                 Effect.asVoid,
                 Effect.mapError(storage),
               )
@@ -371,7 +371,7 @@ const make = Effect.gen(function* () {
         );
         const published = yield* sql<{
           observation_key: string;
-        }>`SELECT observation_key FROM t3_workflow_v2_memory_observations WHERE operation_key=${key} AND status='current'`;
+        }>`SELECT observation_key FROM xcode_workflow_v2_memory_observations WHERE operation_key=${key} AND status='current'`;
         const publishedKeys = new Set(published.map((row) => row.observation_key));
         const extracted = {
           facts: extractedResult.facts.filter((fact) => publishedKeys.has(fact.key)),
@@ -380,7 +380,7 @@ const make = Effect.gen(function* () {
           yield* authority.applyCurrent(
             input.tuple,
             () =>
-              sql`UPDATE t3_workflow_v2_memory_processing SET status='indexed' WHERE operation_key=${key}`,
+              sql`UPDATE xcode_workflow_v2_memory_processing SET status='indexed' WHERE operation_key=${key}`,
           );
           return;
         }
@@ -414,7 +414,7 @@ const make = Effect.gen(function* () {
       if (new TextEncoder().encode(prepared).byteLength > 16_777_216)
         return yield* new MemoryProcessingError({ reason: "invalid-facts" });
       const reserved =
-        yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='uncertain',destination_json=${encoded},index_json=${prepared} WHERE operation_key=${key} AND status IN ('completed','uncertain') AND (destination_json IS NULL OR destination_json=${encoded}) AND (index_json IS NULL OR index_json=${prepared}) RETURNING operation_key`;
+        yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='uncertain',destination_json=${encoded},index_json=${prepared} WHERE operation_key=${key} AND status IN ('completed','uncertain') AND (destination_json IS NULL OR destination_json=${encoded}) AND (index_json IS NULL OR index_json=${prepared}) RETURNING operation_key`;
       if (reserved.length !== 1) return yield* new MemoryProcessingError({ reason: "conflict" });
       if (destination.backend === "mem0") yield* authorizeExternal(input, key, destination);
       yield* backend.execute({ destination, operationKey: key, operation: "index", payload }).pipe(
@@ -429,7 +429,7 @@ const make = Effect.gen(function* () {
         .applyCurrent(
           input.tuple,
           () =>
-            sql`UPDATE t3_workflow_v2_memory_processing SET status='indexed' WHERE operation_key=${key}`,
+            sql`UPDATE xcode_workflow_v2_memory_processing SET status='indexed' WHERE operation_key=${key}`,
         )
         .pipe(
           Effect.catchTags({
@@ -446,7 +446,7 @@ const make = Effect.gen(function* () {
   const reconcile = Effect.fn("ProjectMemoryProcessing.reconcile")(function* (after: string) {
     const rows = yield* sql<{
       operation_key: string;
-    }>`SELECT operation_key FROM t3_workflow_v2_memory_processing WHERE operation_key>${after} AND (status IN ('pending','extracted','uncertain') OR (status='completed' AND json_extract(input_json,'$.destination') IS NOT NULL) OR (status='stale' AND owner_kind='assistant' AND result_json IS NOT NULL AND EXISTS(SELECT 1 FROM t3_workflow_v2_memory_forgotten f WHERE f.environment_id=t3_workflow_v2_memory_processing.environment_id AND f.owner_kind='assistant' AND f.owner_id=t3_workflow_v2_memory_processing.owner_id AND f.source_id=t3_workflow_v2_memory_processing.source_id AND NOT EXISTS(SELECT 1 FROM t3_workflow_v2_memory_fact_tombstones t WHERE t.environment_id=f.environment_id AND t.owner_kind=f.owner_kind AND t.owner_id=f.owner_id AND t.source_id=f.source_id)))) ORDER BY operation_key LIMIT 128`;
+    }>`SELECT operation_key FROM xcode_workflow_v2_memory_processing WHERE operation_key>${after} AND (status IN ('pending','extracted','uncertain') OR (status='completed' AND json_extract(input_json,'$.destination') IS NOT NULL) OR (status='stale' AND owner_kind='assistant' AND result_json IS NOT NULL AND EXISTS(SELECT 1 FROM xcode_workflow_v2_memory_forgotten f WHERE f.environment_id=xcode_workflow_v2_memory_processing.environment_id AND f.owner_kind='assistant' AND f.owner_id=xcode_workflow_v2_memory_processing.owner_id AND f.source_id=xcode_workflow_v2_memory_processing.source_id AND NOT EXISTS(SELECT 1 FROM xcode_workflow_v2_memory_fact_tombstones t WHERE t.environment_id=f.environment_id AND t.owner_kind=f.owner_kind AND t.owner_id=f.owner_id AND t.source_id=f.source_id)))) ORDER BY operation_key LIMIT 128`;
     for (const row of rows) {
       const job = yield* load(row.operation_key);
       if (job?.status === "uncertain" && job.destination_json) {
@@ -470,14 +470,14 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       id: string;
       payload_json: string;
-    }>`SELECT id,payload_json FROM t3_workflow_v2_memory_cleanup WHERE id>${after} AND status<>'completed' ORDER BY id LIMIT 128`;
+    }>`SELECT id,payload_json FROM xcode_workflow_v2_memory_cleanup WHERE id>${after} AND status<>'completed' ORDER BY id LIMIT 128`;
     for (const cleanupRow of rows) {
       const tuple = yield* decodeTuple(cleanupRow.payload_json).pipe(Effect.mapError(storage));
       const key = keyFor(tuple, "extraction");
       const row = yield* load(key);
       // Retain the destination captured before the uncertain write, even after the owner is deleted.
       if (row?.destination_json) {
-        yield* sql`UPDATE t3_workflow_v2_memory_cleanup SET status='uncertain' WHERE id=${cleanupRow.id}`;
+        yield* sql`UPDATE xcode_workflow_v2_memory_cleanup SET status='uncertain' WHERE id=${cleanupRow.id}`;
         const outcome = yield* backend
           .execute({
             destination: yield* decodeDestination(row.destination_json).pipe(
@@ -497,9 +497,9 @@ const make = Effect.gen(function* () {
       }
       yield* sql.withTransaction(
         Effect.gen(function* () {
-          yield* sql`UPDATE t3_workflow_v2_memory_observations SET status='retracted' WHERE operation_key=${key}`;
-          yield* sql`UPDATE t3_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
-          yield* sql`UPDATE t3_workflow_v2_memory_cleanup SET status='completed' WHERE id=${cleanupRow.id}`;
+          yield* sql`UPDATE xcode_workflow_v2_memory_observations SET status='retracted' WHERE operation_key=${key}`;
+          yield* sql`UPDATE xcode_workflow_v2_memory_processing SET status='stale' WHERE operation_key=${key}`;
+          yield* sql`UPDATE xcode_workflow_v2_memory_cleanup SET status='completed' WHERE id=${cleanupRow.id}`;
         }),
       );
     }

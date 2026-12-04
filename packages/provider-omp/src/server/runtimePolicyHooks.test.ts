@@ -166,15 +166,15 @@ describe("native permission lifetime", () => {
         ),
         () => currentAuthorization().tool,
       );
-    expect(approvedTool("t3_thread_list", {})).toBe("t3_thread_list");
-    expect(approvedTool("write", { path: "xd://t3_thread_list", content: "{}" })).toBe(
-      "t3_thread_list",
+    expect(approvedTool("xcode_thread_list", {})).toBe("xcode_thread_list");
+    expect(approvedTool("write", { path: "xd://xcode_thread_list", content: "{}" })).toBe(
+      "xcode_thread_list",
     );
     for (const path of [
       "notes.md",
       "xd://",
-      "xd://t3_thread_list/x",
-      "[xd://t3_thread_list#AB]",
+      "xd://xcode_thread_list/x",
+      "[xd://xcode_thread_list#AB]",
       "xd://" + "a".repeat(129),
     ])
       expect(approvedTool("write", { path, content: "{}" }), path).toBe("write");

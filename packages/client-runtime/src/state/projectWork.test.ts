@@ -16,7 +16,7 @@ import {
   type ProjectWorkStreamInput,
   type ProjectWorkStreamItem,
   type AuthSessionState,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

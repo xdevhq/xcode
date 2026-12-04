@@ -1,15 +1,15 @@
 // Alert predicates for live transitions. Snapshots, expiry, reconciliation and restarts never
 // produce candidates.
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import type {
   RelayAgentActivityAggregateRow,
   RelayAgentActivityAggregateState,
   RelayAgentActivityState,
-} from "@t3tools/contracts/relay";
+} from "@xcode/contracts/relay";
 import {
   SELF_HOSTED_RELAY_PUSH_ALERT_FRESHNESS_MS,
   type SelfHostedRelayPushPreferences,
-} from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayPush";
 
 import type { RelayActivityChange } from "./RelayActivity.ts";
 import { sanitizeRow, statusForPhase } from "./RelayActivityAggregate.ts";

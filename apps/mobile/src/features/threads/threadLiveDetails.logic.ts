@@ -3,20 +3,20 @@ import {
   resolveThreadWorkingStartedAt,
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+} from "@xcode/client-runtime/state/models";
 import {
   isFailedAgentStatus,
   isFinishedAgentStatus,
   type ThreadDetailsStatusBucket,
-} from "@t3tools/client-runtime/state/thread-details";
+} from "@xcode/client-runtime/state/thread-details";
 import type {
   EnvironmentId,
   OrchestrationV2PlanStep,
   OrchestrationV2Subagent,
   ScheduledTask,
   ThreadId,
-} from "@t3tools/contracts";
-import type { LimitAccount } from "@t3tools/shared/usageLimits";
+} from "@xcode/contracts";
+import type { LimitAccount } from "@xcode/shared/usageLimits";
 
 /** The drawer's collapsible sections, in the web thread details panel's order. */
 export type ThreadDetailsSectionId =

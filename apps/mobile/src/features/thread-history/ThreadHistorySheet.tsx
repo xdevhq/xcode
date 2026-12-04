@@ -1,16 +1,16 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   captureHistorySelection,
   historySelectionIsCurrent,
   prepareHistoryFileRetry,
   prepareHistoryMutation,
   type HistorySelection,
-} from "@t3tools/client-runtime/state/thread-history";
+} from "@xcode/client-runtime/state/thread-history";
 import {
   AVAILABILITY_LABELS,
   FILE_STATUS_LABELS,
@@ -28,7 +28,7 @@ import {
   savedEffortLabel,
   type ArchiveDetailView,
   type HistoryAction,
-} from "@t3tools/client-runtime/state/thread-history-presentation";
+} from "@xcode/client-runtime/state/thread-history-presentation";
 import {
   CommandId,
   MessageId,
@@ -38,7 +38,7 @@ import {
   type ThreadHistoryArchiveHeader,
   type ThreadHistoryFileRestoreStatusResult,
   type ThreadHistoryRecoverInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
@@ -96,7 +96,7 @@ export function ThreadHistorySheet({ route }: StaticScreenProps<HistoryTarget>) 
   const [owner] = useState(createHistorySelectionOwner);
   const [cursors, setCursors] = useState<ReadonlyArray<string | undefined>>([undefined]);
   const [selected, setSelected] = useState<HistorySelection | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the selection owner's registration for the shown archive until it changes or unmounts
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- holds the selection owner's registration for the shown archive until it changes or unmounts
   useEffect(() => {
     owner.activate(selected);
     return () => owner.release();
@@ -325,7 +325,7 @@ function ArchiveDetail(props: {
       ? checkedStatus.status
       : null;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Retained request identities must be loaded before any action can offer a fresh one.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Retained request identities must be loaded before any action can offer a fresh one.
   useEffect(() => {
     void threadHistoryEnvironment.hydrate(registry, { environmentId, threadId, archiveId });
   }, [registry, environmentId, threadId, archiveId]);

@@ -1,8 +1,4 @@
-import {
-  ProjectTeamRecordRead,
-  ProjectWorkAction,
-  ProjectWorkTaskContext,
-} from "@t3tools/contracts";
+import { ProjectTeamRecordRead, ProjectWorkAction, ProjectWorkTaskContext } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

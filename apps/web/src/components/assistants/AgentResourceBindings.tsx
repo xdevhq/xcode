@@ -1,4 +1,4 @@
-import { assistantHomeTarget } from "@t3tools/client-runtime/state/assistants";
+import { assistantHomeTarget } from "@xcode/client-runtime/state/assistants";
 import {
   ASSISTANT_TOOL_LIMIT,
   assistantSelectedToolCount,
@@ -6,7 +6,7 @@ import {
   type AssistantResourceSelection,
   type ClientSettings,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -21,7 +21,7 @@ import {
   useResourceCatalogSubscriptions,
 } from "../../state/resources";
 import { useMcpCatalogView } from "../settings/McpCatalogSettings";
-import { effectiveMcpDefinitions } from "@t3tools/client-runtime/mcp-catalog-forms";
+import { effectiveMcpDefinitions } from "@xcode/client-runtime/mcp-catalog-forms";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
@@ -31,7 +31,7 @@ import {
   setAssistantPluginOperations,
   toggleAssistantInstruction,
   toggleAssistantSkill,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 
 const selectGrouping = (settings: ClientSettings) => ({
   sidebarProjectGroupingMode: settings.sidebarProjectGroupingMode,

@@ -1,11 +1,11 @@
-import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey } from "@xcode/client-runtime/environment";
 import {
   parsePluginPanelKey,
   pluginPanelKey,
   type PluginInstallEntry,
   type PluginPanelKey,
   type PluginPanelScope,
-} from "@t3tools/client-runtime/plugins/commands";
+} from "@xcode/client-runtime/plugins/commands";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -13,7 +13,7 @@ import { resolveStorage } from "./lib/storage";
 import { resolvePluginOpenTarget } from "./plugins/openPluginPanel";
 import { type RightPanelSurface, useRightPanelStore } from "./rightPanelStore";
 
-const PLUGIN_PANEL_STORAGE_KEY = "t3code:plugin-panels:v1";
+const PLUGIN_PANEL_STORAGE_KEY = "xcode:plugin-panels:v1";
 
 /**
  * `open` lists the docked panels of one scope. `focused` is the panel a chat in that

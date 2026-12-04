@@ -6,14 +6,14 @@ import {
   ThreadId,
   TurnItemId,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
-import { makeOmpEvalEnvelope } from "@t3tools/shared/ompEval";
+} from "@xcode/contracts";
+import { makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import * as DateTime from "effect/DateTime";
 import { ompEvalWorkEntryLabel } from "./presentation.ts";
 import { decodeOmpEval, decodeOmpEvalItem, mergeOmpEvalDetail } from "./ompEval.ts";
 
 const output = (revision: number, status: "running" | "completed" = "running", text = "tail") => ({
-  t3OmpEval: makeOmpEvalEnvelope({ revision, status, language: "py", stdoutTail: text }),
+  xcodeOmpEval: makeOmpEvalEnvelope({ revision, status, language: "py", stdoutTail: text }),
 });
 function item(
   revision = 1,
@@ -85,11 +85,11 @@ describe("OMP eval presentation", () => {
 
   it("decodes guarded snapshots, language and title fallbacks without duplicating logs", () => {
     expect(decodeOmpEval({}, {})).toBeUndefined();
-    expect(decodeOmpEval({}, { t3OmpEval: { origin: "omp.eval" } })).toBeUndefined();
+    expect(decodeOmpEval({}, { xcodeOmpEval: { origin: "omp.eval" } })).toBeUndefined();
     const view = decodeOmpEval(
       { language: "js", code: "1", title: "Supplied title" },
       {
-        t3OmpEval: makeOmpEvalEnvelope({
+        xcodeOmpEval: makeOmpEvalEnvelope({
           revision: 1,
           status: "running",
           language: "py",
@@ -119,11 +119,11 @@ describe("OMP eval presentation", () => {
     expect(
       decodeOmpEval(
         {},
-        { t3OmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "py" }) },
+        { xcodeOmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "py" }) },
       ),
     ).toMatchObject({ stdout: "", outputAvailable: false });
     expect(
-      decodeOmpEval({}, { t3OmpEval: { ...output(1).t3OmpEval, status: "future" } }),
+      decodeOmpEval({}, { xcodeOmpEval: { ...output(1).xcodeOmpEval, status: "future" } }),
     ).toBeUndefined();
     expect(
       decodeOmpEval(
@@ -135,7 +135,7 @@ describe("OMP eval presentation", () => {
       ...item(),
       input: { truncated: true, summary: "hidden" },
       output: {
-        t3OmpEval: makeOmpEvalEnvelope({
+        xcodeOmpEval: makeOmpEvalEnvelope({
           revision: 2,
           status: "running",
           language: "py",
@@ -153,7 +153,7 @@ describe("OMP eval presentation", () => {
   it("hydrates changed attachments without fetching each text snapshot or losing live image markers", () => {
     const wire = item();
     const preview = (revision: number, attachmentRevision: number, imageCount: number) => ({
-      t3OmpEval: makeOmpEvalEnvelope({
+      xcodeOmpEval: makeOmpEvalEnvelope({
         revision,
         attachmentRevision,
         status: "running",

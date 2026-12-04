@@ -3,13 +3,13 @@ import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import {
   sendExternalNotification,
   type ExternalNotificationError,
-} from "@t3tools/external-notifications/webhook";
+} from "@xcode/external-notifications/webhook";
 import {
   formatHostForUrl,
   isPrivateNetworkHost,
   isPublicFaviconHost,
   normalizeHostname,
-} from "@t3tools/shared/hostClassification";
+} from "@xcode/shared/hostClassification";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -29,7 +29,7 @@ export class ExternalNotificationTransport extends Context.Service<
       event: Parameters<typeof sendExternalNotification>[1],
     ) => Effect.Effect<void, ExternalNotificationError>;
   }
->()("t3/notifications/ExternalNotificationTransport") {}
+>()("xcode/notifications/ExternalNotificationTransport") {}
 
 const blockedLocalAddresses = new NodeNet.BlockList();
 blockedLocalAddresses.addSubnet("0.0.0.0", 8);
@@ -107,7 +107,7 @@ const makeAgent = (privateOrigins: ReadonlySet<string>) => {
 export const layer = Layer.effect(
   ExternalNotificationTransport,
   Effect.gen(function* () {
-    const configured = yield* Config.String("T3CODE_EXTERNAL_NOTIFICATION_PRIVATE_ORIGINS").pipe(
+    const configured = yield* Config.String("XCODEAPP_EXTERNAL_NOTIFICATION_PRIVATE_ORIGINS").pipe(
       Config.withDefault(""),
       Effect.orElseSucceed(() => ""),
     );

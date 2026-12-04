@@ -1,12 +1,9 @@
 import { expect, it } from "@effect/vitest";
-import {
-  BearerConnectionProfile,
-  BearerConnectionTarget,
-} from "@t3tools/client-runtime/connection";
-import { Persistence } from "@t3tools/client-runtime/platform";
-import { EnvironmentId } from "@t3tools/contracts";
-import { SelfHostedRelayAccountStore } from "@t3tools/client-runtime/self-hosted-relay";
-import { SelfHostedRelayGrantId, SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
+import { BearerConnectionProfile, BearerConnectionTarget } from "@xcode/client-runtime/connection";
+import { Persistence } from "@xcode/client-runtime/platform";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayAccountStore } from "@xcode/client-runtime/self-hosted-relay";
+import { SelfHostedRelayGrantId, SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

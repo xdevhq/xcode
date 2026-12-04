@@ -8,20 +8,16 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import type {
   SelfHostedRelayId,
   SelfHostedRelaySessionCredential,
-} from "@t3tools/contracts/selfHostedRelay";
-import * as RelayActivity from "@t3tools/relay-core/RelayActivity";
-import * as RelayDiagnostics from "@t3tools/relay-core/RelayDiagnostics";
-import * as RelayDirectory from "@t3tools/relay-core/RelayDirectory";
-import * as RelayForwarding from "@t3tools/relay-core/RelayForwarding";
-import * as RelayHookIngress from "@t3tools/relay-core/RelayHookIngress";
-import * as RelayHookStore from "@t3tools/relay-core/RelayHookStore";
-import * as RelayNotifications from "@t3tools/relay-core/RelayNotifications";
-import * as RelayPush from "@t3tools/relay-core/RelayPush";
-import {
-  RelayRuntime,
-  RelayStorageError,
-  relayRuntimeLayer,
-} from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelay";
+import * as RelayActivity from "@xcode/relay-core/RelayActivity";
+import * as RelayDiagnostics from "@xcode/relay-core/RelayDiagnostics";
+import * as RelayDirectory from "@xcode/relay-core/RelayDirectory";
+import * as RelayForwarding from "@xcode/relay-core/RelayForwarding";
+import * as RelayHookIngress from "@xcode/relay-core/RelayHookIngress";
+import * as RelayHookStore from "@xcode/relay-core/RelayHookStore";
+import * as RelayNotifications from "@xcode/relay-core/RelayNotifications";
+import * as RelayPush from "@xcode/relay-core/RelayPush";
+import { RelayRuntime, RelayStorageError, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import type * as Digest from "effect/crypto/Digest";
@@ -376,7 +372,7 @@ export const layer = (options: {
   );
 
 /**
- * The relay inside a T3 server: a home that moved away or waits for recovery activation disables
+ * The relay inside an X Code server: a home that moved away or waits for recovery activation disables
  * only the relay, never the server hosting it.
  */
 export const layerHosted = (options: Parameters<typeof layer>[0]) =>

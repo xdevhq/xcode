@@ -10,8 +10,8 @@ export const SELF_HOSTED_RELAY_HOOK_POLICY_PATH =
   "/api/self-hosted-relay/v1/hooks/:environmentId/:hookId";
 export const SELF_HOSTED_RELAY_HOOK_MAX_BODY_BYTES = 1024 * 1024;
 export const SELF_HOSTED_RELAY_HOOK_DELIVERY_PATH = "/api/relay-hooks/:hookId/:token";
-export const SELF_HOSTED_RELAY_HOOK_PROOF_HEADER = "x-t3-self-hosted-hook-proof";
-export const SELF_HOSTED_RELAY_HOOK_PROOF_TYP = "t3-self-hosted-hook-delivery-v1+jwt";
+export const SELF_HOSTED_RELAY_HOOK_PROOF_HEADER = "x-xcode-self-hosted-hook-proof";
+export const SELF_HOSTED_RELAY_HOOK_PROOF_TYP = "xcode-self-hosted-hook-delivery-v1+jwt";
 
 export const SelfHostedRelayHookMethod = Schema.Literals(["GET", "POST", "PUT", "PATCH"]);
 export type SelfHostedRelayHookMethod = typeof SelfHostedRelayHookMethod.Type;
@@ -59,8 +59,8 @@ export function isSelfHostedRelayHookApplicationHeader(name: string): boolean {
     /^[!#$%&'*+.^_`|~0-9a-z-]{1,128}$/u.test(name) &&
     !transportHeaders.has(name) &&
     !name.startsWith("x-forwarded-") &&
-    !name.startsWith("x-t3-relay-") &&
-    !name.startsWith("x-t3-self-hosted-")
+    !name.startsWith("x-xcode-relay-") &&
+    !name.startsWith("x-xcode-self-hosted-")
   );
 }
 

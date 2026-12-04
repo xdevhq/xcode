@@ -3,7 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { decodePluginRelayMessage } from "./pluginRelay";
 
 const SECRET = "relay-secret";
-const request = { jsonrpc: "2.0", id: 1, method: "t3/initialize", params: { apiVersion: "1.0" } };
+const request = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "xcode/initialize",
+  params: { apiVersion: "1.0" },
+};
 
 describe("decodePluginRelayMessage", () => {
   it("drops relayed messages without the secret", () => {

@@ -22,8 +22,8 @@ vi.mock("expo-secure-store", () => ({
   },
 }));
 
-const enrollmentKey = "t3code.verified-routes.v1";
-const policyKey = "t3code.verified-route-policy.v1";
+const enrollmentKey = "xcode.verified-routes.v1";
+const policyKey = "xcode.verified-route-policy.v1";
 const binding = {
   environmentId: "env",
   httpsOrigin: "https://relay.example.com:8443",
@@ -70,7 +70,7 @@ it("persists a separate exact credential binding and refuses missing or changed 
     [binding.httpsOrigin]: "relay",
   });
   const secretKey = [...storage.values.keys()].find((key) =>
-    key.startsWith("t3code.relay-admission.v1."),
+    key.startsWith("xcode.relay-admission.v1."),
   )!;
   expect(JSON.parse(storage.values.get(secretKey) ?? "null")).toEqual({ ...binding, credential });
   expect(Redacted.value((await readNativeRelayAdmission(binding))!)).toBe(credential);
@@ -102,7 +102,7 @@ it("persists a separate exact credential binding and refuses missing or changed 
 it("migrates a legacy credential left beside a restored pin-only record before clearing it", async () => {
   setup();
   const legacy = { ...binding, httpsOrigin: "https://legacy-relay.example.com" };
-  const secretKey = `t3code.relay-admission.v1.${btoa(legacy.httpsOrigin).replace(/=+$/, "")}`;
+  const secretKey = `xcode.relay-admission.v1.${btoa(legacy.httpsOrigin).replace(/=+$/, "")}`;
   storage.values.set(enrollmentKey, JSON.stringify([legacy]));
   storage.values.set(secretKey, JSON.stringify({ ...legacy, credential }));
 

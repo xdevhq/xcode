@@ -9,7 +9,7 @@ import {
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -70,7 +70,7 @@ export class AssistantRoutines extends Context.Service<
       input: Target & { readonly commandId: CommandId },
     ) => Effect.Effect<{ readonly threadId: ThreadId | null }, AssistantError>;
   }
->()("t3/assistants/AssistantRoutines") {}
+>()("xcode/assistants/AssistantRoutines") {}
 const isAssistantError = Schema.is(AssistantError);
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

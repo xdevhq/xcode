@@ -1,4 +1,4 @@
-import { ProjectId, ProjectWorkKnowledgeId, type ProjectWorkKnowledge } from "@t3tools/contracts";
+import { ProjectId, ProjectWorkKnowledgeId, type ProjectWorkKnowledge } from "@xcode/contracts";
 import { expect, it } from "vite-plus/test";
 import {
   PROJECT_WORK_KNOWLEDGE_CLOSURE_LIMIT,

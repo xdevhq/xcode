@@ -21,7 +21,7 @@ import {
   type McpCatalogReadInput,
   type McpCatalogWriteInput,
   type McpCatalogMutationError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -148,7 +148,7 @@ const make = Effect.gen(function* () {
   });
   const sessionRow = Effect.fn("McpCatalogService.sessionRow")(function* (id: string) {
     const rows =
-      yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_sessions WHERE catalog_session_id=${id}`;
+      yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE catalog_session_id=${id}`;
     if (!rows[0]) return yield* fail("MCP catalog session is unavailable.");
     const snapshot = yield* decodeJson(McpCatalogSnapshot, rows[0].snapshot_json);
     if (snapshot.disposedAt) return yield* fail("MCP catalog session is disposed.");
@@ -170,7 +170,7 @@ const make = Effect.gen(function* () {
       revision: number;
       definitions_json: string;
       overrides_json: string;
-    }>`SELECT revision,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_scopes WHERE scope=${scope} AND scope_id=${scopeId}`;
+    }>`SELECT revision,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE scope=${scope} AND scope_id=${scopeId}`;
     if (!rows[0]) return empty;
     return yield* decode(ScopeState, {
       revision: rows[0].revision,
@@ -286,13 +286,13 @@ const make = Effect.gen(function* () {
     snapshot: McpCatalogSnapshot,
     pending: boolean,
   ) {
-    yield* sql`UPDATE t3_workflow_v2_mcp_catalog_sessions SET snapshot_json=${encodeJson(snapshot)},pending_apply=${pending ? 1 : 0} WHERE catalog_session_id=${snapshot.catalogSessionId}`;
+    yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_sessions SET snapshot_json=${encodeJson(snapshot)},pending_apply=${pending ? 1 : 0} WHERE catalog_session_id=${snapshot.catalogSessionId}`;
     return snapshot;
   });
   const globalDefinitions = Effect.fn("McpCatalogService.globalDefinitions")(function* () {
     const globals = yield* sql<{
       definitions_json: string;
-    }>`SELECT definitions_json FROM t3_workflow_v2_mcp_catalog_scopes WHERE scope='global'`;
+    }>`SELECT definitions_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE scope='global'`;
     const definitions: Array<McpCatalogDefinition> = [];
     for (const row of globals)
       definitions.push(
@@ -343,7 +343,7 @@ const make = Effect.gen(function* () {
           if (operation.type === "create" && input.scope === "global") {
             const projects = yield* sql<{
               definitions_json: string;
-            }>`SELECT definitions_json FROM t3_workflow_v2_mcp_catalog_scopes WHERE scope='project'`;
+            }>`SELECT definitions_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE scope='project'`;
             for (const project of projects)
               if (
                 (yield* decodeJson(
@@ -403,7 +403,7 @@ const make = Effect.gen(function* () {
           const desired = [...applyMcpCatalogOverrides(definitions, overrides)];
           yield* validate(desired);
           const row = yield* sessionRow(input.scopeId);
-          yield* sql`UPDATE t3_workflow_v2_mcp_catalog_sessions SET definitions_json=${encodeJson(definitions)},overrides_json=${encodeJson(overrides)} WHERE catalog_session_id=${input.scopeId}`;
+          yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_sessions SET definitions_json=${encodeJson(definitions)},overrides_json=${encodeJson(overrides)} WHERE catalog_session_id=${input.scopeId}`;
           const snapshot = yield* saveSession(
             {
               ...row.snapshot,
@@ -430,7 +430,7 @@ const make = Effect.gen(function* () {
             scope_id: string;
             definitions_json: string;
             overrides_json: string;
-          }>`SELECT scope_id,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_scopes WHERE scope='project'`;
+          }>`SELECT scope_id,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes WHERE scope='project'`;
           for (const project of projects)
             yield* validate(
               catalogBaselineForProject({
@@ -447,7 +447,7 @@ const make = Effect.gen(function* () {
               }),
             );
         }
-        yield* sql`INSERT INTO t3_workflow_v2_mcp_catalog_scopes(scope,scope_id,revision,definitions_json,overrides_json) VALUES(${input.scope},${input.scopeId},${current.revision + 1},${encodeJson(definitions)},${encodeJson(overrides)}) ON CONFLICT(scope,scope_id) DO UPDATE SET revision=excluded.revision,definitions_json=excluded.definitions_json,overrides_json=excluded.overrides_json`;
+        yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_scopes(scope,scope_id,revision,definitions_json,overrides_json) VALUES(${input.scope},${input.scopeId},${current.revision + 1},${encodeJson(definitions)},${encodeJson(overrides)}) ON CONFLICT(scope,scope_id) DO UPDATE SET revision=excluded.revision,definitions_json=excluded.definitions_json,overrides_json=excluded.overrides_json`;
         return { revision: current.revision + 1, definitions, overrides };
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));
@@ -491,7 +491,7 @@ const make = Effect.gen(function* () {
         if (actor) yield* authorize({ scope: "project", scopeId: projectId }, actor, false);
         const rows = yield* sql<{
           catalog_session_id: string;
-        }>`SELECT catalog_session_id FROM t3_workflow_v2_mcp_catalog_sessions WHERE thread_id=${threadId} AND json_extract(snapshot_json,'$.disposedAt') IS NULL`;
+        }>`SELECT catalog_session_id FROM xcode_workflow_v2_mcp_catalog_sessions WHERE thread_id=${threadId} AND json_extract(snapshot_json,'$.disposedAt') IS NULL`;
         return rows[0] ? (yield* sessionRow(rows[0].catalog_session_id)).snapshot : undefined;
       }),
     );
@@ -505,7 +505,7 @@ const make = Effect.gen(function* () {
         if ((yield* threadProject(input.threadId)) !== input.projectId)
           return yield* fail("MCP catalog thread project mismatch.");
         const rows =
-          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_sessions WHERE thread_id=${input.threadId}`;
+          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE thread_id=${input.threadId}`;
         for (const row of rows) {
           const snapshot = yield* decodeJson(McpCatalogSnapshot, row.snapshot_json);
           if (snapshot.disposedAt) continue;
@@ -544,7 +544,7 @@ const make = Effect.gen(function* () {
           desiredRevision: 1,
           appliedRevision: 0,
         };
-        yield* sql`INSERT INTO t3_workflow_v2_mcp_catalog_sessions(catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json,pending_apply) VALUES(${snapshot.catalogSessionId},${input.threadId},${input.projectId},${encodeJson(snapshot)},${encodeJson(definitions)},${encodeJson([])},1)`;
+        yield* sql`INSERT INTO xcode_workflow_v2_mcp_catalog_sessions(catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json,pending_apply) VALUES(${snapshot.catalogSessionId},${input.threadId},${input.projectId},${encodeJson(snapshot)},${encodeJson(definitions)},${encodeJson([])},1)`;
         return snapshot;
       }),
     ).pipe(Effect.ensuring(notifySessionChanges));
@@ -598,7 +598,7 @@ const make = Effect.gen(function* () {
           ? Math.min(100, Math.max(1, Math.trunc(input.limit ?? 100)))
           : 100;
         const rows =
-          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_sessions WHERE pending_apply=1 AND catalog_session_id>${input.after ?? ""} ORDER BY catalog_session_id LIMIT ${limit}`;
+          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE pending_apply=1 AND catalog_session_id>${input.after ?? ""} ORDER BY catalog_session_id LIMIT ${limit}`;
         return yield* Effect.forEach(rows, (row) =>
           decodeJson(McpCatalogSnapshot, row.snapshot_json),
         );
@@ -611,7 +611,7 @@ const make = Effect.gen(function* () {
     yield* transaction(
       Effect.gen(function* () {
         const rows =
-          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_sessions WHERE catalog_session_id=${input.mcpCatalogSessionId}`;
+          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions WHERE catalog_session_id=${input.mcpCatalogSessionId}`;
         if (!rows[0]) return;
         if (rows[0].thread_id !== input.threadId)
           return yield* fail("MCP catalog thread owner mismatch.");
@@ -626,7 +626,7 @@ const make = Effect.gen(function* () {
   const retainedSessions = Effect.fn("McpCatalogService.retainedSessions")(function* () {
     const rows = yield* sql<{
       snapshot_json: string;
-    }>`SELECT snapshot_json FROM t3_workflow_v2_mcp_catalog_sessions ORDER BY catalog_session_id`;
+    }>`SELECT snapshot_json FROM xcode_workflow_v2_mcp_catalog_sessions ORDER BY catalog_session_id`;
     const sessions = yield* Effect.forEach(rows, (row) =>
       decodeJson(McpCatalogSnapshot, row.snapshot_json),
     );
@@ -639,7 +639,7 @@ const make = Effect.gen(function* () {
         const rows = yield* sql<{
           definitions_json: string;
           overrides_json: string;
-        }>`SELECT definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_scopes`;
+        }>`SELECT definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_scopes`;
         const definitions: Array<McpCatalogDefinition> = [];
         for (const row of rows) {
           definitions.push(
@@ -661,7 +661,7 @@ const make = Effect.gen(function* () {
               });
         }
         const sessions =
-          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM t3_workflow_v2_mcp_catalog_sessions`;
+          yield* sql<SessionRow>`SELECT catalog_session_id,thread_id,project_id,snapshot_json,definitions_json,overrides_json FROM xcode_workflow_v2_mcp_catalog_sessions`;
         for (const row of sessions) {
           const session = yield* decodeJson(McpCatalogSnapshot, row.snapshot_json);
           if (session.disposedAt) continue;
@@ -732,5 +732,5 @@ const make = Effect.gen(function* () {
 export class McpCatalogService extends Context.Service<
   McpCatalogService,
   Effect.Success<typeof make>
->()("t3/mcp/McpCatalogService") {}
+>()("xcode/mcp/McpCatalogService") {}
 export const layer = Layer.effect(McpCatalogService, make);

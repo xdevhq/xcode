@@ -1,5 +1,5 @@
 {
-  "name": "@t3tools/plugin-converter",
+  "name": "@xcode/plugin-converter",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,7 +7,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "devDependencies": {
-    "@t3tools/plugin-sdk": "workspace:*",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "@xcode/plugin-sdk": "workspace:*"
   }
 }

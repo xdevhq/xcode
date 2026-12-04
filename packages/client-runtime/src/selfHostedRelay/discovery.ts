@@ -1,5 +1,5 @@
-import type { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import { SelfHostedRelayDirectoryDiscovery } from "@t3tools/contracts/selfHostedRelayDirectory";
+import type { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import { SelfHostedRelayDirectoryDiscovery } from "@xcode/contracts/selfHostedRelayDirectory";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -175,7 +175,7 @@ export class SelfHostedRelayDirectory extends Context.Service<
     readonly refresh: Effect.Effect<SelfHostedRelayRefresh, SelfHostedRelayAccountError>;
     readonly start: Effect.Effect<void>;
   }
->()("@t3tools/client-runtime/selfHostedRelay/discovery/SelfHostedRelayDirectory") {}
+>()("@xcode/client-runtime/selfHostedRelay/discovery/SelfHostedRelayDirectory") {}
 
 export const makeDirectory = Effect.fn("SelfHostedRelayDirectory.make")(function* (input: {
   readonly store: SelfHostedRelayAccountStore["Service"];

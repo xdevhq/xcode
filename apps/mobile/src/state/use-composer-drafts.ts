@@ -1,6 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { msg } from "gt-react-native";
-import { m } from "../i18n/messages";
 import {
   EnvironmentId as EnvironmentIdSchema,
   ModelSelection as ModelSelectionSchema,
@@ -22,17 +20,17 @@ import {
   type RuntimeMode,
   type ScopedThreadRef,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { useEffect, useState } from "react";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@xcode/client-runtime/environment";
 import type {
   EnvironmentShellState,
   EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/shell";
-import { draftModelPickMatchesThread } from "@t3tools/shared/model";
+} from "@xcode/client-runtime/state/shell";
+import { draftModelPickMatchesThread } from "@xcode/shared/model";
 
 import { writeFileAtomically } from "../lib/atomic-file";
 import { createComposerContextHistory, referencedComposerContext } from "../lib/composerContext";
@@ -42,9 +40,9 @@ import {
   formatComposerContextReference,
   sanitizeComposerContextLabel,
   replaceComposerContextReferences,
-} from "@t3tools/shared/composerContextReferences";
-import { imageMimeType } from "@t3tools/shared/image";
-import { videoMimeType } from "@t3tools/shared/video";
+} from "@xcode/shared/composerContextReferences";
+import { imageMimeType } from "@xcode/shared/image";
+import { videoMimeType } from "@xcode/shared/video";
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import {
   composerAttachmentFileReferenceKey,
@@ -66,12 +64,6 @@ import {
   newTaskDraftKey,
   parseLegacyNewTaskDraftKey,
 } from "./new-task-draft-key";
-import {
-  decodeQueuedThreadMessage,
-  encodeQueuedThreadMessage,
-  QueuedThreadMessageSchema,
-  type QueuedThreadMessage,
-} from "./thread-outbox-model";
 import { flushThreadOutbox, threadOutboxManager } from "./thread-outbox";
 import { composerDraftEnvironmentId } from "../lib/composerAttachmentUploadQueue";
 
@@ -547,16 +539,6 @@ const PersistedComposerDraftsSchema = Schema.Struct({
       Schema.Record(Schema.String, Schema.Array(ProviderOptionSelectionSchema)),
     ),
   ),
-  cloudAccountId: Schema.optional(Schema.String),
-  signedOutDrafts: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        drafts: Schema.Record(Schema.String, ComposerDraftSchema),
-        queuedMessages: Schema.Array(QueuedThreadMessageSchema),
-      }),
-    ),
-  ),
 });
 
 const decodePersistedComposerDraftsDocument = Schema.decodeUnknownSync(
@@ -596,21 +578,6 @@ export const modelOptionMemoryAtom = Atom.make<ModelOptionMemoryState>({}).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile:model-option-memory"),
 );
-
-interface SignedOutDrafts {
-  readonly drafts: Record<string, ComposerDraft>;
-  readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
-}
-
-interface ComposerCloudDraftState {
-  readonly accountId: string | null;
-  readonly signedOut: Record<string, SignedOutDrafts>;
-}
-
-export const composerCloudDraftsAtom = Atom.make<ComposerCloudDraftState>({
-  accountId: null,
-  signedOut: {},
-}).pipe(Atom.keepAlive);
 
 let loadPromise: Promise<void> | null = null;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -763,7 +730,6 @@ export function decodePersistedComposerState(value: unknown): {
   readonly drafts: Record<string, ComposerDraft>;
   readonly stickyModelSelection: ModelSelection | null;
   readonly modelOptionMemory: ModelOptionMemoryState;
-  readonly cloudDrafts: ComposerCloudDraftState;
 } {
   const parsed = decodePersistedComposerDraftsDocument(value);
   const now = new Date().toISOString();
@@ -792,22 +758,6 @@ export function decodePersistedComposerState(value: unknown): {
     ),
     stickyModelSelection: parsed.stickyModelSelection ?? null,
     modelOptionMemory: parsed.modelOptionMemory ?? {},
-    cloudDrafts: {
-      accountId: parsed.cloudAccountId ?? null,
-      signedOut: Object.fromEntries(
-        Object.entries(parsed.signedOutDrafts ?? {}).map(([id, saved]) => [
-          id,
-          {
-            drafts: Object.fromEntries(
-              Object.entries(saved.drafts).map(([key, draft]) =>
-                migrateLegacyNewTaskDraft(key, draft, now),
-              ),
-            ),
-            queuedMessages: saved.queuedMessages.map(decodeQueuedThreadMessage),
-          },
-        ]),
-      ),
-    },
   };
 }
 
@@ -829,7 +779,6 @@ async function loadPersistedComposerState(): Promise<
         drafts: {},
         stickyModelSelection: null,
         modelOptionMemory: {},
-        cloudDrafts: { accountId: null, signedOut: {} },
       };
     }
     operation = "read";
@@ -849,7 +798,6 @@ async function loadPersistedComposerState(): Promise<
 async function writePersistedComposerState(
   drafts: Record<string, ComposerDraft>,
   stickyModelSelection: ModelSelection | null,
-  cloudDrafts = appAtomRegistry.get(composerCloudDraftsAtom),
 ): Promise<void> {
   let operation: ComposerDraftPersistenceError["operation"] = "open";
   try {
@@ -864,20 +812,6 @@ async function writePersistedComposerState(
       ...(stickyModelSelection ? { stickyModelSelection } : {}),
       ...(Object.keys(appAtomRegistry.get(modelOptionMemoryAtom)).length > 0
         ? { modelOptionMemory: appAtomRegistry.get(modelOptionMemoryAtom) }
-        : {}),
-      ...(cloudDrafts.accountId ? { cloudAccountId: cloudDrafts.accountId } : {}),
-      ...(Object.keys(cloudDrafts.signedOut).length > 0
-        ? {
-            signedOutDrafts: Object.fromEntries(
-              Object.entries(cloudDrafts.signedOut).map(([id, saved]) => [
-                id,
-                {
-                  drafts: saved.drafts,
-                  queuedMessages: saved.queuedMessages.map(encodeQueuedThreadMessage),
-                },
-              ]),
-            ),
-          }
         : {}),
     } as const;
     const encoded = JSON.stringify(document);
@@ -923,13 +857,6 @@ export async function flushComposerDrafts(): Promise<void> {
   } while (persistTimer !== null || persistRetryNeeded);
 }
 
-function signedOutAttachmentOwners() {
-  return Object.values(appAtomRegistry.get(composerCloudDraftsAtom).signedOut).flatMap((saved) => [
-    ...Object.values(saved.drafts),
-    ...saved.queuedMessages,
-  ]);
-}
-
 export function findLocalComposerClipboardAttachment(
   knownEnvironmentIds: Iterable<EnvironmentId>,
   environmentId: EnvironmentId,
@@ -972,7 +899,7 @@ function isComposerAttachmentFileReferenced(fileUri: string): boolean {
   const queuedMessages = Object.values(
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
   ).flat();
-  return [...drafts, ...queuedMessages, ...signedOutAttachmentOwners()].some((owner) =>
+  return [...drafts, ...queuedMessages].some((owner) =>
     owner.attachments.some(
       (attachment) =>
         attachment.fileUri !== undefined &&
@@ -989,7 +916,7 @@ function isComposerAttachmentUploadReferenced(
   const queuedMessages = Object.values(
     appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
   ).flat();
-  return [...drafts, ...queuedMessages, ...signedOutAttachmentOwners()].some((owner) =>
+  return [...drafts, ...queuedMessages].some((owner) =>
     owner.attachments.some(
       (attachment) =>
         attachment.uploadEnvironmentId === environmentId &&
@@ -1142,7 +1069,6 @@ export function ensureComposerDraftsLoaded(): void {
     return;
   }
   const loading = loadPersistedComposerState().then(async (persisted) => {
-    appAtomRegistry.set(composerCloudDraftsAtom, persisted.cloudDrafts);
     if (Object.keys(persisted.drafts).length > 0) {
       const current = appAtomRegistry.get(composerDraftsAtom);
       appAtomRegistry.set(composerDraftsAtom, {
@@ -1168,9 +1094,6 @@ export function ensureComposerDraftsLoaded(): void {
         ),
       });
     }
-    await restoreSignedOutComposerDrafts(persisted.cloudDrafts.signedOut).catch((cause) =>
-      console.warn("[composer-drafts] failed to restore T3 Connect sign-out drafts", cause),
-    );
     appAtomRegistry.set(composerDraftsLoadedAtom, true);
   });
   loadPromise = loading;
@@ -1195,153 +1118,6 @@ export async function waitForComposerDraftsLoaded(): Promise<void> {
   if (loadPromise !== null) {
     await loadPromise;
   }
-}
-
-function sameDraftAttachmentIds(
-  left: ReadonlyArray<DraftComposerAttachment>,
-  right: ReadonlyArray<DraftComposerAttachment>,
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((attachment, index) => attachment.id === right[index]?.id)
-  );
-}
-
-/** An in-flight delivery can finish after sign-out took its snapshot. */
-export async function removeDeliveredCloudQueuedMessage(
-  message: QueuedThreadMessage,
-): Promise<void> {
-  await waitForComposerDraftsLoaded();
-  const cloud = appAtomRegistry.get(composerCloudDraftsAtom);
-  const signedOut = { ...cloud.signedOut };
-  let changed = false;
-  for (const [accountId, saved] of Object.entries(signedOut)) {
-    const archived = saved.queuedMessages.find(
-      (candidate) =>
-        candidate.environmentId === message.environmentId &&
-        candidate.messageId === message.messageId,
-    );
-    if (
-      !archived ||
-      archived.commandId !== message.commandId ||
-      archived.threadId !== message.threadId ||
-      archived.text !== message.text ||
-      !sameDraftAttachmentIds(archived.attachments, message.attachments)
-    )
-      continue;
-    if (
-      JSON.stringify([
-        archived.modelSelection,
-        archived.runtimeMode,
-        archived.interactionMode,
-        archived.creation,
-      ]) !==
-      JSON.stringify([
-        message.modelSelection,
-        message.runtimeMode,
-        message.interactionMode,
-        message.creation,
-      ])
-    )
-      continue;
-    const editorKey = `pending-task:${message.messageId}`;
-    const editor = saved.drafts[editorKey];
-    if (
-      editor &&
-      (editor.text !== message.text ||
-        !sameDraftAttachmentIds(editor.attachments, message.attachments) ||
-        (editor.modelSelection !== undefined &&
-          JSON.stringify(editor.modelSelection) !== JSON.stringify(message.modelSelection)) ||
-        (editor.runtimeMode !== undefined && editor.runtimeMode !== message.runtimeMode) ||
-        (editor.interactionMode !== undefined &&
-          editor.interactionMode !== message.interactionMode) ||
-        (editor.workspaceSelection !== undefined &&
-          (editor.workspaceSelection.mode !== message.creation?.workspaceMode ||
-            editor.workspaceSelection.branch !== message.creation?.branch ||
-            editor.workspaceSelection.worktreePath !== message.creation?.worktreePath ||
-            editor.workspaceSelection.pullRequestReference !==
-              message.creation?.pullRequestReference ||
-            (editor.workspaceSelection.startFromOrigin ?? false) !==
-              (message.creation?.startFromOrigin ?? false) ||
-            JSON.stringify(editor.workspaceSelection.repositories) !==
-              JSON.stringify(message.creation?.repositories))))
-    )
-      continue;
-    const drafts = { ...saved.drafts };
-    delete drafts[editorKey];
-    signedOut[accountId] = {
-      drafts,
-      queuedMessages: saved.queuedMessages.filter((candidate) => candidate !== archived),
-    };
-    changed = true;
-  }
-  if (!changed) return;
-  appAtomRegistry.set(composerCloudDraftsAtom, { ...cloud, signedOut });
-  schedulePersistComposerState();
-  try {
-    await flushComposerDrafts();
-  } catch (error) {
-    // Keep archive updates pending after failure; live outbox removal can still require a later successful flush.
-    schedulePersistComposerState();
-    throw error;
-  }
-}
-
-/**
- * T3 Connect sign-out archived drafts and queued messages per account. Connect is gone and
- * environment ids survive re-pairing, so every archive goes back to live drafts and the outbox.
- * The archive stays, pinning its attachments, until the outbox can take its messages.
- */
-async function restoreSignedOutComposerDrafts(
-  signedOut: Record<string, SignedOutDrafts>,
-): Promise<void> {
-  const archives = Object.values(signedOut);
-  if (archives.length === 0) return;
-  if (!(await threadOutboxManager.load()))
-    throw new Error(m(msg("Could not restore queued messages.")));
-  for (const saved of archives) {
-    for (const message of saved.queuedMessages) {
-      const alreadyQueued = Object.values(
-        appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom),
-      )
-        .flat()
-        .some((current) => current.messageId === message.messageId);
-      if (!alreadyQueued) await threadOutboxManager.enqueue(message);
-    }
-    updateComposerDrafts((current) => {
-      const restored = { ...current };
-      for (const [key, draft] of Object.entries(saved.drafts)) {
-        const existing = current[key];
-        const attachmentIds = new Set(existing?.attachments.map((attachment) => attachment.id));
-        restored[key] = existing
-          ? {
-              ...draft,
-              ...existing,
-              text: mergeComposerDraftText(existing.text, draft.text),
-              context: mergeReferencedComposerContext(
-                mergeComposerDraftText(existing.text, draft.text),
-                draft.context,
-                existing.context,
-              ),
-              // A concurrent import must not lose files, even above the send limit.
-              attachments: [
-                ...existing.attachments,
-                ...draft.attachments.filter((attachment) => !attachmentIds.has(attachment.id)),
-              ],
-              importedShareIds: [
-                ...new Set([
-                  ...(existing.importedShareIds ?? []),
-                  ...(draft.importedShareIds ?? []),
-                ]),
-              ],
-            }
-          : draft;
-      }
-      return restored;
-    });
-  }
-  appAtomRegistry.set(composerCloudDraftsAtom, { accountId: null, signedOut: {} });
-  schedulePersistComposerState();
 }
 
 function updateComposerDrafts(
@@ -2196,7 +1972,7 @@ export function useComposerDraftSettings(draftKey: string | null): ComposerDraft
   const settings = useAtomValue(
     draftKey ? composerDraftSettingsAtom(draftKey) : EMPTY_DRAFT_SETTINGS_ATOM,
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
   useEffect(() => {
     ensureComposerDraftsLoaded();
   }, []);
@@ -2205,7 +1981,7 @@ export function useComposerDraftSettings(draftKey: string | null): ComposerDraft
 
 export function useComposerDraft(draftKey: string | null): ComposerDraft {
   const draft = useAtomValue(draftKey ? composerDraftAtom(draftKey) : EMPTY_DRAFT_ATOM);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
   useEffect(() => {
     ensureComposerDraftsLoaded();
   }, []);
@@ -2214,7 +1990,7 @@ export function useComposerDraft(draftKey: string | null): ComposerDraft {
 
 export function useStickyComposerModelSelection(): ModelSelection | null {
   const selection = useAtomValue(stickyComposerModelSelectionAtom);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- starts loading persisted composer drafts from native storage on first use
   useEffect(() => {
     ensureComposerDraftsLoaded();
   }, []);

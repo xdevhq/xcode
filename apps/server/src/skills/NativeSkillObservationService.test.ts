@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ManagedSkillKey, ProviderInstanceId } from "@t3tools/contracts";
+import type { ManagedSkillKey, ProviderInstanceId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";

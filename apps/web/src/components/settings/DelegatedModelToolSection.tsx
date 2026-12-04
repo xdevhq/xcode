@@ -1,5 +1,5 @@
-import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
-import { createModelSelection } from "@t3tools/shared/model";
+import type { ModelSelection, ProviderInstanceId } from "@xcode/contracts";
+import { createModelSelection } from "@xcode/shared/model";
 
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";

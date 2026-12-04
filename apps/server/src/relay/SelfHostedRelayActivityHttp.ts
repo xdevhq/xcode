@@ -1,9 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import {
   SELF_HOSTED_RELAY_ACTIVITY_RENEW_MS,
   SelfHostedRelayActivityView,
-} from "@t3tools/contracts/selfHostedRelayActivity";
-import { RelayActivity, type RelayActivityPublisher } from "@t3tools/relay-core/RelayActivity";
+} from "@xcode/contracts/selfHostedRelayActivity";
+import { RelayActivity, type RelayActivityPublisher } from "@xcode/relay-core/RelayActivity";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";

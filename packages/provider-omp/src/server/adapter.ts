@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
-import { readOmpEvalEnvelope, makeOmpEvalEnvelope } from "@t3tools/shared/ompEval";
+import { readOmpEvalEnvelope, makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import * as NodeUtil from "node:util";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import type { McpProviderSessionConfig } from "@t3tools/provider-core/server/mcpSession";
+import type { McpProviderSessionConfig } from "@xcode/provider-core/server/mcpSession";
 import type { OmpRpcConnection, OmpRpcError } from "./rpc.ts";
 import type { ControlEnvelope } from "./controlChannel.ts";
 import * as Exit from "effect/Exit";
@@ -18,7 +18,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2ExecutionNode,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Duration from "effect/Duration";
 import * as Fiber from "effect/Fiber";
@@ -29,20 +29,20 @@ import * as Scope from "effect/Scope";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Redacted from "effect/Redacted";
-import * as Ids from "@t3tools/provider-core/server/IdAllocator";
-import * as Adapter from "@t3tools/provider-core/server/ProviderAdapter";
-import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
-import { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";
+import * as Ids from "@xcode/provider-core/server/IdAllocator";
+import * as Adapter from "@xcode/provider-core/server/ProviderAdapter";
+import { ProviderHost } from "@xcode/provider-core/server/ProviderHost";
+import { McpProviderSessions } from "@xcode/provider-core/server/McpProviderSessions";
 import {
   ProviderSecretInputs,
   type ProviderSecretInputReceiver,
-} from "@t3tools/provider-core/server/ProviderSecretInputs";
+} from "@xcode/provider-core/server/ProviderSecretInputs";
 import {
   freezeInstructionSnapshot,
   sameInstructionSnapshot,
-} from "@t3tools/provider-core/server/instructionSnapshot";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
+} from "@xcode/provider-core/server/instructionSnapshot";
+import { makeProviderFailure } from "@xcode/provider-core/server/failure";
+import { providerMessageTextWithAttachmentPaths } from "@xcode/provider-core/server/attachmentPrompt";
 import { OmpSettings } from "../settings.ts";
 import { makeOmpProviderSession, type OmpSessionOptions } from "./session.ts";
 import { OmpTurnController, type NativeRecord } from "./turnController.ts";
@@ -58,8 +58,8 @@ import { buildOmpInstructions } from "./instructions.ts";
 export const OMP_DRIVER = ProviderDriverKind.make("omp");
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const ref = (nativeId: string) => ({ driver: OMP_DRIVER, nativeId, strength: "strong" as const });
-// A catalog edit only bumps catalogRevision; calls to T3's own endpoint keep their authority.
-const sameT3Authority = (
+// A catalog edit only bumps catalogRevision; calls to X Code's own endpoint keep their authority.
+const sameXcodeAuthority = (
   a: McpProviderSessionConfig | undefined,
   b: McpProviderSessionConfig | undefined,
 ) => {
@@ -527,7 +527,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
                 preview && item.type === "dynamic_tool" && nativeObject(item.output)
                   ? {
                       ...item.output,
-                      t3OmpEval: makeOmpEvalEnvelope({
+                      xcodeOmpEval: makeOmpEvalEnvelope({
                         ...preview,
                         revision: preview.revision + 1,
                         status: interrupted ? "cancelled" : "failed",
@@ -903,8 +903,8 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
           if (!endpoint) throw new Error("MCP authorization absent");
           const captured = installedConfig;
           const client = endpoint;
-          const authorized = client.t3ToolNames.has(name)
-            ? (latest: McpProviderSessionConfig | undefined) => sameT3Authority(captured, latest)
+          const authorized = client.xcodeToolNames.has(name)
+            ? (latest: McpProviderSessionConfig | undefined) => sameXcodeAuthority(captured, latest)
             : (latest: McpProviderSessionConfig | undefined) =>
                 NodeUtil.isDeepStrictEqual(captured, latest);
           const result = await client.callTool(name, args, signal, async (partial) => {
@@ -924,7 +924,9 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
           if (NodeUtil.isDeepStrictEqual(config, installedConfig)) return;
           const identity = `${input.providerSessionId}:${++catalogGeneration}`;
           const keep =
-            endpoint && sameT3Authority(installedConfig, config) ? endpoint.t3ToolNames : undefined;
+            endpoint && sameXcodeAuthority(installedConfig, config)
+              ? endpoint.xcodeToolNames
+              : undefined;
           yield* Effect.tryPromise({
             try: () => bridge.replace([], "", keep),
             catch: (cause) => protocol("Cannot revoke old OMP catalog", cause),
@@ -947,7 +949,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
             });
             if (authorized.catalogInstalled) yield* catalogs.acknowledgeCatalogEndpoint(config);
             else
-              yield* Effect.logWarning("OMP MCP catalog unavailable; T3 tools only", {
+              yield* Effect.logWarning("OMP MCP catalog unavailable; X Code tools only", {
                 cause: authorized.catalogError,
               });
           }
@@ -1073,7 +1075,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
               type: "host_tool_result",
               id: record.id,
               isError: true,
-              result: { content: [{ type: "text", text: "No owned T3 turn" }] },
+              result: { content: [{ type: "text", text: "No owned X Code turn" }] },
             });
             return;
           }
@@ -1236,7 +1238,7 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
           return;
         }
         if (record.type === "agent_start" && !active)
-          return yield* protocol("OMP started work without an owned T3 turn");
+          return yield* protocol("OMP started work without an owned X Code turn");
         yield* Effect.promise(() => controller.handle(record));
         yield* drain();
       });
@@ -1277,8 +1279,8 @@ export const makeOmpAdapterV2 = Effect.fn("OmpAdapter.make")(function* (
               if (captured !== generation) return;
               if (control.type !== "approval_request") return;
               const tool = control.payload.origin.tool;
-              // Matches Pi: T3's read-only tools run without a prompt in every permission mode.
-              if (tool !== undefined && endpoint?.readOnlyT3ToolNames.has(tool))
+              // Matches Pi: X Code's read-only tools run without a prompt in every permission mode.
+              if (tool !== undefined && endpoint?.readOnlyXcodeToolNames.has(tool))
                 return yield* current.sendControl({
                   v: 1,
                   type: "approval_answer",

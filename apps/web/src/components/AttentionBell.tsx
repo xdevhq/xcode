@@ -1,6 +1,6 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { AttentionEntry } from "@t3tools/client-runtime/state/attention";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
+import type { AttentionEntry } from "@xcode/client-runtime/state/attention";
+import type { EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { BellIcon, ListTodoIcon, MessageSquareIcon } from "lucide-react";
 

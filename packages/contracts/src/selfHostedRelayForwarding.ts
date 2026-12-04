@@ -2,7 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export const SELF_HOSTED_RELAY_PUBLISHER_CONTROL_MAX_FRAME_BYTES = 128;
-export const SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER = "x-t3-relay-publisher-fingerprint";
+export const SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER = "x-xcode-relay-publisher-fingerprint";
 
 export const SelfHostedRelayPublisherControlFrame = Schema.Struct({
   version: Schema.Literal(1),

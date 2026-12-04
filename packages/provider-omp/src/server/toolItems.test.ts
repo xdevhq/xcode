@@ -1,5 +1,5 @@
-import { toolOutputImages, compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
-import { decodeOmpEvalDetail } from "@t3tools/shared/ompEval";
+import { toolOutputImages, compactDynamicToolOutput } from "@xcode/shared/toolOutput";
+import { decodeOmpEvalDetail } from "@xcode/shared/ompEval";
 import { expect, it } from "@effect/vitest";
 import { OmpToolItems } from "./toolItems.ts";
 it("keeps native hashline arguments/results, treats mounted writes as execution, and replaces eval tails with final snapshots", () => {
@@ -71,7 +71,7 @@ it("keeps native hashline arguments/results, treats mounted writes as execution,
     result: { content: [{ type: "text", text: "final" }], details: { durationMs: 5 } },
   });
   expect(run?.output).toMatchObject({
-    t3OmpEval: {
+    xcodeOmpEval: {
       revision: 0,
       status: "running",
       title: "Native cell title",
@@ -80,7 +80,7 @@ it("keeps native hashline arguments/results, treats mounted writes as execution,
     },
   });
   expect(done?.output).toMatchObject({
-    t3OmpEval: { revision: 1, status: "completed" },
+    xcodeOmpEval: { revision: 1, status: "completed" },
     content: [{ text: "final" }],
   });
   expect(JSON.stringify(done)).not.toContain("old tail");
@@ -102,7 +102,7 @@ it("stamps eval start, projects native grep/hashline batches and preserves brows
       toolName: "eval",
       args: { language: "javascript", code: "1" },
     })?.output,
-  ).toMatchObject({ t3OmpEval: { revision: 0, status: "running" } });
+  ).toMatchObject({ xcodeOmpEval: { revision: 0, status: "running" } });
   expect(
     tools.update({
       type: "tool_execution_end",
@@ -214,16 +214,18 @@ it("normalizes native live images once and refreshes detail only for image or re
   const first = update("one", [a]);
   expect(toolOutputImages(first.output)).toEqual([{ mimeType: "image/png", data: "YQ==" }]);
   expect(first.output).toMatchObject({
-    t3OmpEval: { images: [{ index: 0, mimeType: "image/png" }], attachmentRevision: 1 },
+    xcodeOmpEval: { images: [{ index: 0, mimeType: "image/png" }], attachmentRevision: 1 },
   });
   expect(JSON.stringify(first.output).match(/YQ==/g)).toHaveLength(1);
-  expect(update("more text", [a]).output).toMatchObject({ t3OmpEval: { attachmentRevision: 1 } });
-  expect(update("two", [a, b]).output).toMatchObject({ t3OmpEval: { attachmentRevision: 2 } });
+  expect(update("more text", [a]).output).toMatchObject({
+    xcodeOmpEval: { attachmentRevision: 1 },
+  });
+  expect(update("two", [a, b]).output).toMatchObject({ xcodeOmpEval: { attachmentRevision: 2 } });
   expect(update("reply", [a, b], ["Native reply"]).output).toMatchObject({
-    t3OmpEval: { attachmentRevision: 3 },
+    xcodeOmpEval: { attachmentRevision: 3 },
   });
   expect(update("more text", [a, b], ["Native reply"]).output).toMatchObject({
-    t3OmpEval: { attachmentRevision: 3 },
+    xcodeOmpEval: { attachmentRevision: 3 },
   });
   const done = tools.update({
     type: "tool_execution_end",
@@ -236,7 +238,7 @@ it("normalizes native live images once and refreshes detail only for image or re
     { mimeType: "image/png", data: "YQ==" },
   ]);
   expect(done.output).toMatchObject({
-    t3OmpEval: {
+    xcodeOmpEval: {
       attachmentRevision: 4,
       images: [
         { index: 0, mimeType: "image/jpeg" },

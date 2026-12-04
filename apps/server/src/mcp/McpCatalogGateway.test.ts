@@ -15,7 +15,7 @@ import {
   ThreadId,
   type OrchestrationV2ThreadShell,
   type PluginInstallRecord,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -690,7 +690,7 @@ it.effect("exposes readable server aliases and routes each call back to its serv
 
     // An unreadable stored row is treated as missing instead of failing every later apply.
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE t3_workflow_v2_mcp_catalog_aliases SET aliases_json='{"byServer":1}'`;
+    yield* sql`UPDATE xcode_workflow_v2_mcp_catalog_aliases SET aliases_json='{"byServer":1}'`;
     const recovered = yield* makeGateway;
     yield* recovered.applyCatalogRevision({ ...input, revision: 3, entries: [entry("d", "Docs")] });
     expect(
@@ -975,7 +975,7 @@ it.effect("assistant policy hides plugin resources and refuses reading them", ()
       result: { resources: [] },
     });
     expect(
-      yield* rpc(gateway, input, "resources/read", { uri: "t3-plugin://echo/status" }),
+      yield* rpc(gateway, input, "resources/read", { uri: "xcode-plugin://echo/status" }),
     ).toMatchObject({
       error: { message: "Assistant resource access requires a configured selection." },
     });
@@ -990,16 +990,16 @@ it.effect("reads a plugin resource through its declared operation", () =>
     plugins.echo = "enabled";
     expect(yield* rpc(gateway, input, "resources/list", {})).toMatchObject({
       result: {
-        resources: [{ uri: "t3-plugin://echo/status", name: "status", title: "Echo status" }],
+        resources: [{ uri: "xcode-plugin://echo/status", name: "status", title: "Echo status" }],
       },
     });
     expect(
-      yield* rpc(gateway, input, "resources/read", { uri: "t3-plugin://echo/status" }),
+      yield* rpc(gateway, input, "resources/read", { uri: "xcode-plugin://echo/status" }),
     ).toMatchObject({
       result: {
         contents: [
           {
-            uri: "t3-plugin://echo/status",
+            uri: "xcode-plugin://echo/status",
             mimeType: "application/json",
             text: '{"echoed":"ping"}',
           },

@@ -19,8 +19,8 @@ import {
   makeStoredShellSnapshotEncoder,
   makeStoredThreadSnapshotEncoder,
   makeThreadCacheWriteOrder,
-} from "@t3tools/client-runtime/platform";
-import { SelfHostedRelayAccountStore } from "@t3tools/client-runtime/self-hosted-relay";
+} from "@xcode/client-runtime/platform";
+import { SelfHostedRelayAccountStore } from "@xcode/client-runtime/self-hosted-relay";
 import { msg } from "gt-react";
 import {
   ConnectionTransientError,
@@ -31,9 +31,9 @@ import {
   StoredPullRequestRoutingPermission,
   pullRequestRoutingConnectionKey,
   pullRequestRoutingPermissionFor,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
-import { EnvironmentId, ServerConfig, ThreadId, VcsListRefsResult } from "@t3tools/contracts";
+} from "@xcode/client-runtime/connection";
+import { EnvironmentQueryStore } from "@xcode/client-runtime/state/query-persistence";
+import { EnvironmentId, ServerConfig, ThreadId, VcsListRefsResult } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -49,7 +49,7 @@ import { projectFaviconCache } from "../assets/projectFaviconCache";
 import * as RelayAccountStore from "./selfHostedRelayAccountStore";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
-const DATABASE_NAME = "t3code:connection-runtime";
+const DATABASE_NAME = "xcode:connection-runtime";
 const DATABASE_VERSION = 5;
 const CATALOG_STORE_NAME = "catalog";
 const SHELL_STORE_NAME = "shell";
@@ -531,7 +531,7 @@ export function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   const locks = globalThis.navigator?.locks;
   const coordination = locks
     ? {
-        sharedWrite: RelayAccountStore.withWebLock(locks, "t3code:connection-catalog", () =>
+        sharedWrite: RelayAccountStore.withWebLock(locks, "xcode:connection-catalog", () =>
           catalogError("lock", "Web Locks request failed."),
         ),
       }
@@ -651,8 +651,8 @@ export const makeCatalogStore = Effect.fn("web.connectionStorage.makeCatalogStor
 
 // The stored names predate the rename and stay, so a tab still on an older version and an
 // updated one read and revoke the same grants.
-const PULL_REQUEST_ROUTING_KEY_PREFIX = "t3code:github-routing:";
-const PULL_REQUEST_ROUTING_CHANGED = "t3code:github-routing-changed";
+const PULL_REQUEST_ROUTING_KEY_PREFIX = "xcode:github-routing:";
+const PULL_REQUEST_ROUTING_CHANGED = "xcode:github-routing-changed";
 const isStoredPullRequestRoutingPermission = Schema.is(StoredPullRequestRoutingPermission);
 const encodeStoredPullRequestRoutingPermission = Schema.encodeSync(
   Schema.fromJsonString(StoredPullRequestRoutingPermission),

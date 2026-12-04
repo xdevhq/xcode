@@ -8,7 +8,7 @@ import {
   type MemoryGrantRevokeInput,
   type MemoryGrantListInput,
   type ProjectTeamMemorySelection,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -47,7 +47,7 @@ export class ProjectMemoryOwnerAuthority extends Context.Service<
       input: MemoryScope & { readonly source: ProjectMemorySource },
     ) => Effect.Effect<void, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/ProjectMemoryService/ProjectMemoryOwnerAuthority") {}
+>()("xcode/projectWork/memory/ProjectMemoryService/ProjectMemoryOwnerAuthority") {}
 
 export interface CaptureInput extends MemoryScope {
   readonly reference: WorkMemoryReference;
@@ -110,7 +110,7 @@ export class ProjectMemoryService extends Context.Service<
     ) => Effect.Effect<void, ProjectMemoryError>;
     readonly deleteOwner: (scope: MemoryScope) => Effect.Effect<void, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/ProjectMemoryService") {}
+>()("xcode/projectWork/memory/ProjectMemoryService") {}
 const decodeSource = Schema.decodeUnknownEffect(Schema.fromJsonString(ProjectMemorySource));
 const decodeRetainedSource = Schema.decodeUnknownEffect(ProjectMemorySource);
 const decodeNewGrant = Schema.decodeUnknownEffect(MemoryGrant);
@@ -138,7 +138,7 @@ const make = Effect.gen(function* () {
     const rows = yield* sql<{
       revision: number;
       deleted: number;
-    }>`SELECT revision,deleted FROM t3_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
+    }>`SELECT revision,deleted FROM xcode_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
     if (
       (scope.owner.kind === "project" &&
         Option.isNone(yield* projects.get(scope.owner.projectId))) ||
@@ -148,7 +148,7 @@ const make = Effect.gen(function* () {
       return yield* new ProjectMemoryError({ reason: "stale" });
   });
   const rowsFor = (tuple: MemorySourceTuple) =>
-    sql<MemorySourceRow>`SELECT payload_json,work_kind,work_id,work_revision,task_id FROM t3_workflow_v2_memory_sources WHERE environment_id=${tuple.environmentId} AND owner_kind=${tuple.owner.kind} AND owner_id=${ownerId(tuple.owner)} AND owner_revision=${tuple.ownerRevision} AND source_id=${tuple.sourceId} AND source_revision=${tuple.sourceRevision} AND generation=${tuple.generation} AND content_hash=${tuple.contentHash} AND status='current'`;
+    sql<MemorySourceRow>`SELECT payload_json,work_kind,work_id,work_revision,task_id FROM xcode_workflow_v2_memory_sources WHERE environment_id=${tuple.environmentId} AND owner_kind=${tuple.owner.kind} AND owner_id=${ownerId(tuple.owner)} AND owner_revision=${tuple.ownerRevision} AND source_id=${tuple.sourceId} AND source_revision=${tuple.sourceRevision} AND generation=${tuple.generation} AND content_hash=${tuple.contentHash} AND status='current'`;
   const current = Effect.fn("ProjectMemory.current")(function* (tuple: MemorySourceTuple) {
     yield* assertOwner(tuple);
     const row = (yield* rowsFor(tuple))[0];
@@ -201,7 +201,7 @@ const make = Effect.gen(function* () {
     operationKey: string,
   ) {
     const payload = yield* encode(tuple);
-    yield* sql`INSERT OR IGNORE INTO t3_workflow_v2_memory_cleanup(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,payload_json) VALUES (${operationKey},${tuple.environmentId},${tuple.owner.kind},${ownerId(tuple.owner)},${tuple.ownerRevision},${tuple.sourceId},${tuple.sourceRevision},${tuple.generation},${tuple.contentHash},'pending',${payload}) ON CONFLICT(id) DO UPDATE SET status='pending',payload_json=excluded.payload_json`;
+    yield* sql`INSERT OR IGNORE INTO xcode_workflow_v2_memory_cleanup(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,payload_json) VALUES (${operationKey},${tuple.environmentId},${tuple.owner.kind},${ownerId(tuple.owner)},${tuple.ownerRevision},${tuple.sourceId},${tuple.sourceRevision},${tuple.generation},${tuple.contentHash},'pending',${payload}) ON CONFLICT(id) DO UPDATE SET status='pending',payload_json=excluded.payload_json`;
   }, Effect.mapError(unavailable));
   const invalidate = Effect.fn("ProjectMemory.invalidate")(function* (
     tuple: MemorySourceTuple,
@@ -221,10 +221,10 @@ const make = Effect.gen(function* () {
       tombstonedAt: now,
       updatedAt: now,
     });
-    yield* sql`UPDATE t3_workflow_v2_memory_sources SET status=${status},payload_json=${payload} WHERE environment_id=${tuple.environmentId} AND owner_kind=${tuple.owner.kind} AND owner_id=${ownerId(tuple.owner)} AND source_id=${tuple.sourceId} AND source_revision=${tuple.sourceRevision} AND generation=${tuple.generation}`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_sources SET status=${status},payload_json=${payload} WHERE environment_id=${tuple.environmentId} AND owner_kind=${tuple.owner.kind} AND owner_id=${ownerId(tuple.owner)} AND source_id=${tuple.sourceId} AND source_revision=${tuple.sourceRevision} AND generation=${tuple.generation}`;
     yield* enqueueCleanup(tuple, `source:${memoryHash(yield* encode(tuple))}`);
     if (status === "retracted")
-      yield* sql`INSERT OR IGNORE INTO t3_workflow_v2_memory_forgotten(environment_id,owner_kind,owner_id,source_id,content_hash,payload_json) VALUES (${tuple.environmentId},${tuple.owner.kind},${ownerId(tuple.owner)},${tuple.sourceId},${tuple.contentHash},${yield* encode({ source, tuple })})`;
+      yield* sql`INSERT OR IGNORE INTO xcode_workflow_v2_memory_forgotten(environment_id,owner_kind,owner_id,source_id,content_hash,payload_json) VALUES (${tuple.environmentId},${tuple.owner.kind},${ownerId(tuple.owner)},${tuple.sourceId},${tuple.contentHash},${yield* encode({ source, tuple })})`;
   });
   const capture = Effect.fn("ProjectMemory.capture")(function* (input: CaptureInput) {
     return yield* sql.withTransaction(
@@ -243,11 +243,11 @@ const make = Effect.gen(function* () {
         )
           return yield* new ProjectMemoryError({ reason: "stale" });
         const forgotten =
-          yield* sql`SELECT 1 FROM t3_workflow_v2_memory_forgotten WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND (source_id=${source.sourceId} OR content_hash=${source.contentHash}) LIMIT 1`;
+          yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_forgotten WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND (source_id=${source.sourceId} OR content_hash=${source.contentHash}) LIMIT 1`;
         if (forgotten.length) return yield* new ProjectMemoryError({ reason: "forgotten" });
         const existing = yield* sql<{
           payload_json: string;
-        }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${source.sourceId} AND status='current'`;
+        }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${source.sourceId} AND status='current'`;
         if (existing.length) {
           const prior = yield* decodeSource(existing[0]!.payload_json);
           if (
@@ -258,7 +258,7 @@ const make = Effect.gen(function* () {
             return prior;
           return yield* new ProjectMemoryError({ reason: "stale" });
         }
-        yield* sql`INSERT INTO t3_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json) VALUES (${input.environmentId},${input.owner.kind},${ownerId(input.owner)},${input.ownerRevision},${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'current',${input.reference.kind},${input.reference.retainedId},${input.reference.retainedRevision},${input.reference.taskId},${yield* encode(source)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json) VALUES (${input.environmentId},${input.owner.kind},${ownerId(input.owner)},${input.ownerRevision},${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'current',${input.reference.kind},${input.reference.retainedId},${input.reference.retainedRevision},${input.reference.taskId},${yield* encode(source)})`;
         return source;
       }),
     );
@@ -268,7 +268,7 @@ const make = Effect.gen(function* () {
     const limit = Math.max(1, Math.min(100, input.limit));
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND owner_revision=${input.ownerRevision} AND status='current' AND source_id > ${input.cursor ?? ""} AND instr(lower(json_extract(payload_json,'$.content')),lower(${query.slice(0, 8192)})) > 0 ORDER BY source_id LIMIT 101`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND owner_revision=${input.ownerRevision} AND status='current' AND source_id > ${input.cursor ?? ""} AND instr(lower(json_extract(payload_json,'$.content')),lower(${query.slice(0, 8192)})) > 0 ORDER BY source_id LIMIT 101`;
     const result: ProjectMemorySource[] = [];
     let scanned = 0;
     let lastScanned = input.cursor ?? "";
@@ -309,7 +309,7 @@ const make = Effect.gen(function* () {
         });
         const rows = yield* sql<{
           payload_json: string;
-        }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.source.owner.kind} AND owner_id=${ownerId(input.source.owner)} AND source_id=${input.source.sourceId} AND source_revision=${input.source.sourceRevision} AND status='current'`;
+        }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.source.owner.kind} AND owner_id=${ownerId(input.source.owner)} AND source_id=${input.source.sourceId} AND source_revision=${input.source.sourceRevision} AND status='current'`;
         if (rows.length !== 1) return yield* new ProjectMemoryError({ reason: "stale" });
         const source = yield* decodeSource(rows[0]!.payload_json);
         if ((yield* current(sourceTuple(scope, source))) === undefined)
@@ -325,7 +325,7 @@ const make = Effect.gen(function* () {
           createdAt: DateTime.formatIso(yield* DateTime.now),
           revokedAt: null,
         });
-        yield* sql`INSERT INTO t3_workflow_v2_memory_grants(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,recipient_kind,recipient_id,recipient_revision,revoked_at,payload_json) VALUES (${value.id},${input.environmentId},${input.source.owner.kind},${ownerId(input.source.owner)},${input.ownerRevision},${input.source.sourceId},${input.source.sourceRevision},${input.recipient.kind},${ownerId(input.recipient)},${input.recipientRevision},NULL,${yield* encode(value)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_memory_grants(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,recipient_kind,recipient_id,recipient_revision,revoked_at,payload_json) VALUES (${value.id},${input.environmentId},${input.source.owner.kind},${ownerId(input.source.owner)},${input.ownerRevision},${input.source.sourceId},${input.source.sourceRevision},${input.recipient.kind},${ownerId(input.recipient)},${input.recipientRevision},NULL,${yield* encode(value)})`;
         return value;
       }),
     );
@@ -337,7 +337,7 @@ const make = Effect.gen(function* () {
       ownerRevision: input.ownerRevision,
     });
     // Revocation must also retire grants whose recipient was deleted or changed revision.
-    yield* sql`UPDATE t3_workflow_v2_memory_grants SET revoked_at=${DateTime.formatIso(yield* DateTime.now)} WHERE id=${input.grantId} AND environment_id=${input.environmentId} AND owner_kind=${input.source.owner.kind} AND owner_id=${ownerId(input.source.owner)} AND owner_revision=${input.ownerRevision} AND source_id=${input.source.sourceId} AND source_revision=${input.source.sourceRevision} AND recipient_kind=${input.recipient.kind} AND recipient_id=${ownerId(input.recipient)} AND recipient_revision=${input.recipientRevision}`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_grants SET revoked_at=${DateTime.formatIso(yield* DateTime.now)} WHERE id=${input.grantId} AND environment_id=${input.environmentId} AND owner_kind=${input.source.owner.kind} AND owner_id=${ownerId(input.source.owner)} AND owner_revision=${input.ownerRevision} AND source_id=${input.source.sourceId} AND source_revision=${input.source.sourceRevision} AND recipient_kind=${input.recipient.kind} AND recipient_id=${ownerId(input.recipient)} AND recipient_revision=${input.recipientRevision}`;
   }, Effect.mapError(unavailable));
   const listGrants = Effect.fn("ProjectMemory.listGrants")(function* (
     input: MemoryGrantListInput & { ownerRevision: number },
@@ -345,7 +345,7 @@ const make = Effect.gen(function* () {
     yield* assertOwner(input);
     const rows = yield* sql<{
       payload_json: string;
-    }>`SELECT payload_json FROM t3_workflow_v2_memory_grants WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND owner_revision=${input.ownerRevision} AND revoked_at IS NULL AND id > ${input.cursor ?? ""} ORDER BY id LIMIT ${Math.min(100, input.limit)}`;
+    }>`SELECT payload_json FROM xcode_workflow_v2_memory_grants WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND owner_revision=${input.ownerRevision} AND revoked_at IS NULL AND id > ${input.cursor ?? ""} ORDER BY id LIMIT ${Math.min(100, input.limit)}`;
     return yield* Effect.forEach(rows, (row) => decodeGrant(row.payload_json));
   }, Effect.mapError(unavailable));
   const hydrateCurrentHits = Effect.fn("ProjectMemory.hydrateCurrentHits")(function* (
@@ -357,7 +357,7 @@ const make = Effect.gen(function* () {
       if (hit.environmentId !== input.environmentId) continue;
       if (hit.owner.kind !== input.owner.kind || ownerId(hit.owner) !== ownerId(input.owner)) {
         const grants =
-          yield* sql`SELECT 1 FROM t3_workflow_v2_memory_grants WHERE environment_id=${input.environmentId} AND owner_kind=${hit.owner.kind} AND owner_id=${ownerId(hit.owner)} AND owner_revision=${hit.ownerRevision} AND source_id=${hit.sourceId} AND source_revision=${hit.sourceRevision} AND recipient_kind=${input.owner.kind} AND recipient_id=${ownerId(input.owner)} AND recipient_revision=${input.ownerRevision} AND revoked_at IS NULL LIMIT 1`;
+          yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_grants WHERE environment_id=${input.environmentId} AND owner_kind=${hit.owner.kind} AND owner_id=${ownerId(hit.owner)} AND owner_revision=${hit.ownerRevision} AND source_id=${hit.sourceId} AND source_revision=${hit.sourceRevision} AND recipient_kind=${input.owner.kind} AND recipient_id=${ownerId(input.owner)} AND recipient_revision=${input.ownerRevision} AND revoked_at IS NULL LIMIT 1`;
         if (!grants.length) continue;
       }
       const source = yield* current(hit).pipe(Effect.orElseSucceed(() => undefined));
@@ -390,7 +390,7 @@ const make = Effect.gen(function* () {
           return yield* new ProjectMemoryError({ reason: "invalid" });
         yield* ownerAuthority.value.authorizeCapture({ ...input, source });
         const forgotten =
-          yield* sql`SELECT 1 FROM t3_workflow_v2_memory_forgotten WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND (source_id=${source.sourceId} OR content_hash=${source.contentHash}) LIMIT 1`;
+          yield* sql`SELECT 1 FROM xcode_workflow_v2_memory_forgotten WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND (source_id=${source.sourceId} OR content_hash=${source.contentHash}) LIMIT 1`;
         if (
           forgotten.length &&
           !(yield* (
@@ -401,7 +401,7 @@ const make = Effect.gen(function* () {
           return yield* new ProjectMemoryError({ reason: "forgotten" });
         const existing = yield* sql<{
           payload_json: string;
-        }>`SELECT payload_json FROM t3_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${source.sourceId} AND status='current'`;
+        }>`SELECT payload_json FROM xcode_workflow_v2_memory_sources WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${source.sourceId} AND status='current'`;
         if (existing.length) {
           const prior = yield* decodeSource(existing[0]!.payload_json);
           if (
@@ -412,7 +412,7 @@ const make = Effect.gen(function* () {
             return prior;
           return yield* new ProjectMemoryError({ reason: "stale" });
         }
-        yield* sql`INSERT INTO t3_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json) VALUES (${input.environmentId},${input.owner.kind},${ownerId(input.owner)},${input.ownerRevision},${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'current','conversation',${source.sourceId},${source.contentRevision},'',${yield* encode(source)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_memory_sources(environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,work_kind,work_id,work_revision,task_id,payload_json) VALUES (${input.environmentId},${input.owner.kind},${ownerId(input.owner)},${input.ownerRevision},${source.sourceId},${source.sourceRevision},${source.generation},${source.contentHash},'current','conversation',${source.sourceId},${source.contentRevision},'',${yield* encode(source)})`;
         return source;
       }),
     );
@@ -441,7 +441,7 @@ const make = Effect.gen(function* () {
             yield* invalidate(input.previous, "superseded");
             const corrected = yield* "source" in input ? captureRetained(input) : capture(input);
             const linked = { ...corrected, supersedes: prior.recordId };
-            yield* sql`UPDATE t3_workflow_v2_memory_sources SET payload_json=${yield* encode(linked)} WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${linked.sourceId} AND source_revision=${linked.sourceRevision} AND generation=${linked.generation}`;
+            yield* sql`UPDATE xcode_workflow_v2_memory_sources SET payload_json=${yield* encode(linked)} WHERE environment_id=${input.environmentId} AND owner_kind=${input.owner.kind} AND owner_id=${ownerId(input.owner)} AND source_id=${linked.sourceId} AND source_revision=${linked.sourceRevision} AND generation=${linked.generation}`;
             return linked;
           }),
         )
@@ -480,7 +480,7 @@ const make = Effect.gen(function* () {
             const ownerRows = yield* sql<{
               revision: number;
               deleted: number;
-            }>`SELECT revision,deleted FROM t3_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
+            }>`SELECT revision,deleted FROM xcode_workflow_v2_memory_owners WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
             if (ownerRows[0]?.deleted === 1) return;
             if (scope.owner.kind === "project") {
               if (scope.ownerRevision !== (ownerRows[0]?.revision ?? 0))
@@ -493,13 +493,13 @@ const make = Effect.gen(function* () {
                 return yield* new ProjectMemoryError({ reason: "stale" });
             }
             // One SQL operation retains every historical derived tuple before the owner tombstone.
-            yield* sql`INSERT INTO t3_workflow_v2_memory_cleanup(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,payload_json)
+            yield* sql`INSERT INTO xcode_workflow_v2_memory_cleanup(id,environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,status,payload_json)
               SELECT 'owner:' || json_array(environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash),environment_id,owner_kind,owner_id,owner_revision,source_id,source_revision,generation,content_hash,'pending',
                 json_object('environmentId',environment_id,'owner',json_object('kind',owner_kind,CASE owner_kind WHEN 'project' THEN 'projectId' ELSE 'assistantId' END,owner_id),'ownerRevision',owner_revision,'sourceId',source_id,'sourceRevision',source_revision,'generation',generation,'contentHash',content_hash)
-              FROM t3_workflow_v2_memory_sources WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)} AND owner_revision=${scope.ownerRevision}
+              FROM xcode_workflow_v2_memory_sources WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)} AND owner_revision=${scope.ownerRevision}
               ON CONFLICT(id) DO UPDATE SET status='pending',payload_json=excluded.payload_json`;
-            yield* sql`UPDATE t3_workflow_v2_memory_sources SET status='retracted' WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
-            yield* sql`INSERT INTO t3_workflow_v2_memory_owners(environment_id,owner_kind,owner_id,revision,deleted) VALUES (${scope.environmentId},${scope.owner.kind},${ownerId(scope.owner)},${scope.ownerRevision + 1},1) ON CONFLICT(environment_id,owner_kind,owner_id) DO UPDATE SET revision=MAX(revision,excluded.revision),deleted=1`;
+            yield* sql`UPDATE xcode_workflow_v2_memory_sources SET status='retracted' WHERE environment_id=${scope.environmentId} AND owner_kind=${scope.owner.kind} AND owner_id=${ownerId(scope.owner)}`;
+            yield* sql`INSERT INTO xcode_workflow_v2_memory_owners(environment_id,owner_kind,owner_id,revision,deleted) VALUES (${scope.environmentId},${scope.owner.kind},${ownerId(scope.owner)},${scope.ownerRevision + 1},1) ON CONFLICT(environment_id,owner_kind,owner_id) DO UPDATE SET revision=MAX(revision,excluded.revision),deleted=1`;
           }),
         )
         .pipe(Effect.mapError(unavailable)),

@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { ProjectWorkClientRead } from "@t3tools/client-runtime/state/project-work";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { ProjectWorkClientRead } from "@xcode/client-runtime/state/project-work";
+import type { EnvironmentId } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import {
   pageWindow,
   retainCompleteWorkSet,
   type WorkRecordSet,
-} from "@t3tools/client-runtime/project-work-logic";
+} from "@xcode/client-runtime/project-work-logic";
 
 const CHAIN_PAGE = 128;
 /** 2048 records: past this a set is reported as truncated, never as complete. */

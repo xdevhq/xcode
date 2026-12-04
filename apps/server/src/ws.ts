@@ -1,15 +1,15 @@
 import * as ExternalNotificationGateway from "./notifications/ExternalNotificationGateway.ts";
 import * as ThreadHistoryService from "./orchestration-v2/ThreadHistoryService.ts";
-import { ThreadHistoryRpcError } from "@t3tools/contracts";
+import { ThreadHistoryRpcError } from "@xcode/contracts";
 import { AssistantRoutineGateway } from "./assistants/AssistantRoutineGateway.ts";
 import { AssistantActivity } from "./assistants/AssistantActivity.ts";
 import { AssistantRosterStream } from "./assistants/AssistantRosterStream.ts";
-import { AssistantMemoryRpcError } from "@t3tools/contracts";
+import { AssistantMemoryRpcError } from "@xcode/contracts";
 import { AssistantMemoryGateway } from "./assistants/AssistantMemoryGateway.ts";
 import { ProjectMemoryError } from "./projectWork/memory/ProjectMemoryRepository.ts";
 import { AssistantError } from "./assistants/AssistantRepository.ts";
 import * as AssistantRuntime from "./assistants/AssistantRuntime.ts";
-import { AssistantRpcError } from "@t3tools/contracts";
+import { AssistantRpcError } from "@xcode/contracts";
 import * as ProjectionStoreV2 from "./orchestration-v2/ProjectionStore.ts";
 import * as SkillCatalog from "./skills/SkillCatalogService.ts";
 import * as SkillRpcScope from "./skills/SkillRpcScope.ts";
@@ -28,17 +28,17 @@ import {
   type ProjectTerminalAttachStreamEvent,
   type ProjectTerminalMetadataStreamEvent,
   TerminalToolError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ProjectWorkGateway from "./projectWork/ProjectWorkGateway.ts";
 import {
   AgentToolsListError,
   GitCommandError,
   OrchestrationDispatchCommandError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
-import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as FeatureFlags from "@xcode/shared/FeatureFlags";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -150,7 +150,7 @@ import {
   type PullRequestRef,
   WS_METHODS,
   WsRpcGroup,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   HttpRouter,
   HttpServerRequest,
@@ -225,7 +225,7 @@ import {
   projectThreadProjectionForWire,
   threadStreamEventItem,
 } from "./orchestration-v2/WireProjection.ts";
-import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
+import { dedupeSnapshotBodies } from "@xcode/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
@@ -234,15 +234,15 @@ import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
-import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
 import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
 import * as ProviderInstallation from "./provider/providerInstallation.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
@@ -333,17 +333,14 @@ import * as VcsProjectConfig from "./vcs/VcsProjectConfig.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import { failEnvironmentAuthInvalid, failEnvironmentInternal } from "./auth/http.ts";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import { isNetworkPath } from "@t3tools/shared/path";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
+import { isNetworkPath } from "@xcode/shared/path";
 import {
   SOCKET_FRAME_PARTS_QUERY_PARAM,
   splitLargeSocketFrames,
-} from "@t3tools/shared/socketFrameParts";
-import { isTelemetryIdHash } from "@t3tools/shared/telemetryId";
-import {
-  sameUsageLimitCommandCoverage,
-  withUsageLimitsCommands,
-} from "@t3tools/shared/usageLimits";
+} from "@xcode/shared/socketFrameParts";
+import { isTelemetryIdHash } from "@xcode/shared/telemetryId";
+import { sameUsageLimitCommandCoverage, withUsageLimitsCommands } from "@xcode/shared/usageLimits";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
@@ -2559,7 +2556,8 @@ const layerCoreWsRpc = (
             if (importedThread !== null) {
               return yield* new AcpRegistryOperationError({
                 reason: "session_delete_failed",
-                message: "Delete the imported T3 thread before deleting its native ACP session.",
+                message:
+                  "Delete the imported X Code thread before deleting its native ACP session.",
               });
             }
             yield* manager.deleteSession({

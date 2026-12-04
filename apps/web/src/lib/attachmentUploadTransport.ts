@@ -1,10 +1,10 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import {
   RELAY_ADMISSION_ACTIVE,
   RELAY_ADMISSION_HEADER,
   RELAY_ADMISSION_PATH,
   RELAY_ADMISSION_RETIRED,
-} from "@t3tools/contracts/relay";
+} from "@xcode/contracts/relay";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react";

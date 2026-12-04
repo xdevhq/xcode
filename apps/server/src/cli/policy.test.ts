@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as NetService from "@t3tools/shared/Net";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as NetService from "@xcode/shared/Net";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -26,7 +26,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const statePath = (yield* Path.Path).join(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-show-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "xcode-policy-show-" }),
         "server-runtime.json",
       );
       const loaded = (organization: string) =>
@@ -64,8 +64,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-templates-" });
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-templates-cwd-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-policy-templates-" });
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-policy-templates-cwd-" });
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const previous = process.cwd();
@@ -90,7 +90,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
       );
 
       assert.include(
-        yield* fs.readFileString(path.join(home, "out", "macos", "t3code.mobileconfig")),
+        yield* fs.readFileString(path.join(home, "out", "macos", "xcode.mobileconfig")),
         "Tilde Corp",
       );
     }),
@@ -101,7 +101,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-templates-blank-" });
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-policy-templates-blank-" });
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const previous = process.cwd();
@@ -127,7 +127,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))((it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-policy-check-" });
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-policy-check-" });
       const file = path.join(home, "policy.json");
       yield* fs.writeFileString(
         file,

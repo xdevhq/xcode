@@ -4,7 +4,7 @@ import {
   type ExecutionEnvironmentDescriptor,
   type ExternalNotificationEvent,
   type ExternalNotificationTestEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";

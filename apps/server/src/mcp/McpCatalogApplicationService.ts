@@ -4,12 +4,12 @@ import type {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
+import { McpProviderSessions } from "@xcode/provider-core/server/McpProviderSessions";
 import { McpCatalogService } from "./McpCatalogService.ts";
 import { McpCatalogGateway } from "./McpCatalogGateway.ts";
 import { McpSessionRegistry } from "./McpSessionRegistry.ts";
@@ -324,5 +324,5 @@ const make = Effect.gen(function* () {
 export class McpCatalogApplicationService extends Context.Service<
   McpCatalogApplicationService,
   Effect.Success<typeof make>
->()("t3/mcp/McpCatalogApplicationService") {}
+>()("xcode/mcp/McpCatalogApplicationService") {}
 export const layer = Layer.effect(McpCatalogApplicationService, make);

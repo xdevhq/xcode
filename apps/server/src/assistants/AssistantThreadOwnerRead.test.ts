@@ -4,7 +4,7 @@ import {
   CommandId,
   EnvironmentId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -76,7 +76,7 @@ it.effect(
         binding,
         reason: "Retained home changed.",
       });
-      const commandCount = (yield* sql`SELECT command_id FROM t3_workflow_v2_assistant_commands`)
+      const commandCount = (yield* sql`SELECT command_id FROM xcode_workflow_v2_assistant_commands`)
         .length;
       assert.deepStrictEqual(
         yield* read.resolve({ environmentId, threadId: binding.canonicalThreadId }),
@@ -93,10 +93,10 @@ it.effect(
         },
       );
       assert.equal(
-        (yield* sql`SELECT command_id FROM t3_workflow_v2_assistant_commands`).length,
+        (yield* sql`SELECT command_id FROM xcode_workflow_v2_assistant_commands`).length,
         commandCount,
       );
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_assistant_admissions`).length, 0);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions`).length, 0);
     }).pipe(Effect.provide(layer)),
 );
 
@@ -122,7 +122,7 @@ it.effect(
       yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${ordinary},${binding.backingProjectId},NULL,NULL,${encode({ lineage: { parentThreadId: null } })})`;
       assert.isNull(yield* read.resolve({ environmentId, threadId: ordinary }));
       assert.isNull(yield* read.resolve({ environmentId, threadId: ThreadId.make("unknown") }));
-      yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${child},'retained-child-run',${binding.assistantId},0,'{}','2026-10-21')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${child},'retained-child-run',${binding.assistantId},0,'{}','2026-10-21')`;
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=${encode({ lineage: { parentThreadId: null } })} WHERE thread_id=${child}`;
       assert.isNull(yield* read.resolve({ environmentId, threadId: child }));
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=${encode({ lineage: { parentThreadId: child } })} WHERE thread_id=${child}`;
@@ -159,7 +159,7 @@ it.effect("conflicting retained owners fail closed instead of choosing one assis
     const second = yield* repo.create({ ...input, commandId: CommandId.make("second-owner") });
     const threadId = ThreadId.make("ambiguous-child");
     for (const record of [first, second])
-      yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${threadId},${record.detail.summary.assistantId},${record.detail.summary.assistantId},0,'{}','2026-10-21')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${threadId},${record.detail.summary.assistantId},${record.detail.summary.assistantId},0,'{}','2026-10-21')`;
     const result = yield* read.resolve({ environmentId, threadId }).pipe(Effect.result);
     assert.equal(result._tag, "Failure");
     if (result._tag === "Failure") assert.equal(result.failure.reason, "conflict");

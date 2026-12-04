@@ -4,20 +4,20 @@
 #   irm https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.ps1 | iex
 #
 # Environment:
-#   T3CODE_VERSION           exact version to install (default: the latest release)
-#   T3CODE_HOME              X Code home directory (default: ~\.xcode)
-#   T3CODE_INSTALL_BIN_DIR   where xcode-cli.cmd is written (default: ~\.local\bin)
-#   T3CODE_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
+#   XCODEAPP_VERSION           exact version to install (default: the latest release)
+#   XCODEAPP_HOME              X Code home directory (default: ~\.xcode)
+#   XCODEAPP_INSTALL_BIN_DIR   where xcode-cli.cmd is written (default: ~\.local\bin)
+#   XCODEAPP_RELEASE_BASE_URL  mirror for releases/download (default: GitHub)
 #
-# The archive is unpacked into $T3CODE_HOME\runtime\versions\<version>, the
+# The archive is unpacked into $XCODEAPP_HOME\runtime\versions\<version>, the
 # same layout `xcode-cli service install` uses, so the service reuses this download.
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repo = "xdevhq/xcode"
-$baseUrl = if ($env:T3CODE_RELEASE_BASE_URL) { $env:T3CODE_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
-$t3Home = if ($env:T3CODE_HOME) { $env:T3CODE_HOME } else { Join-Path $HOME ".xcode" }
-$binDir = if ($env:T3CODE_INSTALL_BIN_DIR) { $env:T3CODE_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
+$baseUrl = if ($env:XCODEAPP_RELEASE_BASE_URL) { $env:XCODEAPP_RELEASE_BASE_URL.TrimEnd("/") } else { "https://github.com/$repo/releases/download" }
+$xcodeHome = if ($env:XCODEAPP_HOME) { $env:XCODEAPP_HOME } else { Join-Path $HOME ".xcode" }
+$binDir = if ($env:XCODEAPP_INSTALL_BIN_DIR) { $env:XCODEAPP_INSTALL_BIN_DIR } else { Join-Path $HOME ".local\bin" }
 # Absolute, so PATH never gets a folder that changes with the working directory.
 $binDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($binDir)
 
@@ -128,19 +128,19 @@ $arch = switch ($rawArch) {
   default { Fail "unsupported architecture $rawArch" }
 }
 
-$version = $env:T3CODE_VERSION
+$version = $env:XCODEAPP_VERSION
 if (-not $version) {
   # release.yml marks only plain stable releases latest. This is a github.com
   # page, so it is not cut off by the API quota.
   $release = Invoke-Retrying { Invoke-RestMethod -Uri "https://github.com/$repo/releases/latest" -Headers @{ "User-Agent" = "xcode-cli-install"; "Accept" = "application/json" } }
   $tag = ($release | Where-Object { $_.tag_name -match '^v\d+\.\d+\.\d+$' }).tag_name
-  if (-not $tag) { Fail "could not find a release; set T3CODE_VERSION" }
+  if (-not $tag) { Fail "could not find a release; set XCODEAPP_VERSION" }
   $version = $tag.Substring(1)
 }
 
 $stem = "xcode-cli-$version-win32-$arch"
 $archive = "$stem.zip"
-$versionsDir = Join-Path $t3Home "runtime\versions"
+$versionsDir = Join-Path $xcodeHome "runtime\versions"
 $targetDir = Join-Path $versionsDir $version
 $marker = Join-Path $targetDir ".install-complete"
 
@@ -219,7 +219,7 @@ if (Test-Path -LiteralPath $shim) {
 # non-ASCII characters in the user's home path.
 [System.IO.File]::WriteAllText($shim, "@echo off`r`n`"$(Join-Path $targetDir 'xcode-cli.exe')`" %*", (New-Object System.Text.UTF8Encoding $false))
 # Pruning keeps what this shim points at; a background service cannot see $binDir otherwise.
-$launchers = Join-Path $t3Home "runtime\launchers"
+$launchers = Join-Path $xcodeHome "runtime\launchers"
 $shimPath = (Resolve-Path -LiteralPath $shim).Path
 if (-not ((Test-Path $launchers) -and ((Get-Content $launchers) -contains $shimPath))) {
   [System.IO.File]::AppendAllText($launchers, "$shimPath`r`n", (New-Object System.Text.UTF8Encoding $false))

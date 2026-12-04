@@ -1,8 +1,4 @@
-import type {
-  EnvironmentId,
-  ServerSettingsPatch,
-  UsageModelPriceOverride,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ServerSettingsPatch, UsageModelPriceOverride } from "@xcode/contracts";
 import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";

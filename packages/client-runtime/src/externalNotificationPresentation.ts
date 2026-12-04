@@ -4,7 +4,7 @@ import {
   type ExternalNotificationDestination,
   type ExternalNotificationSettings,
   type ExternalNotificationTestResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type CredentialDraft =
   | { readonly kind: "stored" }

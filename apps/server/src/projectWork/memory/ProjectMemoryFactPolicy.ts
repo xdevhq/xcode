@@ -1,4 +1,4 @@
-import type { MemoryExtractionFact } from "@t3tools/contracts";
+import type { MemoryExtractionFact } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { MemorySourceTuple, ProjectMemoryError } from "./ProjectMemoryRepository.ts";
@@ -19,4 +19,4 @@ export class ProjectMemoryFactPolicy extends Context.Service<
       facts: ReadonlyArray<MemoryExtractionFact>,
     ) => Effect.Effect<ReadonlyArray<MemoryExtractionFact>, ProjectMemoryError>;
   }
->()("t3/projectWork/memory/ProjectMemoryFactPolicy") {}
+>()("xcode/projectWork/memory/ProjectMemoryFactPolicy") {}

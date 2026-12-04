@@ -6,7 +6,7 @@ import type {
   RunId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -53,7 +53,7 @@ export class ProviderSecretInputs extends Context.Service<
     /** One answer per registration: true only for the caller that removed it. */
     readonly claim: (receiver: ProviderSecretInputReceiver) => Effect.Effect<boolean>;
   }
->()("@t3tools/provider-core/server/ProviderSecretInputs") {}
+>()("@xcode/provider-core/server/ProviderSecretInputs") {}
 
 const make = Effect.sync(() => {
   const receivers = new Map<string, ProviderSecretInputReceiver>();

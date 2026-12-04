@@ -3,7 +3,7 @@ import {
   SelfHostedRelayDeviceId,
   SelfHostedRelayGrantId,
   SelfHostedRelayId,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 
@@ -82,7 +82,7 @@ it.effect("registers with the paired device subject and the session bearer only"
           preferences,
           push: {
             platform: "ios",
-            bundleId: "com.example.t3",
+            bundleId: "com.example.xcode",
             apsEnvironment: "production",
             iosMajorVersion: 18,
             liveActivityProtocol: 1,
@@ -104,7 +104,7 @@ it.effect("registers with the paired device subject and the session bearer only"
         preferences,
         push: {
           platform: "ios",
-          bundleId: "com.example.t3",
+          bundleId: "com.example.xcode",
           apsEnvironment: "production",
           iosMajorVersion: 18,
           liveActivityProtocol: 1,
@@ -126,7 +126,7 @@ it.effect("registers with the paired device subject and the session bearer only"
       preferences,
       push: {
         platform: "ios",
-        bundleId: "com.example.t3",
+        bundleId: "com.example.xcode",
         apsEnvironment: "production",
         iosMajorVersion: 18,
         liveActivityProtocol: 1,
@@ -222,7 +222,7 @@ it.effect("withdraws with every push off and the last push identity stripped of 
     yield* test.configure();
     const identity = {
       platform: "ios",
-      bundleId: "com.example.t3",
+      bundleId: "com.example.xcode",
       apsEnvironment: "production",
       iosMajorVersion: 18,
       liveActivityProtocol: 1,

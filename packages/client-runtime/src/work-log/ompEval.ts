@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { turnItemOutputText } from "./itemDetail.ts";
-import { AssetResource, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { AssetResource, type OrchestrationV2TurnItem } from "@xcode/contracts";
 import {
   boundOmpText,
   boundOmpEvalReplies,
@@ -10,7 +10,7 @@ import {
   readOmpEvalEnvelope,
   isOmpArtifactId,
   ompArtifactReferences,
-} from "@t3tools/shared/ompEval";
+} from "@xcode/shared/ompEval";
 
 const record = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)

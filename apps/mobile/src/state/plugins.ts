@@ -1,4 +1,4 @@
-import { createPluginEnvironmentAtoms } from "@t3tools/client-runtime/state/plugins";
+import { createPluginEnvironmentAtoms } from "@xcode/client-runtime/state/plugins";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

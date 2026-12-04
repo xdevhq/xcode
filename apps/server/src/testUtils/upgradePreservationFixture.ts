@@ -1,6 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Only caller-owned temporary fixture paths are used.
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   AuthSessionId,
@@ -21,7 +18,7 @@ import {
   ThreadId,
   TurnItemId,
   type OrchestrationV2DomainEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,10 +26,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as ServerConfig from "../config.ts";
-import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
 import * as ProviderRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
@@ -102,7 +96,7 @@ const preservationScheduleLayer = ScheduledTasks.layer.pipe(
   ),
 );
 
-export const preservationRepositoryLayer = Layer.mergeAll(
+const preservationRepositoryLayer = Layer.mergeAll(
   ProviderRuntime.layer,
   AuthSessions.layer,
   Receipts.layer,
@@ -115,35 +109,6 @@ export const preservationSeedLayer = EventSink.layer.pipe(
   Layer.provideMerge(preservationRepositoryLayer),
   Layer.provide(NodeCrypto.layerDigest),
 );
-
-/** Settings are synthetic and contain no credentials; no secret store is opened. */
-export function preservationSettingsLayer(root: string) {
-  const config = ServerConfig.layerTest(root, root);
-  return ServerSettings.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        Layer.mock(ServerSecretStore.ServerSecretStore)({
-          get: () => Effect.succeedNone,
-        }),
-        ManagedPolicy.layerTest(),
-      ),
-    ),
-    Layer.provide(config),
-  );
-}
-
-export const writePreservationSettings = Effect.fn("upgradeFixture.writeSettings")(function* () {
-  const config = yield* ServerConfig.ServerConfig;
-  NodeFS.mkdirSync(NodePath.dirname(config.settingsPath), { recursive: true });
-  NodeFS.writeFileSync(
-    config.settingsPath,
-    encodeFixtureJson({
-      responseStreamingMode: "turn",
-      continueThreadsAfterServerUpdate: false,
-      defaultModelSelection: { instanceId: "codex", model: "gpt-5.4" },
-    }),
-  );
-});
 
 /**
  * Runs today's write path against a migration-66 database. Columns that path writes and the
@@ -397,7 +362,7 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
       parentCheckpointId: null,
       ordinalWithinScope: 1,
       appRunOrdinal: 1,
-      ref: CheckpointRef.make("refs/t3/preservation/1"),
+      ref: CheckpointRef.make("refs/xcode/preservation/1"),
       status: "ready",
       files: [],
       capturedAt: at,
@@ -576,88 +541,4 @@ export const readUpgradePreservation = Effect.fn("upgradeFixture.readPreservatio
       (yield* EventStore.EventStoreV2).read({ threadId: preservationIds.thread }),
     ),
   };
-});
-
-export const legacyPreservationThread = ThreadId.make("legacy-preservation-thread");
-
-/** Historical V1 projections and their source events share these exact fixture payloads. */
-export const seedLegacyPreservation = Effect.fn("upgradeFixture.seedLegacy")(function* (
-  workspaceRoot: string,
-) {
-  const sql = yield* SqlClient.SqlClient;
-  const thread = {
-    threadId: legacyPreservationThread,
-    projectId: "legacy-preservation-project",
-    title: "Legacy saved conversation",
-    modelSelection,
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    createdAt: iso,
-    updatedAt: iso,
-  };
-  const append = Effect.fn("upgradeFixture.appendLegacyEvent")(function* (
-    eventId: string,
-    kind: string,
-    stream: string,
-    version: number,
-    type: string,
-    payload: unknown,
-  ) {
-    yield* sql`INSERT INTO orchestration_events
-      (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json)
-      VALUES (${eventId}, ${kind}, ${stream}, ${version}, ${type}, ${iso}, 'user', ${encodeFixtureJson(payload)}, '{}')`;
-  });
-  const project = {
-    projectId: thread.projectId,
-    title: "Legacy workspace",
-    workspaceRoot,
-    scripts: [],
-    createdAt: iso,
-    updatedAt: iso,
-  };
-  yield* append(
-    "legacy-project-created",
-    "project",
-    project.projectId,
-    1,
-    "project.created",
-    project,
-  );
-  yield* sql`INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json, created_at, updated_at)
-    VALUES (${project.projectId}, ${project.title}, ${workspaceRoot}, '[]', ${iso}, ${iso})`;
-  yield* append(
-    "legacy-thread-created",
-    "thread",
-    legacyPreservationThread,
-    1,
-    "thread.created",
-    thread,
-  );
-  yield* sql`INSERT INTO projection_threads
-    (thread_id, project_id, title, model_selection_json, runtime_mode, interaction_mode, created_at, updated_at)
-    VALUES (${legacyPreservationThread}, ${thread.projectId}, ${thread.title}, ${encodeFixtureJson(modelSelection)},
-      ${thread.runtimeMode}, ${thread.interactionMode}, ${iso}, ${iso})`;
-  for (let index = 0; index < 6; index++) {
-    const message = {
-      messageId: `legacy-preserved-message-${index}`,
-      threadId: legacyPreservationThread,
-      role: index % 2 === 0 ? "user" : "assistant",
-      text: `Legacy saved text ${index}`,
-      streaming: false,
-      attachments: [],
-      createdAt: `2026-01-0${index + 1}T00:00:00.000Z`,
-      updatedAt: `2026-01-0${index + 1}T00:00:00.000Z`,
-    };
-    yield* append(
-      `legacy-message-${index}`,
-      "thread",
-      legacyPreservationThread,
-      index + 2,
-      "thread.message-sent",
-      message,
-    );
-    yield* sql`INSERT INTO projection_thread_messages
-      (message_id, thread_id, role, text, is_streaming, attachments_json, created_at, updated_at)
-      VALUES (${message.messageId}, ${message.threadId}, ${message.role}, ${message.text}, 0, '[]', ${message.createdAt}, ${message.updatedAt})`;
-  }
 });

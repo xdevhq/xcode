@@ -2,14 +2,14 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "index",
-    name: "t3_workflow_v2_idx_team_binding_thread",
-    sql: `CREATE INDEX t3_workflow_v2_idx_team_binding_thread ON t3_workflow_v2_team_records(json_extract(payload_json,'$.threadId')) WHERE kind = 'run-binding'`,
+    name: "xcode_workflow_v2_idx_team_binding_thread",
+    sql: `CREATE INDEX xcode_workflow_v2_idx_team_binding_thread ON xcode_workflow_v2_team_records(json_extract(payload_json,'$.threadId')) WHERE kind = 'run-binding'`,
   },
 
   {
     type: "table",
-    name: "t3_workflow_v2_admission_controls",
-    sql: `CREATE TABLE t3_workflow_v2_admission_controls (
+    name: "xcode_workflow_v2_admission_controls",
+    sql: `CREATE TABLE xcode_workflow_v2_admission_controls (
     control_id TEXT PRIMARY KEY,
     admission_id TEXT NOT NULL,
     payload_json TEXT NOT NULL
@@ -18,8 +18,8 @@ const objects = [
 
   {
     type: "table",
-    name: "t3_workflow_v2_run_admissions",
-    sql: `CREATE TABLE t3_workflow_v2_run_admissions (
+    name: "xcode_workflow_v2_run_admissions",
+    sql: `CREATE TABLE xcode_workflow_v2_run_admissions (
     admission_id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL,
     binding_id TEXT NOT NULL,
@@ -48,13 +48,13 @@ const objects = [
   },
   {
     type: "index",
-    name: "t3_workflow_v2_idx_run_admissions_root",
-    sql: `CREATE INDEX t3_workflow_v2_idx_run_admissions_root ON t3_workflow_v2_run_admissions(root_id, phase)`,
+    name: "xcode_workflow_v2_idx_run_admissions_root",
+    sql: `CREATE INDEX xcode_workflow_v2_idx_run_admissions_root ON xcode_workflow_v2_run_admissions(root_id, phase)`,
   },
   {
     type: "index",
-    name: "t3_workflow_v2_idx_run_admissions_thread",
-    sql: `CREATE INDEX t3_workflow_v2_idx_run_admissions_thread ON t3_workflow_v2_run_admissions(thread_id)`,
+    name: "xcode_workflow_v2_idx_run_admissions_thread",
+    sql: `CREATE INDEX xcode_workflow_v2_idx_run_admissions_thread ON xcode_workflow_v2_run_admissions(thread_id)`,
   },
 ] as const;
 export const projectWorkRunAdmissionMigration: WorkflowFeatureMigration = {

@@ -2,7 +2,7 @@ import {
   ExternalNotificationFailureReason,
   type ExternalNotificationEvent,
   type ExternalNotificationTestEvent,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 

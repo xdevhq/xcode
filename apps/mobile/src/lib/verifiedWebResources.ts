@@ -101,18 +101,22 @@ export function createVerifiedWebResourceScope(
   const reply = (id: number, value: object | null) => {
     if (stopped) return;
     const script = access.framed
-      ? `window.__t3McpAppReceive?.(${JSON.stringify({ t3VerifiedResourceReply: id, value })});true;`
-      : `window.__t3VerifiedResource?.(${id},${JSON.stringify(value)});true;`;
+      ? `window.__xcodeMcpAppReceive?.(${JSON.stringify({ xcodeVerifiedResourceReply: id, value })});true;`
+      : `window.__xcodeVerifiedResource?.(${id},${JSON.stringify(value)});true;`;
     inject(script);
   };
   return {
     receive(message: unknown) {
-      if (typeof message !== "object" || message === null || !("t3VerifiedResource" in message)) {
+      if (
+        typeof message !== "object" ||
+        message === null ||
+        !("xcodeVerifiedResource" in message)
+      ) {
         return false;
       }
       if (stopped) return true;
       const {
-        t3VerifiedResource: operation,
+        xcodeVerifiedResource: operation,
         id,
         reference,
         stylesheet,
@@ -175,7 +179,7 @@ export function useVerifiedWebResources(
     readonly generation: number;
     readonly active: ReturnType<typeof createVerifiedWebResourceScope>;
   } | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A resource request must stop when its WebView unmounts or is replaced.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- A resource request must stop when its WebView unmounts or is replaced.
   useLayoutEffect(() => {
     if (!issuer) return;
     const activeView = view.current;
@@ -193,7 +197,7 @@ export function useVerifiedWebResources(
   return (data: unknown) => {
     if (scope.current?.generation !== generation) return false;
     if (typeof data !== "string") return scope.current.active.receive(data);
-    if (!data.startsWith('{"t3VerifiedResource":')) return false;
+    if (!data.startsWith('{"xcodeVerifiedResource":')) return false;
     try {
       return scope.current.active.receive(JSON.parse(data));
     } catch {
@@ -317,12 +321,12 @@ export function verifiedWebResourceBootstrap(
   useInlineStylesheets = false,
 ): string {
   const base = JSON.stringify(issuer).replace(/</g, "\\u003c");
-  // oxlint-disable-next-line t3code/no-untranslated-copy -- script injected into the page, not copy
+  // oxlint-disable-next-line xcode/no-untranslated-copy -- script injected into the page, not copy
   return `<script>(function(){
 const issuer=${base}, pending=new Map(), queued=new Map(), hydrated=new WeakMap();
 let sequence=0;
 const post=(operation,id,reference,stylesheet)=>{
-  const message={t3VerifiedResource:operation,id,reference,stylesheet};
+  const message={xcodeVerifiedResource:operation,id,reference,stylesheet};
   ${access.framed ? 'window.parent.postMessage(message,"*");' : "window.ReactNativeWebView.postMessage(JSON.stringify(message));"}
 };
 const receive=(id,value)=>{
@@ -332,11 +336,11 @@ const receive=(id,value)=>{
 ${
   access.framed
     ? `window.addEventListener('message',event=>{
-    if(event.source===window.parent && event.data?.t3VerifiedResourceReply) {
-      receive(event.data.t3VerifiedResourceReply,event.data.value);
+    if(event.source===window.parent && event.data?.xcodeVerifiedResourceReply) {
+      receive(event.data.xcodeVerifiedResourceReply,event.data.value);
     }
   });`
-    : "window.__t3VerifiedResource=receive;"
+    : "window.__xcodeVerifiedResource=receive;"
 }
 function pump() {
   for(const [id,start] of queued) {

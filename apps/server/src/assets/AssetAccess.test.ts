@@ -1,8 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off - tests inject swaps at the native open boundary.
-import { ownedOmpSessionDirectory } from "@t3tools/provider-omp/server";
+import { ownedOmpSessionDirectory } from "@xcode/provider-omp/server";
 import { liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
-import { makeOmpEvalEnvelope } from "@t3tools/shared/ompEval";
+import { makeOmpEvalEnvelope } from "@xcode/shared/ompEval";
 import * as EffectNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 import {
   makeStaticRelayEdge,
   connectStaticRelayTunnel,
-} from "@t3tools/relay-core/RelayTunnelTransport";
+} from "@xcode/relay-core/RelayTunnelTransport";
 import {
   AuthFilesystemReadScope,
   AuthSessionId,
@@ -37,9 +37,9 @@ import {
   ProviderThreadId,
   ProviderSessionId,
   type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
-import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
-import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
+} from "@xcode/contracts";
+import { PROJECT_FAVICON_FALLBACK_MARKER } from "@xcode/shared/projectFavicon";
+import { MCP_APP_MAX_HTML_BYTES } from "@xcode/shared/mcpApp";
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -80,18 +80,18 @@ import { makeFakeWslHost } from "../testUtils/fakeWsl.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as PluginPackageStore from "../plugins/PluginPackageStore.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
+import * as XcodeProjectFileLoader from "../project/XcodeProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse, layerAssetRoute } from "../http.ts";
 import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
-import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import { symlinksSupported } from "@xcode/shared/testing/symlinks";
+import { fakeSourceControlDriverInstance } from "@xcode/source-control-testing/fakeSourceControlDriver";
 import * as BuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { sourceControlMediaResponse } from "./sourceControlMediaResponse.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFSP>();
@@ -99,7 +99,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 const layerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
-  prefix: "t3-asset-access-test-",
+  prefix: "xcode-asset-access-test-",
 });
 const screenshotPng = new Uint8Array(24);
 screenshotPng.set([
@@ -120,7 +120,7 @@ const screenshotItem = {
   ordinal: 1,
   status: "completed" as const,
   title: null,
-  toolName: "mcp__t3-code__device_screenshot",
+  toolName: "mcp__xcode__device_screenshot",
   input: { deviceId: "phone" },
   output: {
     content: [
@@ -144,7 +144,7 @@ const ompLiveScreenshotItem = {
   id: TurnItemId.make("omp-live-image"),
   toolName: "eval",
   output: {
-    t3OmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "python" }),
+    xcodeOmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "python" }),
     content: [{ type: "text", text: "live" }],
     details: {
       images: [
@@ -178,7 +178,7 @@ const echoManifest = (version: string): PluginManifest => ({
   name: "Echo",
   version,
   hostApi: "1.0",
-  author: "T3 Tests",
+  author: "X Code Tests",
   ui: { panels: [{ id: "main", title: "Main", entry: "panels/main.html" }], commands: [] },
   capabilities: [],
 });
@@ -186,7 +186,7 @@ const echoManifest = (version: string): PluginManifest => ({
 const makePluginStore = Effect.fn("test.makePluginStore")(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-plugin-panels-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-plugin-panels-" });
   const registry = yield* Ref.make<PluginRegistrySnapshot>({ installed: [], retainedData: [] });
   const paths = (pluginId: PluginId, version: string) => ({
     packageDir: path.join(root, "packages", pluginId, version),
@@ -209,7 +209,7 @@ const makePluginStore = Effect.fn("test.makePluginStore")(function* () {
                 pluginId: echoPluginId,
                 version,
                 name: "Echo",
-                author: "T3 Tests",
+                author: "X Code Tests",
                 enabled,
                 status: enabled ? "stopped" : "disabled",
                 manifest: echoManifest(version),
@@ -282,7 +282,7 @@ const layerTest = Layer.mergeAll(
   WorkspacePaths.layer,
   ProjectFaviconResolver.layer.pipe(
     Layer.provide(WorkspacePaths.layer),
-    Layer.provide(T3ProjectFileLoader.layer),
+    Layer.provide(XcodeProjectFileLoader.layer),
   ),
   NativeAppIconResolver.layer.pipe(Layer.provide(layerConfig)),
   AssetSigner.layer.pipe(
@@ -318,7 +318,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-mcp-html-" });
+        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-mcp-html-" });
         const file = path.join(directory, "app.html");
         const limit = MCP_APP_MAX_HTML_BYTES + 128 * 1024;
         yield* fileSystem.writeFile(file, new Uint8Array(limit).fill(120));
@@ -333,7 +333,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-mcp-html-" });
+        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-mcp-html-" });
         const file = path.join(directory, "app.html");
         const limit = MCP_APP_MAX_HTML_BYTES + 128 * 1024;
         for (const size of [limit + 1, limit * 2]) {
@@ -347,7 +347,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-mcp-html-" });
+        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-mcp-html-" });
         const file = path.join(directory, "app.html");
         for (const html of ["", "<body>" + "☃".repeat(100_000) + "</body>"]) {
           const expected = new TextEncoder().encode(html);
@@ -364,7 +364,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-mcp-html-" });
+        const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-mcp-html-" });
         const error = yield* readMcpAppHtml(path.join(directory, "missing.html")).pipe(Effect.flip);
         expect(error._tag).toBe("PlatformError");
         expect(error.reason._tag).toBe("NotFound");
@@ -654,8 +654,8 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-root-" });
-      const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-outside-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-root-" });
+      const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-outside-" });
       for (const [name, mimeType] of [
         ["screenshot.png", "image/png"],
         ["recording.mp4", "video/mp4"],
@@ -706,8 +706,8 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-download-root-" });
-      const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-download-outside-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-download-root-" });
+      const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-download-outside-" });
       for (const name of [
         "data.csv",
         "report.docx",
@@ -778,7 +778,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-relative-" });
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-relative-" });
       const root = path.join(directory, "workspace");
       yield* fs.makeDirectory(root);
       for (const relativePath of ["screenshot.png", "../recording.mp4"]) {
@@ -804,7 +804,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-draft-media-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-draft-media-" });
       for (const [name, mimeType] of [
         ["video.mp4", "video/mp4"],
         ["audio.wav", "audio/wav"],
@@ -852,7 +852,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-draft-boundary-" });
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-draft-boundary-" });
         const root = path.join(directory, "workspace");
         yield* fs.makeDirectory(root);
         for (const name of ["video.mp4", "audio.wav", "secret.txt"]) {
@@ -886,7 +886,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-draft-symlink-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-draft-symlink-" });
         const secret = path.join(root, "secret.txt");
         yield* fs.writeFileString(secret, "private bytes");
         yield* fs.symlink(secret, path.join(root, "disguised.wav"));
@@ -904,7 +904,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-linked-folder-" });
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-linked-folder-" });
         const root = path.join(directory, "workspace");
         const outside = path.join(directory, "files");
         yield* fs.makeDirectory(root);
@@ -948,7 +948,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-draft-absolute-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-draft-absolute-" });
         for (const extension of ["png", "mp4", "wav"]) {
           const target = path.join(root, `target.${extension}`);
           const alias = path.join(root, `alias.${extension}`);
@@ -973,7 +973,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-draft-swap-" });
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-draft-swap-" });
         const root = path.join(directory, "workspace");
         yield* fs.makeDirectory(root);
         const filePath = path.join(root, "video.mp4");
@@ -1012,7 +1012,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-home-" });
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-home-" });
         const home = path.join(directory, "var", "home", "alice");
         const filePath = path.join(home, "Downloads", "repro.mp4");
         yield* fs.makeDirectory(path.dirname(filePath), { recursive: true });
@@ -1062,7 +1062,9 @@ describe("AssetAccess", () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const { mountRoot, underWsl } = yield* makeFakeWslHost;
-        const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-wsl-root-" });
+        const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+          prefix: "xcode-media-wsl-root-",
+        });
         const filePath = path.join(mountRoot, "c", "Users", "me", "Pictures", "shot.png");
         yield* fs.makeDirectory(path.dirname(filePath), { recursive: true });
         yield* fs.writeFile(filePath, screenshotPng);
@@ -1091,7 +1093,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-gitbash-" });
+        const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-gitbash-" });
         const canonicalFile = path.join(yield* fs.realPath(workspaceRoot), "shot.png");
         yield* fs.writeFile(canonicalFile, screenshotPng);
         const gitBashPath = `/${canonicalFile[0]!.toLowerCase()}${canonicalFile.slice(2).replaceAll("\\", "/")}`;
@@ -1159,7 +1161,7 @@ describe("AssetAccess", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const directory = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-no-native-realpath-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-no-native-realpath-" }),
       );
       const filePath = path.join(directory, "preview-test.jpg");
       yield* fs.writeFileString(filePath, "media");
@@ -1194,7 +1196,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-validation-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-validation-" });
         for (const name of ["report.md", "secret.txt", "secret.%70ng", "secret.png#private.txt"]) {
           const filePath = path.join(root, name);
           yield* fs.writeFileString(filePath, "not media");
@@ -1232,7 +1234,9 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "t3-link-" }));
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "xcode-link-" }),
+        );
         yield* fs.writeFileString(path.join(root, "page.xhtml"), "<html/>");
         yield* fs.writeFileString(path.join(root, "real.pdf"), "%PDF-1.4");
         const link = path.join(root, "report.pdf");
@@ -1275,7 +1279,7 @@ describe("AssetAccess", () => {
       yield* fs.makeDirectory(config.secretsDir, { recursive: true });
       yield* fs.writeFile(stateFile, new Uint8Array(32).fill(7));
       yield* fs.writeFileString(config.dbPath, "SQLite format 3");
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-state-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-state-" });
       const alias = path.join(root, "alias");
       yield* fs.symlink(stateFile, alias);
       const threadId = ThreadId.make("thread-1");
@@ -1323,7 +1327,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-symlink-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-symlink-" });
         const filePath = path.join(root, "actual.svg");
         const aliasPath = path.join(root, "alias.png");
         const replacementPath = path.join(root, "other.svg");
@@ -1355,7 +1359,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-open-file-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-open-file-" });
         const filePath = path.join(root, "recording.mp4");
         const savedPath = path.join(root, "saved.mp4");
         const secretPath = path.join(root, "secret.txt");
@@ -1394,7 +1398,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-open-race-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-open-race-" });
         const filePath = path.join(root, "recording.mp4");
         const secretPath = path.join(root, "secret.txt");
         yield* fs.writeFileString(filePath, "video");
@@ -1430,7 +1434,7 @@ describe("AssetAccess", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-parent-race-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-parent-race-" });
         const publicDirectory = path.join(root, "public");
         const privateDirectory = path.join(root, "private");
         yield* fs.makeDirectory(publicDirectory);
@@ -1484,7 +1488,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-revision-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-revision-" });
       const filePath = path.join(root, "recording.mp4");
       yield* fs.writeFileString(filePath, "original");
       yield* Effect.promise(() => NodeFSP.utimes(filePath, 1_000, 1_000));
@@ -1521,7 +1525,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-media-replacement-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-media-replacement-" });
       const filePath = path.join(root, "recording.mp4");
       yield* fs.writeFileString(filePath, "original");
       const input = {
@@ -1705,7 +1709,7 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-workspace-",
+        prefix: "xcode-asset-workspace-",
       });
       const htmlPath = path.join(root, "report.html");
       const cssPath = path.join(root, "report.css");
@@ -1907,7 +1911,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-revision-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-asset-revision-" });
       const pages = path.join(root, "pages");
       yield* fileSystem.makeDirectory(pages);
       // Coarse kernel clocks can stamp two quick same-size writes alike, so each edit gets its own mtime.
@@ -2004,10 +2008,10 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-root-",
+        prefix: "xcode-asset-root-",
       });
       const outside = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-outside-",
+        prefix: "xcode-asset-outside-",
       });
       const htmlPath = path.join(outside, "report.html");
       yield* fileSystem.writeFileString(htmlPath, "<p>outside</p>");
@@ -2038,7 +2042,7 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-image-workspace-",
+        prefix: "xcode-asset-image-workspace-",
       });
       const assetsDirectory = path.join(root, "assets");
       yield* fileSystem.makeDirectory(assetsDirectory, { recursive: true });
@@ -2108,7 +2112,7 @@ describe("AssetAccess", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-preview-literal-" });
+      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-preview-literal-" });
       const directory = path.join(root, "assets#archive");
       yield* fileSystem.makeDirectory(directory);
 
@@ -2216,7 +2220,7 @@ describe("AssetAccess", () => {
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-attachments-link-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-attachments-link-" });
         const realAttachmentsDir = path.join(root, "real");
         const linkedAttachmentsDir = path.join(root, "linked");
         yield* fs.makeDirectory(realAttachmentsDir);
@@ -2342,7 +2346,7 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-favicon-",
+        prefix: "xcode-asset-favicon-",
       });
       const faviconPath = path.join(root, "favicon.svg");
       const initialFavicon = "<svg>a</svg>";
@@ -2400,10 +2404,10 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-favicon-workspace-",
+        prefix: "xcode-asset-favicon-workspace-",
       });
       const pictures = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-favicon-pictures-",
+        prefix: "xcode-asset-favicon-pictures-",
       });
       const externalPath = path.join(pictures, "custom.png");
       const siblingPath = path.join(pictures, "sibling.png");
@@ -2438,10 +2442,10 @@ describe("AssetAccess", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-asset-favicon-link-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "xcode-asset-favicon-link-" }),
       );
       const pictures = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "t3-asset-favicon-link-pictures-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "xcode-asset-favicon-link-pictures-" }),
       );
       yield* fs.writeFileString(path.join(root, "page.xhtml"), "<html/>");
       yield* fs.writeFileString(path.join(root, "real.svg"), "<svg/>");
@@ -2483,7 +2487,7 @@ describe("AssetAccess", () => {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-asset-favicon-hint-",
+        prefix: "xcode-asset-favicon-hint-",
       });
       yield* fileSystem.makeDirectory(path.join(root, "brand"));
       yield* fileSystem.writeFileString(path.join(root, "brand", "hint.svg"), "<svg>hint</svg>");
@@ -2759,7 +2763,7 @@ it.live("renders real signed assets in an opaque dark Chromium frame", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-hosted-renderer-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-hosted-renderer-" });
     const origin = "https://asset-view.invalid";
     const issue = Effect.fn("test.issueLocalPreview")(function* (file: string) {
       const { relativeUrl } = yield* issueAssetUrl({
@@ -2973,9 +2977,9 @@ it.live("streams a signed document over its destination session and closes it on
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-hosted-stream-" });
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-hosted-stream-" });
     const issuer = "https://localhost";
-    const canonicalOrigin = "https://canonical.t3.test";
+    const canonicalOrigin = "https://canonical.xcode.test";
     const relayTls = {
       key: yield* fs.readFileString(
         new URL("../peer/fixtures/localhost-key.pem", import.meta.url).pathname,
@@ -3075,14 +3079,14 @@ it.live("streams a signed document over its destination session and closes it on
         srcdoc="<style>body{margin:0}button{width:100px;height:75px}</style><button onclick=&quot;parent.postMessage('nested-click', '*')&quot;>Nested</button>"></iframe>
       <script>
         document.querySelector("button").onclick = () => {
-          parent.postMessage({ jsonrpc: "2.0", id: 2, method: "t3/test" }, "*");
+          parent.postMessage({ jsonrpc: "2.0", id: 2, method: "xcode/test" }, "*");
         };
         Object.defineProperty(document, "hasFocus", { value: () => false });
         parent.postMessage({ jsonrpc: "2.0", id: 1, method: "ui/initialize" }, "*");
         addEventListener("message", (event) => {
           if (event.source === document.querySelector("iframe").contentWindow &&
               event.data === "nested-click") {
-            parent.postMessage({ jsonrpc: "2.0", id: 3, method: "t3/test" }, "*");
+            parent.postMessage({ jsonrpc: "2.0", id: 3, method: "xcode/test" }, "*");
             return;
           }
           if (event.source !== parent) return;
@@ -3095,7 +3099,7 @@ it.live("streams a signed document over its destination session and closes it on
             jsonrpc: "2.0",
             method: "ui/notifications/initialized",
             result: event.data.result,
-            color: new URLSearchParams(location.search).get("t3-color-scheme"),
+            color: new URLSearchParams(location.search).get("xcode-color-scheme"),
           }, "*");
         });
       </script></body>`,
@@ -3114,7 +3118,7 @@ it.live("streams a signed document over its destination session and closes it on
     const canceledRead = Deferred.makeUnsafe<void>();
     const revoke = Deferred.makeUnsafe<void>();
     const dispatch = yield* Renderer.makeDispatcher;
-    const widgetUrl = new URL(issuer + widgetGrant.relativeUrl + "?t3-color-scheme=dark");
+    const widgetUrl = new URL(issuer + widgetGrant.relativeUrl + "?xcode-color-scheme=dark");
     const deniedWidget = yield* Effect.promise(() =>
       dispatch(
         {
@@ -3131,7 +3135,7 @@ it.live("streams a signed document over its destination session and closes it on
     expect(deniedWidget).toBeNull();
     // The loopback-only runner maps the test process to root, which Chrome cannot sandbox.
     yield* Effect.acquireRelease(
-      Effect.sync(() => vi.stubEnv("T3CODE_SERVER_BROWSER_SANDBOX", "0")),
+      Effect.sync(() => vi.stubEnv("XCODEAPP_SERVER_BROWSER_SANDBOX", "0")),
       () => Effect.sync(() => vi.unstubAllEnvs()),
     );
     const viewerLayer = Browser.layer.pipe(
@@ -3329,7 +3333,7 @@ it.live("streams a signed document over its destination session and closes it on
           const message = JSON.parse(String(frame));
           if (message.type === "widgetReady") Deferred.doneUnsafe(widgetReady, Effect.void);
           if (message.type !== "widgetMessage") return;
-          if (message.data.method === "t3/test") {
+          if (message.data.method === "xcode/test") {
             Deferred.doneUnsafe(
               message.data.id === 3 ? nestedActivation : activated,
               Effect.succeed(message.gesture),

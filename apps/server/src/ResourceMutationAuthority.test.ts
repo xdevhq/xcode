@@ -9,7 +9,7 @@ import {
   ProjectId,
   ThreadId,
   SkillRpcError,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -34,9 +34,7 @@ const dependencies = Layer.mergeAll(
   Layer.provideMerge(NodeServices.layer),
 );
 const fixture = (
-  scopes: ReadonlyArray<import("@t3tools/contracts").AuthEnvironmentScope> = [
-    AuthSettingsWriteScope,
-  ],
+  scopes: ReadonlyArray<import("@xcode/contracts").AuthEnvironmentScope> = [AuthSettingsWriteScope],
 ) =>
   Effect.gen(function* () {
     const sessions = yield* AuthSessions.AuthSessionRepository;

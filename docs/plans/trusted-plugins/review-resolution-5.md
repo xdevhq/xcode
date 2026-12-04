@@ -2,7 +2,7 @@
 
 Validator: Opus 5.5 (design subagent). I checked the two MEDIUM findings against the current `implementation-plan.md` (Task 13), the approved `design.md`, `AGENTS.md`, and resolutions 1-4. Then I revised the plan in place and reread every touched section.
 
-`review-resolution.md` and `-2.md` through `-4.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-t3-worktrees-t3code-t3-ca5fe124/51bf31a3-6ccf-4248-9ad9-88cb1d5d8d50/scratchpad/implementation-plan.before-r5.md`.
+`review-resolution.md` and `-2.md` through `-4.md` are unchanged. The pre-revision copy is at `/tmp/claude-1000/-home-user--local-share-xcode-worktrees-xcode-xcode-ca5fe124/51bf31a3-6ccf-4248-9ad9-88cb1d5d8d50/scratchpad/implementation-plan.before-r5.md`.
 
 The probe scripts are in that scratchpad directory: `wal.mjs`, `admit2.mjs`, `bigdel.mjs`, and `key.mjs`.
 

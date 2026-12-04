@@ -68,29 +68,6 @@ describe("file deep links", () => {
   );
 });
 
-describe("retired T3 Connect deep links", () => {
-  it.each([
-    "xcodeapp://connect-onboarding",
-    "xcodeapp-dev://connect-onboarding/?source=x",
-    "xcodeapp://settings/waitlist",
-    "xcodeapp://settings/auth",
-    "exp://192.168.1.2:8081/--/settings/auth",
-  ])("ignores %s", (url) => {
-    expect(shouldHandleAppLink(url)).toBe(false);
-  });
-
-  it.each([
-    "xcodeapp://settings",
-    "xcodeapp://settings/authors",
-    "xcodeapp://pair?next=settings/auth",
-    "xcodeapp://threads/env/thread/files/scripts/connect-onboarding",
-    "xcodeapp://new/draft/files/settings/auth",
-    "exp://192.168.1.2:8081/--/threads/env/thread/files/settings/waitlist",
-  ])("still handles %s", (url) => {
-    expect(shouldHandleAppLink(url)).toBe(true);
-  });
-});
-
 describe("draft deep links", () => {
   it("opens the old draft URL on the thread screen with its draft identity", () => {
     const draft = { projectId: "project-1", environmentId: "env-1", draftId: "draft-1" };

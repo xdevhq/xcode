@@ -11,4 +11,4 @@ export class SkillMutationCommitAuthority extends Context.Service<
       effect: Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ManagedSkillRepositoryError>;
   }
->()("t3/skills/SkillMutationCommitAuthority") {}
+>()("xcode/skills/SkillMutationCommitAuthority") {}

@@ -20,14 +20,14 @@ import type {
   SkillMutationResult,
   SkillNativeContentDetail,
   SkillNativeObservationId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import {
   EventId,
   ManagedSkillKey,
   SkillCatalogRevision,
   SkillRpcError,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { SkillMutationCommitAuthority } from "./SkillMutationCommitAuthority.ts";
 import * as Option from "effect/Option";
 import * as Context from "effect/Context";
@@ -231,7 +231,7 @@ export interface SkillCatalogServiceShape {
 export class SkillCatalogService extends Context.Service<
   SkillCatalogService,
   SkillCatalogServiceShape
->()("t3/skills/SkillCatalogService") {}
+>()("xcode/skills/SkillCatalogService") {}
 
 const rpcError = (code: string, message: string) => new SkillRpcError({ code, message });
 const isSkillRpcError = Schema.is(SkillRpcError);
@@ -336,14 +336,14 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`INSERT INTO t3_workflow_v2_skill_catalog_revision (id,revision) VALUES (1,0) ON CONFLICT(id) DO NOTHING`;
+  yield* sql`INSERT INTO xcode_workflow_v2_skill_catalog_revision (id,revision) VALUES (1,0) ON CONFLICT(id) DO NOTHING`;
   const mutationLock = yield* Semaphore.make(1);
   const storedRevision =
-    yield* sql`SELECT revision FROM t3_workflow_v2_skill_catalog_revision WHERE id = 1`;
+    yield* sql`SELECT revision FROM xcode_workflow_v2_skill_catalog_revision WHERE id = 1`;
   const initialRevision = yield* decodeStoredRevisions(storedRevision);
   const revision = yield* Ref.make(initialRevision[0]?.revision ?? 0);
   const rows =
-    yield* sql`SELECT thread_id, provider_instance_id, skill_key, enabled FROM t3_workflow_v2_skill_session_overlays`;
+    yield* sql`SELECT thread_id, provider_instance_id, skill_key, enabled FROM xcode_workflow_v2_skill_session_overlays`;
   const storedOverlays = yield* decodeStoredOverlays(rows);
   const overlays = yield* Ref.make<ReadonlyMap<string, SessionOverlayValue>>(
     new Map(
@@ -354,7 +354,7 @@ export const make = Effect.gen(function* () {
     ),
   );
   const advanceRevision =
-    sql`UPDATE t3_workflow_v2_skill_catalog_revision SET revision = revision + 1 WHERE id = 1 RETURNING revision`.pipe(
+    sql`UPDATE xcode_workflow_v2_skill_catalog_revision SET revision = revision + 1 WHERE id = 1 RETURNING revision`.pipe(
       Effect.flatMap(decodeStoredRevisions),
       Effect.flatMap((rows) =>
         Ref.set(revision, rows[0]!.revision).pipe(Effect.as(rows[0]!.revision)),
@@ -701,7 +701,7 @@ export const make = Effect.gen(function* () {
         if (observation.contentAccess === "external") {
           return yield* rpcError(
             "external_filesystem",
-            "This skill belongs to an external provider server. T3 cannot read or import its filesystem.",
+            "This skill belongs to an external provider server. X Code cannot read or import its filesystem.",
           );
         }
         const selected = yield* Effect.tryPromise({
@@ -922,7 +922,7 @@ export const make = Effect.gen(function* () {
     mapFailure(
       Effect.gen(function* () {
         yield* assertRevision(input.expectedRevision);
-        yield* sql`INSERT INTO t3_workflow_v2_skill_session_overlays (thread_id, provider_instance_id, skill_key, enabled)
+        yield* sql`INSERT INTO xcode_workflow_v2_skill_session_overlays (thread_id, provider_instance_id, skill_key, enabled)
             VALUES (${input.threadId}, ${input.providerInstanceId}, ${input.key}, ${input.enabled ? 1 : 0})
             ON CONFLICT (thread_id, provider_instance_id, skill_key) DO UPDATE SET enabled = excluded.enabled`;
         yield* Ref.update(overlays, (current) => {
@@ -940,9 +940,9 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* assertRevision(input.expectedRevision);
         if (input.key === undefined) {
-          yield* sql`DELETE FROM t3_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId}`;
         } else {
-          yield* sql`DELETE FROM t3_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId} AND skill_key = ${input.key}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId} AND skill_key = ${input.key}`;
         }
         const prefix = `${encodeOverlayScope([input.threadId, input.providerInstanceId])}:`;
         const changed = yield* Ref.modify(overlays, (current) => {
@@ -1027,7 +1027,7 @@ export const make = Effect.gen(function* () {
       state: string;
       requested_snapshot_json: string;
       applied_snapshot_json: string | null;
-    }>`SELECT d.state,d.requested_snapshot_json,d.applied_snapshot_json FROM t3_workflow_v2_instruction_deliveries d
+    }>`SELECT d.state,d.requested_snapshot_json,d.applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries d
       JOIN orchestration_v2_projection_runs r ON r.run_id=d.run_id
       WHERE d.thread_id=${input.threadId} AND r.provider_instance_id=${input.providerInstanceId}
       ORDER BY d.run_ordinal DESC,d.rowid DESC LIMIT 1`;
@@ -1042,7 +1042,7 @@ export const make = Effect.gen(function* () {
       requested === undefined
         ? []
         : yield* sql<{ catalog_revision: number; resources_json: string }>`
-      SELECT catalog_revision,resources_json FROM t3_workflow_v2_skill_instruction_resources
+      SELECT catalog_revision,resources_json FROM xcode_workflow_v2_skill_instruction_resources
       WHERE resource_revision=${requested.resourceRevision}`;
     const selected =
       saved[0] === undefined ? [] : yield* decodeResourceMetadata(saved[0].resources_json);
@@ -1054,7 +1054,7 @@ export const make = Effect.gen(function* () {
     );
     const admissions = yield* sql<{
       snapshot_json: string;
-    }>`SELECT snapshot_json FROM t3_workflow_v2_run_admissions
+    }>`SELECT snapshot_json FROM xcode_workflow_v2_run_admissions
       WHERE thread_id=${input.threadId} AND run_id IS NOT NULL AND phase<>'prepared'
       ORDER BY generation DESC,rowid DESC LIMIT 1`;
     const desired =
@@ -1107,7 +1107,7 @@ export const make = Effect.gen(function* () {
         if (observation.contentAccess === "external") {
           return yield* rpcError(
             "external_filesystem",
-            "This skill belongs to an external provider server. T3 cannot read or import its filesystem.",
+            "This skill belongs to an external provider server. X Code cannot read or import its filesystem.",
           );
         }
         const imported = yield* readNativeSkillForImport({
@@ -1145,13 +1145,13 @@ export const make = Effect.gen(function* () {
   )(
     function* (input) {
       const resourcesJson = encodeResourceMetadata(input.resources);
-      yield* sql`INSERT INTO t3_workflow_v2_skill_instruction_resources(resource_revision,catalog_revision,resources_json)
+      yield* sql`INSERT INTO xcode_workflow_v2_skill_instruction_resources(resource_revision,catalog_revision,resources_json)
       VALUES (${input.resourceRevision},${input.catalogRevision},${resourcesJson}) ON CONFLICT(resource_revision) DO NOTHING`;
       const saved = yield* sql<{
         catalog_revision: number;
         resources_json: string;
       }>`SELECT catalog_revision,resources_json
-      FROM t3_workflow_v2_skill_instruction_resources WHERE resource_revision=${input.resourceRevision}`;
+      FROM xcode_workflow_v2_skill_instruction_resources WHERE resource_revision=${input.resourceRevision}`;
       if (saved[0]?.resources_json !== resourcesJson)
         return yield* rpcError("revision_conflict", "Instruction resource snapshot changed.");
     },

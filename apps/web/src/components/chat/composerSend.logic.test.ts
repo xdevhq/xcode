@@ -1,5 +1,5 @@
-import { EnvironmentId, PluginId, ThreadId } from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, PluginId, ThreadId } from "@xcode/contracts";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { describe, expect, it } from "vite-plus/test";
 import type { ComposerThreadDraftState } from "../../composerDraftStore";
 import { formatInlineContextReference } from "../../lib/composerContextReferences";
@@ -7,7 +7,7 @@ import {
   pluginReferenceContextRecord,
   threadContextReference,
 } from "../../lib/composerContextRecords";
-import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { threadContextRecord } from "@xcode/shared/composerContextReferences";
 import {
   approvalRedirectNotice,
   composerDraftContentChanged,

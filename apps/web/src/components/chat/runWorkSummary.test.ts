@@ -1,4 +1,4 @@
-import type { OrchestrationV2Run, OrchestrationV2TurnItem } from "@t3tools/contracts";
+import type { OrchestrationV2Run, OrchestrationV2TurnItem } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { latestRunWork } from "./runWorkSummary";

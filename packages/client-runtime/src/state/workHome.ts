@@ -4,7 +4,7 @@ import type {
   ProjectWorkActivitySummary,
   ProjectWorkActivityTask,
   ProjectWorkAttentionItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export interface WorkHomeProject {
   readonly environmentId: EnvironmentId;

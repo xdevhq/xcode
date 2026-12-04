@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayPushPreferences } from "@t3tools/contracts/selfHostedRelayPush";
-import { settleAsyncResult } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayPushPreferences } from "@xcode/contracts/selfHostedRelayPush";
+import { settleAsyncResult } from "@xcode/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useSyncExternalStore } from "react";

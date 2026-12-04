@@ -20,13 +20,13 @@ export const MITMDUMP_HINT =
   "Install mitmproxy (https://mitmproxy.org) and make mitmdump available on PATH.";
 
 export const CONTROL_ENV = {
-  port: "T3_INSPECTOR_CONTROL_PORT",
-  token: "T3_INSPECTOR_CONTROL_TOKEN",
-  maxBodyBytes: "T3_INSPECTOR_MAX_BODY_BYTES",
-  record: "T3_INSPECTOR_RECORD",
-  hosts: "T3_INSPECTOR_HOSTS",
-  upstreamAuth: "T3_INSPECTOR_UPSTREAM_AUTH",
-  importPath: "T3_INSPECTOR_IMPORT",
+  port: "XCODEAPP_INSPECTOR_CONTROL_PORT",
+  token: "XCODEAPP_INSPECTOR_CONTROL_TOKEN",
+  maxBodyBytes: "XCODEAPP_INSPECTOR_MAX_BODY_BYTES",
+  record: "XCODEAPP_INSPECTOR_RECORD",
+  hosts: "XCODEAPP_INSPECTOR_HOSTS",
+  upstreamAuth: "XCODEAPP_INSPECTOR_UPSTREAM_AUTH",
+  importPath: "XCODEAPP_INSPECTOR_IMPORT",
 } as const;
 
 export const DEFAULT_LISTEN_PORT = 8080;
@@ -67,7 +67,7 @@ export type MitmSpawner = (
 ) => SpawnedProcess;
 
 export const spawnMitmdump: MitmSpawner = (command, args, env) => {
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- The packed backend has no Effect runtime.
+  // oxlint-disable-next-line xcode/no-global-process-runtime -- The packed backend has no Effect runtime.
   const detached = process.platform !== "win32";
   const child = NodeChildProcess.spawn(command, [...args], {
     env: { ...process.env, ...env },
@@ -109,7 +109,7 @@ export function resolveExecutable(
   searchPath: string | undefined,
 ): string | undefined {
   const extensions =
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- The packed backend has no Effect runtime.
+    // oxlint-disable-next-line xcode/no-global-process-runtime -- The packed backend has no Effect runtime.
     process.platform === "win32"
       ? ["", ...(process.env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean)]
       : [""];

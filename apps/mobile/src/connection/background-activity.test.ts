@@ -1,5 +1,5 @@
-import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
-import { type ClientActivityReportInput, EnvironmentId, WS_METHODS } from "@t3tools/contracts";
+import { EnvironmentRegistry } from "@xcode/client-runtime/connection";
+import { type ClientActivityReportInput, EnvironmentId, WS_METHODS } from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,10 +29,10 @@ vi.mock("react-native", () => ({
 
 const reports = vi.hoisted((): Array<ClientActivityReportInput> => []);
 
-vi.mock("@t3tools/client-runtime/rpc", async (importOriginal) => {
+vi.mock("@xcode/client-runtime/rpc", async (importOriginal) => {
   const { void: sent } = await import("effect/Effect");
   return {
-    ...(await importOriginal<typeof import("@t3tools/client-runtime/rpc")>()),
+    ...(await importOriginal<typeof import("@xcode/client-runtime/rpc")>()),
     request: (_method: string, input: ClientActivityReportInput) => {
       reports.push(input);
       return sent;

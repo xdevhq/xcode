@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ServerProviderModel } from "@t3tools/contracts";
-import type * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
+import type { ServerProviderModel } from "@xcode/contracts";
+import type * as ModelCatalog from "@xcode/provider-core/server/ModelCatalog";
 
 import { applyCodexModelCatalog } from "./codexModelCatalog.ts";
 

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CheckpointRef, ThreadId, VcsProcessExitError } from "@t3tools/contracts";
+import { CheckpointRef, ThreadId, VcsProcessExitError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -22,7 +22,7 @@ it.live(
       const claims = yield* sql<{
         retained_ref: string;
         commit_oid: string;
-      }>`SELECT retained_ref,commit_oid FROM t3_workflow_v2_history_archive_refs`;
+      }>`SELECT retained_ref,commit_oid FROM xcode_workflow_v2_history_archive_refs`;
       assert.equal(claims.length, 1);
       yield* fs.writeFileString(`${cwd}/proof.txt`, "after");
       yield* command(["add", "."]);
@@ -37,12 +37,12 @@ it.live(
       assert.equal(yield* fs.readFileString(`${cwd}/proof.txt`), "before");
       yield* checkpoints.deleteCheckpointRefs({
         cwd,
-        checkpointRefs: [CheckpointRef.make("refs/t3/test-checkpoint")],
+        checkpointRefs: [CheckpointRef.make("refs/xcode/test-checkpoint")],
       });
       assert.isTrue(
         yield* checkpoints.hasCheckpointRef({
           cwd,
-          checkpointRef: CheckpointRef.make("refs/t3/test-checkpoint"),
+          checkpointRef: CheckpointRef.make("refs/xcode/test-checkpoint"),
         }),
       );
       yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE thread_id=${threadId}`;
@@ -63,7 +63,7 @@ it.live(
       assert.include(retained, "scope-stable");
       assert.isTrue(yield* archives.isAttachmentRetained("retained-blob"));
       const mutation =
-        yield* sql`UPDATE t3_workflow_v2_history_archive_rows SET payload='changed'`.pipe(
+        yield* sql`UPDATE xcode_workflow_v2_history_archive_rows SET payload='changed'`.pipe(
           Effect.flip,
         );
       assert.isDefined(mutation);
@@ -79,12 +79,12 @@ it.live(
       assert.isFalse(yield* archives.isAttachmentRetained("retained-blob"));
       yield* checkpoints.deleteCheckpointRefs({
         cwd,
-        checkpointRefs: [CheckpointRef.make("refs/t3/test-checkpoint")],
+        checkpointRefs: [CheckpointRef.make("refs/xcode/test-checkpoint")],
       });
       assert.isFalse(
         yield* checkpoints.hasCheckpointRef({
           cwd,
-          checkpointRef: CheckpointRef.make("refs/t3/test-checkpoint"),
+          checkpointRef: CheckpointRef.make("refs/xcode/test-checkpoint"),
         }),
       );
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
@@ -97,8 +97,8 @@ it.live(
       const archives = yield* Archive.ThreadHistoryArchiveService;
       const input = { threadId, archiveId: "archive-interrupted" };
       yield* archives.prepare({ ...input, reason: "rollback" });
-      yield* sql`UPDATE t3_workflow_v2_history_archives SET state='preparing' WHERE archive_id=${input.archiveId}`;
-      yield* sql`UPDATE t3_workflow_v2_history_archive_refs SET commit_oid=NULL WHERE archive_id=${input.archiveId}`;
+      yield* sql`UPDATE xcode_workflow_v2_history_archives SET state='preparing' WHERE archive_id=${input.archiveId}`;
+      yield* sql`UPDATE xcode_workflow_v2_history_archive_refs SET commit_oid=NULL WHERE archive_id=${input.archiveId}`;
       yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE thread_id=${threadId}`;
       yield* archives.prepare({ ...input, reason: "rollback" });
       const other = { ...input, archiveId: "already-prepared-operation" };
@@ -181,15 +181,15 @@ it.live.each(["before", "after"] as const)(
       yield* Fiber.interrupt(fiber);
       const prepared = yield* sql<{
         state: string;
-      }>`SELECT state FROM t3_workflow_v2_history_archives WHERE archive_id=${input.archiveId}`;
+      }>`SELECT state FROM xcode_workflow_v2_history_archives WHERE archive_id=${input.archiveId}`;
       assert.equal(prepared[0]?.state, "preparing");
-      assert.isTrue(yield* archives.isCheckpointRetained("refs/t3/test-checkpoint"));
+      assert.isTrue(yield* archives.isCheckpointRetained("refs/xcode/test-checkpoint"));
       yield* sql`DELETE FROM orchestration_v2_projection_messages WHERE thread_id=${threadId}`;
       assert.equal(yield* archives.resumePreparations, 1);
       const refs = yield* sql<{
         retained_ref: string;
         commit_oid: string;
-      }>`SELECT retained_ref,commit_oid FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`;
+      }>`SELECT retained_ref,commit_oid FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`;
       assert.isString(refs[0]?.commit_oid);
       assert.isTrue(
         yield* checkpoints.hasCheckpointRef({
@@ -199,7 +199,7 @@ it.live.each(["before", "after"] as const)(
       );
       const fragments = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages'`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages'`;
       assert.include(fragments[0]!.payload, "retained complete message");
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
 );
@@ -219,7 +219,7 @@ it.live(
       yield* archives.prepareIntent({ ...input, reason: "rollback" });
       assert.equal((yield* archives.detail(input)).archive.state, "preparing");
       assert.equal(
-        (yield* sql`SELECT 1 FROM t3_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`)
+        (yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archive_refs WHERE archive_id=${input.archiveId}`)
           .length,
         1,
       );
@@ -261,7 +261,7 @@ it.live("release serializes with suspended exact Git ref creation and leaves no 
     assert.isFalse(
       yield* checkpoints.hasCheckpointRef({
         cwd,
-        checkpointRef: CheckpointRef.make("refs/t3/history-archives/release-race/0"),
+        checkpointRef: CheckpointRef.make("refs/xcode/history-archives/release-race/0"),
       }),
     );
     assert.isEmpty(yield* archives.list({ threadId }));
@@ -308,7 +308,7 @@ it.live(
       yield* sql`DELETE FROM orchestration_v2_projection_provider_sessions WHERE provider_session_id='shared-session'`;
       const sessions = yield* sql<{
         source_id: string;
-      }>`SELECT source_id FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_sessions'`;
+      }>`SELECT source_id FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_sessions'`;
       assert.deepEqual(
         sessions.map((row) => row.source_id),
         ["shared-session"],
@@ -316,7 +316,7 @@ it.live(
       const associations = yield* sql<{
         source_id: string;
         payload: string;
-      }>`SELECT source_id,payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_session_bindings' ORDER BY source_id`;
+      }>`SELECT source_id,payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='provider_session_bindings' ORDER BY source_id`;
       assert.equal(associations.length, 2);
       assert.deepEqual(
         new Set(associations.map((row) => row.source_id)),
@@ -333,7 +333,7 @@ it.live(
       yield* sql`DELETE FROM orchestration_v2_projection_runs WHERE thread_id=${threadId}`;
       const inherited = yield* sql<{
         payload: string;
-      }>`SELECT payload FROM t3_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' ORDER BY position`;
+      }>`SELECT payload FROM xcode_workflow_v2_history_archive_rows WHERE archive_id=${input.archiveId} AND kind='messages' ORDER BY position`;
       assert.include(inherited.map((row) => row.payload).join(""), "retained complete message");
       assert.notInclude(
         inherited.map((row) => row.payload).join(""),
@@ -362,7 +362,7 @@ it.live("releasing a thread's archives frees its claims and keeps other threads'
     yield* archives.beginExternal({ threadId, archiveId: "deleted-executing" });
     const ownRefs = yield* sql<{
       retained_ref: string;
-    }>`SELECT retained_ref FROM t3_workflow_v2_history_archive_refs r JOIN t3_workflow_v2_history_archives a USING(archive_id) WHERE a.thread_id=${threadId}`;
+    }>`SELECT retained_ref FROM xcode_workflow_v2_history_archive_refs r JOIN xcode_workflow_v2_history_archives a USING(archive_id) WHERE a.thread_id=${threadId}`;
     assert.lengthOf(ownRefs, 2);
 
     // An uncertain restore keeps its archive, so the caller retries once it settles.
@@ -384,9 +384,9 @@ it.live("releasing a thread's archives frees its claims and keeps other threads'
 
     assert.isEmpty(yield* archives.list({ threadId }));
     for (const table of [
-      "t3_workflow_v2_history_archive_rows",
-      "t3_workflow_v2_history_archive_refs",
-      "t3_workflow_v2_history_archive_attachments",
+      "xcode_workflow_v2_history_archive_rows",
+      "xcode_workflow_v2_history_archive_refs",
+      "xcode_workflow_v2_history_archive_attachments",
     ])
       assert.isEmpty(
         yield* sql`SELECT 1 FROM ${sql(table)} WHERE archive_id IN ('deleted-first','deleted-executing')`,
@@ -424,7 +424,7 @@ it.live("a thread the maintenance sweep purges has its archives released by the 
     yield* archives.beginExternal({ threadId, archiveId: "swept-executing" });
     const retained = yield* sql<{
       retained_ref: string;
-    }>`SELECT retained_ref FROM t3_workflow_v2_history_archive_refs WHERE archive_id IN ('swept','swept-executing')`;
+    }>`SELECT retained_ref FROM xcode_workflow_v2_history_archive_refs WHERE archive_id IN ('swept','swept-executing')`;
     yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at='2026-10-02T00:00:00.000Z' WHERE thread_id=${threadId}`;
 
     // Deleted but not yet purged: its content, and so its archives, stay.
@@ -438,7 +438,7 @@ it.live("a thread the maintenance sweep purges has its archives released by the 
 
     assert.isEmpty(yield* archives.list({ threadId }));
     assert.isEmpty(
-      yield* sql`SELECT 1 FROM t3_workflow_v2_history_archive_attachments WHERE archive_id IN ('swept','swept-executing')`,
+      yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archive_attachments WHERE archive_id IN ('swept','swept-executing')`,
     );
     for (const { retained_ref } of retained)
       assert.isFalse(
@@ -473,7 +473,7 @@ it.live("release deletes refs through the project root once the worktree is gone
     const retained = (archiveId: string) =>
       checkpoints.hasCheckpointRef({
         cwd,
-        checkpointRef: CheckpointRef.make(`refs/t3/history-archives/${archiveId}/0`),
+        checkpointRef: CheckpointRef.make(`refs/xcode/history-archives/${archiveId}/0`),
       });
     assert.isTrue(yield* retained("gone-worktree"));
 
@@ -485,7 +485,7 @@ it.live("release deletes refs through the project root once the worktree is gone
     yield* archives.release({ threadId, archiveId: "gone-repository" });
     assert.isEmpty(yield* archives.list({ threadId }));
     assert.isEmpty(
-      yield* sql`SELECT 1 FROM t3_workflow_v2_history_archive_refs WHERE archive_id='gone-repository'`,
+      yield* sql`SELECT 1 FROM xcode_workflow_v2_history_archive_refs WHERE archive_id='gone-repository'`,
     );
   }).pipe(Effect.scoped, Effect.provide(testLayer)),
 );
@@ -506,8 +506,8 @@ it.live("the reconcile moves past threads whose release keeps failing", () =>
     for (const index of Array.from({ length: 51 }, (_, index) => index)) {
       const id = index < 50 ? `purged-failing-${String(index).padStart(2, "0")}` : "purged-last";
       yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert(purgedThread(id))}`;
-      yield* sql`INSERT INTO t3_workflow_v2_history_archives(archive_id,thread_id,reason,state) VALUES(${id},${id},'rollback','ready')`;
-      yield* sql`INSERT INTO t3_workflow_v2_history_archive_refs(archive_id,checkpoint_id,cwd,source_ref,retained_ref) VALUES(${id},'checkpoint','/repository','refs/t3/test-checkpoint',${`refs/t3/history-archives/${id}/0`})`;
+      yield* sql`INSERT INTO xcode_workflow_v2_history_archives(archive_id,thread_id,reason,state) VALUES(${id},${id},'rollback','ready')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_history_archive_refs(archive_id,checkpoint_id,cwd,source_ref,retained_ref) VALUES(${id},'checkpoint','/repository','refs/xcode/test-checkpoint',${`refs/xcode/history-archives/${id}/0`})`;
     }
     const refuseFailing = (input: unknown) =>
       JSON.stringify(input).includes("purged-failing")
@@ -535,7 +535,7 @@ it.live("the reconcile moves past threads whose release keeps failing", () =>
     assert.equal(yield* archives.releasePurgedThreads(), 1);
     assert.isEmpty(yield* archives.list({ threadId: ThreadId.make("purged-last") }));
     assert.deepEqual(
-      yield* sql`SELECT state FROM t3_workflow_v2_history_archives WHERE archive_id='purged-failing-00'`,
+      yield* sql`SELECT state FROM xcode_workflow_v2_history_archives WHERE archive_id='purged-failing-00'`,
       [{ state: "releasing" }],
     );
   }).pipe(Effect.scoped, Effect.provide(testLayer)),

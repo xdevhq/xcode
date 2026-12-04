@@ -39,7 +39,7 @@ export class UpgradeFixtureNative extends Context.Service<
       FixtureNativeDenied
     >;
   }
->()("t3/testUtils/upgradeFixtureNative") {}
+>()("xcode/testUtils/upgradeFixtureNative") {}
 
 export function layerFixtureNative(
   snapshot: UpgradeSnapshot,
@@ -216,7 +216,7 @@ export function layerFixtureNative(
                   return yield* git(["status", "--porcelain"]);
                 case "initialize-git":
                   yield* git(["init"], true);
-                  yield* git(["config", "user.name", "T3 Fixture"]);
+                  yield* git(["config", "user.name", "X Code Fixture"]);
                   yield* git(["config", "user.email", "fixture@localhost"]);
                   yield* git(["add", "--", "fixture.txt"]);
                   return yield* git(["commit", "--no-gpg-sign", "-m", "Fixture baseline"]);

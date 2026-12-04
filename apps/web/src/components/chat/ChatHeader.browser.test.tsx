@@ -1,4 +1,4 @@
-import { AssistantId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AssistantId, EnvironmentId, ThreadId } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 

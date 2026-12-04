@@ -1,4 +1,4 @@
-import type { ProjectWorkKnowledge } from "@t3tools/contracts";
+import type { ProjectWorkKnowledge } from "@xcode/contracts";
 
 export const PROJECT_WORK_KNOWLEDGE_CLOSURE_LIMIT = 256;
 

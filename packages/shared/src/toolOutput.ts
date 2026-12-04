@@ -4,7 +4,7 @@ import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
 
 import {
@@ -18,7 +18,7 @@ import {
   readMcpAppReference,
   type McpAppReference,
 } from "./mcpApp.ts";
-import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
+import { resolveXcodeMcpToolId } from "./xcodeMcpToolPresentation.ts";
 
 export const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
@@ -48,7 +48,7 @@ interface ResultEnvelope {
 }
 
 interface CompactToolOutput {
-  t3OmpEval?: OmpEvalEnvelope;
+  xcodeOmpEval?: OmpEvalEnvelope;
   isError?: true;
   threadId?: string;
   messageId?: string;
@@ -155,7 +155,7 @@ export function compactDynamicToolOutput(
   value: unknown,
   toolName?: string | null,
 ): CompactToolOutput | undefined {
-  const readsThread = resolveT3McpToolId(toolName) === "t3_thread_read";
+  const readsThread = resolveXcodeMcpToolId(toolName) === "xcode_thread_read";
   const omp = readOmpEvalEnvelope(value);
   const budget: ResultReadBudget = {
     // Thread-read pages can exceed the generic envelope budget before JSON escaping.
@@ -166,7 +166,7 @@ export function compactDynamicToolOutput(
   const result = readResult(value, budget);
   const output: CompactToolOutput = {
     ...(result.failed ? { isError: true as const } : {}),
-    ...(omp ? { t3OmpEval: omp } : {}),
+    ...(omp ? { xcodeOmpEval: omp } : {}),
   };
   const data = budget.exceeded ? undefined : result.data;
   if (data !== undefined) {
@@ -268,7 +268,7 @@ export function compactDynamicToolOutput(
   return Object.keys(output).length === 0 ? undefined : output;
 }
 
-// OpenCode 2 Code Mode reports a script's nested T3 tool calls as one item with the script's result.
+// OpenCode 2 Code Mode reports a script's nested X Code tool calls as one item with the script's result.
 const OPENCODE_CODE_MODE_TOOL_NAME = "execute";
 
 export function htmlRenderFromToolItem(item: {
@@ -277,7 +277,7 @@ export function htmlRenderFromToolItem(item: {
 }): HtmlRenderReference | undefined {
   if (
     item.toolName !== OPENCODE_CODE_MODE_TOOL_NAME &&
-    resolveT3McpToolId(item.toolName) !== HTML_RENDER_TOOL_NAME
+    resolveXcodeMcpToolId(item.toolName) !== HTML_RENDER_TOOL_NAME
   ) {
     return undefined;
   }
@@ -292,7 +292,7 @@ export function sentMessageFromToolItem(item: {
 }): string | undefined {
   if (
     item.toolName !== OPENCODE_CODE_MODE_TOOL_NAME &&
-    resolveT3McpToolId(item.toolName) !== SEND_TO_USER_TOOL_NAME
+    resolveXcodeMcpToolId(item.toolName) !== SEND_TO_USER_TOOL_NAME
   ) {
     return undefined;
   }
@@ -305,7 +305,7 @@ export function previewRecordingIdFromToolItem(item: {
   readonly toolName: string | null | undefined;
   readonly output?: unknown;
 }): string | undefined {
-  if (resolveT3McpToolId(item.toolName) !== "preview_recording_stop") return undefined;
+  if (resolveXcodeMcpToolId(item.toolName) !== "preview_recording_stop") return undefined;
   const budget: ResultReadBudget = {
     remainingBytes: MAX_PARSED_BYTES,
     remainingNodes: MAX_ENVELOPE_NODES,
@@ -316,14 +316,14 @@ export function previewRecordingIdFromToolItem(item: {
 }
 
 /**
- * Compact structured result a T3 MCP tool carries on its turn item.
+ * Compact structured result an X Code MCP tool carries on its turn item.
  * Preserves every metadata field clients, summaries, and attachment retention read.
  */
-export function compactT3McpToolOutput(
+export function compactXcodeMcpToolOutput(
   toolName: string | null | undefined,
   value: unknown,
 ): Record<string, unknown> | undefined {
-  const resolved = resolveT3McpToolId(toolName);
+  const resolved = resolveXcodeMcpToolId(toolName);
   if (resolved === null) return undefined;
   const compact = compactDynamicToolOutput(value, resolved);
   if (resolved === "preview_recording_stop" && !compact?.isError) {
@@ -350,12 +350,11 @@ export function mcpAppFromToolItem(item: {
 
 // Exact names adapters give our own server's tool: Claude, Cursor, and Pi; Codex and ACP; OpenCode 1.x.
 // OpenCode 2 names a per-thread server, so its adapter converts those calls itself.
-const T3_WEB_SEARCH_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "mcp__t3-code__t3_web_search",
-  "mcp__t3_code__t3_web_search",
-  "t3-code.t3_web_search",
-  "t3-code-direct.t3_web_search",
-  "t3-code_t3_web_search",
+const XCODEAPP_WEB_SEARCH_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "mcp__xcode__xcode_web_search",
+  "xcode.xcode_web_search",
+  "xcode-direct.xcode_web_search",
+  "xcode_xcode_web_search",
 ]);
 const MAX_WEB_SEARCH_PARSE_BYTES = 262_144;
 const MAX_WEB_SEARCH_ITEM_BYTES = 16_384;
@@ -420,8 +419,8 @@ function webSearchSource(source: unknown): WebSearchResult | undefined {
   return title === undefined ? { url } : { title, url };
 }
 
-/** T3's web search tool is stored as the native web search it stands in for. */
-export function t3WebSearchTurnItem(
+/** X Code's web search tool is stored as the native web search it stands in for. */
+export function xcodeWebSearchTurnItem(
   base: WebSearchTurnItemBase,
   query: string | undefined,
   output: unknown,
@@ -474,7 +473,7 @@ export function t3WebSearchTurnItem(
   };
 }
 
-function convertT3WebSearchTurnItem(
+function convertXcodeWebSearchTurnItem(
   item: DynamicToolTurnItem,
   trustOutput: boolean,
 ): WebSearchTurnItem {
@@ -488,7 +487,7 @@ function convertT3WebSearchTurnItem(
     ...base
   } = item;
   const query = Predicate.isObject(input) ? input.query : undefined;
-  return t3WebSearchTurnItem(
+  return xcodeWebSearchTurnItem(
     base,
     typeof query === "string" ? query : undefined,
     trustOutput ? output : undefined,
@@ -496,27 +495,30 @@ function convertT3WebSearchTurnItem(
 }
 
 /** Converts only ended calls: a running one stays dynamic_tool, which Stop and settlement end. */
-export function asT3WebSearchTurnItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
+export function asXcodeWebSearchTurnItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   if (
     item.type !== "dynamic_tool" ||
     isOrchestrationV2WorkActive(item.status) ||
-    !T3_WEB_SEARCH_TOOL_NAMES.has(item.toolName ?? "")
+    !XCODEAPP_WEB_SEARCH_TOOL_NAMES.has(item.toolName ?? "")
   ) {
     return item;
   }
-  return convertT3WebSearchTurnItem(item, true);
+  return convertXcodeWebSearchTurnItem(item, true);
 }
 
 /**
- * Clients show a T3 web search call as a web search in every state, so the row does not change
+ * Clients show an X Code web search call as a web search in every state, so the row does not change
  * look when it ends; Stop and recovery end calls without converting them. Output from a name
  * other than our own server's (OpenCode 2 names one per thread) is not shown as sources.
  */
-export function t3WebSearchDisplayItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
-  if (item.type !== "dynamic_tool" || resolveT3McpToolId(item.toolName) !== "t3_web_search") {
+export function xcodeWebSearchDisplayItem(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
+  if (item.type !== "dynamic_tool" || resolveXcodeMcpToolId(item.toolName) !== "xcode_web_search") {
     return item;
   }
-  return convertT3WebSearchTurnItem(item, T3_WEB_SEARCH_TOOL_NAMES.has(item.toolName ?? ""));
+  return convertXcodeWebSearchTurnItem(
+    item,
+    XCODEAPP_WEB_SEARCH_TOOL_NAMES.has(item.toolName ?? ""),
+  );
 }
 
 // A superset of every needle below, so most outputs are rejected by this single scan.

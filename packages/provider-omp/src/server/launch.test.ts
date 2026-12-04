@@ -3,7 +3,7 @@ import { expect } from "vite-plus/test";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -13,7 +13,7 @@ import { applyRuntimeLaunchArgs } from "./runtimeMain.ts";
 
 const decodeSettings = Schema.decodeSync(OmpSettings);
 it("resolves static package-manager shim targets without executing the shim", () => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-omp-shim-"));
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-omp-shim-"));
   try {
     const root = NodePath.join(dir, "node_modules/@oh-my-pi/pi-coding-agent");
     const bin = NodePath.join(dir, "node_modules/.bin");
@@ -122,7 +122,7 @@ it("defaults disabled and preserves native profile/provider/model options withou
 });
 
 it("rejects non-executable package lookalikes and clears runtime injection environment without mutating the caller", () => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-omp-launch-"));
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-omp-launch-"));
   try {
     NodeFS.mkdirSync(NodePath.join(dir, "dist"));
     NodeFS.writeFileSync(NodePath.join(dir, "dist/cli.js"), "");
@@ -137,7 +137,7 @@ it("rejects non-executable package lookalikes and clears runtime injection envir
       BUN_OPTIONS: "--preload hostile",
       BUN_PRELOAD: "hostile",
       BUN_INSPECT: "1",
-      T3CODE_TOKEN: "secret",
+      XCODEAPP_TOKEN: "secret",
       PI_CODING_AGENT_DIR: "/explicit",
       ANTHROPIC_API_KEY: "provider-key",
       OMP_PROFILE: "work",
@@ -165,7 +165,7 @@ it.effect(
       const { materializeOmpRuntimeAssets } = yield* Effect.promise(() => import("./launch.ts"));
       const { ownedPolicyManifest } = yield* Effect.promise(() => import("./runtimeOptions.ts"));
       const url = yield* Effect.promise(() => import("node:url"));
-      const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-omp-assets-"));
+      const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-omp-assets-"));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => NodeFS.rmSync(dir, { recursive: true, force: true })),
       );
@@ -190,7 +190,7 @@ it.effect(
         BUN_OPTIONS: "--preload x",
         BUN_PRELOAD: "x",
         BUN_INSPECT: "1",
-        T3CODE_TOKEN: "secret",
+        XCODEAPP_TOKEN: "secret",
         PI_CODING_AGENT_DIR: "/explicit",
         TEST_PROVIDER_KEY: "provider-key",
       };
@@ -206,7 +206,7 @@ it.effect(
         PATH: env.PATH,
         PI_CODING_AGENT_DIR: "/explicit",
         TEST_PROVIDER_KEY: "provider-key",
-        T3_OMP_RUNTIME_CONFIG: configPath,
+        XCODEAPP_OMP_RUNTIME_CONFIG: configPath,
       });
       expect(launch.args).toContain(
         `--config=${NodePath.join(NodePath.dirname(assets.loader), "bunfig.toml")}`,

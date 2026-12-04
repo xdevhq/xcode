@@ -1,10 +1,10 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import * as Schema from "effect/Schema";
-import type { DeviceHostSummary, DeviceSummary, EnvironmentId } from "@t3tools/contracts";
+import type { DeviceHostSummary, DeviceSummary, EnvironmentId } from "@xcode/contracts";
 import { useGT } from "gt-react";
 import { useRef, useState } from "react";
-import { DeviceScreenshotError } from "@t3tools/client-runtime/device/screenshot";
+import { DeviceScreenshotError } from "@xcode/client-runtime/device/screenshot";
 import { refreshDeviceHubAccess, useDeviceHubAccess } from "~/state/device";
 import { captureWebDeviceScreenshot } from "./deviceHubApi";
 import { DeviceControlsRail } from "./DeviceControlsRail";

@@ -3,8 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeCrypto from "node:crypto";
 import * as NodeTls from "node:tls";
 import * as NodeFSP from "node:fs/promises";
-import { EnvironmentId } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import { EnvironmentId } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -102,7 +102,7 @@ export const readRelayCredential = Effect.fn("PeerEnrollment.readRelayCredential
       const credential = bytes.toString("latin1", 0, read).replace(/\r?\n$/u, "");
       if (
         read !== info.size ||
-        !/^t3-session-1\.[A-Za-z0-9_-]+\.(?:0|[1-9][0-9]*)\.[A-Za-z0-9_-]{43}$/u.test(credential)
+        !/^xcode-session-1\.[A-Za-z0-9_-]+\.(?:0|[1-9][0-9]*)\.[A-Za-z0-9_-]{43}$/u.test(credential)
       ) {
         throw invalidEnrollment();
       }
@@ -133,7 +133,7 @@ export const validateCa = Effect.fn("PeerEnrollment.validateCa")(function* (caPe
 });
 
 // Only the launching operator may enroll a credential-bearing route.
-export const load = Config.String("T3CODE_PEER_ENROLLMENTS").pipe(
+export const load = Config.String("XCODEAPP_PEER_ENROLLMENTS").pipe(
   Config.option,
   Effect.flatMap(Option.match({ onNone: () => Effect.succeed([]), onSome: decode })),
   Effect.flatMap((entries) =>

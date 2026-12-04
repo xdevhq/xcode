@@ -55,7 +55,7 @@ const user = (login: string, fields: Record<string, unknown> = {}) => ({
 const row = (fields: Record<string, unknown>) => ({
   number: 1,
   title: "Add the pull requests page",
-  url: "https://github.com/pingdotgg/t3code/pull/1",
+  url: "https://github.com/northwind/xcode/pull/1",
   author: null,
   headRefName: "feat/page",
   baseRefName: "main",
@@ -67,7 +67,7 @@ const row = (fields: Record<string, unknown>) => ({
   createdAt: "2026-07-01T00:00:00Z",
   updatedAt: "2026-07-02T00:00:00Z",
   mergedAt: null,
-  repository: { nameWithOwner: "pingdotgg/t3code" },
+  repository: { nameWithOwner: "northwind/xcode" },
   reviewRequests: { nodes: [] },
   labels: { nodes: [] },
   commits: { nodes: [] },
@@ -388,7 +388,7 @@ describe("pull request detail decoding", () => {
           pullRequest: {
             number: 7,
             title: "Detail",
-            url: "https://github.com/pingdotgg/t3code/pull/7",
+            url: "https://github.com/northwind/xcode/pull/7",
             body: "Body",
             state: "OPEN",
             isDraft: false,
@@ -459,7 +459,7 @@ describe("pull request detail decoding", () => {
         isCrossRepository: true,
         viewerDidAuthor: true,
         headRepositoryOwner: { __typename: "User", login: "octocat" },
-        headRepository: { nameWithOwner: "octocat/t3code", viewerPermission: "ADMIN" },
+        headRepository: { nameWithOwner: "octocat/xcode", viewerPermission: "ADMIN" },
         headRef: { id: "REF_7" },
         ...overrides,
       });
@@ -938,7 +938,7 @@ describe("review thread decoding", () => {
                         committedDate: "2026-07-05T00:00:00Z",
                         additions: 18,
                         deletions: 7,
-                        authors: { nodes: [{ name: "Julius", user: { login: "julius" } }] },
+                        authors: { nodes: [{ name: "Morgan", user: { login: "morgan" } }] },
                       },
                     },
                     {
@@ -962,7 +962,7 @@ describe("review thread decoding", () => {
         oid: "abc123",
         messageHeadline: "Ship the timeline",
         committedDate: "2026-07-05T00:00:00Z",
-        authors: [{ login: "julius", name: "Julius", avatarUrl: null }],
+        authors: [{ login: "morgan", name: "Morgan", avatarUrl: null }],
       },
       {
         oid: "def456",
@@ -977,8 +977,8 @@ describe("review thread decoding", () => {
     const result = expectSuccess(
       decodeReviewThreadsJson(
         reviewJson({
-          requested: [{ login: "julius", avatarUrl: "https://avatars/j.png" }],
-          reviewed: [{ login: "julius", avatarUrl: "https://avatars/j.png" }],
+          requested: [{ login: "morgan", avatarUrl: "https://avatars/j.png" }],
+          reviewed: [{ login: "morgan", avatarUrl: "https://avatars/j.png" }],
         }),
       ),
     );
@@ -992,7 +992,7 @@ describe("review thread decoding", () => {
         reviewJson({
           requested: [
             {
-              combinedSlug: "pingdotgg/ping-devs",
+              combinedSlug: "northwind/ping-devs",
               teamName: "Ping Devs",
               teamAvatarUrl: "https://avatars.githubusercontent.com/t/6692390?s=400&v=4",
             },
@@ -1006,7 +1006,7 @@ describe("review thread decoding", () => {
 
     expect(result.reviewers).toEqual([
       {
-        login: "pingdotgg/ping-devs",
+        login: "northwind/ping-devs",
         name: "Ping Devs",
         avatarUrl: "https://avatars.githubusercontent.com/t/6692390?s=400&v=4",
       },
@@ -1021,14 +1021,14 @@ describe("review thread decoding", () => {
         reviewJson({
           requested: [
             { __typename: "Mannequin" },
-            { login: "julius", avatarUrl: "https://avatars/j.png" },
+            { login: "morgan", avatarUrl: "https://avatars/j.png" },
           ],
         }),
       ),
     );
 
     expect(result.reviewers).toEqual([
-      { login: "julius", name: null, avatarUrl: "https://avatars/j.png" },
+      { login: "morgan", name: null, avatarUrl: "https://avatars/j.png" },
     ]);
   });
 
@@ -1114,7 +1114,7 @@ describe("review thread decoding", () => {
             id: "PRRT_all_hidden",
             path: "apps/web/src/main.tsx",
             comments: {
-              nodes: [{ id: "t3", createdAt: "2026-07-01T00:00:00Z", isMinimized: true }],
+              nodes: [{ id: "xcode", createdAt: "2026-07-01T00:00:00Z", isMinimized: true }],
             },
           },
         ]),
@@ -1198,7 +1198,7 @@ describe("reaction decoding", () => {
           {
             content: "THUMBS_UP",
             viewerHasReacted: true,
-            reactors: { totalCount: 2, nodes: [{ login: "julius" }, { login: "bilal" }] },
+            reactors: { totalCount: 2, nodes: [{ login: "morgan" }, { login: "bilal" }] },
           },
           {
             content: "PARTY_PARROT",
@@ -1214,7 +1214,7 @@ describe("reaction decoding", () => {
     );
 
     expect(decoded.comments[0]?.reactions).toEqual([
-      { content: "thumbs-up", count: 2, actors: ["julius", "bilal"], viewerHasReacted: true },
+      { content: "thumbs-up", count: 2, actors: ["morgan", "bilal"], viewerHasReacted: true },
       { content: "rocket", count: 140, actors: ["a", "b", "c"], viewerHasReacted: false },
     ]);
   });
@@ -1527,7 +1527,7 @@ describe("review thread decoding", () => {
                   {
                     content: "HEART",
                     viewerHasReacted: true,
-                    reactors: { totalCount: 2, nodes: [{ login: "bilal" }, { login: "julius" }] },
+                    reactors: { totalCount: 2, nodes: [{ login: "bilal" }, { login: "morgan" }] },
                   },
                 ],
               },
@@ -1538,7 +1538,7 @@ describe("review thread decoding", () => {
     );
 
     expect(result.reactions).toEqual([
-      { content: "heart", count: 2, actors: ["julius"], viewerHasReacted: true },
+      { content: "heart", count: 2, actors: ["morgan"], viewerHasReacted: true },
     ]);
   });
 });

@@ -1,9 +1,9 @@
 // @effect-diagnostics globalDate:off -- Tests exercise local calendar snooze boundaries.
 import * as DateTime from "effect/DateTime";
-import { RunId, RuntimeRequestId } from "@t3tools/contracts";
-import { ThreadId } from "@t3tools/contracts";
-import { TurnId } from "@t3tools/contracts";
-import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
+import { RunId, RuntimeRequestId } from "@xcode/contracts";
+import { ThreadId } from "@xcode/contracts";
+import { TurnId } from "@xcode/contracts";
+import type { SnoozePresetSetting } from "@xcode/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -460,19 +460,19 @@ describe("resolveSnoozePresets", () => {
   });
 
   it("names the real day gap: a Monday option on Sunday is Tomorrow, a weekday a week out is Next", () => {
-    const theo: ReadonlyArray<SnoozePresetSetting> = [
+    const riley: ReadonlyArray<SnoozePresetSetting> = [
       { kind: "at", day: "tomorrow", time: "21:00" },
       { kind: "at", day: "monday", time: "18:00" },
       { kind: "at", day: "friday", time: "17:00" },
     ];
     // Sunday 14:00.
-    expect(menu(localDate(2026, 8, 30, 14), theo)).toEqual([
+    expect(menu(localDate(2026, 8, 30, 14), riley)).toEqual([
       "Tomorrow 18:00",
       "Tomorrow 21:00",
       "Friday 17:00",
     ]);
     // Friday 10:00: today's 17:00 is a week away.
-    expect(menu(localDate(2026, 9, 4, 10), theo)).toEqual([
+    expect(menu(localDate(2026, 9, 4, 10), riley)).toEqual([
       "Tomorrow 21:00",
       "Next week Mon 18:00",
       "Next Friday 17:00",

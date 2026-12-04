@@ -6,9 +6,9 @@ import * as NodeHttps from "node:https";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId } from "@t3tools/contracts";
-import * as RelayDirectory from "@t3tools/relay-core/RelayDirectory";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+import { EnvironmentId } from "@xcode/contracts";
+import * as RelayDirectory from "@xcode/relay-core/RelayDirectory";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -29,7 +29,7 @@ const key = NodeFS.readFileSync(new URL("./fixtures/localhost-key.pem", import.m
 const spkiSha256 = NodeCrypto.createHash("sha256")
   .update(new NodeCrypto.X509Certificate(cert).publicKey.export({ type: "spki", format: "der" }))
   .digest("base64url");
-const session = `t3-session-1.relay.1.${"a".repeat(43)}`;
+const session = `xcode-session-1.relay.1.${"a".repeat(43)}`;
 const directoryPath = "/api/self-hosted-relay/v1/directory";
 const peer = {
   version: 1,
@@ -50,7 +50,7 @@ const makeLookup =
         ConfigProvider.ConfigProvider,
         ConfigProvider.fromEnv({
           env: {
-            T3CODE_PEER_RELAY_DIRECTORY: JSON.stringify({
+            XCODEAPP_PEER_RELAY_DIRECTORY: JSON.stringify({
               origin,
               caPem: cert,
               spkiSha256,
@@ -142,7 +142,7 @@ it.live("rejects unsafe configuration and TLS before sending the directory sessi
       reason: "unavailable",
     });
     const fs = yield* FileSystem.FileSystem;
-    yield* fs.writeFileString(credentialPath, "t3-pairing-code", { mode: 0o600 });
+    yield* fs.writeFileString(credentialPath, "xcode-pairing-code", { mode: 0o600 });
     expect(yield* Effect.flip(lookup("peer-id"))).toMatchObject({ reason: "invalid-config" });
     expect(requests).toBe(0);
   }).pipe(Effect.provide(NodeServices.layer)),

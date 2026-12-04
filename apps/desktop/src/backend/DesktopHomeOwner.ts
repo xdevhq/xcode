@@ -96,7 +96,7 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
     onNone: () =>
       m(
         msg(
-          "Another X Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `xcode-cli update`. If the older launcher cannot update, run `xcode-cli service uninstall` and optionally reinstall with `xcode-cli service install` from a current CLI. If `xcode-cli` is missing or outdated, install the current release first. Pass `--base-dir` with the service's X Code home to each command. Then reopen X Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+          "Another X Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `xcode-cli update`. If the older launcher cannot update, run `xcode-cli service uninstall` and optionally reinstall with `xcode-cli service install` from a current CLI. If `xcode-cli` is missing or outdated, install the current release first. Pass `--base-dir` with the service's X Code home to each command. Then reopen X Code. You can also set a separate XCODEAPP_HOME and pair with the running server.",
         ),
       ),
     onSome: (owner) => {
@@ -109,13 +109,13 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
         return owner.serverVersion
           ? m(
               msg(
-                "The X Code background service is using this X Code home (PID {pid}, port {port}, version {version}). Stop it with `xcode-cli service uninstall`, passing `--base-dir` with this X Code home, and reopen X Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+                "The X Code background service is using this X Code home (PID {pid}, port {port}, version {version}). Stop it with `xcode-cli service uninstall`, passing `--base-dir` with this X Code home, and reopen X Code. You can also set a separate XCODEAPP_HOME and pair with the running server.",
               ),
               variables,
             )
           : m(
               msg(
-                "The X Code background service is using this X Code home (PID {pid}, port {port}). Stop it with `xcode-cli service uninstall`, passing `--base-dir` with this X Code home, and reopen X Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+                "The X Code background service is using this X Code home (PID {pid}, port {port}). Stop it with `xcode-cli service uninstall`, passing `--base-dir` with this X Code home, and reopen X Code. You can also set a separate XCODEAPP_HOME and pair with the running server.",
               ),
               variables,
             );
@@ -123,13 +123,13 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>): string =>
       return owner.serverVersion
         ? m(
             msg(
-              "Another X Code server (for example `xcode-cli serve`, or one started over SSH) is using this X Code home (PID {pid}, port {port}, version {version}). If an X Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen X Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+              "Another X Code server (for example `xcode-cli serve`, or one started over SSH) is using this X Code home (PID {pid}, port {port}, version {version}). If an X Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen X Code. You can also set a separate XCODEAPP_HOME and pair with the running server.",
             ),
             variables,
           )
         : m(
             msg(
-              "Another X Code server (for example `xcode-cli serve`, or one started over SSH) is using this X Code home (PID {pid}, port {port}). If an X Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen X Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+              "Another X Code server (for example `xcode-cli serve`, or one started over SSH) is using this X Code home (PID {pid}, port {port}). If an X Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen X Code. You can also set a separate XCODEAPP_HOME and pair with the running server.",
             ),
             variables,
           );

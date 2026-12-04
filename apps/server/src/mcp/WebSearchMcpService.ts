@@ -1,5 +1,5 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
-import type { WebSearchResult } from "@t3tools/provider-core/server/textGeneration";
+import { OrchestratorMcpFailure } from "@xcode/contracts";
+import type { WebSearchResult } from "@xcode/provider-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -27,7 +27,7 @@ export class WebSearchMcpService extends Context.Service<
       input: WebSearchInput,
     ) => Effect.Effect<WebSearchResult, OrchestratorMcpFailure>;
   }
->()("t3/mcp/WebSearchMcpService") {}
+>()("xcode/mcp/WebSearchMcpService") {}
 
 const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;

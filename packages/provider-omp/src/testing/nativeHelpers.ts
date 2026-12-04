@@ -38,7 +38,7 @@ export async function proveHelpers(root: string, python: string) {
   const model = {
     id: "proof",
     name: "proof",
-    provider: "t3proof",
+    provider: "xcodeproof",
     api: "openai-responses",
     baseUrl: "http://127.0.0.1:1",
     reasoning: false,
@@ -47,7 +47,7 @@ export async function proveHelpers(root: string, python: string) {
     contextWindow: 32000,
     maxTokens: 1024,
   };
-  for (const role of ["default", "smol", "judge"]) settings.setModelRole(role, "t3proof/proof");
+  for (const role of ["default", "smol", "judge"]) settings.setModelRole(role, "xcodeproof/proof");
   const session = {
     cwd: process.cwd(),
     settings,
@@ -66,7 +66,7 @@ export async function proveHelpers(root: string, python: string) {
     getEvalSessionId: () => owner,
     getEvalKernelOwnerId: () => owner,
     getAgentId: () => owner,
-    getActiveModelString: () => "t3proof/proof",
+    getActiveModelString: () => "xcodeproof/proof",
     getToolForEvalBridge: (name: string) =>
       name === "read"
         ? {
@@ -174,7 +174,7 @@ export async function proveHelpers(root: string, python: string) {
         );
         NodeAssert.match(
           result,
-          /T3_NATIVE_HELPER_DISABLED|maximum|not allowed|AttributeError: __completion__/,
+          /XCODEAPP_NATIVE_HELPER_DISABLED|maximum|not allowed|AttributeError: __completion__/,
           `${language}: ${code}: ${result}`,
         );
         rows.push(`${language}:${i}`);
@@ -201,7 +201,7 @@ export async function proveHelpers(root: string, python: string) {
         reset: true,
         timeout: 10,
       });
-      NodeAssert.match(JSON.stringify(reset), /T3_NATIVE_HELPER_DISABLED/);
+      NodeAssert.match(JSON.stringify(reset), /XCODEAPP_NATIVE_HELPER_DISABLED/);
     }
     for (const name of [
       "__completion__",
@@ -213,7 +213,7 @@ export async function proveHelpers(root: string, python: string) {
       for (const op of ["create", "attach", "status", "close"])
         await NodeAssert.rejects(
           callSessionTool(name, { op, id: "old-batch" }, { session }),
-          /T3_NATIVE_HELPER_DISABLED/,
+          /XCODEAPP_NATIVE_HELPER_DISABLED/,
         );
     }
     NodeAssert.equal(getCompletionHandle("old-batch"), undefined);

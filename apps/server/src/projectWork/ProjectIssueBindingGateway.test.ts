@@ -1,7 +1,7 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@xcode/contracts";
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProjectId, ProjectWorkTaskId } from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+import { CommandId, ProjectId, ProjectWorkTaskId } from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -30,7 +30,7 @@ it.effect("installation and binding are inert; repeated binding retains sync pro
     const first = yield* gateway.bind(bindInput, Effect.void);
     assert.equal(first.bindingRevision, 0);
     assert.equal(reads, 0);
-    const rows = yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_work_events`;
+    const rows = yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_work_events`;
     assert.equal(rows[0]?.count, 0);
     const retry = yield* gateway.bind(bindInput, Effect.void);
     assert.deepStrictEqual(retry, first);
@@ -207,7 +207,7 @@ it.effect(
       assert.equal(before?.highWater, "1970-01-01T00:10:00Z");
       assert.equal(before?.retryAt, 660_000);
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_issue_pages`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_issue_pages`)[0]?.count,
         1,
       );
 
@@ -227,7 +227,7 @@ it.effect(
       assert.equal(reset?.retryAt, null);
       assert.equal(reset?.syncRevision, 0);
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_issue_pages`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_issue_pages`)[0]?.count,
         0,
       );
       assert.equal(
@@ -310,7 +310,7 @@ it.effect(
       assert.deepStrictEqual((yield* gateway.list({ projectId }, Effect.void)).items, []);
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_work_events`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_work_events`)[0]?.count,
         0,
       );
     }).pipe(

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, McpDefinitionId, PluginId, ThreadId } from "@t3tools/contracts";
+import { CommandId, McpDefinitionId, PluginId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -32,13 +32,13 @@ it.effect("native tools require both retained run selection and current assistan
     yield* repo.setProvisioning(binding, { state: "ready", binding }, "/owned");
     yield* sql`INSERT INTO projection_projects VALUES(${binding.backingProjectId},'/owned',NULL)`;
     yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${binding.canonicalThreadId},${binding.backingProjectId},NULL,NULL,'{}')`;
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'run',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "config", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds: ["definition:read"], skillIds: [] } })},'2026-01-01')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'run',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "config", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds: ["definition:read"], skillIds: [] } })},'2026-01-01')`;
     yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('run',${binding.canonicalThreadId},'provider-thread','running',1)`;
     yield* sql`INSERT INTO orchestration_v2_projection_provider_threads VALUES('provider-thread',${binding.canonicalThreadId},'native')`;
     const policy = yield* AssistantNativeResources;
     assert.deepEqual(yield* policy.tools(binding.canonicalThreadId, "native"), ["definition:read"]);
     assert.equal(yield* policy.tools(ThreadId.make("ordinary"), "ordinary-native"), undefined);
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'queued',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "queued", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds: ["definition:write"], skillIds: [] } })},'2026-01-02')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'queued',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "queued", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds: ["definition:write"], skillIds: [] } })},'2026-01-02')`;
     yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('queued',${binding.canonicalThreadId},'provider-thread','queued',2)`;
     assert.deepEqual(yield* policy.tools(binding.canonicalThreadId, "native"), ["definition:read"]);
     yield* sql`UPDATE projection_projects SET workspace_root='/changed'`;
@@ -46,7 +46,7 @@ it.effect("native tools require both retained run selection and current assistan
     yield* sql`UPDATE projection_projects SET workspace_root='/owned'`;
     const child = ThreadId.make("retained-child");
     yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${child},${binding.backingProjectId},NULL,NULL,${encode({ lineage: { parentThreadId: binding.canonicalThreadId } })})`;
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions SELECT ${child},'child-run',assistant_id,configuration_revision,configuration_json,created_at FROM t3_workflow_v2_assistant_admissions WHERE run_id='run'`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions SELECT ${child},'child-run',assistant_id,configuration_revision,configuration_json,created_at FROM xcode_workflow_v2_assistant_admissions WHERE run_id='run'`;
     yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('child-run',${child},'child-provider-thread','running',1)`;
     yield* sql`INSERT INTO orchestration_v2_projection_provider_threads VALUES('child-provider-thread',${child},'child-native')`;
     assert.deepEqual(yield* policy.tools(child, "child-native"), ["definition:read"]);
@@ -69,7 +69,7 @@ it.effect("native tools require both retained run selection and current assistan
       },
     });
     assert.deepEqual(yield* policy.tools(binding.canonicalThreadId, "native"), []);
-    yield* sql`UPDATE t3_workflow_v2_assistants SET payload_json='broken'`;
+    yield* sql`UPDATE xcode_workflow_v2_assistants SET payload_json='broken'`;
     assert.deepEqual(yield* policy.tools(binding.canonicalThreadId, "native"), []);
   }).pipe(Effect.provide(layer.pipe(Layer.provideMerge(repository)))),
 );
@@ -96,7 +96,7 @@ const seedAdmittedPluginRun = Effect.fn("testAssistantNativeResources.seedAdmitt
     yield* repo.setProvisioning(binding, { state: "ready", binding }, "/owned");
     yield* sql`INSERT INTO projection_projects VALUES(${binding.backingProjectId},'/owned',NULL)`;
     yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${binding.canonicalThreadId},${binding.backingProjectId},NULL,NULL,'{}')`;
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'run',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "config", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds, skillIds: [] } })},'2026-01-01')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_admissions VALUES(${binding.canonicalThreadId},'run',${binding.assistantId},0,${encode({ snapshot: { configurationHash: "config", resourceRevision: "resources", memoryEpoch: 0, roleInstructions: "rules", toolIds, skillIds: [] } })},'2026-01-01')`;
     yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('run',${binding.canonicalThreadId},'provider-thread','running',1)`;
     yield* sql`INSERT INTO orchestration_v2_projection_provider_threads VALUES('provider-thread',${binding.canonicalThreadId},'native')`;
     return { repo, record, binding };

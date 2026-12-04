@@ -2,9 +2,9 @@ import {
   createClientPluginStore,
   type ClientPluginPanelState,
   type ClientPluginRecord,
-} from "@t3tools/client-runtime/plugins/client-packages";
+} from "@xcode/client-runtime/plugins/client-packages";
 
-const DATABASE_NAME = "t3code-plugins";
+const DATABASE_NAME = "xcode-plugins";
 const DATABASE_VERSION = 1;
 const PACKAGES = "packages";
 const PANEL_STATE = "panelState";

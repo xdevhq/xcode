@@ -160,7 +160,7 @@ export const serveLoopback = (server: NodeHttp.Server | NodeHttps.Server) =>
       ),
   ).pipe(Effect.map(({ origin }) => origin));
 
-const externalAuthorityHeader = "t3-proof-external-authority";
+const externalAuthorityHeader = "xcode-proof-external-authority";
 const hopByHop = new Set([
   "connection",
   "keep-alive",

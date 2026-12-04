@@ -5,11 +5,11 @@ import {
   type PluginRegistrySnapshot,
   PluginRequestError,
   type PluginSettingField,
-} from "@t3tools/contracts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { MCP_APP_MAX_HTML_BYTES } from "@t3tools/shared/mcpApp";
-import { decodePluginManifest, isHostApiCompatible } from "@t3tools/shared/pluginManifest";
+} from "@xcode/contracts";
+import { writeFileStringAtomically } from "@xcode/shared/atomicWrite";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
+import { MCP_APP_MAX_HTML_BYTES } from "@xcode/shared/mcpApp";
+import { decodePluginManifest, isHostApiCompatible } from "@xcode/shared/pluginManifest";
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -30,7 +30,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { openZipArchive } from "../zipArchive.ts";
 
-const MANIFEST_FILE = "t3-plugin.json";
+const MANIFEST_FILE = "xcode-plugin.json";
 const PACKAGE_MAX_BYTES = 50 * 1024 * 1024;
 const PACKAGE_MAX_ENTRIES = 2048;
 const PACKAGE_MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
@@ -186,7 +186,7 @@ export class PluginPackageStore extends Context.Service<
       PluginRequestError
     >;
   }
->()("t3/plugins/PluginPackageStore") {}
+>()("xcode/plugins/PluginPackageStore") {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;

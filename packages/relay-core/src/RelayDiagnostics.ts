@@ -1,5 +1,5 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_DIAGNOSTICS_MAX_ROWS,
   SELF_HOSTED_RELAY_DIAGNOSTICS_RETENTION_MS,
@@ -8,8 +8,8 @@ import {
   type SelfHostedRelayDiagnosticReason,
   type SelfHostedRelayDiagnostics,
   type SelfHostedRelayDiagnosticsQuery,
-} from "@t3tools/contracts/selfHostedRelayNotifications";
-import type { SelfHostedRelayPushEvent } from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayNotifications";
+import type { SelfHostedRelayPushEvent } from "@xcode/contracts/selfHostedRelayPush";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -46,7 +46,7 @@ export class RelayDiagnostics extends Context.Service<
       query?: SelfHostedRelayDiagnosticsQuery,
     ) => Effect.Effect<SelfHostedRelayDiagnostics, ListError>;
   }
->()("@t3tools/relay-core/RelayDiagnostics") {}
+>()("@xcode/relay-core/RelayDiagnostics") {}
 
 interface DiagnosticRow {
   readonly id: number;

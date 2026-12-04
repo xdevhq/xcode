@@ -1,4 +1,4 @@
-import { RELAY_MEDIA_RANGE_BYTES } from "@t3tools/shared/relayMediaDownload";
+import { RELAY_MEDIA_RANGE_BYTES } from "@xcode/shared/relayMediaDownload";
 import { describe, expect, it } from "vite-plus/test";
 import { fetchRelayMediaRange, type RelayMediaReply } from "./relayMediaWindows.ts";
 

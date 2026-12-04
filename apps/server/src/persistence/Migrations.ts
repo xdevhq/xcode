@@ -8,7 +8,7 @@ import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
-} from "@t3tools/shared/databaseMigrationLog";
+} from "@xcode/shared/databaseMigrationLog";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
 import { reconcileWebhookRelayReceiptsMigration } from "./reconcileWebhookRelayReceiptsMigration.ts";
 
@@ -274,7 +274,7 @@ const makeMigrationLoader = (throughId?: number) =>
     ),
   );
 
-export const FIRST_V2_MIGRATION_ID = 55;
+const FIRST_V2_MIGRATION_ID = 55;
 
 export function skippedV2Migrations(
   recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,

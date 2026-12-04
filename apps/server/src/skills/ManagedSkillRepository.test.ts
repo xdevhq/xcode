@@ -17,14 +17,14 @@ import type {
   ManagedSkillId,
   ManagedSkillKey,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import * as ServerConfig from "../config.ts";
 import * as ManagedSkillRepository from "./ManagedSkillRepository.ts";
 import { hashSkillPackage } from "./SkillPackage.ts";
 
 const TestLayer = ManagedSkillRepository.layer.pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-managed-skills-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-managed-skills-" })),
   Layer.provideMerge(NodeServices.layer),
 );
 
@@ -183,7 +183,7 @@ describe("ManagedSkillRepository", () => {
           const path = yield* Path.Path;
           const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
           const projectRoot = yield* fs.makeTempDirectoryScoped({
-            prefix: "t3-managed-skill-project-",
+            prefix: "xcode-managed-skill-project-",
           });
           const codexExtension = "interface:\n  display_name: Portable\n";
           const imported = yield* repository.importGlobal({
@@ -296,9 +296,9 @@ describe("ManagedSkillRepository", () => {
             content: { name: "Copy mismatch", body: "two" },
           });
           const snapshot = path.join(`${config.stateDir}/skill-history`, current.manifest.id, "1");
-          const manifestPath = path.join(snapshot, "t3-skill.json");
+          const manifestPath = path.join(snapshot, "xcode-skill.json");
           const unexpectedAsset = path.join(snapshot, "unexpected.txt");
-          const currentManifestPath = path.join(current.packagePath, "t3-skill.json");
+          const currentManifestPath = path.join(current.packagePath, "xcode-skill.json");
           const currentSkillPath = path.join(current.packagePath, "SKILL.md");
           const originalManifest = yield* fs.readFileString(manifestPath);
           const originalSkill = yield* fs.readFileString(path.join(snapshot, "SKILL.md"));
@@ -306,7 +306,7 @@ describe("ManagedSkillRepository", () => {
           const currentSkill = yield* fs.readFileString(currentSkillPath);
           const historyBefore = yield* fs.readDirectory(path.dirname(snapshot));
           const outside = yield* fs.makeTempDirectoryScoped({
-            prefix: "t3-copy-mismatch-outside-",
+            prefix: "xcode-copy-mismatch-outside-",
           });
           const outsideSentinel = path.join(outside, "sentinel.txt");
           yield* fs.writeFileString(outsideSentinel, "outside unchanged");
@@ -406,7 +406,7 @@ describe("ManagedSkillRepository", () => {
           yield* fs.writeFileString(path.join(historyRoot, name), bytes);
         }
         const external = yield* fs.makeTempDirectoryScoped({
-          prefix: "t3-canonical-history-external-",
+          prefix: "xcode-canonical-history-external-",
         });
         const externalSentinel = path.join(external, "sentinel.txt");
         const aliasLink = path.join(historyRoot, "020-link");
@@ -473,7 +473,7 @@ describe("ManagedSkillRepository", () => {
         const foreign = path.join(historyRoot, "999");
         yield* fs.copy(path.join(historyRoot, "1"), foreign);
         yield* fs.writeFileString(
-          path.join(foreign, "t3-skill.json"),
+          path.join(foreign, "xcode-skill.json"),
           `${JSON.stringify({
             schemaVersion: 1,
             kind: "managed-skill",
@@ -482,7 +482,7 @@ describe("ManagedSkillRepository", () => {
             scope: "global",
             revision: { revision: 999, hash: current.manifest.revision.hash },
             origin: "created",
-            ownership: "t3",
+            ownership: "xcode",
           })}\n`,
         );
         for (let revision = 2; revision <= 22; revision += 1) {
@@ -526,7 +526,7 @@ describe("ManagedSkillRepository", () => {
           content: { name: "Linked history", body: "two" },
         });
         const revision = path.join(`${config.stateDir}/skill-history`, current.manifest.id, "1");
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-linked-revision-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-linked-revision-" });
         yield* fs.copy(revision, outside);
         const outsideBody = yield* fs.readFileString(path.join(outside, "SKILL.md"));
         yield* fs.remove(revision, { recursive: true });
@@ -570,7 +570,7 @@ describe("ManagedSkillRepository", () => {
         const skill = path.join(snapshot, "SKILL.md");
         const backup = path.join(snapshot, ".seam-backup");
         const original = yield* fs.readFileString(skill);
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-copy-race-outside-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-copy-race-outside-" });
         const outsideSkill = path.join(outside, "SKILL.md");
         yield* fs.writeFileString(outsideSkill, "outside sentinel");
         let boundary = 0;
@@ -710,7 +710,7 @@ describe("ManagedSkillRepository", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-absent-project-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-absent-project-" });
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
 
         const override = yield* repository
@@ -735,7 +735,7 @@ describe("ManagedSkillRepository", () => {
         assert.isTrue(Result.isFailure(disabled));
         if (Result.isFailure(disabled))
           assert.deepInclude(disabled.failure, { code: "revision_conflict" });
-        const skillsRoot = path.join(projectRoot, ".t3code", "skills");
+        const skillsRoot = path.join(projectRoot, ".xcode", "skills");
         assert.deepEqual(yield* fs.readDirectory(skillsRoot), []);
       }),
     );
@@ -743,10 +743,10 @@ describe("ManagedSkillRepository", () => {
     it.effect("treats a project without managed metadata as an empty catalog", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-empty-project-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-empty-project-" });
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         assert.deepEqual(yield* repository.listProject(projectRoot), []);
-        assert.isFalse(yield* fs.exists(`${projectRoot}/.t3code`));
+        assert.isFalse(yield* fs.exists(`${projectRoot}/.xcode`));
       }),
     );
 
@@ -754,7 +754,7 @@ describe("ManagedSkillRepository", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-project-skills-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-project-skills-" });
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const global = yield* repository.importGlobal({
           expectedRevision: 0,
@@ -827,7 +827,7 @@ describe("ManagedSkillRepository", () => {
           ),
           false,
         );
-        assert.equal(yield* fs.exists(path.join(projectRoot, ".t3")), false);
+        assert.equal(yield* fs.exists(path.join(projectRoot, ".xcode")), false);
         assert.equal(yield* fs.exists(path.join(projectRoot, ".codex")), false);
         assert.equal(yield* fs.exists(path.join(projectRoot, ".claude")), false);
       }),
@@ -836,7 +836,7 @@ describe("ManagedSkillRepository", () => {
     it.effect("serializes competing project writers with one deterministic winner", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-project-race-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-project-race-" });
         const base = yield* ManagedSkillRepository.ManagedSkillRepository;
         const created = yield* base.setProjectOverride({
           projectRoot,
@@ -893,7 +893,7 @@ describe("ManagedSkillRepository", () => {
         const external = yield* Semaphore.make(1);
         yield* external.take(1);
         const requested = yield* Deferred.make<void>();
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-queued-root-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-queued-root-" });
         let acquired = 0;
         let lookups = 0;
         let stages = 0;
@@ -1221,7 +1221,7 @@ describe("ManagedSkillRepository", () => {
     it.effect("keeps committed project state after partial rollback cleanup", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-project-cleanup-" });
+        const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-project-cleanup-" });
         const base = yield* ManagedSkillRepository.ManagedSkillRepository;
         const created = yield* base.setProjectOverride({
           projectRoot,
@@ -1254,7 +1254,7 @@ describe("ManagedSkillRepository", () => {
           (yield* base.readProject(projectRoot, created.manifest.id)).content?.body,
           "two",
         );
-        const root = `${projectRoot}/.t3code/skills`;
+        const root = `${projectRoot}/.xcode/skills`;
         assert.equal(
           (yield* fs.readDirectory(root)).filter((name) => name.startsWith(".partial.rollback-"))
             .length,
@@ -1268,7 +1268,7 @@ describe("ManagedSkillRepository", () => {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-outside-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-outside-" });
         yield* fs.remove(`${config.stateDir}/skills`, { recursive: true });
         yield* fs.symlink(outside, `${config.stateDir}/skills`);
         const createResult = yield* repository
@@ -1344,9 +1344,9 @@ describe("ManagedSkillRepository", () => {
       Effect.gen(function* () {
         const repository = yield* ManagedSkillRepository.ManagedSkillRepository;
         const fs = yield* FileSystem.FileSystem;
-        const project = yield* fs.makeTempDirectoryScoped({ prefix: "t3-project-root-" });
-        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "t3-project-outside-" });
-        yield* fs.symlink(outside, `${project}/.t3code`);
+        const project = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-project-root-" });
+        const outside = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-project-outside-" });
+        yield* fs.symlink(outside, `${project}/.xcode`);
         const result = yield* repository
           .setProjectOverride({
             projectRoot: project,

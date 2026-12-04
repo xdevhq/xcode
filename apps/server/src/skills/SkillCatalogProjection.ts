@@ -9,7 +9,7 @@ import type {
   SkillCatalogSummary,
   SkillCompatibility,
   SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import type {
   ResolvedManagedCandidate,

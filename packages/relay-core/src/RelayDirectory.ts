@@ -1,8 +1,8 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@xcode/contracts";
 import {
   SelfHostedRelayDirectoryPublication,
   type SelfHostedRelayDirectoryDiscovery,
-} from "@t3tools/contracts/selfHostedRelayDirectory";
+} from "@xcode/contracts/selfHostedRelayDirectory";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -55,7 +55,7 @@ export class RelayDirectory extends Context.Service<
       environmentId?: EnvironmentId,
     ) => Effect.Effect<SelfHostedRelayDirectoryDiscovery, RuntimeError>;
   }
->()("@t3tools/relay-core/RelayDirectory") {}
+>()("@xcode/relay-core/RelayDirectory") {}
 
 const decodePublication = Schema.decodeUnknownEffect(SelfHostedRelayDirectoryPublication, {
   onExcessProperty: "error",

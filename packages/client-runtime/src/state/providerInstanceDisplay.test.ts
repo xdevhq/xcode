@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -15,7 +15,7 @@ describe("providerInstanceInitials", () => {
   it("treats punctuation and camel-case humps as word breaks but keeps apostrophes between letters", () => {
     expect(providerInstanceInitials("Codex (hub)")).toBe("CH");
     expect(providerInstanceInitials("work_codex")).toBe("WC");
-    expect(providerInstanceInitials("Theo's Codex")).toBe("TC");
+    expect(providerInstanceInitials("Riley's Codex")).toBe("RC");
     expect(providerInstanceInitials("Codex 'hub'")).toBe("CH");
     expect(providerInstanceInitials("‘hub’")).toBe("HU");
     expect(providerInstanceInitials("(hub)")).toBe("HU");

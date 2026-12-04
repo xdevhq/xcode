@@ -1,5 +1,5 @@
 import { ipcRenderer } from "electron";
-import type { DesktopRelayBridge, DesktopRelayEvent } from "@t3tools/contracts";
+import type { DesktopRelayBridge, DesktopRelayEvent } from "@xcode/contracts";
 import * as IpcChannels from "./ipc/channels.ts";
 
 export function makeDesktopRelayBridge(): DesktopRelayBridge {

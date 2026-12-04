@@ -1,5 +1,5 @@
-import { assistantHomeTarget } from "@t3tools/client-runtime/state/assistants";
-import type { AssistantSummary, EnvironmentId } from "@t3tools/contracts";
+import { assistantHomeTarget } from "@xcode/client-runtime/state/assistants";
+import type { AssistantSummary, EnvironmentId } from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { AgentAvatar } from "./AgentAvatar";
 import { PlusIcon } from "lucide-react";
@@ -20,7 +20,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import {
   assistantAttentionCounts,
   assistantStatus,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { AssistantToneBadge } from "./AssistantParts";
 import { CreateAgentDialog } from "./CreateAgentDialog";
 import {

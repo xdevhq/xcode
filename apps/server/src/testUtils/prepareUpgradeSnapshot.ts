@@ -3,11 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeCrypto from "node:crypto";
-import * as Effect from "effect/Effect";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import type { ServerConfig } from "../config.ts";
-import { assertUpstreamUpgradeCompatibility } from "../persistence/UpstreamUpgradeCompatibility.ts";
 
 const quoteIdentifier = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const inside = (root: string, target: string) => {
@@ -179,11 +176,6 @@ export async function prepareUpgradeSnapshot(input: {
       source.close();
     }
     NodeFS.chmodSync(untouchedPath, 0o600);
-    await Effect.runPromise(
-      assertUpstreamUpgradeCompatibility.pipe(
-        Effect.provide(NodeSqliteClient.layer({ filename: untouchedPath, readonly: true })),
-      ),
-    );
     const inventory = inventoryUpgradeDatabase(untouchedPath);
     const untouched = new NodeSqlite.DatabaseSync(untouchedPath, { readOnly: true });
     let projects: UpgradeSnapshot["projects"];
@@ -202,9 +194,13 @@ export async function prepareUpgradeSnapshot(input: {
           const sandboxRoot = NodePath.join(fixtureRoot, "projects", String(index));
           NodeFS.mkdirSync(sandboxRoot, { recursive: true, mode: 0o700 });
           // Native commands may use only this authored fixture, never copied project startup code.
-          NodeFS.writeFileSync(NodePath.join(sandboxRoot, "fixture.txt"), "T3 upgrade fixture\n", {
-            mode: 0o600,
-          });
+          NodeFS.writeFileSync(
+            NodePath.join(sandboxRoot, "fixture.txt"),
+            "X Code upgrade fixture\n",
+            {
+              mode: 0o600,
+            },
+          );
           return { projectId: row.project_id, sourceRoot: row.workspace_root, sandboxRoot };
         });
     } finally {

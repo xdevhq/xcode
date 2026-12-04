@@ -51,7 +51,7 @@ export function LiveSection(props: {
               : "min-h-11 min-w-0 shrink flex-row items-center gap-1 px-2 active:opacity-60"
           }
         >
-          <Text textRole="footnote" className="shrink font-t3-medium text-foreground-muted">
+          <Text textRole="footnote" className="shrink font-xcode-medium text-foreground-muted">
             {props.title}
           </Text>
           <Animated.View
@@ -133,7 +133,7 @@ export function SummaryRing(props: {
           {...(props.dangerAt === undefined ? {} : { dangerAt: props.dangerAt })}
         />
       </View>
-      <Text className="text-[8px] font-t3-semibold leading-none text-foreground">
+      <Text className="text-[8px] font-xcode-semibold leading-none text-foreground">
         {props.percent}
       </Text>
     </View>
@@ -160,7 +160,7 @@ export function StatusBadges(props: {
           className="flex-row items-center gap-1"
         >
           <View className="size-1.5 rounded-full bg-adaptive-blue-500-400" />
-          <SummaryText className="font-t3-medium tabular-nums text-adaptive-blue-500-400">
+          <SummaryText className="font-xcode-medium tabular-nums text-adaptive-blue-500-400">
             {props.running}
           </SummaryText>
         </View>
@@ -212,7 +212,7 @@ function Badge(props: {
         type="monochrome"
         weight="semibold"
       />
-      <SummaryText className={`font-t3-medium tabular-nums ${props.text}`}>
+      <SummaryText className={`font-xcode-medium tabular-nums ${props.text}`}>
         {props.count}
       </SummaryText>
     </View>

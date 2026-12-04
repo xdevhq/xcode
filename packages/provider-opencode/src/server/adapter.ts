@@ -9,9 +9,9 @@ import type {
   Todo as OpenCodeTodo,
   ToolPart,
 } from "@opencode-ai/sdk/v2";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
-import { causeErrorTag } from "@t3tools/shared/observability";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { getModelSelectionStringOptionValue } from "@xcode/shared/model";
+import { causeErrorTag } from "@xcode/shared/observability";
 import {
   type AgentFeedbackMode,
   defaultInstanceIdForDriver,
@@ -39,7 +39,7 @@ import {
   type RuntimeRequestId,
   type ThreadId,
   settingsSecretLiteral,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { OpenCodeSettings } from "../settings.ts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
@@ -58,39 +58,39 @@ import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
-import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
-import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
+import { brokenVersionDetail } from "@xcode/provider-core/server/compatibility";
+import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
+import { mcpToolPresentation } from "@xcode/provider-core/server/mcpToolPresentation";
+import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
 import {
   structuralProtocolMethod,
   summarizeNativeProtocolPayload,
-} from "@t3tools/provider-core/server/nativeProtocolLogging";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
-import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
+} from "@xcode/provider-core/server/nativeProtocolLogging";
+import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
+import { xcodeOrchestrationSystemPrompt } from "@xcode/provider-core/server/orchestrationInstructions";
 import {
   freezeInstructionSnapshot,
   instructionSnapshotText,
-} from "@t3tools/provider-core/server/instructionSnapshot";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+} from "@xcode/provider-core/server/instructionSnapshot";
+import { buildRuntimeInstructions } from "@xcode/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import { makeProviderFailure } from "@xcode/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@xcode/provider-core/server/selectionTransition";
+import { providerMessageTextWithAttachmentPaths } from "@xcode/provider-core/server/attachmentPrompt";
+import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriver,
   type ProviderAdapterDriverCreateInput,
-} from "@t3tools/provider-core/server/adapterDriver";
+} from "@xcode/provider-core/server/adapterDriver";
 import {
   makeSubagentChildThread,
   subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
+} from "@xcode/provider-core/server/subagentProjection";
 import { openCodeCommandFailed, openCodeToolOutput, openCodeToolTurnItem } from "./toolItems.ts";
 
 export const OPENCODE_PROVIDER = ProviderDriverKind.make("opencode");
@@ -417,7 +417,7 @@ interface OpenCodeSubagentContext {
   launch: ToolPart | null;
 }
 
-/** Root work OpenCode began with no T3 turn, such as a background task's result; held until a run admits it. */
+/** Root work OpenCode began with no X Code turn, such as a background task's result; held until a run admits it. */
 interface OpenCodeWake {
   readonly events: Array<OpenCodeEvent>;
   // A user message alone can be a late update; only a busy root is work worth a run.
@@ -1128,15 +1128,15 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
         });
 
         const mcpSession = yield* mcpSessions.read(input.threadId);
-        const hasT3Mcp = mcpSession !== undefined && !connection.external;
-        const orchestrationSystemPrompt = t3OrchestrationSystemPrompt(
-          hasT3Mcp,
+        const hasXcodeMcp = mcpSession !== undefined && !connection.external;
+        const orchestrationSystemPrompt = xcodeOrchestrationSystemPrompt(
+          hasXcodeMcp,
           mcpSession?.capabilities?.has("device") === true,
         );
-        if (hasT3Mcp) {
+        if (hasXcodeMcp) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
             client.mcp.add({
-              name: "t3-code",
+              name: "xcode",
               config: {
                 type: "remote",
                 url: mcpSession.endpoint,
@@ -1146,9 +1146,9 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             }),
           );
         }
-        // A server T3 starts serves this session alone. An external one shares
+        // A server X Code starts serves this session alone. An external one shares
         // added servers with every client in the directory, including threads
-        // that switched them off, so it gets none, like T3's own. One that fails
+        // that switched them off, so it gets none, like X Code's own. One that fails
         // to register must not stop the session.
         for (const server of connection.external ? [] : (mcpSession?.tools?.servers ?? [])) {
           yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add", () =>
@@ -1187,11 +1187,11 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           );
         }
 
-        if (hasT3Mcp && mcpSession.catalogEndpoint !== undefined) {
+        if (hasXcodeMcp && mcpSession.catalogEndpoint !== undefined) {
           const installed = yield* OpenCodeRuntime.runOpenCodeSdk("mcp.add.catalog", (signal) =>
             client.mcp.add(
               {
-                name: "t3_catalog",
+                name: "xcode_catalog",
                 config: {
                   type: "remote",
                   url: mcpSession.catalogEndpoint!,
@@ -1202,7 +1202,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               { signal, throwOnError: true },
             ),
           ).pipe(
-            Effect.map((response) => response.data?.t3_catalog?.status === "connected"),
+            Effect.map((response) => response.data?.xcode_catalog?.status === "connected"),
             Effect.orElseSucceed(() => false),
           );
           if (installed) yield* mcpSessions.acknowledgeCatalogEndpoint(mcpSession);
@@ -3017,7 +3017,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             onRunEndedWithoutStarting: () => stopWake(state, wake),
           });
 
-        // Callers hold eventPermit. A root user message with no T3 turn starts a wake; its work stays
+        // Callers hold eventPermit. A root user message with no X Code turn starts a wake; its work stays
         // held, with that of children no turn has claimed yet, until startTurn takes it.
         const acceptEvent = Effect.fnUntraced(function* (event: OpenCodeEvent) {
           const sessionId = sessionWorkEventSessionId(event);
@@ -3612,7 +3612,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               buildRuntimeInstructions({
                 harness: "OpenCode",
                 model: turn.modelSelection.model,
-                agentFeedback: hasT3Mcp ? turn.agentFeedback : "off",
+                agentFeedback: hasXcodeMcp ? turn.agentFeedback : "off",
                 runtimePolicy: turn.runtimePolicy,
               }),
             ]

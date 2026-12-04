@@ -1,4 +1,4 @@
-import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
+import { resolveRemotePairingTarget } from "@xcode/shared/remote";
 import { describe, expect, it } from "vite-plus/test";
 
 import { readVerifiedPairing } from "../../connection/verified-route";

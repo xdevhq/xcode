@@ -1,5 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import { EnvironmentId } from "@xcode/contracts";
+import type { ServerUpdateState } from "@xcode/client-runtime/state/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const branding = vi.hoisted(() => ({ APP_VERSION: "0.0.34" }));
@@ -27,14 +27,14 @@ describe("versionSkew", () => {
     );
     expect(
       manualServerUpdateCommand("0.0.45", {
-        kind: "t3-launcher",
+        kind: "xcode-launcher",
         launcher: "xcode-cli",
         baseDir: "/home/u/.xcode",
       }),
     ).toBe("'xcode-cli' update --base-dir '/home/u/.xcode' 0.0.45");
     expect(
       manualServerUpdateCommand("0.0.45", {
-        kind: "t3-launcher",
+        kind: "xcode-launcher",
         launcher: "/opt/maria's bin/xcode-cli",
         baseDir: "/data/xcode home",
       }),

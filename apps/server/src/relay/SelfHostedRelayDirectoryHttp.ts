@@ -1,6 +1,6 @@
-import { SelfHostedRelayEnrolledEnvironment } from "@t3tools/contracts/selfHostedRelay";
-import { SelfHostedRelayDirectoryDiscovery } from "@t3tools/contracts/selfHostedRelayDirectory";
-import { RelayDirectory } from "@t3tools/relay-core/RelayDirectory";
+import { SelfHostedRelayEnrolledEnvironment } from "@xcode/contracts/selfHostedRelay";
+import { SelfHostedRelayDirectoryDiscovery } from "@xcode/contracts/selfHostedRelayDirectory";
+import { RelayDirectory } from "@xcode/relay-core/RelayDirectory";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";

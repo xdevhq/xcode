@@ -35,9 +35,9 @@ effectIt.effect("preserves the signed target and accepts only destination header
           ["Authorization", "DPoP destination"],
           ["DPoP", "proof"],
           ["Range", "bytes=1-2"],
-          ["x-t3-media-download", "sha-256"],
+          ["x-xcode-media-download", "sha-256"],
           ["b3", "0123456789abcdef-0123456789abcdef-1"],
-          ["x-t3-orchestration-protocol", "2"],
+          ["x-xcode-orchestration-protocol", "2"],
         ],
       })?.target,
     ).toBe("/api/assets/claims.signature/a%2Fb?part=A%2fb+%20&order=2&order=1");
@@ -46,26 +46,28 @@ effectIt.effect("preserves the signed target and accepts only destination header
       "Expect",
       "Host",
       "Proxy-Authorization",
-      "X-T3-Relay-Session",
+      "X-Xcode-Relay-Session",
       "Cookie",
       "Connection",
     ]) {
       expect(parseRelayHttp({ ...http, headers: [[header, "no"]] })).toBeNull();
     }
     expect(parseRelayHttp({ ...http, method: "POST" })).toBeNull();
-    expect(parseRelayHttp({ ...http, headers: [["x-t3-media-download", "sha-512"]] })).toBeNull();
+    expect(
+      parseRelayHttp({ ...http, headers: [["x-xcode-media-download", "sha-512"]] }),
+    ).toBeNull();
     expect(
       parseRelayHttp({
         ...http,
         url: `${origin}/api/orchestration/shell`,
-        headers: [["x-t3-media-download", "sha-256"]],
+        headers: [["x-xcode-media-download", "sha-256"]],
       }),
     ).toBeNull();
     expect(parseRelayHttp({ ...http, url: `${origin}/api/../api/assets/x/y` })).toBeNull();
     expect(
       parseRelayHttp({
         ...http,
-        url: `${origin}/.well-known/t3/relay-browser/tickets`,
+        url: `${origin}/.well-known/xcode/relay-browser/tickets`,
         method: "POST",
       }),
     ).toBeNull();
@@ -79,12 +81,12 @@ effectIt.effect("preserves the signed target and accepts only destination header
           headers: Object.entries(request.headers),
           body: false,
         });
-        expect(parsed?.headers["x-t3-orchestration-protocol"]).toBe("2");
+        expect(parsed?.headers["x-xcode-orchestration-protocol"]).toBe("2");
         return HttpClientResponse.fromWeb(request, new Response());
       }),
     );
     yield* client.get(`${origin}/api/orchestration/shell`, {
-      headers: { "x-t3-orchestration-protocol": "2" },
+      headers: { "x-xcode-orchestration-protocol": "2" },
     });
   }),
 );
@@ -97,7 +99,7 @@ it("requires a destination ticket and preserves its upgrade query and protocol o
   };
   expect(parseRelaySocket(socket)?.target).toBe("/ws?wsTicket=a%2fb&dpop=abc");
   expect(parseRelaySocket({ ...socket, url: "wss://relay.example:9443/ws" })).toBeNull();
-  expect(parseRelaySocket({ ...socket, protocols: ["t3-relay.private"] })).toBeNull();
+  expect(parseRelaySocket({ ...socket, protocols: ["xcode-relay.private"] })).toBeNull();
 });
 
 it("reads only a private regular file bound to the exact enrolled relay", () => {

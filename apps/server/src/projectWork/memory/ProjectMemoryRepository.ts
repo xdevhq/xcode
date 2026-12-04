@@ -1,6 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Source fingerprints are synchronous pure adapter values.
 import * as NodeCrypto from "node:crypto";
-import type { EnvironmentId, MemoryOwner, ProjectMemorySource } from "@t3tools/contracts";
+import type { EnvironmentId, MemoryOwner, ProjectMemorySource } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 export interface MemoryScope {

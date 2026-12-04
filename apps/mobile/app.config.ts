@@ -15,12 +15,12 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
-const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
+const isIosPersonalTeamBuild = repoEnv.XCODEAPP_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
   (APP_VARIANT === "development" ? "appVersion" : "fingerprint");
 
-const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
+const personalTeamBundleIdentifier = repoEnv.XCODEAPP_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
@@ -33,39 +33,40 @@ if (
     !IOS_BUNDLE_IDENTIFIER_PATTERN.test(personalTeamBundleIdentifier))
 ) {
   throw new Error(
-    "T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID must be a reverse-DNS identifier such as com.example.t3code when T3CODE_IOS_PERSONAL_TEAM=1.",
+    "XCODEAPP_IOS_PERSONAL_TEAM_BUNDLE_ID must be a reverse-DNS identifier such as com.example.xcode when XCODEAPP_IOS_PERSONAL_TEAM=1.",
   );
 }
 
 // Owner identity for a private build signed by a push-enabled Apple team and its own Firebase project.
 const ownerIdentity = {
-  iosTeamId: repoEnv.T3CODE_IOS_TEAM_ID?.trim() || undefined,
-  iosBundleIdentifier: repoEnv.T3CODE_IOS_BUNDLE_ID?.trim() || undefined,
-  apsEnvironment: repoEnv.T3CODE_IOS_APS_ENVIRONMENT?.trim() || undefined,
-  androidPackage: repoEnv.T3CODE_ANDROID_APPLICATION_ID?.trim() || undefined,
-  firebaseProjectId: repoEnv.T3CODE_ANDROID_FIREBASE_PROJECT_ID?.trim() || undefined,
-  updatesUrl: repoEnv.T3CODE_MOBILE_UPDATES_URL?.trim() || undefined,
-  expoOwner: repoEnv.T3CODE_EXPO_OWNER?.trim() || undefined,
-  easProjectId: repoEnv.T3CODE_EAS_PROJECT_ID?.trim() || undefined,
+  iosTeamId: repoEnv.XCODEAPP_IOS_TEAM_ID?.trim() || undefined,
+  iosBundleIdentifier: repoEnv.XCODEAPP_IOS_BUNDLE_ID?.trim() || undefined,
+  apsEnvironment: repoEnv.XCODEAPP_IOS_APS_ENVIRONMENT?.trim() || undefined,
+  androidPackage: repoEnv.XCODEAPP_ANDROID_APPLICATION_ID?.trim() || undefined,
+  firebaseProjectId: repoEnv.XCODEAPP_ANDROID_FIREBASE_PROJECT_ID?.trim() || undefined,
+  updatesUrl: repoEnv.XCODEAPP_MOBILE_UPDATES_URL?.trim() || undefined,
+  expoOwner: repoEnv.XCODEAPP_EXPO_OWNER?.trim() || undefined,
+  easProjectId: repoEnv.XCODEAPP_EAS_PROJECT_ID?.trim() || undefined,
 };
-const androidGoogleServicesFile = repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE?.trim() || undefined;
+const androidGoogleServicesFile =
+  repoEnv.XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE?.trim() || undefined;
 if (
   isIosPersonalTeamBuild &&
   (ownerIdentity.iosTeamId || ownerIdentity.iosBundleIdentifier || ownerIdentity.apsEnvironment)
 ) {
   throw new Error(
-    "T3CODE_IOS_TEAM_ID, T3CODE_IOS_BUNDLE_ID and T3CODE_IOS_APS_ENVIRONMENT need a push-enabled team; unset them when T3CODE_IOS_PERSONAL_TEAM=1.",
+    "XCODEAPP_IOS_TEAM_ID, XCODEAPP_IOS_BUNDLE_ID and XCODEAPP_IOS_APS_ENVIRONMENT need a push-enabled team; unset them when XCODEAPP_IOS_PERSONAL_TEAM=1.",
   );
 }
 if (ownerIdentity.iosTeamId && !/^[A-Z0-9]{10}$/.test(ownerIdentity.iosTeamId)) {
-  throw new Error("T3CODE_IOS_TEAM_ID must be a 10-character Apple team ID such as ABCDE12345.");
+  throw new Error("XCODEAPP_IOS_TEAM_ID must be a 10-character Apple team ID such as ABCDE12345.");
 }
 if (
   ownerIdentity.iosBundleIdentifier &&
   !IOS_BUNDLE_IDENTIFIER_PATTERN.test(ownerIdentity.iosBundleIdentifier)
 ) {
   throw new Error(
-    "T3CODE_IOS_BUNDLE_ID must be a reverse-DNS identifier such as com.example.t3code.",
+    "XCODEAPP_IOS_BUNDLE_ID must be a reverse-DNS identifier such as com.example.xcode.",
   );
 }
 if (
@@ -73,7 +74,7 @@ if (
   ownerIdentity.apsEnvironment !== "development" &&
   ownerIdentity.apsEnvironment !== "production"
 ) {
-  throw new Error("T3CODE_IOS_APS_ENVIRONMENT must be development or production.");
+  throw new Error("XCODEAPP_IOS_APS_ENVIRONMENT must be development or production.");
 }
 const apnsEntitlement =
   ownerIdentity.apsEnvironment ?? (APP_VARIANT === "development" ? "development" : "production");
@@ -82,11 +83,11 @@ if (
   !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(ownerIdentity.androidPackage)
 ) {
   throw new Error(
-    "T3CODE_ANDROID_APPLICATION_ID must be a Java package name such as com.example.t3code.",
+    "XCODEAPP_ANDROID_APPLICATION_ID must be a Java package name such as com.example.xcode.",
   );
 }
 if (ownerIdentity.updatesUrl && !ownerIdentity.updatesUrl.startsWith("https://")) {
-  throw new Error("T3CODE_MOBILE_UPDATES_URL must be an https:// URL.");
+  throw new Error("XCODEAPP_MOBILE_UPDATES_URL must be an https:// URL.");
 }
 
 const DEVELOPMENT_ASSETS = {
@@ -165,7 +166,7 @@ function assertGoogleServicesFile(
 ): void {
   if (!file) {
     throw new Error(
-      "T3CODE_ANDROID_FIREBASE_PROJECT_ID needs T3CODE_ANDROID_GOOGLE_SERVICES_FILE.",
+      "XCODEAPP_ANDROID_FIREBASE_PROJECT_ID needs XCODEAPP_ANDROID_GOOGLE_SERVICES_FILE.",
     );
   }
   const services = JSON.parse(NodeFS.readFileSync(NodePath.resolve(file), "utf8")) as {
@@ -306,7 +307,7 @@ const config: ExpoConfig = {
   slug: "x-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
+  version: repoEnv.XCODEAPP_MOBILE_VERSION ?? "2.4.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -316,7 +317,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   updates: updatesUrl
     ? {
-        enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+        enabled: repoEnv.XCODEAPP_MOBILE_UPDATES_ENABLED !== "0",
         url: updatesUrl,
         checkAutomatically: "ON_LOAD",
         fallbackToCacheTimeout: 0,
@@ -325,7 +326,7 @@ const config: ExpoConfig = {
   ios: {
     icon: variant.assets.iosIcon,
     supportsTablet: true,
-    requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
+    requireFullScreen: process.env.XCODEAPP_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     ...(ownerIdentity.iosTeamId ? { appleTeamId: ownerIdentity.iosTeamId } : {}),
     entitlements: {
@@ -349,7 +350,7 @@ const config: ExpoConfig = {
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
       // Capture builds disable multitasking because iPadOS otherwise ignores orientation requests.
-      ...(process.env.T3_SHOWCASE_CAPTURE_BUILD === "1"
+      ...(process.env.XCODEAPP_SHOWCASE_CAPTURE_BUILD === "1"
         ? {
             "UISupportedInterfaceOrientations~ipad": [
               "UIInterfaceOrientationPortrait",

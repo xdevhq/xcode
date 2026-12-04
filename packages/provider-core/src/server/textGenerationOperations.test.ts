@@ -1,10 +1,6 @@
 import { describe, expect } from "vite-plus/test";
 import { assert, it } from "@effect/vitest";
-import {
-  MemoryExtractionResult,
-  ProviderInstanceId,
-  TextGenerationError,
-} from "@t3tools/contracts";
+import { MemoryExtractionResult, ProviderInstanceId, TextGenerationError } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { decodeJsonReply, fromRunner, type Runner } from "./textGenerationOperations.ts";
 
@@ -175,7 +171,7 @@ describe("web search operation", () => {
         return decodeJsonReply(request, "FakeNative", reply);
       };
       const search = {
-        cwd: "/srv/t3/web-search/run",
+        cwd: "/srv/xcode/web-search/run",
         query: "Latest Effect release?",
         modelSelection: input.modelSelection,
       };

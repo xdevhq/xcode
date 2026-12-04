@@ -4,17 +4,17 @@ import {
   type SelfHostedRelayDevicePush,
   type SelfHostedRelayDeviceId,
   type SelfHostedRelayId,
-} from "@t3tools/contracts/selfHostedRelay";
-import { SelfHostedRelayActivityView } from "@t3tools/contracts/selfHostedRelayActivity";
+} from "@xcode/contracts/selfHostedRelay";
+import { SelfHostedRelayActivityView } from "@xcode/contracts/selfHostedRelayActivity";
 import {
   SelfHostedRelayCrashReportBatch,
   SelfHostedRelayCrashReportResult,
   type SelfHostedRelayCrashReport,
-} from "@t3tools/contracts/selfHostedRelayCrashReports";
+} from "@xcode/contracts/selfHostedRelayCrashReports";
 import {
   SelfHostedRelayRegisterLiveActivityInput,
   SelfHostedRelayRegisterLiveActivityResult,
-} from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayPush";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";

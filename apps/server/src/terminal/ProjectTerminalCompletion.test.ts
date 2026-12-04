@@ -10,8 +10,8 @@ import {
   RunAttemptId,
   type OrchestrationV2ServerCommand,
   type ProjectTerminalSummary,
-} from "@t3tools/contracts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+} from "@xcode/contracts";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { projectTerminalMigration } from "../persistence/ProjectTerminalMigration.ts";
@@ -45,7 +45,7 @@ it.effect("late completion and repeated startup reuse one durable V2 notice/wake
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     for (const statement of projectTerminalMigration.statements) yield* sql.unsafe(statement);
-    yield* sql`INSERT INTO t3_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
     const receipts = new Set<string>();
     const effects: OrchestrationV2ServerCommand[] = [];
     const dispatch = (command: OrchestrationV2ServerCommand) =>
@@ -66,15 +66,15 @@ it.effect("late completion and repeated startup reuse one durable V2 notice/wake
       assert.equal(notice.sourceMessageId, wake.messageId);
     }
     assert.equal(
-      (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+      (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
       "delivered",
     );
     // A crash after the V2 commit but before the feature acknowledgement replays the same receipts.
-    yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase='pending'`;
+    yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase='pending'`;
     yield* deliverProjectTerminalCompletion(terminal, { ...dependencies, recoverPending: true });
     assert.equal(effects.length, 2);
     assert.equal(
-      (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+      (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
       "delivered",
     );
   }).pipe(Effect.scoped, Effect.provide(memory)),
@@ -85,7 +85,7 @@ it.effect(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       for (const statement of projectTerminalMigration.statements) yield* sql.unsafe(statement);
-      yield* sql`INSERT INTO t3_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','notice',${ordinaryAuthority},'subscribed')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','notice',${ordinaryAuthority},'subscribed')`;
       let notices = 0;
       let wakes = 0;
       const dependencies = {
@@ -109,7 +109,7 @@ it.effect(
       yield* deliverProjectTerminalCompletion(terminal, dependencies);
       assert.equal(notices, 1);
       assert.equal(wakes, 0);
-      yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase='unknown'`;
+      yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase='unknown'`;
       yield* deliverProjectTerminalCompletion(terminal, dependencies);
       assert.equal(notices, 1);
       assert.equal(wakes, 0);
@@ -142,7 +142,7 @@ it.effect("finished-run completions keep retained root limits and reject success
       },
       owner,
     });
-    yield* sql`INSERT INTO t3_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${authorityJson},'subscribed')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${authorityJson},'subscribed')`;
     const admittedOwner = {
       ...owner,
       threadId: ThreadId.make(owner.threadId),
@@ -188,12 +188,12 @@ it.effect("finished-run completions keep retained root limits and reject success
     const wake = commands[0];
     assert.equal(wake?.type, "message.dispatch");
     if (wake?.type === "message.dispatch") assert.equal(wake.retainedOwner?.bindingId, "binding");
-    yield* sql`UPDATE t3_workflow_v2_terminal_completions SET phase='pending'`;
+    yield* sql`UPDATE xcode_workflow_v2_terminal_completions SET phase='pending'`;
     decision = { _tag: "admitted", owner: { ...admittedOwner, bindingId: "successor-binding" } };
     yield* deliverProjectTerminalCompletion(terminal, { ...dependencies, recoverPending: true });
     assert.equal(commands.length, 1);
     assert.equal(
-      (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+      (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
       "unknown",
     );
   }).pipe(Effect.scoped, Effect.provide(memory)),
@@ -203,13 +203,13 @@ it.effect("an unsubscribe winning before the atomic claim prevents notice and wa
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     for (const statement of projectTerminalMigration.statements) yield* sql.unsafe(statement);
-    yield* sql`INSERT INTO t3_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
+    yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
     const selected = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
     const claimed = yield* Effect.gen(function* () {
       const rows = yield* sql<
         Parameters<typeof claimTerminalCompletion>[0]["subscription"]
-      >`SELECT * FROM t3_workflow_v2_terminal_completions`;
+      >`SELECT * FROM xcode_workflow_v2_terminal_completions`;
       yield* Deferred.succeed(selected, undefined);
       yield* Deferred.await(release);
       return yield* claimTerminalCompletion({ sql, subscription: rows[0]!, recoverPending: false });
@@ -237,7 +237,7 @@ it.effect("an unsubscribe winning before the atomic claim prevents notice and wa
     });
     assert.equal(commands, 0);
     assert.equal(
-      (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+      (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
       "cancelled",
     );
   }).pipe(Effect.scoped, Effect.provide(memory)),
@@ -249,13 +249,13 @@ it.effect(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       for (const statement of projectTerminalMigration.statements) yield* sql.unsafe(statement);
-      yield* sql`INSERT INTO t3_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions VALUES('project','shared','generation-1','recipient','noticeAndWake',${ordinaryAuthority},'subscribed')`;
       const claimReady = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const worker = yield* Effect.gen(function* () {
         const rows = yield* sql<
           Parameters<typeof claimTerminalCompletion>[0]["subscription"]
-        >`SELECT * FROM t3_workflow_v2_terminal_completions`;
+        >`SELECT * FROM xcode_workflow_v2_terminal_completions`;
         const claim = yield* claimTerminalCompletion({
           sql,
           subscription: rows[0]!,
@@ -286,13 +286,13 @@ it.effect(
       if (cancelled._tag === "Failure")
         assert.equal(cancelled.failure.reason, "completion-in-flight");
       assert.equal(
-        (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+        (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
         "pending",
       );
       yield* Deferred.succeed(release, undefined);
       yield* Fiber.join(worker);
       assert.equal(
-        (yield* sql`SELECT phase FROM t3_workflow_v2_terminal_completions`)[0]?.phase,
+        (yield* sql`SELECT phase FROM xcode_workflow_v2_terminal_completions`)[0]?.phase,
         "delivered",
       );
     }).pipe(Effect.scoped, Effect.provide(memory)),

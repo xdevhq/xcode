@@ -7,7 +7,7 @@ import {
   type ManagedTextResourceProjectSetOverrideInput,
   type ManagedTextResourceSummary,
   type ProjectId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 export type ManagedTextResourceForm = {
   readonly operation: "create" | "edit" | "override";

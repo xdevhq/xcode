@@ -21,7 +21,7 @@ import {
   type ProjectTerminalSubscribeCompletionInput,
   type ProjectTerminalUnsubscribeCompletionInput,
   type TerminalReadInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { RunAdmission } from "../orchestration-v2/RunAdmission.ts";
@@ -147,7 +147,7 @@ export const make = Effect.fn("ProjectTerminalService.make")(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(stop));
   const pending = yield* sql<{
     project_id: string;
-  }>`SELECT DISTINCT project_id FROM t3_workflow_v2_terminal_completions WHERE phase IN ('subscribed','pending')`.pipe(
+  }>`SELECT DISTINCT project_id FROM xcode_workflow_v2_terminal_completions WHERE phase IN ('subscribed','pending')`.pipe(
     Effect.orDie,
   );
   for (const row of pending) {
@@ -302,7 +302,7 @@ export const make = Effect.fn("ProjectTerminalService.make")(function* () {
         ...input,
       });
     const registered =
-      yield* sql`INSERT INTO t3_workflow_v2_terminal_completions(project_id,terminal_id,generation,recipient_thread_id,mode,authority_json,phase) VALUES(${input.projectId},${input.terminalId},${terminal.generation},${access.thread.id},${input.mode},${authorityJson},'subscribed') ON CONFLICT(project_id,terminal_id,generation,recipient_thread_id) DO UPDATE SET mode=excluded.mode,phase=CASE WHEN phase='cancelled' THEN 'subscribed' ELSE phase END WHERE phase IN ('subscribed','cancelled') RETURNING phase`.pipe(
+      yield* sql`INSERT INTO xcode_workflow_v2_terminal_completions(project_id,terminal_id,generation,recipient_thread_id,mode,authority_json,phase) VALUES(${input.projectId},${input.terminalId},${terminal.generation},${access.thread.id},${input.mode},${authorityJson},'subscribed') ON CONFLICT(project_id,terminal_id,generation,recipient_thread_id) DO UPDATE SET mode=excluded.mode,phase=CASE WHEN phase='cancelled' THEN 'subscribed' ELSE phase END WHERE phase IN ('subscribed','cancelled') RETURNING phase`.pipe(
         Effect.mapError(() => sqlError("subscribeCompletion", input.projectId, input.terminalId)),
       );
     if (registered.length === 0)
@@ -339,5 +339,5 @@ export const make = Effect.fn("ProjectTerminalService.make")(function* () {
 export class ProjectTerminalService extends Context.Service<
   ProjectTerminalService,
   Effect.Success<ReturnType<typeof make>>
->()("t3/terminal/ProjectTerminalService") {}
+>()("xcode/terminal/ProjectTerminalService") {}
 export const ProjectTerminalServiceLive = Layer.effect(ProjectTerminalService, make());

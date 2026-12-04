@@ -22,7 +22,7 @@ it.effect("includes successful blob downloads in exported R2 usage", () =>
     const get = vi.fn(async () => ({ size: 4, body: new Blob(["data"]).stream() }));
     const bindings = {
       developerKeys: JSON.stringify({
-        julius: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
+        morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
       }),
       ARTIFACTS: { get },
       readLimit: { limit: async () => ({ success: true }) },
@@ -32,10 +32,10 @@ it.effect("includes successful blob downloads in exported R2 usage", () =>
       const cache = yield* Cache.Cache;
       return yield* cache.handle(
         new Request(
-          "https://cache.example/projects/t3code/blob/12345678-1234-1234-1234-123456789abc",
+          "https://cache.example/projects/xcode/blob/12345678-1234-1234-1234-123456789abc",
           {
             headers: {
-              authorization: `Basic ${btoa("julius:fixture-token-012345678901234567890123456789")}`,
+              authorization: `Basic ${btoa("morgan:fixture-token-012345678901234567890123456789")}`,
             },
           },
         ),
@@ -73,7 +73,7 @@ it.effect("returns 503 immediately when authenticated requests fill all read per
     });
     const bindings = {
       developerKeys: JSON.stringify({
-        julius: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
+        morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
       }),
       ARTIFACTS: { get },
       readLimit: { limit: async () => ({ success: true }) },
@@ -83,10 +83,10 @@ it.effect("returns 503 immediately when authenticated requests fill all read per
       const request = () =>
         cache.handle(
           new Request(
-            "https://cache.example/projects/t3code/blob/12345678-1234-1234-1234-123456789abc",
+            "https://cache.example/projects/xcode/blob/12345678-1234-1234-1234-123456789abc",
             {
               headers: {
-                authorization: `Basic ${btoa("julius:fixture-token-012345678901234567890123456789")}`,
+                authorization: `Basic ${btoa("morgan:fixture-token-012345678901234567890123456789")}`,
               },
             },
           ),
@@ -143,7 +143,7 @@ it.effect("aborts the upstream deadline before disposing it on interruption", ()
     });
     const bindings = {
       developerKeys: JSON.stringify({
-        julius: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
+        morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
       }),
       ARTIFACTS: {
         get: () => {
@@ -158,10 +158,10 @@ it.effect("aborts the upstream deadline before disposing it on interruption", ()
       const fiber = yield* cache
         .handle(
           new Request(
-            "https://cache.example/projects/t3code/blob/12345678-1234-1234-1234-123456789abc",
+            "https://cache.example/projects/xcode/blob/12345678-1234-1234-1234-123456789abc",
             {
               headers: {
-                authorization: `Basic ${btoa("julius:fixture-token-012345678901234567890123456789")}`,
+                authorization: `Basic ${btoa("morgan:fixture-token-012345678901234567890123456789")}`,
               },
             },
           ),
@@ -201,17 +201,17 @@ it.effect("does not charge authenticated budgets for anonymous or malformed requ
     ]) {
       for (const method of ["GET", "POST"]) {
         yield* cache.handle(
-          new Request(`https://cache.example/projects/t3code/${operation}`, { method }),
+          new Request(`https://cache.example/projects/xcode/${operation}`, { method }),
           { waitUntil: () => {} },
         );
       }
     }
     expect(limit).not.toHaveBeenCalled();
     const headers = {
-      authorization: `Basic ${btoa("julius:fixture-token-012345678901234567890123456789")}`,
+      authorization: `Basic ${btoa("morgan:fixture-token-012345678901234567890123456789")}`,
     };
     yield* cache.handle(
-      new Request("https://cache.example/projects/t3code/telemetry", {
+      new Request("https://cache.example/projects/xcode/telemetry", {
         method: "POST",
         headers,
         body: "{}",
@@ -220,19 +220,19 @@ it.effect("does not charge authenticated budgets for anonymous or malformed requ
     );
     yield* cache.handle(
       new Request(
-        "https://cache.example/projects/t3code/blob/12345678-1234-1234-1234-123456789abc",
+        "https://cache.example/projects/xcode/blob/12345678-1234-1234-1234-123456789abc",
         { headers },
       ),
       { waitUntil: () => {} },
     );
-    expect(limit.mock.calls).toEqual([[{ key: "t3code:telemetry" }], [{ key: "t3code:blob" }]]);
+    expect(limit.mock.calls).toEqual([[{ key: "xcode:telemetry" }], [{ key: "xcode:blob" }]]);
   }).pipe(
     Effect.provide(
       Cache.layer.pipe(
         Layer.provide([
           Layer.succeed(Cache.Bindings, {
             developerKeys: JSON.stringify({
-              julius: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
+              morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
             }),
             readerKeys: "{}",
             readLimit: { limit },
@@ -257,10 +257,10 @@ it.effect("authenticates setup probes without recording empty savings", () => {
   return Effect.gen(function* () {
     const cache = yield* Cache.Cache;
     const response = yield* cache.handle(
-      new Request("https://cache.example/projects/t3code/telemetry", {
+      new Request("https://cache.example/projects/xcode/telemetry", {
         method: "POST",
         headers: {
-          authorization: `Basic ${btoa("julius:fixture-token-012345678901234567890123456789")}`,
+          authorization: `Basic ${btoa("morgan:fixture-token-012345678901234567890123456789")}`,
         },
         body: JSON.stringify({
           id: "a".repeat(64),
@@ -284,7 +284,7 @@ it.effect("authenticates setup probes without recording empty savings", () => {
         Layer.provide([
           Layer.succeed(Cache.Bindings, {
             developerKeys: JSON.stringify({
-              julius: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
+              morgan: "210eb3d2c67a7207923e1999751300a87a2dd22839b258b80c3d805a6fe64984",
             }),
             readLimit: { limit: async () => ({ success: true }) },
           } as unknown as Cache.Bindings["Service"]),
@@ -300,8 +300,8 @@ it.effect("keeps artifacts private and limits CI reader credentials to reads", (
   Effect.gen(function* () {
     const cache = yield* Cache.Cache;
     const context = { waitUntil: () => {} };
-    const blob = "https://cache.example/projects/t3code/blob/12345678-1234-1234-1234-123456789abc";
-    for (const url of [blob, "https://cache.example/projects/t3code/fetch"]) {
+    const blob = "https://cache.example/projects/xcode/blob/12345678-1234-1234-1234-123456789abc";
+    for (const url of [blob, "https://cache.example/projects/xcode/fetch"]) {
       const method = url === blob ? "GET" : "POST";
       expect((yield* cache.handle(new Request(url, { method }), context)).status).toBe(401);
       expect(
@@ -320,7 +320,7 @@ it.effect("keeps artifacts private and limits CI reader credentials to reads", (
     expect((yield* cache.handle(new Request(blob, { headers }), context)).status).toBe(200);
     expect(
       (yield* cache.handle(
-        new Request("https://cache.example/projects/t3code/store", { method: "POST", headers }),
+        new Request("https://cache.example/projects/xcode/store", { method: "POST", headers }),
         context,
       )).status,
     ).toBe(403);
@@ -355,7 +355,7 @@ it.effect("rejects anonymous and invalid Basic requests before admission", () =>
     for (const operation of ["store", "telemetry", "fetch"]) {
       for (const authorization of [undefined, `Basic ${btoa("attacker:invalid")}`]) {
         const response = yield* cache.handle(
-          new Request(`https://cache.example/projects/t3code/${operation}`, {
+          new Request(`https://cache.example/projects/xcode/${operation}`, {
             method: "POST",
             headers: authorization ? { authorization } : {},
           }),

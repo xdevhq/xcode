@@ -3,8 +3,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_instruction_deliveries",
-    sql: `CREATE TABLE t3_workflow_v2_instruction_deliveries (
+    name: "xcode_workflow_v2_instruction_deliveries",
+    sql: `CREATE TABLE xcode_workflow_v2_instruction_deliveries (
     run_attempt_id TEXT PRIMARY KEY,
     thread_id TEXT NOT NULL,
     run_id TEXT NOT NULL,
@@ -21,8 +21,8 @@ const objects = [
   },
   {
     type: "index",
-    name: "t3_workflow_v2_idx_instruction_deliveries_session",
-    sql: `CREATE INDEX t3_workflow_v2_idx_instruction_deliveries_session ON t3_workflow_v2_instruction_deliveries(provider_session_id, run_ordinal)`,
+    name: "xcode_workflow_v2_idx_instruction_deliveries_session",
+    sql: `CREATE INDEX xcode_workflow_v2_idx_instruction_deliveries_session ON xcode_workflow_v2_instruction_deliveries(provider_session_id, run_ordinal)`,
   },
 ] as const;
 

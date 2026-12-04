@@ -47,7 +47,7 @@ Out of scope:
 - Projects, threads, files, providers, and execution remain owned by their original environment.
 - Environment identity stays independent of its connection route.
 - The downstream server remains authoritative for permissions it grants.
-- Existing direct connections and T3 Connect continue working.
+- Existing direct connections continue working.
 - Credentials stay private to the component that needs them.
 - Presets cannot silently expand previously issued grants.
 - Pairing-link expiry and session lifetime remain distinct.
@@ -95,10 +95,10 @@ Proposed CLI syntax to implement:
 
 ```sh
 # On a downstream server: create a grant for the main server.
-t3 pair --preset coding --allow-routing
+xcode-cli pair --preset coding --allow-routing
 
 # On the main server: grant a device access to selected environments.
-t3 pair --preset coding --environment main --environment linux
+xcode-cli pair --preset coding --environment main --environment linux
 ```
 
 ### Client-created pairing links

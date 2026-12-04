@@ -1,5 +1,5 @@
-import { asProjectTeamRecord } from "@t3tools/client-runtime/project-work";
-import { ProjectWorkBlockerId } from "@t3tools/contracts";
+import { asProjectTeamRecord } from "@xcode/client-runtime/project-work";
+import { ProjectWorkBlockerId } from "@xcode/contracts";
 import { useState } from "react";
 
 import { cn, randomUUID } from "../../lib/utils";
@@ -22,7 +22,7 @@ import {
   WorkSection,
 } from "./WorkLayout";
 import { useWorkRecords, workRecordsBlockedReason } from "./useWorkRecords";
-import { isMemberRecord } from "@t3tools/client-runtime/project-work-logic";
+import { isMemberRecord } from "@xcode/client-runtime/project-work-logic";
 import { GUIDED_CONTROL_LABELS, guidedControls, type WorkGuidedControl } from "./workModel";
 import { guidedFields, newCommandId, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
 
@@ -111,7 +111,6 @@ export function WorkTaskControls({ surface }: { surface: WorkTaskSurface }) {
         taskId: task.taskId,
         expectedRevision: selected.revision,
         commandId: newCommandId(),
-        // oxlint-disable-next-line react/purity -- oxc#27309: this timestamp is read only by the resolve-blocker click handler.
         now: new Date().toISOString(),
         blockerId,
       }),

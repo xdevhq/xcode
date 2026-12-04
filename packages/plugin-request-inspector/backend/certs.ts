@@ -4,8 +4,8 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-export const NSS_NICKNAME = "T3 Request Inspector CA";
-const TRUST_FILE_NAME = "t3-request-inspector";
+export const NSS_NICKNAME = "X Code Request Inspector CA";
+const TRUST_FILE_NAME = "xcode-request-inspector";
 
 const SYSTEM_BUNDLES = [
   "/etc/ssl/certs/ca-certificates.crt",

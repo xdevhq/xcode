@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProjectId, ProjectWorkTaskId } from "@t3tools/contracts";
+import { ProjectId, ProjectWorkTaskId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -24,7 +24,7 @@ const seed = Effect.fn("AccountingTest.seed")(function* (
   phase = "settled",
 ) {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`INSERT INTO t3_workflow_v2_run_admissions
+  yield* sql`INSERT INTO xcode_workflow_v2_run_admissions
     (admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json)
     VALUES (${id},${projectId},${id},'root-binding',${root},${id},${id},0,0,${id},${phase},0,0,${deadline},${deadline},'{}','{"maximumTokens":100}')`;
   yield* sql`INSERT INTO orchestration_v2_projection_run_attempts

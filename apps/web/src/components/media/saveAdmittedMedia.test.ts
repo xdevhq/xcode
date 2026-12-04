@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { saveAdmittedMedia } from "./saveAdmittedMedia";
@@ -97,7 +97,7 @@ it("preserves original bytes for the bounded fallback on browsers without a disk
   expect(transport.fetch).toHaveBeenCalledExactlyOnceWith(
     new URL(grant.split("#", 1)[0]!),
     expect.objectContaining({
-      headers: { range: "bytes=0-8388607", "x-t3-media-download": "sha-256" },
+      headers: { range: "bytes=0-8388607", "x-xcode-media-download": "sha-256" },
     }),
   );
 });
@@ -253,7 +253,7 @@ it("holds the next range until the destination finishes writing the first", asyn
       headers: {
         range: "bytes=8388608-8388608",
         "if-range": etag,
-        "x-t3-media-download": "sha-256",
+        "x-xcode-media-download": "sha-256",
       },
     }),
   );

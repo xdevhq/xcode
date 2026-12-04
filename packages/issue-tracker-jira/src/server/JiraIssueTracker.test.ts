@@ -6,15 +6,15 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import type {
   IssueTrackerCredential,
   StandaloneIssueTrackerApi,
-} from "@t3tools/source-control-core/server/IssueTracker";
-import * as IssueTrackerHost from "@t3tools/source-control-core/server/IssueTrackerHost";
+} from "@xcode/source-control-core/server/IssueTracker";
+import * as IssueTrackerHost from "@xcode/source-control-core/server/IssueTrackerHost";
 
 import * as JiraApi from "./JiraApi.ts";
 import * as JiraIssueTracker from "./JiraIssueTracker.ts";
 
 const STORED: IssueTrackerCredential = {
   token: "tok_stored",
-  fields: { site: "acme", email: "julius@acme.test" },
+  fields: { site: "acme", email: "morgan@acme.test" },
 };
 
 const user = (accountId: string, displayName: string) => ({
@@ -23,8 +23,8 @@ const user = (accountId: string, displayName: string) => ({
   emailAddress: `${displayName.toLowerCase()}@acme.test`,
   avatarUrls: { "48x48": `https://avatars.test/${accountId}` },
 });
-const JULIUS = user("acc_julius", "Julius");
-const THEO = user("acc_theo", "Theo");
+const MORGAN = user("acc_morgan", "Morgan");
+const RILEY = user("acc_riley", "Riley");
 
 const status = (name: string, category: string) => ({ name, statusCategory: { key: category } });
 const TODO = status("To Do", "new");
@@ -38,8 +38,8 @@ const issue = (key: string, fields: Record<string, unknown> = {}, extra = {}) =>
     summary: `Issue ${key}`,
     status: IN_PROGRESS,
     project: { key: key.split("-")[0] },
-    reporter: JULIUS,
-    assignee: THEO,
+    reporter: MORGAN,
+    assignee: RILEY,
     labels: ["bug"],
     created: "2026-07-01T10:00:00.000+0200",
     updated: "2026-07-02T10:00:00.000+0000",
@@ -119,7 +119,7 @@ const listInput = {
   ...target,
   state: "open",
   involvement: "all",
-  viewer: "Julius",
+  viewer: "Morgan",
   limit: 30,
   sort: "updated",
 } as const;
@@ -129,7 +129,7 @@ describe("JiraIssueTracker", () => {
     Effect.gen(function* () {
       const { tracker, requests } = fakeJira(
         {
-          "GET /rest/api/3/myself": () => JULIUS,
+          "GET /rest/api/3/myself": () => MORGAN,
           "GET /rest/api/3/project/search": () => ({
             values: [{ key: "ENG", name: "Engineering" }],
           }),
@@ -142,7 +142,7 @@ describe("JiraIssueTracker", () => {
         fields: { site: "https://other.atlassian.net/jira/software", email: "j@acme.test" },
       });
       expect(probe).toEqual({
-        account: "Julius",
+        account: "Morgan",
         workspace: "other.atlassian.net",
         scopes: [{ key: "ENG", name: "Engineering" }],
       });
@@ -161,12 +161,12 @@ describe("JiraIssueTracker", () => {
   it.effect("lists a project's issues with every filter in the query", () =>
     Effect.gen(function* () {
       const { tracker } = fakeJira({
-        "GET /rest/api/3/user/search": () => [user("acc_other", "Theodore"), THEO],
+        "GET /rest/api/3/user/search": () => [user("acc_other", "Rileyanne"), RILEY],
         "POST /rest/api/3/search/jql": ({ body }) => {
           expect(body).toMatchObject({
             jql:
               'project = "ENG" AND statusCategory != Done AND assignee = currentUser() ' +
-              'AND assignee = "acc_theo" AND labels = "bug" ' +
+              'AND assignee = "acc_riley" AND labels = "bug" ' +
               'AND (text ~ "12" OR key = "ENG-12") ORDER BY created DESC',
             maxResults: 30,
             nextPageToken: "page2",
@@ -183,7 +183,7 @@ describe("JiraIssueTracker", () => {
       const page = yield* api.listIssues({
         ...listInput,
         involvement: "assigned",
-        assignee: "Theo",
+        assignee: "Riley",
         labels: ["bug"],
         query: "12",
         sort: "created",
@@ -196,12 +196,14 @@ describe("JiraIssueTracker", () => {
           displayKey: "ENG-2",
           title: "Issue ENG-2",
           url: "https://acme.atlassian.net/browse/ENG-2",
-          author: { login: "Julius", name: "Julius", avatarUrl: "https://avatars.test/acc_julius" },
+          author: { login: "Morgan", name: "Morgan", avatarUrl: "https://avatars.test/acc_morgan" },
           state: { category: "closed", name: "Done" },
           createdAt: "2026-07-01T08:00:00.000Z",
           updatedAt: "2026-07-02T10:00:00.000Z",
           closedAt: "2026-07-03T00:00:00.000Z",
-          assignees: [{ login: "Theo", name: "Theo", avatarUrl: "https://avatars.test/acc_theo" }],
+          assignees: [
+            { login: "Riley", name: "Riley", avatarUrl: "https://avatars.test/acc_riley" },
+          ],
           labels: [{ name: "bug", color: null }],
           commentCount: 0,
         },
@@ -234,7 +236,7 @@ describe("JiraIssueTracker", () => {
   it.effect("reads an issue with the moves its workflow offers and what the account may do", () =>
     Effect.gen(function* () {
       const { tracker } = fakeJira({
-        "GET /rest/api/3/myself": () => JULIUS,
+        "GET /rest/api/3/myself": () => MORGAN,
         "GET /rest/api/3/issue/ENG-7": ({ query }) => {
           expect(query.get("expand")).toBe("transitions,changelog");
           return issue(
@@ -254,13 +256,13 @@ describe("JiraIssueTracker", () => {
                 histories: [
                   {
                     id: "h1",
-                    author: THEO,
+                    author: RILEY,
                     created: "2026-07-02T09:00:00.000+0000",
                     items: [
                       { field: "status", fromString: "Done", toString: "In Progress" },
                       { field: "resolution", fromString: "Done", toString: null },
                       { field: "labels", fromString: "old bug", toString: "bug new" },
-                      { field: "assignee", fromString: "Julius", toString: "Theo" },
+                      { field: "assignee", fromString: "Morgan", toString: "Riley" },
                       { field: "summary", fromString: "Was", toString: "Issue ENG-7" },
                       { field: "Rank", fromString: "", toString: "Ranked higher" },
                     ],
@@ -277,7 +279,7 @@ describe("JiraIssueTracker", () => {
             comments: [
               {
                 id: "c9",
-                author: THEO,
+                author: RILEY,
                 created: "2026-07-02T11:00:00.000+0000",
                 body: {
                   type: "doc",
@@ -304,7 +306,7 @@ describe("JiraIssueTracker", () => {
       expect(detail).toMatchObject({
         key: "ENG-7",
         body: "Body",
-        viewer: "Julius",
+        viewer: "Morgan",
         commentCount: 51,
         commentsCursor: "1",
         state: { category: "open", name: "In Progress" },
@@ -333,8 +335,8 @@ describe("JiraIssueTracker", () => {
         ["reopened", "In Progress"],
         ["labeled", "new"],
         ["unlabeled", "old"],
-        ["unassigned", "Julius"],
-        ["assigned", "Theo"],
+        ["unassigned", "Morgan"],
+        ["assigned", "Riley"],
         ["renamed", "Issue ENG-7"],
       ]);
     }),
@@ -391,7 +393,7 @@ describe("JiraIssueTracker", () => {
             { id: "3", name: "Task" },
           ],
         }),
-        "GET /rest/api/3/user/assignable/search": () => [JULIUS, THEO],
+        "GET /rest/api/3/user/assignable/search": () => [MORGAN, RILEY],
         "POST /rest/api/3/issue": () => ({ id: "1", key: "ENG-9" }),
       });
       const api = yield* tracker;
@@ -400,7 +402,7 @@ describe("JiraIssueTracker", () => {
         title: "New",
         body: "Hello",
         labels: ["bug"],
-        assignees: ["theo@acme.test"],
+        assignees: ["riley@acme.test"],
       });
       expect(created).toEqual({
         key: "ENG-9",
@@ -418,7 +420,7 @@ describe("JiraIssueTracker", () => {
             content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }],
           },
           labels: ["bug"],
-          assignee: { accountId: "acc_theo" },
+          assignee: { accountId: "acc_riley" },
         },
       });
     }),
@@ -438,7 +440,7 @@ describe("JiraIssueTracker", () => {
               ? [JORDAN]
               : []
             : query.get("startAt") === "0"
-              ? [THEO]
+              ? [RILEY]
               : [],
         "GET /rest/api/3/user/search": () => [],
         "POST /rest/api/3/issue": () => ({ id: "1", key: "ENG-9" }),
@@ -483,7 +485,7 @@ describe("JiraIssueTracker", () => {
     }),
   );
 
-  // https://github.com/pingdotgg/t3code/pull/38003#issuecomment-7101618257
+  // https://github.com/northwind/xcode/pull/38003#issuecomment-7101618257
   it.effect(
     "posts a service desk comment as an internal note unless it replies to the customer",
     () =>

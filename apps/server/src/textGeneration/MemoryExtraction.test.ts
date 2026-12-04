@@ -6,9 +6,9 @@ import {
   ProviderDriverKind,
   TextGenerationError,
   MemoryExtractionResult,
-} from "@t3tools/contracts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
-import type { MemoryExtractionInput } from "@t3tools/provider-core/server/textGeneration";
+} from "@xcode/contracts";
+import type { ProviderInstance } from "@xcode/provider-core/server/driver";
+import type { MemoryExtractionInput } from "@xcode/provider-core/server/textGeneration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";

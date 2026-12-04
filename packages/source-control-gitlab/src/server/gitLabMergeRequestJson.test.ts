@@ -68,7 +68,7 @@ describe("decodeMergeRequestListJson", () => {
             state: "opened",
             merge_status: "can_be_merged",
             draft: false,
-            reviewers: [{ username: "julius" }],
+            reviewers: [{ username: "morgan" }],
             labels: ["backend", "  "],
           },
           {
@@ -91,7 +91,7 @@ describe("decodeMergeRequestListJson", () => {
       state: "open",
       isDraft: false,
       mergeability: "mergeable",
-      reviewRequestLogins: ["julius"],
+      reviewRequestLogins: ["morgan"],
       labels: [{ name: "backend", color: null }],
     });
     expect(batch.items[1]?.labels).toEqual([
@@ -174,7 +174,7 @@ describe("decodeMergeRequestDetailJson", () => {
         detailJson({
           description: "Ships the page.",
           changes_count: "3",
-          reviewers: [{ username: "julius", name: "Julius" }],
+          reviewers: [{ username: "morgan", name: "Morgan" }],
           head_pipeline: {
             status: "success",
             web_url: "https://gitlab.com/acme/web/-/pipelines/9",
@@ -186,7 +186,7 @@ describe("decodeMergeRequestDetailJson", () => {
 
     expect(detail.body).toBe("Ships the page.");
     expect(detail.changedFiles).toBe(3);
-    expect(detail.reviewers).toEqual([{ login: "julius", name: "Julius", avatarUrl: null }]);
+    expect(detail.reviewers).toEqual([{ login: "morgan", name: "Morgan", avatarUrl: null }]);
     expect(detail.checks).toEqual([
       {
         name: "Pipeline",
@@ -537,7 +537,7 @@ describe("decodeNotesJson", () => {
           {
             id: 2,
             body: "Looks good.",
-            author: { username: "julius" },
+            author: { username: "morgan" },
             created_at: "2026-07-02T00:00:00Z",
           },
           { id: 3, body: "   ", created_at: "2026-07-03T00:00:00Z" },
@@ -842,7 +842,7 @@ describe("decodeAwardEmojiJson", () => {
                 awardEmoji: {
                   nodes: [
                     { name: "thumbsup", user: { username: "bilal" } },
-                    { name: "thumbsup", user: { username: "julius" } },
+                    { name: "thumbsup", user: { username: "morgan" } },
                   ],
                 },
                 notes: {
@@ -850,8 +850,8 @@ describe("decodeAwardEmojiJson", () => {
                   nodes: [
                     {
                       id: "gid://gitlab/DiffNote/42",
-                      author: { username: "julius", bot: false },
-                      awardEmoji: { nodes: [{ name: "heart", user: { username: "julius" } }] },
+                      author: { username: "morgan", bot: false },
+                      awardEmoji: { nodes: [{ name: "heart", user: { username: "morgan" } }] },
                     },
                     {
                       id: "gid://gitlab/Note/7",
@@ -870,10 +870,10 @@ describe("decodeAwardEmojiJson", () => {
     );
 
     expect(result.reactions).toEqual([
-      { content: "thumbs-up", count: 2, actors: ["julius"], viewerHasReacted: true },
+      { content: "thumbs-up", count: 2, actors: ["morgan"], viewerHasReacted: true },
     ]);
     expect([...result.reactionsByNoteId]).toEqual([
-      ["42", [{ content: "heart", count: 1, actors: ["julius"], viewerHasReacted: false }]],
+      ["42", [{ content: "heart", count: 1, actors: ["morgan"], viewerHasReacted: false }]],
     ]);
     expect([...result.botLogins]).toEqual(["project_278964_bot_89f97e2c"]);
     expect(result.nextCursor).toBeNull();
@@ -894,7 +894,7 @@ describe("decodeAwardEmojiJson", () => {
                     {
                       id: "gid://gitlab/Note/1",
                       lastEditedAt: "2026-07-02T00:00:00Z",
-                      lastEditedBy: { username: "julius" },
+                      lastEditedBy: { username: "morgan" },
                       resolved: false,
                     },
                     {
@@ -906,7 +906,7 @@ describe("decodeAwardEmojiJson", () => {
                     {
                       id: "gid://gitlab/DiscussionNote/3",
                       lastEditedAt: "2026-07-03T00:00:00Z",
-                      lastEditedBy: { username: "julius" },
+                      lastEditedBy: { username: "morgan" },
                       resolved: true,
                     },
                   ],
@@ -932,7 +932,7 @@ describe("decodeAwardEmojiJson", () => {
                 awardEmoji: {
                   nodes: [
                     { name: "heart", user: { username: "bilal" } },
-                    { name: "heart", user: { username: "julius" } },
+                    { name: "heart", user: { username: "morgan" } },
                   ],
                 },
                 notes: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
@@ -944,14 +944,14 @@ describe("decodeAwardEmojiJson", () => {
     );
 
     expect(result.reactions).toEqual([
-      { content: "heart", count: 2, actors: ["julius"], viewerHasReacted: true },
+      { content: "heart", count: 2, actors: ["morgan"], viewerHasReacted: true },
     ]);
   });
 });
 
 describe("decodeOwnAwardIdJson", () => {
   const awards = JSON.stringify([
-    { id: 101, name: "thumbsup", user: { username: "julius" } },
+    { id: 101, name: "thumbsup", user: { username: "morgan" } },
     { id: 102, name: "thumbsup", user: { username: "bilal" } },
   ]);
 
@@ -1078,7 +1078,7 @@ describe("decodeListStatesJson", () => {
     {
       reading: "Enterprise approval rules met",
       enterprise: true,
-      approval: { approved: true, approvedBy: approvedBy("julius") },
+      approval: { approved: true, approvedBy: approvedBy("morgan") },
       decision: "approved",
     },
     {
@@ -1090,7 +1090,7 @@ describe("decodeListStatesJson", () => {
     {
       reading: "Community Edition with an approval",
       enterprise: false,
-      approval: { approved: true, approvedBy: approvedBy("julius") },
+      approval: { approved: true, approvedBy: approvedBy("morgan") },
       decision: "approved",
     },
     {
@@ -1104,7 +1104,7 @@ describe("decodeListStatesJson", () => {
       enterprise: true,
       approval: {
         approved: true,
-        approvedBy: approvedBy("julius"),
+        approvedBy: approvedBy("morgan"),
         reviewers: reviewers("APPROVED", "REQUESTED_CHANGES"),
       },
       decision: "changes-requested",
@@ -1124,7 +1124,7 @@ describe("decodeListStatesJson", () => {
       enterprise: false,
       approval: {
         approved: true,
-        approvedBy: approvedBy("julius"),
+        approvedBy: approvedBy("morgan"),
         reviewers: reviewers("UNREVIEWED", "REVIEWED"),
       },
       decision: "approved",
@@ -1173,7 +1173,7 @@ describe("decodeListStatesJson", () => {
         },
       ]),
       ...statesOf(true, [
-        { iid: "8", approved: null, approvedBy: approvedBy("julius") },
+        { iid: "8", approved: null, approvedBy: approvedBy("morgan") },
         { iid: "9", approved: true, approvedBy: null },
       ]),
     ]).toEqual([
@@ -1296,7 +1296,7 @@ describe("decodeMergeRequestGraphqlListJson", () => {
                     reviewers: {
                       nodes: [
                         {
-                          username: "julius",
+                          username: "morgan",
                           mergeRequestInteraction: { reviewState: "REQUESTED_CHANGES" },
                         },
                       ],
@@ -1323,7 +1323,7 @@ describe("decodeMergeRequestGraphqlListJson", () => {
         state: "open",
         isDraft: true,
         mergeability: "conflicting",
-        reviewRequestLogins: ["julius"],
+        reviewRequestLogins: ["morgan"],
         labels: [{ name: "bug", color: "#E24329", description: null }],
       }),
     ]);

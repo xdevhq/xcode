@@ -1,12 +1,5 @@
-import type {
-  PluginAttachRequest,
-  PluginHostContext,
-} from "@t3tools/client-runtime/plugins/bridge";
-import {
-  PluginReferenceContextRecord,
-  type EnvironmentId,
-  type PluginId,
-} from "@t3tools/contracts";
+import type { PluginAttachRequest, PluginHostContext } from "@xcode/client-runtime/plugins/bridge";
+import { PluginReferenceContextRecord, type EnvironmentId, type PluginId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { useComposerDraftStore, type ComposerThreadTarget } from "../composerDraftStore";

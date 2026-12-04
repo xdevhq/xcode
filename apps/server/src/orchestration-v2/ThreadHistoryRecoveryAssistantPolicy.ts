@@ -4,7 +4,7 @@ import type {
   OrchestrationV2TurnItem,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -50,7 +50,7 @@ export class ThreadHistoryRecoveryAssistantPolicy extends Context.Service<
       stamp: AssistantArchiveRecoveryStamp,
     ) => Effect.Effect<void, AssistantArchiveRecoveryError>;
   }
->()("t3/orchestration-v2/ThreadHistoryRecoveryAssistantPolicy") {}
+>()("xcode/orchestration-v2/ThreadHistoryRecoveryAssistantPolicy") {}
 const isPolicyError = Schema.is(AssistantArchiveRecoveryError);
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -106,11 +106,11 @@ const make = Effect.gen(function* () {
             // SQL classifies complete immutable prompt metadata; only the bounded candidate runs leave SQL.
             const provenance = yield* sql<{ run_id: string; verified: number }>`
               SELECT r.run_id,min(CASE WHEN EXISTS (
-                SELECT 1 FROM t3_workflow_v2_assistant_memory_receipts m
+                SELECT 1 FROM xcode_workflow_v2_assistant_memory_receipts m
                 WHERE m.environment_id=${summary.environmentId} AND m.assistant_id=${summary.assistantId}
                   AND m.message_id=r.message_id
               ) THEN 1 ELSE 0 END) AS verified
-              FROM t3_workflow_v2_history_archive_rows r
+              FROM xcode_workflow_v2_history_archive_rows r
               WHERE r.archive_id=${input.archiveId} AND r.kind='turn_items' AND r.fragment=0
                 AND r.item_type='user_message' AND ${sql.in("r.run_id", candidateRuns)}
               GROUP BY r.run_id
@@ -121,7 +121,7 @@ const make = Effect.gen(function* () {
             for (const item of input.items) {
               if (item.type !== "user_message") continue;
               const receipt =
-                yield* sql`SELECT 1 FROM t3_workflow_v2_assistant_memory_receipts WHERE environment_id=${summary.environmentId} AND assistant_id=${summary.assistantId} AND message_id=${item.messageId} LIMIT 1`;
+                yield* sql`SELECT 1 FROM xcode_workflow_v2_assistant_memory_receipts WHERE environment_id=${summary.environmentId} AND assistant_id=${summary.assistantId} AND message_id=${item.messageId} LIMIT 1`;
               if (receipt.length) known.push(item);
             }
             for (const item of input.items) {
@@ -132,7 +132,7 @@ const make = Effect.gen(function* () {
               )
                 continue;
               const admission =
-                yield* sql`SELECT 1 FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND assistant_id=${summary.assistantId} AND run_id=${item.runId} AND json_type(configuration_json,'$.snapshot.memoryEpoch')='integer' AND json_type(configuration_json,'$.snapshot.memoryContextHash')='text' LIMIT 1`;
+                yield* sql`SELECT 1 FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND assistant_id=${summary.assistantId} AND run_id=${item.runId} AND json_type(configuration_json,'$.snapshot.memoryEpoch')='integer' AND json_type(configuration_json,'$.snapshot.memoryContextHash')='text' LIMIT 1`;
               if (admission.length) known.push(item);
             }
             const selected = new Set(known.map((item) => item.id));

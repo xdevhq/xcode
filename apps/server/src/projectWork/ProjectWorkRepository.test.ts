@@ -5,7 +5,7 @@ import {
   ProjectId,
   ProjectWorkTaskId,
   ProjectWorkKnowledgeId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -100,14 +100,15 @@ it.effect(
       assert.equal((yield* query.listTasks({ projectId })).length, 1);
       assert.equal((yield* repo.replay(projectId)).length, 1);
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_work_command_receipts`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_work_command_receipts`)[0]
+          ?.count,
         1,
       );
       assert.deepStrictEqual(
         yield* sql`SELECT name FROM sqlite_master WHERE name LIKE 'project_work_%' OR name LIKE 'project_team_%'`,
         [],
       );
-      yield* sql`UPDATE t3_workflow_v2_work_reducer_checkpoints SET state_json='broken' WHERE project_id=${projectId}`;
+      yield* sql`UPDATE xcode_workflow_v2_work_reducer_checkpoints SET state_json='broken' WHERE project_id=${projectId}`;
       const recovery = yield* repo.execute({
         ...create,
         taskId: ProjectWorkTaskId.make("task-2"),
@@ -201,7 +202,7 @@ it.effect("rolls back an interrupted authorization transaction and retries witho
     yield* Fiber.interrupt(fiber);
     assert.equal((yield* repo.replay(projectId)).length, 0);
     assert.equal(
-      (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_work_command_receipts`)[0]?.count,
+      (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_work_command_receipts`)[0]?.count,
       0,
     );
     assert.equal((yield* Effect.result(sql.withTransaction(repo.execute(create))))._tag, "Failure");

@@ -3,7 +3,7 @@ import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import { discoverClaudeSkills } from "./ClaudeSkills.ts";
 import { resolveClaudeSkillInstallTargets } from "./ClaudeSkillInstallTargets.ts";
 

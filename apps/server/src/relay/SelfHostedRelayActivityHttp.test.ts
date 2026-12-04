@@ -6,20 +6,20 @@ import * as NodeReadline from "node:readline";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import type { RelayAgentActivityState } from "@t3tools/contracts/relay";
+import { EnvironmentId, ThreadId } from "@xcode/contracts";
+import type { RelayAgentActivityState } from "@xcode/contracts/relay";
 import {
   SelfHostedRelayDeviceId,
   type SelfHostedRelayIssuePairingInput,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_ACTIVITY_RENEW_MS,
   type SelfHostedRelayActivityView,
-} from "@t3tools/contracts/selfHostedRelayActivity";
-import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@t3tools/contracts/selfHostedRelayForwarding";
-import * as RelayActivity from "@t3tools/relay-core/RelayActivity";
-import * as RelayForwarding from "@t3tools/relay-core/RelayForwarding";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
+} from "@xcode/contracts/selfHostedRelayActivity";
+import { SELF_HOSTED_RELAY_PUBLISHER_FINGERPRINT_HEADER } from "@xcode/contracts/selfHostedRelayForwarding";
+import * as RelayActivity from "@xcode/relay-core/RelayActivity";
+import * as RelayForwarding from "@xcode/relay-core/RelayForwarding";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -102,7 +102,7 @@ const freePort = Effect.scoped(
 
 const setup = Effect.fn("SelfHostedRelayActivityHttpTest.setup")(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-activity-http-" });
+  const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-relay-activity-http-" });
   const diagnostics: RelayActivity.RelayActivityDiagnostic[] = [];
   const context = yield* Layer.build(
     Layer.mergeAll(
@@ -245,7 +245,7 @@ it.live("streams control-listener frames into the entitled view and closes on ta
       assert.isTrue((await firstLines.next()).done);
 
       second.request.write(change(1, [row("t2")], epoch2));
-      second.request.write(change(3, [row("t3")], epoch2));
+      second.request.write(change(3, [row("xcode")], epoch2));
       assert.deepEqual(await secondLines.next(), line({ version: 1, error: "out_of_order" }));
       assert.isTrue((await secondLines.next()).done);
 
@@ -388,7 +388,9 @@ it.live("publishes the environment feed through the real connector to a device v
 it.live("does not serve the activity publisher on the management listener", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const homeDirectory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-relay-activity-mgmt-" });
+    const homeDirectory = yield* fs.makeTempDirectoryScoped({
+      prefix: "xcode-relay-activity-mgmt-",
+    });
     let origin = "";
     const logger = Logger.make(({ message }) => {
       origin ||=

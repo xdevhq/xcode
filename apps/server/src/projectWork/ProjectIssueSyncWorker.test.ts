@@ -1,10 +1,6 @@
 import { assert, it } from "@effect/vitest";
-import {
-  CommandId,
-  ProjectWorkTaskId,
-  type ProjectWorkIssueRefineCommand,
-} from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+import { CommandId, ProjectWorkTaskId, type ProjectWorkIssueRefineCommand } from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -254,7 +250,7 @@ it.effect(
       assert.equal((yield* Effect.result(sync.readOnce(syncInput, authorize)))._tag, "Failure");
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT count(*) AS count FROM t3_workflow_v2_issue_pages`)[0]?.count,
+        (yield* sql`SELECT count(*) AS count FROM xcode_workflow_v2_issue_pages`)[0]?.count,
         0,
       );
       assert.deepStrictEqual(
@@ -318,7 +314,7 @@ it.effect("a not-modified response requires cache for the exact bound query", ()
     const sync = yield* Sync.ProjectIssueSyncWorker;
     yield* sync.readOnce(syncInput, Effect.void);
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE t3_workflow_v2_issue_pages SET request_hash='different-account-root-query'`;
+    yield* sql`UPDATE xcode_workflow_v2_issue_pages SET request_hash='different-account-root-query'`;
     assert.equal((yield* Effect.result(sync.readOnce(syncInput, Effect.void)))._tag, "Failure");
     assert.equal((yield* (yield* Repository.ProjectWorkRepository).replay(projectId)).length, 2);
   }).pipe(

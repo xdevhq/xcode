@@ -5,7 +5,7 @@ import {
   EnvironmentId,
   ProjectId,
   type AuthSessionState,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import * as Cause from "effect/Cause";

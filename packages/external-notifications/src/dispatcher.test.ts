@@ -1,8 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import type {
-  ExternalNotificationDestination,
-  ExternalNotificationEvent,
-} from "@t3tools/contracts";
+import type { ExternalNotificationDestination, ExternalNotificationEvent } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import { makeExternalNotificationDispatcher } from "./dispatcher.ts";
 import { ExternalNotificationError } from "./webhook.ts";

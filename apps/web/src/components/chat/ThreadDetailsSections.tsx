@@ -1,28 +1,28 @@
 import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import {
   isProjectTerminalRunning,
   projectTerminalStatusLabel,
-} from "@t3tools/client-runtime/project-terminal-view";
+} from "@xcode/client-runtime/project-terminal-view";
 import {
   formatContextWindowTokens,
   type ContextWindowSnapshot,
-} from "@t3tools/client-runtime/state/context-window";
-import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+} from "@xcode/client-runtime/state/context-window";
+import type { ThreadStructure } from "@xcode/client-runtime/state/models";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
+} from "@xcode/client-runtime/state/runtime";
+import { presentPendingBackgroundWork } from "@xcode/client-runtime/state/thread-execution";
 import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
   OrchestrationV2PlanStep,
   ProjectId,
   ThreadId,
-} from "@t3tools/contracts";
-import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
+} from "@xcode/contracts";
+import { getTerminalLabel } from "@xcode/shared/terminalLabels";
 import { useNavigate } from "@tanstack/react-router";
 import {
   CircleCheckIcon,
@@ -53,7 +53,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsRing } from "./ThreadDetailsRing";
 import { ThreadDetailsSection, ThreadDetailsSummary } from "./ThreadDetailsSection";
-import { latestTodoList } from "@t3tools/client-runtime/state/thread-checklist";
+import { latestTodoList } from "@xcode/client-runtime/state/thread-checklist";
 import { ThreadProcessRow } from "./ThreadProcessRow";
 import { ThreadServerRows } from "./ThreadServersPanel";
 import {

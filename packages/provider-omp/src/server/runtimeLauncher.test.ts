@@ -140,7 +140,7 @@ it("embeds the current complete runtime assets before bundling", async () => {
     if (name === "preload.ts" || name === "launcher.ts") continue;
     expect(
       source,
-      `Run vp run --filter @t3tools/provider-omp generate:runtime-assets after changing ${name}`,
+      `Run vp run --filter @xcode/provider-omp generate:runtime-assets after changing ${name}`,
     ).toBe(await NodeFSP.readFile(new URL(name, import.meta.url), "utf8"));
   }
 });

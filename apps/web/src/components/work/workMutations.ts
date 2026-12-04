@@ -17,7 +17,7 @@ import {
   ProjectWorkCriterion,
   type ProjectWorkSpecification,
   type ProjectWorkResultId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 const decodeCriterion = Schema.decodeUnknownSync(ProjectWorkCriterion);
 type CriterionUpsertCommand = Extract<
@@ -392,4 +392,4 @@ export const makeProjectWorkDecisionCommand = (input: {
   };
 };
 
-export { prepareProjectWorkHumanMutation } from "@t3tools/client-runtime/project-work";
+export { prepareProjectWorkHumanMutation } from "@xcode/client-runtime/project-work";

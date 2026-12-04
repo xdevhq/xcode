@@ -1,12 +1,12 @@
 import "~/index.css";
 
-import { pluginPanelKey } from "@t3tools/client-runtime/plugins/commands";
+import { pluginPanelKey } from "@xcode/client-runtime/plugins/commands";
 import {
   EnvironmentId,
   PluginId,
   type PluginInstallRecord,
   type PluginManifest,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -45,7 +45,7 @@ vi.mock(import("~/plugins/pluginInstalls"), async (importOriginal) => ({
   },
 }));
 
-vi.mock(import("@t3tools/client-runtime/state/connections"), async (importOriginal) => ({
+vi.mock(import("@xcode/client-runtime/state/connections"), async (importOriginal) => ({
   ...(await importOriginal()),
   waitForEnvironmentConnection: mocks.waitForConnection,
 }));
@@ -121,7 +121,7 @@ const manifest = (version: string): PluginManifest =>
     name: "Echo",
     version,
     hostApi: "1.0",
-    author: "T3 Tools",
+    author: "northwind",
     ui: { panels: [{ id: "main", title: "Echo", entry: "ui/main.html" }], commands: [] },
     backend: {
       entry: "backend.cjs",
@@ -144,7 +144,7 @@ const environmentInstall = (
     pluginId: PLUGIN,
     version,
     name: "Echo",
-    author: "T3 Tools",
+    author: "northwind",
     enabled: true,
     status: "running",
     manifest: manifest(`${version}.0.0`),
@@ -225,18 +225,18 @@ describe("PluginPanelFrame", () => {
     const connection = widget.connect(post);
     await act(() => {
       connection.receive(
-        { jsonrpc: "2.0", id: 1, method: "t3/initialize", params: { apiVersion: "1.0" } },
+        { jsonrpc: "2.0", id: 1, method: "xcode/initialize", params: { apiVersion: "1.0" } },
         false,
       );
       connection.receive(
-        { jsonrpc: "2.0", id: 2, method: "t3/backend.subscribe", params: { topic: "events" } },
+        { jsonrpc: "2.0", id: 2, method: "xcode/backend.subscribe", params: { topic: "events" } },
         false,
       );
       connection.receive(
         {
           jsonrpc: "2.0",
           id: 3,
-          method: "t3/clipboard.write",
+          method: "xcode/clipboard.write",
           params: { text: "blocked" },
           activated: true,
         },
@@ -266,7 +266,7 @@ describe("PluginPanelFrame", () => {
     expect(clipboard).not.toHaveBeenCalled();
     connection.dispose();
     connection.receive(
-      { jsonrpc: "2.0", id: 4, method: "t3/backend.subscribe", params: { topic: "events" } },
+      { jsonrpc: "2.0", id: 4, method: "xcode/backend.subscribe", params: { topic: "events" } },
       true,
     );
     expect(unsubscribe).toHaveBeenCalledOnce();
@@ -308,13 +308,13 @@ describe("PluginPanelFrame", () => {
     const post = vi.fn();
     const connection = widget.connect(post);
     connection.receive(
-      { jsonrpc: "2.0", id: 1, method: "t3/initialize", params: { apiVersion: "1.0" } },
+      { jsonrpc: "2.0", id: 1, method: "xcode/initialize", params: { apiVersion: "1.0" } },
       false,
     );
     const request = {
       jsonrpc: "2.0",
       id: 2,
-      method: "t3/backend.call",
+      method: "xcode/backend.call",
       params: { operation: "write", input: {} },
     };
     connection.receive(request, false);
@@ -328,7 +328,7 @@ describe("PluginPanelFrame", () => {
     const reopened = widget.connect(post);
     try {
       reopened.receive(
-        { jsonrpc: "2.0", id: 3, method: "t3/initialize", params: { apiVersion: "1.0" } },
+        { jsonrpc: "2.0", id: 3, method: "xcode/initialize", params: { apiVersion: "1.0" } },
         false,
       );
       await act(() => reopened.receive({ ...request, id: 4 }, false));
@@ -370,12 +370,12 @@ describe("PluginPanelFrame", () => {
     const delivered = new Promise<void>((resolve) =>
       window.addEventListener("message", () => resolve(), { once: true }),
     );
-    window.postMessage({ jsonrpc: "2.0", id: 99, method: "t3/state.get", params: {} }, "*");
+    window.postMessage({ jsonrpc: "2.0", id: 99, method: "xcode/state.get", params: {} }, "*");
     await delivered;
     expect(getState).not.toHaveBeenCalled();
   });
 
-  it("refuses a hovered panel that focuses itself right after a click elsewhere in T3", async () => {
+  it("refuses a hovered panel that focuses itself right after a click elsewhere in X Code", async () => {
     const writeClipboard = vi.fn(async (_text: string) => {});
     await using screen = await render(
       <div style={{ width: 400, height: 300 }}>
@@ -391,7 +391,7 @@ describe("PluginPanelFrame", () => {
                 tried = true;
                 window.focus();
                 probe("focused", document.hasFocus());
-                probe("copied", await call("t3/clipboard.write", { text: "hi" }));
+                probe("copied", await call("xcode/clipboard.write", { text: "hi" }));
               });`,
               `<div style="height:200px"></div>`,
             ),
@@ -439,7 +439,7 @@ describe("PluginPanelFrame", () => {
             kind: "srcdoc",
             html: pluginPanelTestHtml(
               `addEventListener("click", async () => {
-                probe("copied", await call("t3/clipboard.write", { text: "hi" }));
+                probe("copied", await call("xcode/clipboard.write", { text: "hi" }));
               }, { once: true });`,
               `<div style="height:200px"></div>`,
             ),
@@ -463,7 +463,7 @@ describe("PluginPanelFrame", () => {
     );
     using probes = collectPanelProbes(screen.container);
     await probes.probe("initialized");
-    // Far past any page-input timestamp earlier tests' clicks on the T3 page recorded.
+    // Far past any page-input timestamp earlier tests' clicks on the X Code page recorded.
     using _now = vi.spyOn(performance, "now").mockReturnValue(Number.MAX_SAFE_INTEGER);
 
     await page.getByTitle("Echo").click();
@@ -496,15 +496,15 @@ describe("PluginPanelFrame", () => {
     using _v1 = panelUrl(
       "1",
       pluginPanelTestHtml(`
-        await call("t3/backend.subscribe", { topic: "events", params: {} });
-        await call("t3/state.set", { value: { draft: "written by v1" } });
+        await call("xcode/backend.subscribe", { topic: "events", params: {} });
+        await call("xcode/state.set", { value: { draft: "written by v1" } });
         probe("v1-ready", null);
       `),
     );
     using _v2 = panelUrl(
       "2",
       pluginPanelTestHtml(`
-        const state = await call("t3/state.get", {});
+        const state = await call("xcode/state.get", {});
         probe("v2-state", state.result);
       `),
     );

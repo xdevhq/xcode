@@ -1,4 +1,4 @@
-import { ProjectId, ProjectWorkTaskId, TurnTokenUsage } from "@t3tools/contracts";
+import { ProjectId, ProjectWorkTaskId, TurnTokenUsage } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -66,7 +66,7 @@ export class ProjectTeamModelAccounting extends Context.Service<
       input: typeof Admission.Type,
     ) => Effect.Effect<AdmissionResult, SqlError.SqlError>;
   }
->()("t3/projectWork/ProjectTeamModelAccounting") {}
+>()("xcode/projectWork/ProjectTeamModelAccounting") {}
 
 // This is a reference view of V2 receipts. Global Usage remains solely owned by V2.
 export const make = Effect.gen(function* () {
@@ -78,7 +78,7 @@ export const make = Effect.gen(function* () {
       root_deadline: string;
       limits_json: string;
     }>`SELECT root_deadline,limits_json
-      FROM t3_workflow_v2_run_admissions WHERE project_id=${input.projectId}
+      FROM xcode_workflow_v2_run_admissions WHERE project_id=${input.projectId}
       AND root_task_id=${input.rootTaskId} AND phase <> 'prepared' LIMIT 1025`;
     if (roots.length > 1024) return { _tag: "Unavailable", reason: "read-bound" };
     let maximumTokens: number | null = null;
@@ -103,7 +103,7 @@ export const make = Effect.gen(function* () {
       phase: string;
       payload_json: string | null;
     }>`SELECT DISTINCT owned.run_id,a.attempt_id,t.provider_turn_id,t.status,a.status AS attempt_status,owned.phase,t.payload_json
-      FROM (SELECT DISTINCT run_id,thread_id,phase FROM t3_workflow_v2_run_admissions
+      FROM (SELECT DISTINCT run_id,thread_id,phase FROM xcode_workflow_v2_run_admissions
         WHERE project_id=${input.projectId} AND root_task_id=${input.rootTaskId}
           AND phase <> 'prepared' AND run_id IS NOT NULL) owned
       LEFT JOIN orchestration_v2_projection_run_attempts a ON a.run_id=owned.run_id AND a.thread_id=owned.thread_id

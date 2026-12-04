@@ -9,11 +9,11 @@ import {
   PluginRequestError,
   type PluginRuntimeStatus,
   PluginSubscriptionEvent,
-} from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { resolveSelfInvocation, selfInvocationArgs } from "@t3tools/shared/nodeRuntime";
-import { resolveCommandPath } from "@t3tools/shared/shell";
+} from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as KeyedLock from "@xcode/shared/KeyedLock";
+import { resolveSelfInvocation, selfInvocationArgs } from "@xcode/shared/nodeRuntime";
+import { resolveCommandPath } from "@xcode/shared/shell";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -219,7 +219,7 @@ export interface WorkerConnectionHandlers {
   readonly onStatus?: (status: PluginWorkerStatus) => Effect.Effect<void>;
   /** Worker stdout that is not protocol, and notes about dropped messages. */
   readonly onOutput?: (line: string) => Effect.Effect<void>;
-  /** Answers the worker's `t3/context.resolve`; without it the method is not found. */
+  /** Answers the worker's `xcode/context.resolve`; without it the method is not found. */
   readonly resolveContext?: PluginContextResolver;
 }
 
@@ -594,7 +594,7 @@ export class PluginWorkerSupervisor extends Context.Service<
       limit: number,
     ) => Effect.Effect<ReadonlyArray<PluginWorkerLogLine>>;
   }
->()("t3/plugins/PluginWorkerSupervisor") {}
+>()("xcode/plugins/PluginWorkerSupervisor") {}
 
 interface ActiveWorker {
   readonly scope: Scope.Closeable;

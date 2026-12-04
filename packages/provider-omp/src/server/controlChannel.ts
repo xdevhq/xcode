@@ -179,15 +179,15 @@ export async function createControlServer(
   onFrame: (frame: ControlEnvelope, reply: (frame: ControlEnvelope) => void) => void,
   onDisconnect: () => void,
 ) {
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Materialized Bun assets cannot import workspace HostProcess services.
+  // oxlint-disable-next-line xcode/no-global-process-runtime -- Materialized Bun assets cannot import workspace HostProcess services.
   const platform = process.platform;
-  let prefix = NodePath.join(NodeOS.tmpdir(), "t3-omp-control-");
+  let prefix = NodePath.join(NodeOS.tmpdir(), "xcode-omp-control-");
   const maxPathBytes = platform === "linux" ? 107 : 103;
   if (
     platform !== "win32" &&
     Buffer.byteLength(NodePath.join(prefix + "XXXXXX", "control.sock")) > maxPathBytes
   )
-    prefix = NodePath.join("/tmp", "t3-omp-control-");
+    prefix = NodePath.join("/tmp", "xcode-omp-control-");
   const root = await NodeFSP.mkdtemp(prefix);
   const path = resolveControlAddress(root, platform);
   const credentialPath = NodePath.join(root, "credential.json");

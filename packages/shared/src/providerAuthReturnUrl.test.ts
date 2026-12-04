@@ -17,6 +17,6 @@ describe("provider auth return destinations", () => {
     "xcodeapp://attacker/welcome",
     "xcodeapp://app/welcome/../evil",
     "https://attacker.example/welcome",
-    "https://app.t3.codes/welcome",
+    "https://app.xcode.codes/welcome",
   ])("rejects %s", (url) => expect(providerAuthReturnUrl(url)).toBeUndefined());
 });

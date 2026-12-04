@@ -10,7 +10,7 @@ it.effect("a repository top level matches its worktree only through real parent 
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-repository-root-" });
+    const dir = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-repository-root-" });
     const realParent = path.join(dir, "worktrees");
     const linkedParent = path.join(dir, "worktrees-link");
     const other = path.join(dir, "other-repository");

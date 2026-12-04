@@ -7,8 +7,8 @@ import {
   type AuthEnvironmentScope,
   type EditorId,
   type ThreadPullRequestLink,
-} from "@t3tools/contracts";
-import { RelayConnectionTarget, type PreparedConnection } from "@t3tools/client-runtime/connection";
+} from "@xcode/contracts";
+import { RelayConnectionTarget, type PreparedConnection } from "@xcode/client-runtime/connection";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -140,7 +140,7 @@ vi.mock(import("../state/environments"), async (original) => ({
     serverConfig: null,
   })) as never,
 }));
-vi.mock(import("@t3tools/client-runtime/change-request-links"), async (original) => ({
+vi.mock(import("@xcode/client-runtime/change-request-links"), async (original) => ({
   ...(await original()),
   resolvePullRequestPreviewTarget: () => null,
   findProjectForChangeRequest: ((projects: readonly { id: ProjectId }[]) => projects[0]) as never,

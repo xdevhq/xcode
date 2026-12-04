@@ -5,17 +5,17 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientResponse } from "effect/http";
-import { IssueTemplateList } from "@t3tools/contracts";
+import { IssueTemplateList } from "@xcode/contracts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
-import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 
 const DETAIL_RESPONSE = JSON.stringify({
   data: {
-    viewer: { login: "julius" },
+    viewer: { login: "morgan" },
     repository: {
       viewerPermission: "TRIAGE",
       planningStatuses: null,
@@ -44,7 +44,7 @@ const DETAIL_RESPONSE = JSON.stringify({
             {
               __typename: "IssueComment",
               id: "IC_1",
-              author: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
+              author: { __typename: "User", login: "morgan", avatarUrl: "https://avatars/morgan" },
               body: "Repro attached.",
               createdAt: "2026-07-02T00:00:00Z",
               url: "https://github.com/acme/web/issues/42#issuecomment-1",
@@ -55,8 +55,8 @@ const DETAIL_RESPONSE = JSON.stringify({
                   reactors: {
                     totalCount: 2,
                     nodes: [
-                      { __typename: "User", login: "julius" },
-                      { __typename: "User", login: "theo" },
+                      { __typename: "User", login: "morgan" },
+                      { __typename: "User", login: "riley" },
                     ],
                   },
                 },
@@ -71,7 +71,7 @@ const DETAIL_RESPONSE = JSON.stringify({
         },
         assignees: {
           pageInfo: { hasNextPage: false, endCursor: null },
-          nodes: [{ login: "theo", name: null, avatarUrl: "https://avatars/julius" }],
+          nodes: [{ login: "riley", name: null, avatarUrl: "https://avatars/morgan" }],
         },
         labels: {
           pageInfo: { hasNextPage: true, endCursor: "labels-next" },
@@ -101,14 +101,14 @@ const DETAIL_RESPONSE = JSON.stringify({
               __typename: "LabeledEvent",
               id: "LE_1",
               createdAt: "2026-07-01T01:00:00Z",
-              actor: { __typename: "User", login: "theo", avatarUrl: "https://avatars/theo" },
+              actor: { __typename: "User", login: "riley", avatarUrl: "https://avatars/riley" },
               label: { name: "bug" },
             },
             {
               __typename: "CrossReferencedEvent",
               id: "CRE_1",
               createdAt: "2026-07-02T01:00:00Z",
-              actor: { __typename: "User", login: "julius", avatarUrl: "https://avatars/julius" },
+              actor: { __typename: "User", login: "morgan", avatarUrl: "https://avatars/morgan" },
               source: {
                 __typename: "PullRequest",
                 number: 50,
@@ -677,13 +677,13 @@ describe("GitHubIssueTracker", () => {
           state: "open",
           involvement: "all",
           labels: ['needs "repro"'],
-          assignee: "theo",
+          assignee: "riley",
           sort: "created",
           limit: 10,
         })
         .pipe(Effect.exit);
       expect(seen[0]).toMatchObject({
-        q: 'is:issue repo:acme/web is:open label:"needs \\"repro\\"" assignee:"theo" sort:created-desc',
+        q: 'is:issue repo:acme/web is:open label:"needs \\"repro\\"" assignee:"riley" sort:created-desc',
       });
     }),
   );
@@ -697,7 +697,7 @@ describe("GitHubIssueTracker", () => {
 description: Report broken behavior.
 title: "[Bug]: "
 labels: [bug, needs-triage]
-assignees: "octocat, theo"
+assignees: "octocat, riley"
 body:
   - type: markdown
     attributes:
@@ -769,7 +769,7 @@ body:
         about: "Report broken behavior.",
         title: "[Bug]: ",
         labels: ["bug", "needs-triage"],
-        assignees: ["octocat", "theo"],
+        assignees: ["octocat", "riley"],
       });
       expect(result.templates[0]?.body).toBe(`Search existing issues first.
 
@@ -851,13 +851,13 @@ Redact secrets before uploading.`);
           name: "Octo Cat",
           avatarUrl: "https://avatars/octocat",
         },
-        assignees: [{ login: "theo" }],
+        assignees: [{ login: "riley" }],
         labels: [
           { name: "bug", color: "d73a4a" },
           { name: "needs repro", color: "ffffff" },
         ],
         commentCount: 3,
-        viewer: "julius",
+        viewer: "morgan",
         // Triage may label, assign, close and reopen; `viewerCanUpdate: false` withholds edits.
         viewerPermissions: {
           setState: true,
@@ -870,7 +870,7 @@ Redact secrets before uploading.`);
       });
       // The viewer is left out of `actors` and shown as "You"; an empty group is dropped.
       expect(issue.comments[0]?.reactions).toEqual([
-        { content: "thumbs-up", count: 2, actors: ["theo"], viewerHasReacted: true },
+        { content: "thumbs-up", count: 2, actors: ["riley"], viewerHasReacted: true },
       ]);
       // The closing reference wins over the cross-reference sighting of the same pull request.
       expect(issue.linkedPullRequests).toEqual([

@@ -25,7 +25,7 @@ import {
   type AuthSessionState,
   type MemoryGrant,
   type ProjectMemorySourceRead,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

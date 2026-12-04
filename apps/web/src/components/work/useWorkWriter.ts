@@ -5,17 +5,17 @@ import {
   prepareProjectWorkHumanMutation,
   type ProjectWorkReviewedDeliveryOperation,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   ProjectIssueRequest,
   ProjectWorkDeliveryResult,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useContext, useRef, useState } from "react";
 
 import { projectWorkEnvironment } from "../../state/projectWork";

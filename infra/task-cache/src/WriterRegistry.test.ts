@@ -20,10 +20,13 @@ it.effect("loads the private writer registry as deployment configuration", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    yield* fs.makeDirectory(`${home}/.config/t3-task-cache`, { recursive: true });
-    yield* fs.writeFileString(`${home}/.config/t3-task-cache/writers.json`, '{"maria":"digest"}');
+    yield* fs.makeDirectory(`${home}/.config/xcode-task-cache`, { recursive: true });
     yield* fs.writeFileString(
-      `${home}/.config/t3-task-cache/readers.json`,
+      `${home}/.config/xcode-task-cache/writers.json`,
+      '{"maria":"digest"}',
+    );
+    yield* fs.writeFileString(
+      `${home}/.config/xcode-task-cache/readers.json`,
       '{"ci-reader":"digest"}',
     );
     const keys = yield* readKeys.pipe(
@@ -38,11 +41,11 @@ it.effect("uses explicit deployment credentials without requiring a local regist
     const keys = yield* readKeys.pipe(
       Effect.provide(
         ConfigProvider.layer(
-          ConfigProvider.fromUnknown({ DEVELOPER_KEYS: '{"theo":"digest"}', READER_KEYS: "{}" }),
+          ConfigProvider.fromUnknown({ DEVELOPER_KEYS: '{"riley":"digest"}', READER_KEYS: "{}" }),
         ),
       ),
     );
-    expect(JSON.parse(Redacted.value(keys))).toEqual({ theo: "digest" });
+    expect(JSON.parse(Redacted.value(keys))).toEqual({ riley: "digest" });
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
@@ -63,7 +66,7 @@ it.live("rejects reserved writer names without modifying credential stores", () 
     const fs = yield* FileSystem.FileSystem;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const home = yield* fs.makeTempDirectoryScoped();
-    const state = `${home}/.config/t3-task-cache`;
+    const state = `${home}/.config/xcode-task-cache`;
     yield* fs.makeDirectory(state, { recursive: true });
     const writers = '{"maria":"digest"}';
     const credentials = '{"https://cache.example":{"name":"maria","token":"secret"}}';
@@ -93,7 +96,7 @@ it.effect("writes credentials for the supplied deployed worker endpoint", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const endpoint = "https://preview-cache.example/projects/t3code";
+    const endpoint = "https://preview-cache.example/projects/xcode";
     const file = yield* WriterRegistry.WriterRegistry.pipe(
       Effect.flatMap((registry) => registry.update("maria", false, endpoint, true)),
       Effect.provide(
@@ -102,7 +105,7 @@ it.effect("writes credentials for the supplied deployed worker endpoint", () =>
         ),
       ),
     );
-    expect(file).toBe(`${home}/.config/t3-task-cache/maria.json`);
+    expect(file).toBe(`${home}/.config/xcode-task-cache/maria.json`);
     if (!file) return yield* Effect.die("Expected a credential file");
     const credential = JSON.parse(yield* fs.readFileString(file));
     expect(credential.endpoint).toBe(endpoint);
@@ -114,11 +117,11 @@ it.effect("refuses a concurrent registry update without changing committed crede
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const state = `${home}/.config/t3-task-cache`;
+    const state = `${home}/.config/xcode-task-cache`;
     yield* fs.makeDirectory(`${state}/writers.lock`, { recursive: true });
     yield* fs.writeFileString(`${state}/writers.json`, '{"maria":"digest"}');
     const result = yield* WriterRegistry.WriterRegistry.pipe(
-      Effect.flatMap((registry) => registry.update("theo", false, "https://cache.example")),
+      Effect.flatMap((registry) => registry.update("riley", false, "https://cache.example")),
       Effect.provide(
         WriterRegistry.layer.pipe(
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
@@ -128,7 +131,7 @@ it.effect("refuses a concurrent registry update without changing committed crede
     );
     expect(Exit.isFailure(result)).toBe(true);
     expect(yield* fs.readFileString(`${state}/writers.json`)).toBe('{"maria":"digest"}');
-    expect(yield* fs.exists(`${state}/theo.json`)).toBe(false);
+    expect(yield* fs.exists(`${state}/riley.json`)).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
@@ -136,12 +139,12 @@ it.effect("keeps the committed registry intact if a replacement write fails", ()
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const state = `${home}/.config/t3-task-cache`;
+    const state = `${home}/.config/xcode-task-cache`;
     yield* fs.makeDirectory(state, { recursive: true });
     const original = '{"maria":"digest"}';
     yield* fs.writeFileString(`${state}/writers.json`, original);
     const result = yield* WriterRegistry.WriterRegistry.pipe(
-      Effect.flatMap((registry) => registry.update("theo", false, "https://cache.example")),
+      Effect.flatMap((registry) => registry.update("riley", false, "https://cache.example")),
       Effect.provide(
         WriterRegistry.layer.pipe(
           Layer.provide([
@@ -174,7 +177,7 @@ it.effect("preserves filesystem errors when acquiring the registry lock", () =>
       method: "makeDirectory",
     });
     const error = yield* WriterRegistry.WriterRegistry.pipe(
-      Effect.flatMap((registry) => registry.update("theo", false, "https://cache.example")),
+      Effect.flatMap((registry) => registry.update("riley", false, "https://cache.example")),
       Effect.provide(
         WriterRegistry.layer.pipe(
           Layer.provide([
@@ -200,7 +203,7 @@ it.effect("refuses to initialize a missing writer registry implicitly", () =>
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
     const result = yield* WriterRegistry.WriterRegistry.pipe(
-      Effect.flatMap((registry) => registry.update("theo", false, "https://cache.example")),
+      Effect.flatMap((registry) => registry.update("riley", false, "https://cache.example")),
       Effect.provide(
         WriterRegistry.layer.pipe(
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
@@ -209,7 +212,7 @@ it.effect("refuses to initialize a missing writer registry implicitly", () =>
       Effect.exit,
     );
     expect(Exit.isFailure(result)).toBe(true);
-    expect(yield* fs.exists(`${home}/.config/t3-task-cache/writers.json`)).toBe(false);
+    expect(yield* fs.exists(`${home}/.config/xcode-task-cache/writers.json`)).toBe(false);
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
@@ -217,7 +220,7 @@ it.effect("keeps existing authorization if credential publication fails", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
-    const state = `${home}/.config/t3-task-cache`;
+    const state = `${home}/.config/xcode-task-cache`;
     yield* fs.makeDirectory(state, { recursive: true });
     const original = '{"maria":"old-digest"}';
     yield* fs.writeFileString(`${state}/writers.json`, original);

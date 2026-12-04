@@ -4,7 +4,7 @@ import {
   ProjectTeamIntegrationSources as Sources,
   type ProjectTeamIntegrationSource,
   type ProjectTeamIntegrationSourcePage,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -56,7 +56,7 @@ export class ProjectTeamIntegrationSources extends Context.Service<
       },
     ) => Effect.Effect<ProjectTeamIntegrationSourcePage, ProjectTeamIntegrationSourcesError>;
   }
->()("t3/projectWork/ProjectTeamIntegrationSources") {}
+>()("xcode/projectWork/ProjectTeamIntegrationSources") {}
 const decodeEffectProjectTeamIntegrationSourceRef = Schema.decodeEffect(
   ProjectTeamIntegrationSourceRef,
 );
@@ -249,7 +249,7 @@ const make = Effect.gen(function* () {
       return yield* fail("invalid");
     const rows = yield* sql<{
       review_binding_id: string;
-    }>`SELECT review_binding_id FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND completion_json IS NOT NULL ORDER BY review_binding_id LIMIT ${input.limit + 1} OFFSET ${input.offset}`;
+    }>`SELECT review_binding_id FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND completion_json IS NOT NULL ORDER BY review_binding_id LIMIT ${input.limit + 1} OFFSET ${input.offset}`;
     const candidates: Array<ProjectTeamIntegrationSourcePage["candidates"][number]> = [];
     for (const row of rows.slice(0, input.limit)) {
       const checked = yield* reviews.completed(state, row.review_binding_id).pipe(Effect.result);
@@ -295,7 +295,7 @@ const make = Effect.gen(function* () {
       source_revision: number;
     }>`
       SELECT review_binding_id,json_extract(snapshot_json,'$.source.generation') AS generation,json_extract(snapshot_json,'$.source.revision') AS source_revision
-      FROM t3_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND completion_json IS NOT NULL AND json_extract(snapshot_json,'$.source.taskId')=${task.taskId}
+      FROM xcode_workflow_v2_team_reviews WHERE environment_id=${environmentId} AND project_id=${state.projectId} AND completion_json IS NOT NULL AND json_extract(snapshot_json,'$.source.taskId')=${task.taskId}
       AND (${ownCursor === undefined ? 1 : 0}=1 OR json_extract(snapshot_json,'$.source.generation')<${ownCursor?.[0] ?? 0} OR (json_extract(snapshot_json,'$.source.generation')=${ownCursor?.[0] ?? 0} AND json_extract(snapshot_json,'$.source.revision')<${ownCursor?.[1] ?? 0}) OR (json_extract(snapshot_json,'$.source.generation')=${ownCursor?.[0] ?? 0} AND json_extract(snapshot_json,'$.source.revision')=${ownCursor?.[1] ?? 0} AND review_binding_id<${ownCursor?.[2] ?? ""}))
       ORDER BY generation DESC,source_revision DESC,review_binding_id DESC LIMIT 65`;
     let ownSource: ProjectTeamIntegrationSourcePage["ownSource"];

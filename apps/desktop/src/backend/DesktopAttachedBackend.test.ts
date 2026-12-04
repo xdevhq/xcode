@@ -35,7 +35,7 @@ describe("DesktopAttachedBackend pairing target", () => {
   );
 });
 
-import { AuthStandardClientScopes } from "@t3tools/contracts";
+import { AuthStandardClientScopes } from "@xcode/contracts";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Deferred from "effect/Deferred";
@@ -74,7 +74,7 @@ const fixture = Effect.gen(function* () {
     Layer.provide(
       Layer.mergeAll(
         NodeServices.layer,
-        DesktopConfig.layerTest({ T3CODE_HOME: "/tmp/attached-test" }),
+        DesktopConfig.layerTest({ XCODEAPP_HOME: "/tmp/attached-test" }),
       ),
     ),
   );
@@ -82,7 +82,11 @@ const fixture = Effect.gen(function* () {
     Effect.gen(function* () {
       const port = new URL(request.url).port;
       const path = new URL(request.url).pathname;
-      if (port === "4773" && path === "/.well-known/t3/environment" && (yield* Ref.get(blocked))) {
+      if (
+        port === "4773" &&
+        path === "/.well-known/xcode/environment" &&
+        (yield* Ref.get(blocked))
+      ) {
         yield* Deferred.succeed(entered, undefined);
         yield* Deferred.await(release);
       }
@@ -110,7 +114,7 @@ const fixture = Effect.gen(function* () {
               expires_in: 3600,
               scope: AuthStandardClientScopes.join(" "),
             }
-          : path === "/.well-known/t3/environment"
+          : path === "/.well-known/xcode/environment"
             ? {
                 environmentId: yield* Ref.get(identity),
                 label: "Independent server",
@@ -250,8 +254,8 @@ describe("DesktopAttachedBackend ownership and credentials", () => {
             "DesktopAttachedIdentityMismatchError",
           );
           assert.deepEqual(yield* Ref.get(f.requests), [
-            "/.well-known/t3/environment",
-            "/.well-known/t3/environment",
+            "/.well-known/xcode/environment",
+            "/.well-known/xcode/environment",
           ]);
           assert.equal((yield* attached.getState).mode, "attached");
         }).pipe(Effect.provide(f.layer));

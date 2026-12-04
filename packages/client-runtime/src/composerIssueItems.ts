@@ -1,5 +1,5 @@
-import type { IssueSearchEntry, IssueSearchResult } from "@t3tools/contracts";
-import { replaceTextRange } from "@t3tools/shared/composerTrigger";
+import type { IssueSearchEntry, IssueSearchResult } from "@xcode/contracts";
+import { replaceTextRange } from "@xcode/shared/composerTrigger";
 
 /** Existing bare # searches remain PR searches; issue search is an explicit filter. */
 export function parseComposerIssueQuery(query: string): string | null {

@@ -4,7 +4,7 @@ import {
   asProjectWorkTask,
   type ProjectWorkScope,
   type ProjectWorkSelection,
-} from "@t3tools/client-runtime/project-work";
+} from "@xcode/client-runtime/project-work";
 import {
   groupWorkTasks,
   taskApprovalBadge,
@@ -13,8 +13,8 @@ import {
   type WorkTaskCounts,
   type WorkTaskFilter,
   type WorkTaskGroupId,
-} from "@t3tools/client-runtime/project-work-team";
-import { ProjectWorkTaskId, type ProjectWorkTaskRead } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-work-team";
+import { ProjectWorkTaskId, type ProjectWorkTaskRead } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 import { memo, useState, type ReactElement } from "react";
 import { Platform, View } from "react-native";
@@ -163,7 +163,7 @@ export function WorkTaskList(props: {
         <Text
           textRole="footnote"
           numberOfLines={1}
-          className="min-w-0 flex-1 font-t3-medium text-foreground-muted"
+          className="min-w-0 flex-1 font-xcode-medium text-foreground-muted"
         >
           {filter === "all" ? "Tasks" : `${workStateLabel(filter)} tasks`}
           {total === undefined ? "" : `  ${total}`}
@@ -306,8 +306,8 @@ const GroupHeader = memo(function GroupHeader(props: {
             textRole="footnote"
             className={
               item.id === "needs-you"
-                ? "flex-1 font-t3-bold text-foreground"
-                : "flex-1 font-t3-medium text-foreground-muted"
+                ? "flex-1 font-xcode-bold text-foreground"
+                : "flex-1 font-xcode-medium text-foreground-muted"
             }
           >
             {item.label}
@@ -353,7 +353,7 @@ const TaskRow = memo(function TaskRow(props: {
           <WorkStatusGlyph state={task.state} />
         </View>
         <View className="min-w-0 flex-1 gap-1">
-          <Text textRole="body" numberOfLines={2} className="font-t3-medium text-foreground">
+          <Text textRole="body" numberOfLines={2} className="font-xcode-medium text-foreground">
             {task.title}
           </Text>
           <Text textRole="label" numberOfLines={1} className="text-foreground-muted">

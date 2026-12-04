@@ -1,13 +1,13 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { composeManagedResourceInventory } from "@t3tools/client-runtime/state/managedResources";
+import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
+import { composeManagedResourceInventory } from "@xcode/client-runtime/state/managedResources";
 import {
   executeAtomQuery,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import {
   EnvironmentId,
   ManagedSkillId,
@@ -22,7 +22,7 @@ import {
   type SkillContentDetail,
   type SkillDeploymentTargetSummary,
   type SkillManagedCatalogSummary,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -1322,7 +1322,7 @@ export function SettingsSkillEditorRouteScreen({ route }: SkillEditorProps) {
 /** Mounted state for async work that must not land after the editor is gone. */
 function useMountedRef() {
   const mounted = useRef(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Async editor requests must stop committing after unmount.
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- Async editor requests must stop committing after unmount.
   useEffect(() => {
     mounted.current = true;
     return () => {

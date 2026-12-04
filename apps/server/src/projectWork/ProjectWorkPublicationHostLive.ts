@@ -3,11 +3,11 @@ import {
   SourceControlProviderError,
   SourceControlProviderKind,
   type ProjectWorkPublicationOutcome,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import type {
   GuardedPublicationTarget,
   GuardedPublicationRecord,
-} from "@t3tools/source-control-core/server/SourceControlProvider";
+} from "@xcode/source-control-core/server/SourceControlProvider";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

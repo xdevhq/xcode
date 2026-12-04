@@ -1,5 +1,5 @@
-import type { PullRequestListFilters } from "@t3tools/contracts";
-import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
+import type { PullRequestListFilters } from "@xcode/contracts";
+import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 
 const REVIEW_VALUES: Record<string, PullRequestListFilters["review"]> = {
   approved: "approved",

@@ -10,7 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { McpDefinitionId, McpServerId, ProjectMcpCredentialId } from "@t3tools/contracts";
+import { McpDefinitionId, McpServerId, ProjectMcpCredentialId } from "@xcode/contracts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ProjectMcpOAuth from "./ProjectMcpOAuth.ts";
@@ -139,7 +139,7 @@ const secretLayer = ProjectMcpSecretStore.layer.pipe(
   Layer.provideMerge(ServerSecretStore.layer),
   Layer.provideMerge(NodeServices.layer),
   Layer.provideMerge(
-    ServerConfig.layerTest(process.cwd(), { prefix: "t3-project-mcp-oauth-test-" }).pipe(
+    ServerConfig.layerTest(process.cwd(), { prefix: "xcode-project-mcp-oauth-test-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
   ),
@@ -308,7 +308,9 @@ it.effect("rejects an unknown callback without scanning persisted OAuth records"
     valueReads = 0;
     tokenExchanges = 0;
     const response = yield* oauth.completeCallback(
-      new Request("https://t3.example.test/oauth/project-mcp/callback?state=unknown&code=unknown"),
+      new Request(
+        "https://xcode.example.test/oauth/project-mcp/callback?state=unknown&code=unknown",
+      ),
     );
 
     assert.equal(response.status, 400);
@@ -1362,7 +1364,7 @@ it.effect.each((["disconnect", "reconnect"] as const).map((action) => ({ action 
 it.effect("runtime step-up uses the saved remote callback after restart", () =>
   Effect.gen(function* () {
     const oauth = yield* prepareOAuth();
-    const started = yield* oauth.begin({ serverId, redirectOrigin: "https://t3.example.test" });
+    const started = yield* oauth.begin({ serverId, redirectOrigin: "https://xcode.example.test" });
     assert.equal(
       (yield* oauth.completeCallback(callbackRequest(started.authorizationUrl))).status,
       200,
@@ -1385,7 +1387,7 @@ it.effect("runtime step-up uses the saved remote callback after restart", () =>
     const continued = yield* restarted.continuePending(serverId, fixtureServer);
     assert.equal(
       new URL(continued.authorizationUrl).searchParams.get("redirect_uri"),
-      "https://t3.example.test/oauth/project-mcp/callback",
+      "https://xcode.example.test/oauth/project-mcp/callback",
     );
     assert.equal(
       (yield* restarted.completeCallback(callbackRequest(continued.authorizationUrl))).status,
@@ -1744,7 +1746,7 @@ it.effect("begins and completes an authorization-code flow with an in-process au
     const persisted = decodePersistedRecord(yield* secrets.resolve(serverId, persistedIds[0]!));
     assert.equal(persisted.redirectUrl, "http://127.0.0.1/oauth/project-mcp/callback");
     const superseding = yield* oauth.begin({ serverId });
-    const staleCallbackUrl = new URL("https://t3.example.test/oauth/project-mcp/callback");
+    const staleCallbackUrl = new URL("https://xcode.example.test/oauth/project-mcp/callback");
     staleCallbackUrl.searchParams.set("state", authorization.searchParams.get("state")!);
     staleCallbackUrl.searchParams.set("code", "stale-code");
     const staleCallback = yield* oauth.completeCallback(new Request(staleCallbackUrl.toString()));

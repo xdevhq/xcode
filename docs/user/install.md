@@ -8,7 +8,7 @@ You need at least one installed, authenticated coding agent (provider) before st
 
 ## Command line
 
-Install the `xcode-cli` command to `~/.local/bin` (X Code keeps its data in `~/.xcode`; the first run copies an existing T3 Code `~/.t3` there and leaves the original untouched):
+Install the `xcode-cli` command to `~/.local/bin` (X Code keeps its data in `~/.xcode`):
 
 ```bash
 # macOS / Linux
@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.s
 irm https://raw.githubusercontent.com/xdevhq/xcode/main/scripts/install.ps1 | iex
 ```
 
-Set `T3CODE_VERSION=<ver>` to pin a version.
+Set `XCODEAPP_VERSION=<ver>` to pin a version.
 
 | Task                          | Command                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------ |
@@ -40,15 +40,15 @@ There is no standalone `xcode-cli` binary for Intel Macs—use the desktop app, 
 
 ```bash
 git clone https://github.com/xdevhq/xcode
-cd t3code && vp i && vp run build:desktop
+cd xcode && vp i && vp run build:desktop
 node apps/server/dist/bin.mjs
 ```
 
 ## Desktop app
 
-Download the installer for your platform from [GitHub Releases](https://github.com/xdevhq/xcode/releases). On Debian / Ubuntu, install the `.deb` with `sudo apt install ./T3-Code-*.deb`.
+Download the installer for your platform from [GitHub Releases](https://github.com/xdevhq/xcode/releases). On Debian / Ubuntu, install the `.deb` with `sudo apt install ./X-Code-*.deb`.
 
-- **Linux AppImage**: `chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt.
+- **Linux AppImage**: `chmod +x ./X-Code-*.AppImage && ./X-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt.
 
 ### The `xcode-cli` command
 
@@ -93,21 +93,21 @@ Open **Settings → Providers** (web or desktop), select the environment, and en
 If a working CLI times out during X Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
 
 ```bash
-T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 xcode-cli serve
+XCODEAPP_CODEX_PROBE_TIMEOUT_MS=60000 XCODEAPP_CLAUDE_PROBE_TIMEOUT_MS=60000 xcode-cli serve
 ```
 
-| Provider     | Environment variable                   |
-| ------------ | -------------------------------------- |
-| Codex        | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
-| Claude       | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Grok Build   | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
-| Antigravity  | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro         | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
-| fx           | `T3CODE_FX_PROBE_TIMEOUT_MS`           |
-| Pi           | `T3CODE_PI_PROBE_TIMEOUT_MS`           |
-| Muse Code    | `T3CODE_MUSE_PROBE_TIMEOUT_MS`         |
-| OpenCode     | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS`     |
-| ACP Registry | `T3CODE_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
+| Provider     | Environment variable                     |
+| ------------ | ---------------------------------------- |
+| Codex        | `XCODEAPP_CODEX_PROBE_TIMEOUT_MS`        |
+| Claude       | `XCODEAPP_CLAUDE_PROBE_TIMEOUT_MS`       |
+| Grok Build   | `XCODEAPP_CURSOR_PROBE_TIMEOUT_MS`       |
+| Antigravity  | `XCODEAPP_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
+| Kiro         | `XCODEAPP_KIRO_PROBE_TIMEOUT_MS`         |
+| fx           | `XCODEAPP_FX_PROBE_TIMEOUT_MS`           |
+| Pi           | `XCODEAPP_PI_PROBE_TIMEOUT_MS`           |
+| Muse Code    | `XCODEAPP_MUSE_PROBE_TIMEOUT_MS`         |
+| OpenCode     | `XCODEAPP_OPENCODE_PROBE_TIMEOUT_MS`     |
+| ACP Registry | `XCODEAPP_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
 
 ## Next steps
 

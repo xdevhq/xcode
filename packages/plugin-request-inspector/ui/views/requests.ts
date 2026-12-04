@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off globalDate:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
 
 import type { ViewDefinition } from "../app/nav.ts";
 import { proxyFailureText } from "../app/proxies.ts";

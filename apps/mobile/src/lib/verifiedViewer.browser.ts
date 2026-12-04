@@ -24,18 +24,18 @@ type ViewerReply = {
 
 declare global {
   interface Window {
-    T3VerifiedViewer?: (id: number, reply: ViewerReply) => void;
+    XcodeVerifiedViewer?: (id: number, reply: ViewerReply) => void;
   }
 }
 
 export function installVerifiedViewerTransport() {
-  if (window.T3VerifiedViewer) return;
+  if (window.XcodeVerifiedViewer) return;
   const pending = new Map<number, (reply: ViewerReply) => void>();
   let nextId = 0;
   const post = (viewerTransport: string, id: number, payload?: object) =>
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- The native WebView bridge takes one string.
     window.ReactNativeWebView.postMessage(JSON.stringify({ viewerTransport, id, ...payload }));
-  window.T3VerifiedViewer = (id, reply) => pending.get(id)?.(reply);
+  window.XcodeVerifiedViewer = (id, reply) => pending.get(id)?.(reply);
 
   class ViewerSocket extends EventTarget {
     static readonly CONNECTING = 0;

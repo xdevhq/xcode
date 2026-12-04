@@ -1,11 +1,11 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { ConnectionTraceId } from "./ConnectionTraceId";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { hasSavedBearerRoute, hostFreezeNotice } from "@t3tools/client-runtime/connection";
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { hasSavedBearerRoute, hostFreezeNotice } from "@xcode/client-runtime/connection";
+import type { AtomCommandResult } from "@xcode/client-runtime/state/runtime";
+import { type EnvironmentId, resolveEnvironmentMachineKind } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -72,16 +72,13 @@ export function ConnectionEnvironmentRow(props: {
   const presentation = useAtomValue(
     environmentPresentations.presentationAtom(props.environment.environmentId),
   );
-  const needsRepair = presentation?.entry.connectRepairRequired === true;
-  const canRetry = presentation !== null && !needsRepair && hasSavedBearerRoute(presentation.entry);
+  const canRetry = presentation !== null && hasSavedBearerRoute(presentation.entry);
   const { diagnosis, state: connectionState } = useConnectionDiagnosis(
     props.environment.environmentId,
     presentation,
   );
-  const enabled = props.environment.isEnabled && !unsupported && !needsRepair;
-  const statusLabel = needsRepair
-    ? gt("Needs re-pair")
-    : connectionStatusLabel(props.environment, m);
+  const enabled = props.environment.isEnabled && !unsupported;
+  const statusLabel = connectionStatusLabel(props.environment, m);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
   const freeze = enabled
@@ -140,7 +137,7 @@ export function ConnectionEnvironmentRow(props: {
               tintColorClassName="accent-foreground-muted"
             />
             <Text
-              className="min-w-0 flex-shrink text-base font-t3-bold leading-snug text-foreground"
+              className="min-w-0 flex-shrink text-base font-xcode-bold leading-snug text-foreground"
               numberOfLines={1}
             >
               {props.environment.environmentLabel}
@@ -194,7 +191,7 @@ export function ConnectionEnvironmentRow(props: {
             environment: props.environment.environmentLabel,
           })}
           style={{ alignSelf: "center" }}
-          disabled={needsRepair || (unsupported && !canRetry)}
+          disabled={unsupported && !canRetry}
           onValueChange={(next) => props.onSetEnabled(props.environment.environmentId, next)}
           value={enabled}
         />
@@ -298,7 +295,7 @@ export function ConnectionEnvironmentRow(props: {
                     tintColorClassName="accent-primary-foreground"
                     type="monochrome"
                   />
-                  <Text className="text-xs font-t3-bold tracking-[0.8px] uppercase text-primary-foreground">
+                  <Text className="text-xs font-xcode-bold tracking-[0.8px] uppercase text-primary-foreground">
                     <T>Save</T>
                   </Text>
                 </Pressable>

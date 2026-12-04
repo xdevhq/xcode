@@ -1,4 +1,4 @@
-import { DesktopPrimaryBackendStateSchema } from "@t3tools/contracts";
+import { DesktopPrimaryBackendStateSchema } from "@xcode/contracts";
 import * as DesktopAttachedBackend from "../../backend/DesktopAttachedBackend.ts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

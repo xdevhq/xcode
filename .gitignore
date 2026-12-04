@@ -14,7 +14,7 @@ build/
 .logs/
 release/
 release-mock/
-.t3
+.xcode
 .xcode
 .idea/
 apps/web/.playwright

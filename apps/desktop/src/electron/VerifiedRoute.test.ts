@@ -90,8 +90,10 @@ describe("verified desktop route", () => {
     expect(request("https://relay.example.com/upload")).toEqual({ cancel: true });
     expect(request("wss://relay.example.com.:8443/ws")).toEqual({ cancel: true });
     expect(request("wss://relay.example.com:8443/ws")).toEqual({ cancel: true });
-    expect(request(origin + "/.well-known/t3/relay-admission", "HEAD")).toEqual({ cancel: false });
-    expect(request(origin + "/.well-known/t3/relay-admission?anything=1", "HEAD")).toEqual({
+    expect(request(origin + "/.well-known/xcode/relay-admission", "HEAD")).toEqual({
+      cancel: false,
+    });
+    expect(request(origin + "/.well-known/xcode/relay-admission?anything=1", "HEAD")).toEqual({
       cancel: true,
     });
     expect(request("http://direct.example.com/media")).toEqual({ cancel: true });

@@ -1,5 +1,5 @@
-import type { AssistantSelection } from "@t3tools/client-runtime/state/assistants";
-import type { AssistantDetail, EnvironmentId } from "@t3tools/contracts";
+import type { AssistantSelection } from "@xcode/client-runtime/state/assistants";
+import type { AssistantDetail, EnvironmentId } from "@xcode/contracts";
 
 import type { AssistantWriter } from "./useAssistants";
 

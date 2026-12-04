@@ -6,7 +6,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@t3tools/contracts/relay";
+import { RELAY_ADMISSION_HEADER, RELAY_ADMISSION_PATH } from "@xcode/contracts/relay";
 
 import { createRelayOriginRegistry, openRelayOriginRegistry } from "./RelayOriginRegistry.ts";
 import { makeRelayProofEdge } from "./RelayProofEdge.ts";
@@ -35,7 +35,9 @@ const probe = (url: string) =>
 it.live("refuses to serve a stale origin assignment at the HTTPS edge", () =>
   Effect.gen(function* () {
     const root = yield* Effect.acquireRelease(
-      Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-registered-relay-"))),
+      Effect.sync(() =>
+        NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-registered-relay-")),
+      ),
       (folder) => Effect.sync(() => NodeFS.rmSync(folder, { recursive: true, force: true })),
     );
     const authorityPath = NodePath.join(root, "authority.sqlite");

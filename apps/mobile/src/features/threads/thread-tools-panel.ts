@@ -1,5 +1,5 @@
-import type { ProjectScript } from "@t3tools/contracts";
-import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
+import type { ProjectScript } from "@xcode/contracts";
+import { projectScriptMenuLabel } from "@xcode/shared/projectScriptsCopy";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import {

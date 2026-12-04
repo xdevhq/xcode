@@ -7,9 +7,8 @@ import {
   RouteIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { type EnvironmentId, resolveEnvironmentMachineKind } from "@t3tools/contracts";
+import { type EnvironmentId, resolveEnvironmentMachineKind } from "@xcode/contracts";
 import {
   connectionRoutes,
   hasSavedBearerRoute,
@@ -18,7 +17,7 @@ import {
   environmentMcpUrl,
   localEnvironmentMcpUrl,
   type ConnectionCatalogEntry,
-} from "@t3tools/client-runtime/connection";
+} from "@xcode/client-runtime/connection";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 
@@ -41,7 +40,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import {
   resolveServerConfigVersionMismatch,
@@ -121,7 +120,7 @@ function useCopyMcpUrl() {
       toastManager.add({
         type: "success",
         title: gt("MCP URL copied"),
-        description: gt("Add it to an agent, e.g. claude mcp add --transport http t3 {url}", {
+        description: gt("Add it to an agent, e.g. claude mcp add --transport http xcode {url}", {
           url,
         }),
       });
@@ -154,9 +153,8 @@ export function SavedBackendListRow({
   const [renameOpen, setRenameOpen] = useState(false);
   const environmentId = environment.environmentId;
   const unsupported = environment.connection.phase === "unsupported";
-  const needsRepair = environment.entry.connectRepairRequired === true;
-  const blocked = needsRepair || (unsupported && !hasSavedBearerRoute(environment.entry));
-  const enabled = environment.entry.enabled && !unsupported && !needsRepair;
+  const blocked = unsupported && !hasSavedBearerRoute(environment.entry);
+  const enabled = environment.entry.enabled && !unsupported;
   const isConnected = environment.connection.phase === "connected";
   const isRemoving = removingEnvironmentId === environmentId;
   const errorTraceId = environment.connection.traceId;
@@ -184,9 +182,7 @@ export function SavedBackendListRow({
   const serverUpdateState = useAtomValue(serverEnvironment.updateStateAtom(environmentId));
   const resumingServerUpdate =
     serverUpdateState.status === "running" && serverUpdateState.stage === "resuming";
-  const status = needsRepair
-    ? { text: gt("Needs re-pair"), tone: "muted" as const }
-    : savedBackendStatus(environment, messages);
+  const status = savedBackendStatus(environment, messages);
   const serverVersion = environment.serverConfig?.environment.serverVersion ?? null;
   const retryNow = useAtomCommand(environmentCatalog.retryNow);
   const { diagnosis: currentDiagnosis, state: connectionState } =
@@ -216,14 +212,12 @@ export function SavedBackendListRow({
     (serverUpdateState.status === "idle" || serverUpdateState.status === "failed");
 
   const statusTooltip = `${
-    needsRepair
-      ? gt("Paired through T3 Connect, which this app no longer uses.")
-      : unsupported
-        ? (connectionErrorText(environment.connection, messages) ??
-          connectionStatusText(environment.connection, messages))
-        : enabled
-          ? connectionStatusText(environment.connection, messages)
-          : gt("Switched off")
+    unsupported
+      ? (connectionErrorText(environment.connection, messages) ??
+        connectionStatusText(environment.connection, messages))
+      : enabled
+        ? connectionStatusText(environment.connection, messages)
+        : gt("Switched off")
   }${
     versionMismatch
       ? `\n${gt("Update available: {serverVersion} → {clientVersion}", {
@@ -309,9 +303,6 @@ export function SavedBackendListRow({
       }
       below={
         <>
-          {needsRepair ? (
-            <ConnectRepairNotice onPairDirectly={() => onAddRoute(environment)} />
-          ) : null}
           {diagnosis ? (
             <ConnectionDiagnosisSummary
               diagnosis={diagnosis}
@@ -365,7 +356,7 @@ export function SavedBackendListRow({
           environmentId={environmentId}
           serverLabel={gt("{label} server", {
             label: environment.label,
-            $context: "names a T3 server inside sentences such as {serverLabel} updated",
+            $context: "names an X Code server inside sentences such as {serverLabel} updated",
           })}
           fromVersion={serverVersion ?? undefined}
           targetVersion={APP_VERSION}
@@ -377,7 +368,7 @@ export function SavedBackendListRow({
           environmentId={environmentId}
           serverLabel={gt("{label} server", {
             label: environment.label,
-            $context: "names a T3 server inside sentences such as {serverLabel} updated",
+            $context: "names an X Code server inside sentences such as {serverLabel} updated",
           })}
           selfUpdate={resolveServerSelfUpdateCapability(environment.serverConfig)}
           installation={environment.serverConfig?.environment.capabilities.serverInstallation}
@@ -401,15 +392,7 @@ export function SavedBackendListRow({
             onCheckedChange={(checked) => onSetEnabled(environmentId, checked)}
           />
         }
-        label={
-          needsRepair
-            ? gt("Pair again to switch on")
-            : blocked
-              ? gt("Client not supported")
-              : enabled
-                ? gt("Switch off")
-                : gt("Switch on")
-        }
+        label={blocked ? gt("Client not supported") : enabled ? gt("Switch off") : gt("Switch on")}
       />
       <Menu>
         <MenuTrigger
@@ -490,23 +473,6 @@ export function LocalEnvironmentMcpUrlRow({ entry }: { readonly entry: Connectio
         </Button>
       }
     />
-  );
-}
-
-function ConnectRepairNotice({ onPairDirectly }: { readonly onPairDirectly: () => void }) {
-  const gt = useGT();
-  const navigate = useNavigate();
-  return (
-    <p className="mt-1 max-w-md text-xs text-muted-foreground">
-      {gt(
-        "Paired through T3 Connect, which this app no longer uses. Pair it again to keep using it.",
-      )}{" "}
-      <InlineButton onClick={onPairDirectly}>{gt("Pair directly")}</InlineButton>
-      {" · "}
-      <InlineButton onClick={() => void navigate({ to: "/settings/relay" })}>
-        {gt("Use a relay")}
-      </InlineButton>
-    </p>
   );
 }
 

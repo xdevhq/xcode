@@ -5,7 +5,7 @@ import {
   RunAttemptId,
   ThreadId,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -38,7 +38,7 @@ export class AssistantSettledMemorySource extends Context.Service<
       runId: RunId,
     ) => Effect.Effect<AssistantMemoryEvidence | null, ProjectMemoryError>;
   }
->()("t3/assistants/AssistantMemorySources/AssistantSettledMemorySource") {}
+>()("xcode/assistants/AssistantMemorySources/AssistantSettledMemorySource") {}
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const repository = yield* AssistantRepository;
@@ -92,7 +92,7 @@ const make = Effect.gen(function* () {
     const admission = (yield* sql<{
       configuration_json: string;
       configuration_revision: number;
-    }>`SELECT configuration_json,configuration_revision FROM t3_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${input.runId} AND assistant_id=${binding.assistantId}`)[0];
+    }>`SELECT configuration_json,configuration_revision FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${input.threadId} AND run_id=${input.runId} AND assistant_id=${binding.assistantId}`)[0];
     if (admission === undefined) return yield* new ProjectMemoryError({ reason: "forbidden" });
     const captured = yield* decodeAdmission(admission.configuration_json);
     if (run.activeAttemptId === null || captured.runAttemptId !== run.activeAttemptId)
@@ -137,7 +137,7 @@ const make = Effect.gen(function* () {
       thread_id: ThreadId;
       message_id: MessageId;
       run_id: RunId;
-    }>`SELECT m.thread_id,m.message_id,m.run_id FROM orchestration_v2_projection_messages m JOIN orchestration_v2_projection_threads t ON t.thread_id=m.thread_id JOIN t3_workflow_v2_assistants a ON a.project_id=t.project_id AND (a.thread_id=t.thread_id OR json_extract(t.payload_json,'$.lineage.relationshipToParent')='chat') WHERE a.environment_id=${environmentId} AND m.message_id>${input.after ?? ""} AND m.run_id IS NOT NULL AND m.role='user' AND m.streaming=0 ORDER BY m.message_id LIMIT ${input.limit}`;
+    }>`SELECT m.thread_id,m.message_id,m.run_id FROM orchestration_v2_projection_messages m JOIN orchestration_v2_projection_threads t ON t.thread_id=m.thread_id JOIN xcode_workflow_v2_assistants a ON a.project_id=t.project_id AND (a.thread_id=t.thread_id OR json_extract(t.payload_json,'$.lineage.relationshipToParent')='chat') WHERE a.environment_id=${environmentId} AND m.message_id>${input.after ?? ""} AND m.run_id IS NOT NULL AND m.role='user' AND m.streaming=0 ORDER BY m.message_id LIMIT ${input.limit}`;
     const items: AssistantMemoryEvidence[] = [];
     for (const row of rows) {
       const resolved = yield* resolve({

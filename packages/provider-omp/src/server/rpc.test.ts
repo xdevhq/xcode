@@ -4,7 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
@@ -210,12 +210,12 @@ it.live(
       const path = yield* Effect.promise(() => import("node:path"));
       const os = yield* Effect.promise(() => import("node:os"));
       const { writeFakeCli } = yield* Effect.promise(
-        () => import("@t3tools/provider-testing/fakeCli"),
+        () => import("@xcode/provider-testing/fakeCli"),
       );
       const { fakeOmpCliSource } = yield* Effect.promise(() => import("../testing/fakeOmpCli.ts"));
       const { makeOmpProviderSession } = yield* Effect.promise(() => import("./session.ts"));
       const root = yield* Effect.acquireRelease(
-        Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "t3-omp-fake-"))),
+        Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "xcode-omp-fake-"))),
         (dir) => Effect.promise(() => fs.rm(dir, { recursive: true, force: true })),
       );
       const fake = writeFakeCli({ directory: root, name: "bun", source: fakeOmpCliSource });
@@ -230,7 +230,7 @@ it.live(
         env: {
           PATH: (yield* HostProcess.Environment).PATH,
           TEST_PROVIDER_KEY: "scoped",
-          T3CODE_TOKEN: "must-clear",
+          XCODEAPP_TOKEN: "must-clear",
         },
         cacheDir: root,
         config: { cwd: root, mode: "full-access", environment: "e", project: "p" },
@@ -311,7 +311,7 @@ const processFixture = Effect.fn("test.ompProcessFixture")(function* (variant: s
     () => import("../testing/rpcProcessFixture.ts"),
   );
   const root = yield* Effect.acquireRelease(
-    Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "t3-omp-process-"))),
+    Effect.promise(() => fs.mkdtemp(path.join(os.tmpdir(), "xcode-omp-process-"))),
     (root) => Effect.promise(() => fs.rm(root, { recursive: true, force: true })),
   );
   const messages = yield* Queue.unbounded<{ type: string; pid?: number }>();

@@ -1,4 +1,4 @@
-import { RunId, type ProjectWorkCommand, type ProjectTeamRecord } from "@t3tools/contracts";
+import { RunId, type ProjectWorkCommand, type ProjectTeamRecord } from "@xcode/contracts";
 import type { ProjectWorkEvent, ProjectWorkReducerState } from "./ProjectWorkDecider.ts";
 import {
   deriveProjectWorkClaimPrerequisites,

@@ -1,16 +1,16 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import type { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
-import type { IdAllocatorV2 } from "@t3tools/provider-core/server/IdAllocator";
-import type { McpProviderSessions } from "@t3tools/provider-core/server/McpProviderSessions";
-import type { ProviderSecretInputs } from "@t3tools/provider-core/server/ProviderSecretInputs";
-import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import type { ProviderHost } from "@xcode/provider-core/server/ProviderHost";
+import type { IdAllocatorV2 } from "@xcode/provider-core/server/IdAllocator";
+import type { McpProviderSessions } from "@xcode/provider-core/server/McpProviderSessions";
+import type { ProviderSecretInputs } from "@xcode/provider-core/server/ProviderSecretInputs";
+import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
 import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriver,
-} from "@t3tools/provider-core/server/adapterDriver";
+} from "@xcode/provider-core/server/adapterDriver";
 import { OmpSettings } from "../settings.ts";
 import { makeOmpAdapterV2, OMP_DRIVER } from "./adapter.ts";
 export type OmpAdapterV2DriverEnv =
@@ -50,12 +50,12 @@ export const OmpAdapterV2Driver: ProviderAdapterDriver<OmpSettings, OmpAdapterV2
   ),
 };
 
-import type { ServerProvider } from "@t3tools/contracts";
-import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
-import { defaultProviderContinuationIdentity } from "@t3tools/provider-core/server/driver";
-import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
-import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
-import { ProviderHost as Host } from "@t3tools/provider-core/server/ProviderHost";
+import type { ServerProvider } from "@xcode/contracts";
+import type { ProviderDriver } from "@xcode/provider-core/server/driver";
+import { defaultProviderContinuationIdentity } from "@xcode/provider-core/server/driver";
+import { ProviderDriverError } from "@xcode/provider-core/server/errors";
+import { makeManagedServerProvider } from "@xcode/provider-core/server/managedProvider";
+import { ProviderHost as Host } from "@xcode/provider-core/server/ProviderHost";
 import { makeOmpTextGeneration } from "./textGeneration.ts";
 import { discoverOmpWorkspace, projectOmpDiscovery } from "./status.ts";
 import * as DateTime from "effect/DateTime";

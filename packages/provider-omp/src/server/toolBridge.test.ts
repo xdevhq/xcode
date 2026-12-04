@@ -148,13 +148,13 @@ it("refuses host catalog names that shadow native execution boundaries", async (
   for (const name of ["eval", "bash", "read", "edit", "write"])
     await expect(bridge.replace([{ name, inputSchema: {} }], "g")).rejects.toThrow(/native/i);
 });
-it("lists T3 and catalog tools together and sends each call to the server that listed it", async () => {
+it("lists X Code and catalog tools together and sends each call to the server that listed it", async () => {
   const { connectAuthorizedMcpTools } = await import("./toolBridge.ts");
   const served: Record<string, ReadonlyArray<string>> = {
-    "https://fixture.test/mcp": ["t3_thread_list", "t3_thread_send"],
+    "https://fixture.test/mcp": ["xcode_thread_list", "xcode_thread_send"],
     "https://fixture.test/mcp/catalog/s1": ["plugin_inspector__headers"],
   };
-  const readOnly = new Set(["t3_thread_list", "plugin_inspector__headers"]);
+  const readOnly = new Set(["xcode_thread_list", "plugin_inspector__headers"]);
   const calls: string[] = [];
   const authorized = await connectAuthorizedMcpTools(
     {
@@ -183,18 +183,18 @@ it("lists T3 and catalog tools together and sends each call to the server that l
     },
   );
   expect(authorized.tools.map((tool) => tool.name)).toEqual([
-    "t3_thread_list",
-    "t3_thread_send",
+    "xcode_thread_list",
+    "xcode_thread_send",
     "plugin_inspector__headers",
   ]);
-  expect([...authorized.t3ToolNames]).toEqual(["t3_thread_list", "t3_thread_send"]);
-  expect([...authorized.readOnlyT3ToolNames]).toEqual(["t3_thread_list"]);
+  expect([...authorized.xcodeToolNames]).toEqual(["xcode_thread_list", "xcode_thread_send"]);
+  expect([...authorized.readOnlyXcodeToolNames]).toEqual(["xcode_thread_list"]);
   expect(authorized.catalogInstalled).toBe(true);
   const signal = new AbortController().signal;
-  await authorized.callTool("t3_thread_list", {}, signal);
+  await authorized.callTool("xcode_thread_list", {}, signal);
   await authorized.callTool("plugin_inspector__headers", {}, signal);
   expect(calls).toEqual([
-    "t3_thread_list@https://fixture.test/mcp",
+    "xcode_thread_list@https://fixture.test/mcp",
     "plugin_inspector__headers@https://fixture.test/mcp/catalog/s1",
   ]);
   await expect(authorized.callTool("unlisted", {}, signal)).rejects.toThrow(/unavailable/);
@@ -202,7 +202,7 @@ it("lists T3 and catalog tools together and sends each call to the server that l
 it("keeps pending calls to kept tools across a catalog swap and cancels the rest", async () => {
   const records: Record<string, unknown>[] = [];
   const signals = new Map<string, AbortSignal>();
-  const started = { t3: Promise.withResolvers<void>(), catalog: Promise.withResolvers<void>() };
+  const started = { xcode: Promise.withResolvers<void>(), catalog: Promise.withResolvers<void>() };
   const release = Promise.withResolvers<unknown>();
   const bridge = new OmpToolBridge(
     async (r) => {
@@ -210,17 +210,17 @@ it("keeps pending calls to kept tools across a catalog swap and cancels the rest
     },
     async (name, _args, signal) => {
       signals.set(name, signal);
-      started[name === "t3_thread_wait" ? "t3" : "catalog"].resolve();
+      started[name === "xcode_thread_wait" ? "xcode" : "catalog"].resolve();
       return release.promise;
     },
   );
-  const t3 = { name: "t3_thread_wait", inputSchema: {} };
+  const xcode = { name: "xcode_thread_wait", inputSchema: {} };
   const catalog = { name: "docs__search", inputSchema: {} };
-  await bridge.replace([t3, catalog], "g1");
-  const t3Call = bridge.handle({
+  await bridge.replace([xcode, catalog], "g1");
+  const xcodeCall = bridge.handle({
     type: "host_tool_call",
     id: "a",
-    toolName: t3.name,
+    toolName: xcode.name,
     arguments: {},
   });
   const catalogCall = bridge.handle({
@@ -229,14 +229,14 @@ it("keeps pending calls to kept tools across a catalog swap and cancels the rest
     toolName: catalog.name,
     arguments: {},
   });
-  await Promise.all([started.t3.promise, started.catalog.promise]);
-  const keep = new Set([t3.name]);
+  await Promise.all([started.xcode.promise, started.catalog.promise]);
+  const keep = new Set([xcode.name]);
   await bridge.replace([], "", keep);
-  await bridge.replace([t3, catalog], "g2", keep);
-  expect(signals.get(t3.name)?.aborted).toBe(false);
+  await bridge.replace([xcode, catalog], "g2", keep);
+  expect(signals.get(xcode.name)?.aborted).toBe(false);
   expect(signals.get(catalog.name)?.aborted).toBe(true);
   release.resolve({ content: [{ type: "text", text: "done" }] });
-  await Promise.all([t3Call, catalogCall]);
+  await Promise.all([xcodeCall, catalogCall]);
   expect(records.filter((r) => r.type === "host_tool_result")).toEqual([
     {
       type: "host_tool_result",
@@ -247,7 +247,7 @@ it("keeps pending calls to kept tools across a catalog swap and cancels the rest
     { type: "host_tool_result", id: "a", result: { content: [{ type: "text", text: "done" }] } },
   ]);
 });
-it("keeps T3's tools when the catalog endpoint fails", async () => {
+it("keeps X Code's tools when the catalog endpoint fails", async () => {
   const { connectAuthorizedMcpTools } = await import("./toolBridge.ts");
   const authorized = await connectAuthorizedMcpTools(
     {
@@ -263,10 +263,10 @@ it("keeps T3's tools when the catalog endpoint fails", async () => {
       const result =
         body.method === "initialize"
           ? { protocolVersion: "2025-06-18" }
-          : { tools: [{ name: "t3_thread_list", inputSchema: { type: "object" } }] };
+          : { tools: [{ name: "xcode_thread_list", inputSchema: { type: "object" } }] };
       return Response.json({ jsonrpc: "2.0", id: body.id, result });
     },
   );
-  expect(authorized.tools.map((tool) => tool.name)).toEqual(["t3_thread_list"]);
+  expect(authorized.tools.map((tool) => tool.name)).toEqual(["xcode_thread_list"]);
   expect(authorized.catalogInstalled).toBe(false);
 });

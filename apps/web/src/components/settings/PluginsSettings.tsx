@@ -2,12 +2,12 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   readPluginArchiveManifest,
   type ClientPluginRecord,
-} from "@t3tools/client-runtime/plugins/client-packages";
-import { pluginPanelKey } from "@t3tools/client-runtime/plugins/commands";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
-import { runAttachmentUploadCycle } from "@t3tools/client-runtime/state/attachments";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/plugins/client-packages";
+import { pluginPanelKey } from "@xcode/client-runtime/plugins/commands";
+import { resolveAssetUrl } from "@xcode/client-runtime/state/assets";
+import { attachmentUploadError } from "@xcode/client-runtime/state/attachment-uploads";
+import { runAttachmentUploadCycle } from "@xcode/client-runtime/state/attachments";
+import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import type {
   EnvironmentId,
   PluginConfig,
@@ -16,7 +16,7 @@ import type {
   PluginManifest,
   PluginSettingField,
   PluginSettingValue,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { EllipsisIcon, UploadIcon } from "lucide-react";
 import { useContext, useRef, useState, type ReactNode } from "react";
@@ -96,7 +96,7 @@ function PackageFileButton(props: {
       <input
         ref={inputRef}
         type="file"
-        accept=".t3plugin"
+        accept=".xcodeplugin"
         className="hidden"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
@@ -603,7 +603,7 @@ function EnvironmentPlugins(props: { readonly environment: EnvironmentPresentati
       ) : installed.length === 0 ? (
         <SettingsRow
           title="No plugins installed."
-          description="Install a .t3plugin package. Packages with a backend run on this environment and reach agents as tools."
+          description="Install a .xcodeplugin package. Packages with a backend run on this environment and reach agents as tools."
         />
       ) : (
         installed.map((record) => {
@@ -778,7 +778,7 @@ function UpdateMenuItem(props: {
       <input
         ref={inputRef}
         type="file"
-        accept=".t3plugin"
+        accept=".xcodeplugin"
         className="hidden"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];

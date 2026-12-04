@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- The Node HTTP file response provides a lazy Node readable.
-import type { PreviewAssetWidgetKind } from "@t3tools/contracts";
+import type { PreviewAssetWidgetKind } from "@xcode/contracts";
 import * as NodeStream from "node:stream";
 import * as EffectNodeStream from "@effect/platform-node/NodeStream";
 import * as Context from "effect/Context";
@@ -12,7 +12,7 @@ import { resolveAsset, type ResolvedAsset } from "../assets/AssetAccess.ts";
 import { assetFileResponse } from "../http.ts";
 import { boundedRange } from "./VerifiedAssetNavigation.ts";
 
-const VIEW_URL = "https://t3-local-preview.invalid/document";
+const VIEW_URL = "https://xcode-local-preview.invalid/document";
 const MAX_BODY_BYTES = 32 * 1024 * 1024;
 const MAX_VIEW_BYTES = 128 * 1024 * 1024;
 const MAX_IN_FLIGHT = 8;
@@ -155,7 +155,7 @@ export const makeDispatcher = Effect.gen(function* () {
 export class LocalAssetDispatcher extends Context.Service<
   LocalAssetDispatcher,
   { readonly read: Effect.Success<typeof makeDispatcher> }
->()("t3/preview/LocalAssetNavigation/LocalAssetDispatcher") {}
+>()("xcode/preview/LocalAssetNavigation/LocalAssetDispatcher") {}
 
 export const layer = Layer.effect(
   LocalAssetDispatcher,

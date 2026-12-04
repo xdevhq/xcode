@@ -4,8 +4,8 @@ import {
   generateAgentAvatar,
   sameAgentAvatar,
   switchAgentAvatarMode,
-} from "@t3tools/client-runtime/project-work";
-import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-work";
+import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@xcode/contracts";
 import { getRandomValues } from "expo-crypto";
 import { useState } from "react";
 import { View } from "react-native";
@@ -15,7 +15,7 @@ import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { WorkBlock, WorkText } from "./WorkParts";
 import { WorkAgentAvatar } from "./WorkAgentAvatar";
-import type { TeamRole } from "@t3tools/client-runtime/project-work-logic";
+import type { TeamRole } from "@xcode/client-runtime/project-work-logic";
 
 export function WorkAvatarEditor({
   role,

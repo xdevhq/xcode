@@ -1,4 +1,4 @@
-import { createSelfHostedRelayAdminAtoms } from "@t3tools/client-runtime/state/self-hosted-relay-admin";
+import { createSelfHostedRelayAdminAtoms } from "@xcode/client-runtime/state/self-hosted-relay-admin";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 

@@ -1,5 +1,5 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
-import { remainingPercent } from "@t3tools/shared/usageLimits";
+import type { ServerProviderUsageWindow } from "@xcode/contracts";
+import { remainingPercent } from "@xcode/shared/usageLimits";
 
 const FINISHED_AGENT_STATUSES = new Set([
   "completed",

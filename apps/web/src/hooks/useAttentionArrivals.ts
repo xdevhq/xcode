@@ -1,4 +1,4 @@
-import { noteAttentionArrivals } from "@t3tools/client-runtime/state/attention";
+import { noteAttentionArrivals } from "@xcode/client-runtime/state/attention";
 import { useState } from "react";
 
 import { useClientSettings } from "./useSettings";

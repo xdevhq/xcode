@@ -1,6 +1,6 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { asProjectTeamRecord } from "@t3tools/client-runtime/project-work";
-import type { ProjectTeamRecordRead } from "@t3tools/contracts";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
+import { asProjectTeamRecord } from "@xcode/client-runtime/project-work";
+import type { ProjectTeamRecordRead } from "@xcode/contracts";
 import { useState } from "react";
 
 import { useWorktreeRepositoryChoices } from "../../hooks/useWorktreeRepositoryChoices";
@@ -50,10 +50,10 @@ import {
   type WorkProposalKind,
   type WorkMessageAction,
   type WorkQuestionRecord,
-} from "@t3tools/client-runtime/project-work-presentation";
+} from "@xcode/client-runtime/project-work-presentation";
 import { guidedFields, teamFields, useWorkReview, type WorkTaskSurface } from "./workTaskSurface";
 import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
-import { workRouteLabel } from "@t3tools/client-runtime/project-work-logic";
+import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 
 /**
  * Workers, questions and messages for one task. Starting a worker is its own

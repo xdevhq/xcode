@@ -1,4 +1,4 @@
-import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@t3tools/contracts";
+import { PROJECT_TEAM_PRESETS, type ProjectTeamAvatar } from "@xcode/contracts";
 import { useState } from "react";
 import { expect, it } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";

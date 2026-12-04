@@ -1,4 +1,4 @@
-import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import { ProviderInstanceId, RunId, ThreadId, TurnItemId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { deriveTurnWorkCounts } from "./turnWorkCounts.ts";
 

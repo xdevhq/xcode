@@ -6,8 +6,8 @@ import {
   type ProjectIssueIntake,
   type ProjectTeamRecord,
   type ProjectWorkCommand,
-} from "@t3tools/contracts";
-import type { GitHubIssueRecord } from "@t3tools/source-control-github/server/GitHubIssueApi";
+} from "@xcode/contracts";
+import type { GitHubIssueRecord } from "@xcode/source-control-github/server/GitHubIssueApi";
 import { mergeIssueObservation } from "./ProjectIssueIntake.ts";
 import { IssueBindingGatewayError, type IssueBindingState } from "./ProjectIssueRepositoryState.ts";
 import type { ProjectWorkReducerState } from "./ProjectWorkDecider.ts";

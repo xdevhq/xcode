@@ -15,11 +15,11 @@ import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
 import { ControlledProviderTranscript, controlledResponse } from "./upgradeControlledProviders.ts";
-import { MessageId } from "@t3tools/contracts";
+import { MessageId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as NodeSqliteClient from "@xcode/shared/nodeSqliteClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
@@ -33,7 +33,7 @@ import { controlledScmPaths, controlledScmCommitMessage } from "./upgradeControl
 import { AssistantService } from "../assistants/AssistantService.ts";
 import { configuration } from "../assistants/AssistantTestHelpers.ts";
 import { controlledProviderId, controlledProviderModel } from "./upgradeControlledProviders.ts";
-import { EnvironmentId, CommandId } from "@t3tools/contracts";
+import { EnvironmentId, CommandId } from "@xcode/contracts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
 import { upgradeValidationBaseRuntime } from "./upgradeValidationRuntime.ts";
@@ -47,7 +47,7 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
 it.live("runs assistant chat, automatic memory and staged-only Git over a controlled fixture", () =>
   Effect.gen(function* () {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-controlled-business-"));
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-controlled-business-"));
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
     );

@@ -1,6 +1,6 @@
 import { msg, useGT, useMessages } from "gt-react";
 import { useRef } from "react";
-import { BranchNamingMode, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
+import { BranchNamingMode, DEFAULT_SERVER_SETTINGS } from "@xcode/contracts";
 
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -159,7 +159,7 @@ export function BranchNamingSettings() {
               placeholder={
                 instructionsMixed
                   ? gt("Mixed. Enter instructions to apply to all selected targets.")
-                  : gt("Use julius/ followed by the issue ID and a short description.")
+                  : gt("Use morgan/ followed by the issue ID and a short description.")
               }
               onBlur={(event) => {
                 const value = event.target.value.trim();

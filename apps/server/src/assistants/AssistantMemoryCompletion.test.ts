@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { AssistantId, CommandId, EnvironmentId, MessageId, ProjectId } from "@t3tools/contracts";
+import { AssistantId, CommandId, EnvironmentId, MessageId, ProjectId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { sourceTuple } from "../projectWork/memory/ProjectMemoryRepository.ts";
@@ -43,7 +43,7 @@ it.effect(
       assert.include((yield* memory.context(empty)).text, "dark editor");
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_sources WHERE owner_id=${recipient.assistantId}`)[0]
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_sources WHERE owner_id=${recipient.assistantId}`)[0]
           ?.n,
         0,
       );
@@ -61,11 +61,11 @@ it.effect(
         recipientRevision: projectMetadata.ownerRevision,
       });
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_grants WHERE recipient_kind='project'`)[0]
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_grants WHERE recipient_kind='project'`)[0]
           ?.n,
         1,
       );
-      yield* sql`INSERT INTO t3_workflow_v2_memory_owners VALUES(${evidence.environmentId},'project',${project.projectId},1,0)`;
+      yield* sql`INSERT INTO xcode_workflow_v2_memory_owners VALUES(${evidence.environmentId},'project',${project.projectId},1,0)`;
       assert.equal(
         (yield* Effect.result(
           memory.grant({

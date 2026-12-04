@@ -1,4 +1,4 @@
-import type { AssistantSummary, EnvironmentId } from "@t3tools/contracts";
+import type { AssistantSummary, EnvironmentId } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import type { EnvironmentThreadShell } from "./models.ts";

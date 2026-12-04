@@ -3,8 +3,8 @@ import {
   type ChildThreadApproval,
   type ThreadPendingApproval,
   type ThreadPendingUserInput,
-} from "@t3tools/client-runtime/state/thread-requests";
-import type { RuntimeRequestId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/thread-requests";
+import type { RuntimeRequestId } from "@xcode/contracts";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 export type LiveRequest =

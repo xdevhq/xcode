@@ -3,8 +3,8 @@ import {
   IssueSearchResult,
   PullRequestOperationError,
   PullRequestUnavailableError,
-} from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+} from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,7 +22,7 @@ export class IssueSearchService extends Context.Service<
       input: IssueSearchInput,
     ) => Effect.Effect<IssueSearchResult, IssueSearchError>;
   }
->()("t3/sourceControl/IssueSearchService") {}
+>()("xcode/sourceControl/IssueSearchService") {}
 
 const decodeInput = Schema.decodeUnknownEffect(IssueSearchInput);
 const decodeResult = Schema.decodeUnknownEffect(IssueSearchResult);

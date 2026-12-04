@@ -1,20 +1,20 @@
 import { expect } from "e2e";
 
-import { test, WEB } from "./t3.ts";
+import { test, WEB } from "./xcode.ts";
 
 const FILE = "quarterly-figures.md";
 
 test(
   "The file citation tooltip shows the size even after workspace search finds the file",
   WEB,
-  async ({ t3, app, browser, screen }) => {
-    const project = await t3.project("demo", { [FILE]: "x".repeat(2048) });
-    const thread = await t3.thread({
+  async ({ xcode, app, browser, screen }) => {
+    const project = await xcode.project("demo", { [FILE]: "x".repeat(2048) });
+    const thread = await xcode.thread({
       project,
       title: "Review figures",
       messages: [`See :codex-file-citation{path="${FILE}" line_range_start="1"}`],
     });
-    await t3.open(thread);
+    await xcode.open(thread);
 
     await screen.getByRole("textbox").pressSequentially(`@${FILE}`);
     await screen.getByRole("option", FILE, { exact: false }).hover();

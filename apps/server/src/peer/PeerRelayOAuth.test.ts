@@ -13,7 +13,7 @@ import {
   type EnvironmentId,
   MCP_PEER_LINK_SOFTWARE_ID,
   OrchestratorMcpFailure,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -30,9 +30,9 @@ import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { relayExternalOrigin } from "../requestUrl.ts";
-import * as Forwarding from "@t3tools/relay-core/RelayForwarding";
-import * as Runtime from "@t3tools/relay-core/RelayRuntime";
-import { connectStaticRelayTunnel } from "@t3tools/relay-core/RelayTunnelTransport";
+import * as Forwarding from "@xcode/relay-core/RelayForwarding";
+import * as Runtime from "@xcode/relay-core/RelayRuntime";
+import { connectStaticRelayTunnel } from "@xcode/relay-core/RelayTunnelTransport";
 import {
   proofRequest,
   serveLoopback,
@@ -49,7 +49,7 @@ import * as PeerEnrollment from "./PeerEnrollment.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
 import * as PeerVerifiedTransport from "./PeerVerifiedTransport.ts";
 
-const redirect = "http://127.0.0.1/t3code-peer-link";
+const redirect = "http://127.0.0.1/xcode-peer-link";
 const verifier = "p".repeat(43);
 const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
 const oauth = "/oauth/mcp";
@@ -577,7 +577,7 @@ it.live("preserves canonical peer OAuth and MCP across independent P3 relay admi
 
     const config = ConfigProvider.fromEnv({
       env: {
-        T3CODE_PEER_ENROLLMENTS: JSON.stringify([
+        XCODEAPP_PEER_ENROLLMENTS: JSON.stringify([
           {
             environmentId: destination.environmentId,
             canonicalOrigin: direct.url,

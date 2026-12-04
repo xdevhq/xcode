@@ -3,7 +3,7 @@ import {
   SkillRpcError,
   type ProviderInstanceId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

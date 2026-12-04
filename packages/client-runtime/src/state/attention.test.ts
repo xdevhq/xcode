@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, ProjectWorkTaskId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ProjectWorkTaskId, ThreadId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { collectAttention, noteAttentionArrivals, workAttentionFor } from "./attention.ts";

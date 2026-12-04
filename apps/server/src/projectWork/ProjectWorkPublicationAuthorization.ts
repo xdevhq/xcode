@@ -3,7 +3,7 @@ import {
   ProjectTeamIntegrationSourceRef,
   ProjectWorkPublicationRequest,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -42,7 +42,7 @@ export class ProjectWorkPublicationAuthorization extends Context.Service<
       decision: PublicationDecision,
     ) => Effect.Effect<void, PublicationError>;
   }
->()("t3/projectWork/ProjectWorkPublicationAuthorization") {}
+>()("xcode/projectWork/ProjectWorkPublicationAuthorization") {}
 const isPublicationError = Schema.is(PublicationError);
 const boundary = (cause: unknown) =>
   isPublicationError(cause) ? cause : new PublicationError({ reason: "stale", cause });

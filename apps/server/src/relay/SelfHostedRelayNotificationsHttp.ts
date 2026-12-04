@@ -1,4 +1,4 @@
-import { ExternalNotificationTestResult } from "@t3tools/contracts";
+import { ExternalNotificationTestResult } from "@xcode/contracts";
 import {
   SelfHostedRelayDiagnostics,
   SelfHostedRelayDiagnosticsQuery,
@@ -7,12 +7,12 @@ import {
   SelfHostedRelayExternalDestinationTarget,
   SelfHostedRelayPutExternalDestinationInput,
   SelfHostedRelayTestExternalDestinationInput,
-} from "@t3tools/contracts/selfHostedRelayNotifications";
-import { RelayDiagnostics } from "@t3tools/relay-core/RelayDiagnostics";
+} from "@xcode/contracts/selfHostedRelayNotifications";
+import { RelayDiagnostics } from "@xcode/relay-core/RelayDiagnostics";
 import {
   RelayNotifications,
   RelayNotificationTransport,
-} from "@t3tools/relay-core/RelayNotifications";
+} from "@xcode/relay-core/RelayNotifications";
 import * as Effect from "effect/Effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 import * as Layer from "effect/Layer";

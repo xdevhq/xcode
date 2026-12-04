@@ -2,7 +2,7 @@ import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
   type DesktopSshEnvironmentTarget,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -31,7 +31,6 @@ import {
   SshConnectionTarget,
   type ConnectionTarget,
 } from "./model.ts";
-import { CONNECT_REPAIR_DETAIL } from "./routes.ts";
 import * as ConnectionProfileStore from "./profileStore.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import {
@@ -286,41 +285,24 @@ describe("ConnectionResolver", () => {
     }),
   );
 
-  it.effect("refuses saved T3 Connect routes without dialing them", () =>
+  it.effect("refuses saved relay targets without dialing them", () =>
     Effect.gen(function* () {
       const layer = yield* makeDependencies({
-        authorizeBearer: () => Effect.die("a T3 Connect route must not be dialed"),
+        authorizeBearer: () => Effect.die("a relay target must not be dialed"),
       });
       const policy = Layer.succeed(VerifiedRoutePolicy, {
         readEnrollment: () => Effect.succeed(null),
         enforce: () => Effect.succeed(false),
       });
-      const connectProfile = new BearerConnectionProfile({
-        connectionId: "paired",
-        environmentId: ENVIRONMENT_ID,
-        label: "Test",
-        ...ENDPOINT,
-        authorization: "t3-connect",
-      });
       yield* Effect.gen(function* () {
         const resolver = yield* ConnectionResolver.ConnectionResolver;
-        for (const entry of [
-          catalogEntry(new RelayConnectionTarget({ environmentId: ENVIRONMENT_ID, label: "Test" })),
-          catalogEntry(
-            new BearerConnectionTarget({
-              connectionId: "paired",
-              environmentId: ENVIRONMENT_ID,
-              label: "Test",
-            }),
-            Option.some(connectProfile),
-          ),
-        ]) {
-          expect(yield* resolver.prepare(entry).pipe(Effect.flip)).toMatchObject({
-            _tag: "ConnectionBlockedError",
-            reason: "unsupported",
-            detail: CONNECT_REPAIR_DETAIL,
-          });
-        }
+        const entry = catalogEntry(
+          new RelayConnectionTarget({ environmentId: ENVIRONMENT_ID, label: "Test" }),
+        );
+        expect(yield* resolver.prepare(entry).pipe(Effect.flip)).toMatchObject({
+          _tag: "ConnectionBlockedError",
+          reason: "unsupported",
+        });
       }).pipe(Effect.provide(layer.pipe(Layer.provide(policy))));
     }),
   );

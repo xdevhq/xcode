@@ -6,22 +6,22 @@ import {
   selectPluginChatTargets,
   type PluginBridgeOptions,
   type PluginSaveFile,
-} from "@t3tools/client-runtime/plugins/bridge";
+} from "@xcode/client-runtime/plugins/bridge";
 import {
   parsePluginPanelKey,
   pluginPanelKey,
   type PluginPanelKey,
-} from "@t3tools/client-runtime/plugins/commands";
-import { waitForEnvironmentConnection } from "@t3tools/client-runtime/state/connections";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/plugins/commands";
+import { waitForEnvironmentConnection } from "@xcode/client-runtime/state/connections";
+import { runAtomCommand, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import {
   PluginRequestError,
   type EnvironmentId,
   type PluginId,
   type PluginManifest,
   type PluginSubscriptionEvent,
-} from "@t3tools/contracts";
-import { isHostApiCompatible } from "@t3tools/shared/pluginManifest";
+} from "@xcode/contracts";
+import { isHostApiCompatible } from "@xcode/shared/pluginManifest";
 import * as Clipboard from "expo-clipboard";
 import * as Schema from "effect/Schema";
 import { useContext, useState } from "react";
@@ -79,7 +79,7 @@ const subscriptionClosedReason = (
   }
 };
 
-const SAVE_DIRECTORY = "t3-plugin-saves";
+const SAVE_DIRECTORY = "xcode-plugin-saves";
 const SAVE_RETENTION_MS = 24 * 60 * 60_000;
 
 /** Writes the file to the cache and opens the share sheet. Its dismissal is not reported. */

@@ -9,12 +9,12 @@ import { createControlServer } from "../server/controlChannel.ts";
 import { ownedPolicyManifest } from "../server/runtimeOptions.ts";
 import { OmpProtocolDecoder, type OmpRpcRecord } from "../server/protocol.ts";
 import { OmpToolBridge, AuthorizedMcpClient } from "../server/toolBridge.ts";
-const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-omp-native-products-"));
+const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-omp-native-products-"));
 const nativeRoot = await NodeFSP.realpath(
   NodeURL.fileURLToPath(new URL("../../node_modules/@oh-my-pi/pi-coding-agent", import.meta.url)),
 );
 const bun =
-  process.env.T3_OMP_PROOF_BUN ?? "/home/user/.local/share/mise/installs/bun/1.4.4/bin/bun";
+  process.env.XCODEAPP_OMP_PROOF_BUN ?? "/home/user/.local/share/mise/installs/bun/1.4.4/bin/bun";
 let child: NodeChildProcess.ChildProcess | undefined;
 const control = await createControlServer(
   (frame, reply) => {
@@ -85,7 +85,7 @@ try {
     return pending.promise;
   };
   const definition = {
-    name: "t3_scoped",
+    name: "xcode_scoped",
     description: "Authorized fixture tool",
     inputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"] },
   };
@@ -110,7 +110,7 @@ try {
         };
       if (frame.method === "tools/list") result = { tools: grant ? [definition] : [] };
       if (frame.method === "tools/call") {
-        NodeAssert.equal(frame.params.name, "t3_scoped");
+        NodeAssert.equal(frame.params.name, "xcode_scoped");
         if (!grant) return new Response("", { status: 403 });
         const value = frame.params.arguments.value;
         calls.push(value);
@@ -169,7 +169,7 @@ try {
           else pending?.reject(new Error("Native RPC rejected " + frame.command));
         } else if (frame.type === "host_tool_call" || frame.type === "host_tool_cancel")
           background.push(bridge.handle(frame).catch((error) => proof.reject(error)));
-        else if (frame.type === "t3_product_proof") {
+        else if (frame.type === "xcode_product_proof") {
           proof.resolve(frame);
           child!.stdin!.end();
         }

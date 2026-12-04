@@ -1,4 +1,4 @@
-import type { DeviceHubAccess } from "@t3tools/client-runtime/device/hub-access";
+import type { DeviceHubAccess } from "@xcode/client-runtime/device/hub-access";
 
 export function viewerEndpoint(
   access: DeviceHubAccess,

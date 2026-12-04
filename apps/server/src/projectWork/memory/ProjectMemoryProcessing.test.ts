@@ -6,7 +6,7 @@ import {
   type MemoryExtractionResult,
   type MemoryProcessingConfiguration,
   type ProjectMemorySource,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
@@ -93,7 +93,7 @@ const fixture = (
             ? Effect.fail(new ProjectMemoryError({ reason: "stale" }))
             : apply(source),
         enqueueCleanup: (tuple, key) =>
-          sql`INSERT OR REPLACE INTO t3_workflow_v2_memory_cleanup VALUES(${key},'env','project','project',0,'source',0,0,${source.contentHash},'pending',${JSON.stringify(tuple)})`.pipe(
+          sql`INSERT OR REPLACE INTO xcode_workflow_v2_memory_cleanup VALUES(${key},'env','project','project',0,'source',0,0,${source.contentHash},'pending',${JSON.stringify(tuple)})`.pipe(
             Effect.mapError(() => new ProjectMemoryError({ reason: "unavailable" })),
           ),
       });
@@ -172,7 +172,7 @@ it.effect(
         yield* service.run(key);
         assert.equal(calls, 1);
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+          (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
             .length,
           1,
         );
@@ -198,7 +198,8 @@ it.effect("rejects nonverbatim facts before persisting observations", () =>
     const outcome = yield* service.run(key).pipe(Effect.result);
     assert.equal(outcome._tag, "Failure");
     assert.equal(
-      (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`).length,
+      (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
+        .length,
       0,
     );
   }).pipe(
@@ -219,12 +220,12 @@ it.effect("discards a model response after source retraction", () =>
       const key = yield* service.enqueueExtraction(input);
       yield* service.run(key);
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
           .length,
         0,
       );
       assert.equal(
-        (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_processing`)[0]
+        (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_processing`)[0]
           ?.status,
         "stale",
       );
@@ -266,14 +267,15 @@ it.effect(
         yield* service.run(key);
         yield* service.index(key, destination).pipe(Effect.ignore);
         assert.equal(
-          (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_processing`)[0]
-            ?.status,
+          (yield* sql<{
+            status: string;
+          }>`SELECT status FROM xcode_workflow_v2_memory_processing`)[0]?.status,
           "uncertain",
         );
-        yield* sql`INSERT INTO t3_workflow_v2_memory_cleanup VALUES('deleted-owner','env','project','project',0,'source',0,0,${source.contentHash},'pending',${JSON.stringify(tuple)})`;
+        yield* sql`INSERT INTO xcode_workflow_v2_memory_cleanup VALUES('deleted-owner','env','project','project',0,'source',0,0,${source.contentHash},'pending',${JSON.stringify(tuple)})`;
         yield* service.cleanup();
         assert.equal(
-          (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_cleanup`)[0]
+          (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_cleanup`)[0]
             ?.status,
           "uncertain",
         );
@@ -286,12 +288,12 @@ it.effect(
         assert.equal(cleanupCalls, 2);
         assert.equal(indexCalls, 1);
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+          (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
             .length,
           0,
         );
         assert.equal(
-          (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_cleanup`)[0]
+          (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_cleanup`)[0]
             ?.status,
           "completed",
         );
@@ -323,7 +325,8 @@ it.effect("rejects malformed duplicate extraction keys", () =>
     const result = yield* service.run(key).pipe(Effect.result);
     assert.equal(result._tag, "Failure");
     assert.equal(
-      (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`).length,
+      (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
+        .length,
       0,
     );
   }).pipe(
@@ -402,7 +405,7 @@ it.effect("simultaneous service instances publish only the first durable extract
       yield* Fiber.join(firstRun);
       const observations = yield* sql<{
         observation_key: string;
-      }>`SELECT observation_key FROM t3_workflow_v2_memory_observations WHERE status='current'`;
+      }>`SELECT observation_key FROM xcode_workflow_v2_memory_observations WHERE status='current'`;
       assert.deepStrictEqual(observations, [{ observation_key: "winner" }]);
     }).pipe(
       Effect.provide(
@@ -493,12 +496,12 @@ it.effect("replays schema-valid control and quote escaping beyond 128KB of encod
       const row = (yield* sql<{
         bytes: number;
         status: string;
-      }>`SELECT length(CAST(result_json AS BLOB)) AS bytes,status FROM t3_workflow_v2_memory_processing WHERE operation_key=${key}`)[0];
+      }>`SELECT length(CAST(result_json AS BLOB)) AS bytes,status FROM xcode_workflow_v2_memory_processing WHERE operation_key=${key}`)[0];
       assert.isAbove(row!.bytes, 128000);
       assert.equal(row!.status, "completed");
       assert.equal(calls, 1);
       assert.equal(
-        (yield* sql`SELECT * FROM t3_workflow_v2_memory_observations WHERE status='current'`)
+        (yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations WHERE status='current'`)
           .length,
         3,
       );
@@ -522,7 +525,7 @@ it.effect("rejects oversized retained job inputs before inserting a durable job"
       .enqueueExtraction({ ...input, cwd: "x".repeat(65536) })
       .pipe(Effect.result);
     assert.equal(result._tag, "Failure");
-    assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_memory_processing`).length, 0);
+    assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_memory_processing`).length, 0);
   }).pipe(Effect.provide(fixture())),
 );
 it.effect("empty native facts settle without embedding or backend writes", () =>
@@ -546,11 +549,11 @@ it.effect("empty native facts settle without embedding or backend writes", () =>
     };
     yield* service.index(key, configured);
     assert.equal(
-      (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_processing`)[0]
+      (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_processing`)[0]
         ?.status,
       "indexed",
     );
-    assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_memory_observations`).length, 0);
+    assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_memory_observations`).length, 0);
   }).pipe(Effect.provide(fixture({ extract: () => Effect.succeed({ facts: [] }) }))),
 );
 it.effect("disabling an owner route prevents queued external extraction requests", () =>
@@ -583,7 +586,7 @@ it.effect("disabling an owner route prevents queued external extraction requests
       yield* service.reconcile();
       assert.equal(calls, 0);
       assert.equal(
-        (yield* sql<{ status: string }>`SELECT status FROM t3_workflow_v2_memory_processing`)[0]
+        (yield* sql<{ status: string }>`SELECT status FROM xcode_workflow_v2_memory_processing`)[0]
           ?.status,
         "superseded",
       );
@@ -640,7 +643,8 @@ it.effect(
         assert.equal(writes, 1);
         assert.equal(cleanups, 1);
         assert.equal(
-          (yield* sql`SELECT * FROM t3_workflow_v2_memory_cleanup WHERE status='completed'`).length,
+          (yield* sql`SELECT * FROM xcode_workflow_v2_memory_cleanup WHERE status='completed'`)
+            .length,
           1,
         );
       }).pipe(

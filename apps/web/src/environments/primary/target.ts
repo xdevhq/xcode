@@ -2,7 +2,7 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type DesktopAttachedBackendTarget,
   type DesktopEnvironmentBootstrap,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";

@@ -1,5 +1,5 @@
 // @effect-diagnostics globalTimers:off - Runs inside a sandboxed plugin frame, outside any Effect runtime.
-import { connectT3, type PluginHostContext, type T3PluginClient } from "@t3tools/plugin-sdk/ui";
+import { connectXcode, type PluginHostContext, type XcodePluginClient } from "@xcode/plugin-sdk/ui";
 
 type Mode = "json" | "base64" | "url";
 interface SavedState {
@@ -24,7 +24,7 @@ const insert = element<HTMLButtonElement>("insert");
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-mode]")];
 
 let mode: Mode = "json";
-let client: T3PluginClient | undefined;
+let client: XcodePluginClient | undefined;
 
 const encodeBase64 = (text: string) => {
   let binary = "";
@@ -135,7 +135,7 @@ insert.addEventListener("click", () => {
     });
 });
 
-void connectT3().then(async (connected) => {
+void connectXcode().then(async (connected) => {
   client = connected;
   applyContext(connected.context);
   connected.onContextChange(applyContext);

@@ -8,7 +8,7 @@ import {
   EnvironmentId,
   type AuthEnvironmentScope,
   type AuthSessionState,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import { EnvironmentRegistry } from "../connection/registry.ts";

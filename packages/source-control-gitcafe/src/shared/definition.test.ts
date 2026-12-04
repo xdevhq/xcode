@@ -1,4 +1,4 @@
-import { recognizeRemoteWith } from "@t3tools/source-control-core/shared/definition";
+import { recognizeRemoteWith } from "@xcode/source-control-core/shared/definition";
 import { describe, expect, it } from "vite-plus/test";
 
 import { canonicalizePullRequestUrl, definition, parsePullRequestUrl } from "./definition.ts";
@@ -52,11 +52,11 @@ describe("GitCafe change request URLs", () => {
 
   it("reads its canonical /pull/ path and the older /pulls/ path on its own hosts", () => {
     for (const path of ["pull", "pulls"]) {
-      expect(parse(`https://git.cafe/PingDotGG/T3Code/${path}/23897`), path).toEqual({
+      expect(parse(`https://git.cafe/NORTHWIND/XCode/${path}/23897`), path).toEqual({
         host: "git.cafe",
-        repository: "pingdotgg/t3code",
+        repository: "northwind/xcode",
         number: 23897,
-        repositoryUrl: "https://git.cafe/PingDotGG/T3Code",
+        repositoryUrl: "https://git.cafe/NORTHWIND/XCode",
       });
     }
     expect(parse("https://staging.git.cafe/team/repo/pull/7/files")).toMatchObject({
@@ -70,9 +70,9 @@ describe("GitCafe change request URLs", () => {
     for (const url of [
       "https://github.com/team/repo/pull/7",
       "https://forge.example/team/repo/pulls/7",
-      "https://git.cafe/pingdotgg/t3code/issues/23897",
-      "https://git.cafe/pingdotgg/t3code/pull/abc",
-      "https://git.cafe/pingdotgg/t3code",
+      "https://git.cafe/northwind/xcode/issues/23897",
+      "https://git.cafe/northwind/xcode/pull/abc",
+      "https://git.cafe/northwind/xcode",
     ]) {
       expect(parse(url), url).toBeNull();
     }

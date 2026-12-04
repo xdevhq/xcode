@@ -3,10 +3,10 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
 
-import { EnvironmentId } from "@t3tools/contracts";
-import { SelfHostedRelayId } from "@t3tools/contracts/selfHostedRelay";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import type { RelayForwardingBinding } from "@t3tools/relay-core/RelayForwarding";
+import { EnvironmentId } from "@xcode/contracts";
+import { SelfHostedRelayId } from "@xcode/contracts/selfHostedRelay";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import type { RelayForwardingBinding } from "@xcode/relay-core/RelayForwarding";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -39,7 +39,7 @@ export class ResourceCleanupService extends Context.Reference<{
    * fails: a thread whose release fails is logged and left to the purged-thread release worker.
    */
   readonly cleanupHistoryArchives: (threadIds: ReadonlyArray<ThreadId>) => Effect.Effect<void>;
-}>("t3/orchestration-v2/ResourceCleanupService", {
+}>("xcode/orchestration-v2/ResourceCleanupService", {
   defaultValue: () => ({
     cleanupScheduledTasks: () => Effect.void,
     cleanupTerminals: () => Effect.void,
@@ -120,7 +120,7 @@ export const layer = Layer.effect(
             return yield* sql
               .withTransaction(
                 Effect.gen(function* () {
-                  yield* sql`UPDATE t3_workflow_v2_history_archives SET state=state WHERE 0`;
+                  yield* sql`UPDATE xcode_workflow_v2_history_archives SET state=state WHERE 0`;
                   if (
                     yield* archives.isAttachmentRetained(attachmentId).pipe(
                       Effect.mapError(

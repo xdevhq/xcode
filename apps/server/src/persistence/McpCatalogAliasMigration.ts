@@ -3,8 +3,8 @@ import type { WorkflowFeatureMigration } from "./WorkflowFeatureSchema.ts";
 const objects = [
   {
     type: "table",
-    name: "t3_workflow_v2_mcp_catalog_aliases",
-    sql: `CREATE TABLE t3_workflow_v2_mcp_catalog_aliases (
+    name: "xcode_workflow_v2_mcp_catalog_aliases",
+    sql: `CREATE TABLE xcode_workflow_v2_mcp_catalog_aliases (
     catalog_session_id TEXT PRIMARY KEY,
     aliases_json TEXT NOT NULL
   )`,

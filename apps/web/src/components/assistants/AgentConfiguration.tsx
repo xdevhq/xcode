@@ -2,8 +2,8 @@ import {
   captureAssistantConfigurationDraft,
   prepareAssistantConfigurationMutation,
   type AssistantConfigurationDraft,
-} from "@t3tools/client-runtime/state/assistants";
-import { CommandId, type AssistantConfiguration } from "@t3tools/contracts";
+} from "@xcode/client-runtime/state/assistants";
+import { CommandId, type AssistantConfiguration } from "@xcode/contracts";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -30,7 +30,7 @@ import {
   assistantConfigurationChanged,
   assistantConfigurationError,
   assistantDraftState,
-} from "@t3tools/client-runtime/assistant-presentation";
+} from "@xcode/client-runtime/assistant-presentation";
 import { ModelSelectionPicker } from "../chat/ModelSelectionPicker";
 import { newAssistantCommandId } from "./useAssistants";
 

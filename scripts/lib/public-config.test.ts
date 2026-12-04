@@ -19,32 +19,32 @@ describe("loadRepoEnv", () => {
     const repoRoot = makeTemporaryDirectory();
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env"),
-      "T3CODE_MOBILE_OTLP_TRACES_DATASET=dataset_root\nT3CODE_MOBILE_OTLP_TRACES_URL=https://root.example.test\n",
+      "XCODEAPP_MOBILE_OTLP_TRACES_DATASET=dataset_root\nXcodeCODE_MOBILE_OTLP_TRACES_URL=https://root.example.test\n",
     );
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env.local"),
-      "T3CODE_MOBILE_OTLP_TRACES_URL=https://local.example.test\n",
+      "XCODEAPP_MOBILE_OTLP_TRACES_URL=https://local.example.test\n",
     );
 
     expect(loadRepoEnv({ baseEnv: {}, repoRoot })).toMatchObject({
-      T3CODE_MOBILE_OTLP_TRACES_URL: "https://local.example.test",
+      XCODEAPP_MOBILE_OTLP_TRACES_URL: "https://local.example.test",
       EXPO_PUBLIC_OTLP_TRACES_DATASET: "dataset_root",
     });
     expect(
       loadRepoEnv({
-        baseEnv: { T3CODE_MOBILE_OTLP_TRACES_URL: "https://ci.example.test" },
+        baseEnv: { XCODEAPP_MOBILE_OTLP_TRACES_URL: "https://ci.example.test" },
         repoRoot,
       }),
     ).toMatchObject({
-      T3CODE_MOBILE_OTLP_TRACES_URL: "https://ci.example.test",
+      XCODEAPP_MOBILE_OTLP_TRACES_URL: "https://ci.example.test",
       EXPO_PUBLIC_OTLP_TRACES_URL: "https://ci.example.test",
-      T3CODE_MOBILE_OTLP_TRACES_DATASET: "dataset_root",
+      XCODEAPP_MOBILE_OTLP_TRACES_DATASET: "dataset_root",
     });
   });
 });
 
 function makeTemporaryDirectory() {
-  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3code-public-config-"));
+  const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "xcode-public-config-"));
   temporaryDirectories.push(directory);
   return directory;
 }

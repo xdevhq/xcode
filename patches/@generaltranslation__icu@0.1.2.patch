@@ -6,7 +6,7 @@ index 1d257228877aeab6a04ee143c0aad5a209d3e6a5..7e68214329cb18e59fab0580df35d04d
  	long: LONG_TIME_STYLE,
  	full: LONG_TIME_STYLE
  };
-+// T3 patch: GT formats every translated string on every render. Parsing the message, resolving
++// X Code patch: GT formats every translated string on every render. Parsing the message, resolving
 +// its locale (Intl.supportedLocalesOf crosses JNI on Android) and building Intl formatters were
 +// redone per call; they depend only on the locale and message, so keep them per locale.
 +const MAX_CACHED_MESSAGES = 2e3;
@@ -56,7 +56,7 @@ index a54f2235227290efe761215b30da542562b2e77f..db5bcf2592340e7e9e96d26f89e34370
  	long: LONG_TIME_STYLE,
  	full: LONG_TIME_STYLE
  };
-+// T3 patch: GT formats every translated string on every render. Parsing the message, resolving
++// X Code patch: GT formats every translated string on every render. Parsing the message, resolving
 +// its locale (Intl.supportedLocalesOf crosses JNI on Android) and building Intl formatters were
 +// redone per call; they depend only on the locale and message, so keep them per locale.
 +const MAX_CACHED_MESSAGES = 2e3;

@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { ProviderDriverKind } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
@@ -44,7 +44,10 @@ export function verifyExternalOpenCodeInstallTargets(input: {
         if (parent === ancestor) return false;
         ancestor = parent;
       }
-      const probePath = input.path.join(ancestor, `.t3-skill-probe-${NodeCrypto.randomUUID()}.txt`);
+      const probePath = input.path.join(
+        ancestor,
+        `.xcode-skill-probe-${NodeCrypto.randomUUID()}.txt`,
+      );
       const probeContent = NodeCrypto.randomUUID();
       yield* input.fileSystem.writeFileString(probePath, probeContent);
       return yield* Effect.tryPromise({
@@ -63,7 +66,7 @@ export function verifyExternalOpenCodeInstallTargets(input: {
   ).pipe(Effect.map((targets) => targets.filter((target) => target !== undefined)));
 }
 
-/** Use the running external OpenCode server's config path, not T3's guessed home. */
+/** Use the running external OpenCode server's config path, not X Code's guessed home. */
 export function externalOpenCodeInstallTargets(input: {
   readonly targets: ReadonlyArray<SkillInstallTarget>;
   readonly configPath: string;

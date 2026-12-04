@@ -7,7 +7,7 @@ import {
   CommandId,
   MemoryExtractionResult,
   AssistantConfigurationRevision,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { environmentId } from "./AssistantTestHelpers.ts";
 import { assert, it } from "@effect/vitest";
 import {
@@ -16,7 +16,7 @@ import {
   RunAttemptId,
   AssistantId,
   canonicalProjectWorkPayload,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -33,7 +33,7 @@ it.effect("captures settled evidence once, supersedes edits, and preserves sourc
     yield* memory.capture(evidence);
     const sql = yield* SqlClient.SqlClient;
     assert.equal(
-      (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_assistant_memory_receipts`)[0]?.n,
+      (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_assistant_memory_receipts`)[0]?.n,
       1,
     );
     yield* memory.process(first.operationKey);
@@ -48,7 +48,7 @@ it.effect("captures settled evidence once, supersedes edits, and preserves sourc
     yield* memory.process(corrected.operationKey);
     assert.include((yield* memory.context(record)).text, "light editor");
     assert.equal(
-      (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_sources WHERE status='superseded'`)[0]
+      (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_sources WHERE status='superseded'`)[0]
         ?.n,
       1,
     );
@@ -128,11 +128,11 @@ it.effect(
         assert.equal((yield* memory.context(record)).text, "");
         const sql = yield* SqlClient.SqlClient;
         assert.equal(
-          (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_fact_tombstones`)[0]?.n,
+          (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_fact_tombstones`)[0]?.n,
           1,
         );
         assert.equal(
-          (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_observations`)[0]?.n,
+          (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_observations`)[0]?.n,
           0,
         );
       }).pipe(
@@ -284,7 +284,7 @@ it.effect(
       assert.include((yield* memory.context(record)).text, "dark editor");
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT json_extract(input_json,'$.extractionRoute.owner.assistantId') AS owner FROM t3_workflow_v2_memory_processing WHERE operation_key=${first.operationKey}`)[0]
+        (yield* sql`SELECT json_extract(input_json,'$.extractionRoute.owner.assistantId') AS owner FROM xcode_workflow_v2_memory_processing WHERE operation_key=${first.operationKey}`)[0]
           ?.owner,
         evidence.assistantId,
       );
@@ -324,7 +324,7 @@ it.effect(
       assert.equal(next.source.supersedes, first.source.recordId);
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_assistant_memory_receipts`)[0]?.n,
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_assistant_memory_receipts`)[0]?.n,
         2,
       );
     }).pipe(Effect.provide(fixture())),
@@ -394,7 +394,7 @@ it.effect(
       assert.include((yield* memory.context(record)).text, "light theme");
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT reteach FROM t3_workflow_v2_assistant_memory_receipts WHERE source_json LIKE ${"%" + corrected.source.sourceId + "%"}`)[0]
+        (yield* sql`SELECT reteach FROM xcode_workflow_v2_assistant_memory_receipts WHERE source_json LIKE ${"%" + corrected.source.sourceId + "%"}`)[0]
           ?.reteach,
         1,
       );
@@ -425,16 +425,16 @@ it.effect(
       const receipt = encodeExtractionReceipt({
         facts: [{ key: "editor.preference", body: evidence.content, quote: evidence.content }],
       });
-      yield* sql`UPDATE t3_workflow_v2_memory_processing SET result_json=${receipt},status='extracted' WHERE operation_key=${first.operationKey}`;
+      yield* sql`UPDATE xcode_workflow_v2_memory_processing SET result_json=${receipt},status='extracted' WHERE operation_key=${first.operationKey}`;
       yield* memory.forget(sourceTuple(scope, first.source));
       yield* memory.process(first.operationKey);
       assert.equal((yield* memory.status(scope)).unresolvedForgottenSources, 0);
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_observations`)[0]?.n,
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_observations`)[0]?.n,
         0,
       );
       // Simulate a restart from the earlier stale-job checkpoint without published lineage.
-      yield* sql`DELETE FROM t3_workflow_v2_memory_fact_tombstones WHERE source_id=${first.source.sourceId}`;
+      yield* sql`DELETE FROM xcode_workflow_v2_memory_fact_tombstones WHERE source_id=${first.source.sourceId}`;
       assert.equal((yield* memory.status(scope)).unresolvedForgottenSources, 1);
       yield* processing.reconcile();
       assert.equal((yield* memory.status(scope)).unresolvedForgottenSources, 0);
@@ -478,28 +478,28 @@ it.effect(
       discovered = [evidence];
       const sql = yield* SqlClient.SqlClient;
       yield* sql.unsafe(
-        "CREATE TRIGGER p14_test_enqueue_outage BEFORE INSERT ON t3_workflow_v2_memory_processing BEGIN SELECT RAISE(ABORT,'simulated storage outage'); END",
+        "CREATE TRIGGER p14_test_enqueue_outage BEFORE INSERT ON xcode_workflow_v2_memory_processing BEGIN SELECT RAISE(ABORT,'simulated storage outage'); END",
       );
       const failed = yield* Effect.result(memory.recover());
       assert.equal(failed._tag, "Failure");
       if (failed._tag === "Failure") assert.equal(failed.failure.reason, "unavailable");
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_assistant_memory_receipts`)[0]?.n,
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_assistant_memory_receipts`)[0]?.n,
         1,
       );
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_processing`)[0]?.n,
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_processing`)[0]?.n,
         0,
       );
       yield* sql.unsafe("DROP TRIGGER p14_test_enqueue_outage");
       assert.equal(yield* memory.recover(), "after-batch");
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_assistant_memory_receipts`)[0]?.n,
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_assistant_memory_receipts`)[0]?.n,
         1,
       );
       const operation = (yield* sql<{
         operation_key: string;
-      }>`SELECT operation_key FROM t3_workflow_v2_memory_processing`)[0]!;
+      }>`SELECT operation_key FROM xcode_workflow_v2_memory_processing`)[0]!;
       yield* memory.process(operation.operation_key);
       assert.include((yield* memory.context(record)).text, "dark editor");
     }).pipe(
@@ -526,7 +526,7 @@ it.effect("malformed or unquoted retained facts cannot resolve an unknown forgot
         },
       ],
     });
-    yield* sql`UPDATE t3_workflow_v2_memory_processing SET result_json=${invalid},status='extracted' WHERE operation_key=${first.operationKey}`;
+    yield* sql`UPDATE xcode_workflow_v2_memory_processing SET result_json=${invalid},status='extracted' WHERE operation_key=${first.operationKey}`;
     const scope = {
       environmentId: evidence.environmentId,
       owner: first.source.owner,
@@ -536,11 +536,11 @@ it.effect("malformed or unquoted retained facts cannot resolve an unknown forgot
     yield* processing.reconcile();
     assert.equal((yield* memory.status(scope)).unresolvedForgottenSources, 1);
     assert.equal(
-      (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_fact_tombstones`)[0]?.n,
+      (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_fact_tombstones`)[0]?.n,
       0,
     );
     assert.equal(
-      (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_observations`)[0]?.n,
+      (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_observations`)[0]?.n,
       0,
     );
   }).pipe(Effect.provide(fixture())),
@@ -563,7 +563,7 @@ it.effect(
       yield* policy.forget(tuple).pipe(Effect.provide(Context.empty()));
       const sql = yield* SqlClient.SqlClient;
       assert.equal(
-        (yield* sql`SELECT count(*) AS n FROM t3_workflow_v2_memory_fact_tombstones WHERE source_id=${first.source.sourceId}`)[0]
+        (yield* sql`SELECT count(*) AS n FROM xcode_workflow_v2_memory_fact_tombstones WHERE source_id=${first.source.sourceId}`)[0]
           ?.n,
         1,
       );

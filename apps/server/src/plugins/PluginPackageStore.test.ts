@@ -4,7 +4,7 @@ import * as NodeZlib from "node:zlib";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import { type PluginId, type PluginManifest, PluginRegistrySnapshot } from "@t3tools/contracts";
+import { type PluginId, type PluginManifest, PluginRegistrySnapshot } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -83,7 +83,7 @@ const manifest = (overrides: Partial<PluginManifest> = {}): PluginManifest => ({
   name: "Echo",
   version: "1.0.0",
   hostApi: "1.0",
-  author: "T3 Tests",
+  author: "X Code Tests",
   ui: { panels: [{ id: "main", title: "Main", entry: "panels/main.html" }], commands: [] },
   backend: {
     entry: "backend/index.cjs",
@@ -109,7 +109,7 @@ const uiOnlyManifest = (): PluginManifest => {
 };
 
 const packageMembers = (pluginManifest: PluginManifest): Array<ZipMember> => [
-  { name: "t3-plugin.json", contents: JSON.stringify(pluginManifest) },
+  { name: "xcode-plugin.json", contents: JSON.stringify(pluginManifest) },
   ...(pluginManifest.ui?.panels ?? []).map((panel) => ({
     name: panel.entry,
     contents: `<html>${pluginManifest.version}</html>`,
@@ -123,7 +123,7 @@ const putAttachment = Effect.fn("test.putAttachment")(function* (bytes: Uint8Arr
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const extension = attachmentFileExtension("plugin.t3plugin");
+  const extension = attachmentFileExtension("plugin.xcodeplugin");
   const attachmentId = createPendingAttachmentId(extension);
   yield* fileSystem.writeFile(
     path.join(config.attachmentsDir, `${attachmentId}${extension}`),
@@ -133,7 +133,7 @@ const putAttachment = Effect.fn("test.putAttachment")(function* (bytes: Uint8Arr
 });
 
 const baseLayer = ServerSecretStore.layer.pipe(
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-plugin-store-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-plugin-store-" })),
   Layer.provideMerge(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
 );
 
@@ -270,7 +270,10 @@ describe("PluginPackageStore", () => {
           yield* store.installFromAttachment({ attachmentId, trustBackendAuthor: true });
           const paths = store.paths("echo" as PluginId, "1.0.0");
           yield* fileSystem.writeFileString(`${paths.dataDir}/capture.db`, "12345");
-          yield* fileSystem.symlink("/nonexistent/t3-plugin-target", `${paths.dataDir}/dangling`);
+          yield* fileSystem.symlink(
+            "/nonexistent/xcode-plugin-target",
+            `${paths.dataDir}/dangling`,
+          );
           yield* store.writeConfig("echo" as PluginId, { port: 9000, token: "s3cret" });
 
           yield* store.uninstall("echo" as PluginId);

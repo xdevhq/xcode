@@ -1,8 +1,4 @@
-import {
-  ProjectId,
-  ProjectTeamSupervisionSummary,
-  type ProjectTeamRecord,
-} from "@t3tools/contracts";
+import { ProjectId, ProjectTeamSupervisionSummary, type ProjectTeamRecord } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -120,7 +116,7 @@ export class ProjectTeamSupervisionGateway extends Context.Service<
       projectId: ProjectId,
     ) => Effect.Effect<ProjectTeamSupervisionSummary, ProjectionRepositoryError>;
   }
->()("t3/projectWork/ProjectTeamSupervisionGateway") {}
+>()("xcode/projectWork/ProjectTeamSupervisionGateway") {}
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

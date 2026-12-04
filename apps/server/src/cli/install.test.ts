@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Console from "effect/Console";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -26,8 +26,8 @@ const VERSION = packageJson.version;
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-install-" });
-  const runtimeDir = path.join(root, ".t3/runtime");
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-install-" });
+  const runtimeDir = path.join(root, ".xcode/runtime");
   const executable = path.join(runtimeDir, "versions", VERSION, "xcode-cli");
   yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
   yield* fs.writeFileString(executable, "");
@@ -47,8 +47,8 @@ const setup = Effect.gen(function* () {
       Effect.provideService(HostProcess.Environment, {
         PATH: "/usr/bin",
         SHELL: "/bin/zsh",
-        T3CODE_INSTALL_BIN_DIR: binDir,
-        T3CODE_NPM_LAUNCHER_PATH: path.join(npmPackage, "bin/xcode-cli.mjs"),
+        XCODEAPP_INSTALL_BIN_DIR: binDir,
+        XCODEAPP_NPM_LAUNCHER_PATH: path.join(npmPackage, "bin/xcode-cli.mjs"),
         ...env,
       }),
     );
@@ -79,7 +79,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
 
       // A link written through a symlinked X Code home is still ours.
       const alias = path.join(root, "alias");
-      yield* fs.symlink(path.join(root, ".t3"), alias);
+      yield* fs.symlink(path.join(root, ".xcode"), alias);
       yield* fs.remove(link);
       yield* fs.symlink(path.join(alias, "runtime/versions", VERSION, "xcode-cli"), link);
       const onPath = yield* provide(installCli(), { PATH: `/usr/bin:${path.join(root, "bin")}/` });
@@ -138,7 +138,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
       assert.include(sibling.message, "Another xcode-cli is already at");
       // This home's desktop launcher is replaced, as install.sh does.
       yield* fs.remove(link);
-      yield* fs.symlink(path.join(root, ".t3/bin/xcode-cli"), link);
+      yield* fs.symlink(path.join(root, ".xcode/bin/xcode-cli"), link);
       yield* provide(installCli());
       assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
 
@@ -216,7 +216,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
       const output: Array<string> = [];
       yield* provide(Command.runWith(installCommand, { version: VERSION })([]), {
         PATH: `${otherBin}:${newBin}`,
-        T3CODE_INSTALL_BIN_DIR: newBin,
+        XCODEAPP_INSTALL_BIN_DIR: newBin,
       }).pipe(
         Effect.provideService(Console.Console, {
           ...globalThis.console,
@@ -251,7 +251,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
         ) =>
           provide(
             offerCliInstall({
-              args: options.args ?? ["connect"],
+              args: options.args ?? ["pair"],
               interactive: options.interactive ?? true,
               foreground: Effect.succeed(options.foreground ?? true),
               confirm: Effect.andThen(
@@ -265,12 +265,12 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
         // Scripts, CI, sudo, dumb terminals, background jobs, and help never ask.
         yield* offer(false, { interactive: false });
         yield* offer(false, { env: { CI: "true" } });
-        yield* offer(false, { env: { SUDO_USER: "theo" } });
+        yield* offer(false, { env: { SUDO_USER: "riley" } });
         yield* offer(false, { env: { TERM: "dumb" } });
         yield* offer(false, { env: { npm_config_yes: "true" } });
         yield* offer(false, { args: ["--completions", "zsh"] });
         yield* offer(false, { foreground: false });
-        yield* offer(false, { args: ["connect", "--help"] });
+        yield* offer(false, { args: ["pair", "--help"] });
         yield* offer(false, { args: ["--log-level", "debug", "install"] });
         yield* offer(false, { args: ["environment", "lookup", "Peer"] });
         yield* offer(false, { args: ["--log-level", "debug", "environment", "lookup", "Peer"] });
@@ -285,7 +285,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
         assert.equal(asked, 0);
         assert.isFalse(yield* fs.exists(link));
 
-        // A directory or non-executable file named `xcode-cli` on PATH is not an installed t3.
+        // A directory or non-executable file named `xcode-cli` on PATH is not an installed xcode.
         const dirBin = path.join(root, "dir-bin");
         yield* fs.makeDirectory(path.join(dirBin, "xcode-cli"), { recursive: true });
         const nonExecBin = path.join(root, "non-exec-bin");
@@ -297,7 +297,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
         assert.equal(asked, 2);
         asked = 0;
 
-        // A runner's own .bin on PATH, even found through a bare launcher record, is not an installed t3.
+        // A runner's own .bin on PATH, even found through a bare launcher record, is not an installed xcode.
         const npxBin = path.join(npmPackage, "../.bin");
         const pnpmBin = path.join(root, ".cache/pnpm/dlx/abc/node_modules/.bin");
         for (const bin of [npxBin, pnpmBin]) {
@@ -305,7 +305,7 @@ it.layer(NodeServices.layer)("xcode-cli install", (it) => {
           yield* fs.writeFileString(path.join(bin, "xcode-cli"), "");
           yield* fs.chmod(path.join(bin, "xcode-cli"), 0o755);
         }
-        yield* fs.writeFileString(path.join(runtimeDir, "launchers"), "t3\n");
+        yield* fs.writeFileString(path.join(runtimeDir, "launchers"), "xcode\n");
         assert.isFalse(yield* offer(undefined, { env: { PATH: `${npxBin}:${pnpmBin}` } }));
         assert.equal(asked, 1);
         assert.isFalse(yield* fs.exists(path.join(runtimeDir, "install-prompt-declined")));

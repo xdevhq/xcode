@@ -1,8 +1,8 @@
 import {
   resolvePluginCommand,
   type PluginInstallEntry,
-} from "@t3tools/client-runtime/plugins/commands";
-import type { PluginOpenCommand } from "@t3tools/contracts";
+} from "@xcode/client-runtime/plugins/commands";
+import type { PluginOpenCommand } from "@xcode/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 
 import { openCommandPalette } from "../commandPaletteBus";

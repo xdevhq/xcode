@@ -29,7 +29,7 @@ import {
   type ManagedSkillKey,
   type ManagedSkillManifest,
   type SkillContentHash,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 
 import { ServerConfig } from "../config.ts";
 import {
@@ -254,7 +254,7 @@ export type ManagedSkillRepositoryInvalidation =
 export class ManagedSkillRepository extends Context.Service<
   ManagedSkillRepository,
   ManagedSkillRepositoryService
->()("t3/skills/ManagedSkillRepository") {}
+>()("xcode/skills/ManagedSkillRepository") {}
 
 const invalidPackage = (detail: string) =>
   new ManagedSkillRepositoryError({ code: "invalid_package", detail });
@@ -394,8 +394,8 @@ export const makeWith = Effect.fn("ManagedSkillRepository.make")(function* (
       return yield* invalidPackage(`Project root '${projectRoot}' is not a real directory.`);
     }
     const canonicalProject = yield* nodeMetadata(projectRoot, () => NodeFSP.realpath(projectRoot));
-    const t3code = yield* ensureDirectory(yield* directChild(canonicalProject, ".t3code"), create);
-    return yield* ensureDirectory(yield* directChild(t3code, "skills"), create);
+    const xcode = yield* ensureDirectory(yield* directChild(canonicalProject, ".xcode"), create);
+    return yield* ensureDirectory(yield* directChild(xcode, "skills"), create);
   });
 
   const existingProjectRoot = Effect.fn("ManagedSkillRepository.existingProjectRoot")(function* (
@@ -407,10 +407,10 @@ export const makeWith = Effect.fn("ManagedSkillRepository.make")(function* (
       return yield* invalidPackage(`Project root '${projectRoot}' is not a real directory.`);
     }
     const canonicalProject = yield* nodeMetadata(projectRoot, () => NodeFSP.realpath(projectRoot));
-    const t3codePath = yield* directChild(canonicalProject, ".t3code");
-    if ((yield* lstatOptional(t3codePath)) === undefined) return undefined;
-    const t3code = yield* ensureDirectory(t3codePath, false);
-    const skillsPath = yield* directChild(t3code, "skills");
+    const xcodePath = yield* directChild(canonicalProject, ".xcode");
+    if ((yield* lstatOptional(xcodePath)) === undefined) return undefined;
+    const xcode = yield* ensureDirectory(xcodePath, false);
+    const skillsPath = yield* directChild(xcode, "skills");
     if ((yield* lstatOptional(skillsPath)) === undefined) return undefined;
     return yield* ensureDirectory(skillsPath, false);
   });
@@ -709,7 +709,7 @@ export const makeWith = Effect.fn("ManagedSkillRepository.make")(function* (
       for (const file of input.seedFiles ?? []) {
         if (
           file.relativePath === SKILL_BODY_FILE ||
-          file.relativePath === "t3-skill.json" ||
+          file.relativePath === "xcode-skill.json" ||
           path.isAbsolute(file.relativePath) ||
           file.relativePath
             .split(/[\\/]/u)
@@ -734,7 +734,7 @@ export const makeWith = Effect.fn("ManagedSkillRepository.make")(function* (
         scope: input.scope,
         revision: { revision: input.revision, hash: "pending" as SkillContentHash },
         origin: input.origin ?? "created",
-        ownership: "t3",
+        ownership: "xcode",
       };
       yield* writePackage({
         packagePath: stage,
@@ -856,7 +856,7 @@ export const makeWith = Effect.fn("ManagedSkillRepository.make")(function* (
       inspection.content === undefined ||
       inspection.manifest.id !== skillId ||
       inspection.manifest.revision.revision !== revision ||
-      inspection.manifest.ownership !== "t3" ||
+      inspection.manifest.ownership !== "xcode" ||
       inspection.manifest.scope !== "global"
     ) {
       return yield* invalidPackage(`History snapshot '${packageRoot}' is not owned by this skill.`);

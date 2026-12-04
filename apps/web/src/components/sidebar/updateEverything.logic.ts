@@ -1,6 +1,6 @@
-import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import { type EnvironmentId, type ServerConfig } from "@t3tools/contracts";
+import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
+import type { ServerUpdateState } from "@xcode/client-runtime/state/server";
+import { type EnvironmentId, type ServerConfig } from "@xcode/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";

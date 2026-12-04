@@ -1,4 +1,4 @@
-import type { ProjectWorkCommand } from "@t3tools/contracts";
+import type { ProjectWorkCommand } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -266,7 +266,7 @@ export interface ProjectWorkContentGuardShape {
 export class ProjectWorkContentGuard extends Context.Service<
   ProjectWorkContentGuard,
   ProjectWorkContentGuardShape
->()("t3/projectWork/ProjectWorkContentGuard") {}
+>()("xcode/projectWork/ProjectWorkContentGuard") {}
 
 export const layer = Layer.effect(
   ProjectWorkContentGuard,

@@ -1,4 +1,4 @@
-import type { AssistantId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { AssistantId, EnvironmentId, ThreadId } from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

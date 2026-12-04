@@ -1,4 +1,4 @@
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@xcode/contracts";
 import { useRef } from "react";
 
 import { threadEnvironment } from "../../state/threads";

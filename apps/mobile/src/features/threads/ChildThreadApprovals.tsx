@@ -1,9 +1,9 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
+import { AuthOrchestrationOperateScope } from "@xcode/contracts";
+import type { ChildThreadApproval } from "@xcode/client-runtime/state/thread-requests";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+} from "@xcode/client-runtime/state/runtime";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { useEnvironmentScope } from "../../state/session";

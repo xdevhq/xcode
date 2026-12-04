@@ -5,10 +5,10 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Argument, Command } from "effect/cli";
+import { Command } from "effect/cli";
 import * as CliError from "effect/cli/CliError";
 
-import * as NetService from "@t3tools/shared/Net";
+import * as NetService from "@xcode/shared/Net";
 import packageJson from "../package.json" with { type: "json" };
 import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import { authCommand } from "./cli/auth.ts";
@@ -44,31 +44,6 @@ import { triageCommand } from "./cli/triage.ts";
 import { statusCommand, upCommand } from "./cli/up.ts";
 
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer);
-
-const connectRemovedMessage =
-  "T3 Connect was removed. Pair devices with `xcode-cli pair`, or reach this machine through a self-hosted relay (`xcode-cli relay`).";
-
-class ConnectRemovedError extends CliError.UserError {
-  override get message() {
-    return connectRemovedMessage;
-  }
-}
-
-// Old docs and scripts still run `xcode-cli connect ...`; tell them what replaced it.
-const connectRemovedCommand = Command.make("connect", {
-  command: Argument.String("command").pipe(Argument.variadic),
-}).pipe(
-  Command.withDescription("T3 Connect was removed."),
-  Command.unlisted,
-  Command.withHandler(() =>
-    Effect.fail(
-      new CliError.ShowHelp({
-        commandPath: ["xcode-cli", "connect"],
-        errors: [new ConnectRemovedError({ cause: connectRemovedMessage })],
-      }),
-    ),
-  ),
-);
 
 export const makeCli = () =>
   Command.make("xcode-cli", { ...sharedServerCommandFlags }).pipe(
@@ -119,7 +94,6 @@ export const makeCli = () =>
       doctorCommand,
       policyCommand,
       triageCommand,
-      connectRemovedCommand,
     ]),
   );
 

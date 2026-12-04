@@ -2,7 +2,7 @@ import {
   createClientPluginStore,
   type ClientPluginPanelState,
   type ClientPluginRecord,
-} from "@t3tools/client-runtime/plugins/client-packages";
+} from "@xcode/client-runtime/plugins/client-packages";
 import { Directory, File, Paths } from "expo-file-system";
 
 import { writeFileAtomically } from "../../lib/atomic-file";

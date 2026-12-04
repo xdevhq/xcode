@@ -1,9 +1,9 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@xcode/client-runtime/environment";
 import {
   isProjectTerminalRunning,
   projectTerminalStatusLabel,
-} from "@t3tools/client-runtime/project-terminal-view";
-import { ThreadId, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-terminal-view";
+import { ThreadId, type EnvironmentId, type ProjectId } from "@xcode/contracts";
 import { Link } from "@tanstack/react-router";
 import { TerminalSquareIcon } from "lucide-react";
 

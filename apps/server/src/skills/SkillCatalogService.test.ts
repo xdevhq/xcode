@@ -6,7 +6,7 @@ import {
   ProviderInstanceId,
   SkillCatalogRevision,
   type SkillCatalogChanged,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -31,7 +31,7 @@ const dependencies = Index.layer.pipe(
   Layer.provideMerge(Repository.layer),
   Layer.provideMerge(Native.layer),
   Layer.provideMerge(layerMemory),
-  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-skill-catalog-" })),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-skill-catalog-" })),
   Layer.provideMerge(NodeServices.layer),
 );
 
@@ -61,7 +61,7 @@ const retainDesiredAdmission = Effect.fn("SkillCatalogServiceTest.retainDesiredA
       skillIds: snapshot.skillIds,
       instructionSnapshot: snapshot,
     });
-    yield* sql`INSERT INTO t3_workflow_v2_run_admissions
+    yield* sql`INSERT INTO xcode_workflow_v2_run_admissions
     (admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json)
     VALUES ('admission','project','binding','root','task','thread','run',1,1,'command','admitted',0,1,'2026-01-01T00:00:00.000Z','2027-01-01T00:00:00.000Z',${json},'{}')`;
     return json;
@@ -123,13 +123,13 @@ describe("SkillCatalogService", () => {
       };
       const snapshot = JSON.stringify(snapshotValue);
       const desiredJson = yield* retainDesiredAdmission(snapshotValue);
-      yield* sql`INSERT INTO t3_workflow_v2_instruction_deliveries
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
         (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
         VALUES ('attempt','thread','run','pt','ps',1,${snapshot},'pending','2026-01-01T00:00:00.000Z')`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
       const pull = yield* Stream.toPull(catalog.subscribe(input));
       const initial = (yield* pull)[0]!;
-      yield* sql`UPDATE t3_workflow_v2_instruction_deliveries SET state='applied',applied_snapshot_json=${snapshot} WHERE run_attempt_id='attempt'`;
+      yield* sql`UPDATE xcode_workflow_v2_instruction_deliveries SET state='applied',applied_snapshot_json=${snapshot} WHERE run_attempt_id='attempt'`;
       yield* catalog.notifyApplicationChanged(input);
       const acknowledged = (yield* pull)[0]!;
       assert.equal(acknowledged.catalogRevision, initial.catalogRevision);
@@ -148,11 +148,11 @@ describe("SkillCatalogService", () => {
       assert.equal(repeated.catalogRevision, acknowledged.catalogRevision);
       assert.notEqual(repeated.eventId, acknowledged.eventId);
       assert.equal((yield* catalog.describeSession(input)).status, "applied");
-      yield* sql`INSERT INTO t3_workflow_v2_instruction_deliveries
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
         (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
         VALUES ('retry','thread','run','pt','ps',1,${snapshot},'pending','2026-01-01T00:00:00.000Z')`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
-      yield* sql`UPDATE t3_workflow_v2_instruction_deliveries SET state='applied',applied_snapshot_json=${snapshot} WHERE run_attempt_id='retry'`;
+      yield* sql`UPDATE xcode_workflow_v2_instruction_deliveries SET state='applied',applied_snapshot_json=${snapshot} WHERE run_attempt_id='retry'`;
       assert.equal((yield* catalog.describeSession(input)).status, "applied");
       yield* catalog.createGlobal({
         expectedRevision: yield* catalog.currentRevision,
@@ -170,7 +170,7 @@ describe("SkillCatalogService", () => {
         skillIds: addedSelection.skillIds,
         instructionSnapshot: addedSelection,
       });
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET generation=2,snapshot_json=${addedDesired} WHERE admission_id='admission'`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET generation=2,snapshot_json=${addedDesired} WHERE admission_id='admission'`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
       const changedSelection = {
         configurationHash: "selection2",
@@ -182,9 +182,9 @@ describe("SkillCatalogService", () => {
         skillIds: [],
         instructionSnapshot: changedSelection,
       });
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET generation=2,snapshot_json=${changedDesired} WHERE admission_id='admission'`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET generation=2,snapshot_json=${changedDesired} WHERE admission_id='admission'`;
       assert.equal((yield* catalog.describeSession(input)).status, "pending_new_session");
-      yield* sql`UPDATE t3_workflow_v2_run_admissions SET generation=3,snapshot_json=${desiredJson} WHERE admission_id='admission'`;
+      yield* sql`UPDATE xcode_workflow_v2_run_admissions SET generation=3,snapshot_json=${desiredJson} WHERE admission_id='admission'`;
       assert.equal((yield* catalog.describeSession(input)).status, "applied");
       const source = yield* catalog.source(prepared.resources[0]!.id);
       yield* catalog.updateGlobal({
@@ -208,7 +208,7 @@ describe("SkillCatalogService", () => {
         }),
       );
       const fs = yield* FileSystem.FileSystem;
-      const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-shadow-" });
+      const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-shadow-" });
       const projectId = ProjectId.make("project");
       const created = yield* catalog.createGlobal({
         expectedRevision: 0,
@@ -252,7 +252,7 @@ describe("SkillCatalogService", () => {
       };
       const snapshot = JSON.stringify(snapshotValue);
       yield* retainDesiredAdmission(snapshotValue);
-      yield* sql`INSERT INTO t3_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,applied_snapshot_json,state,created_at) VALUES('attempt','thread','run','pt','ps',1,${snapshot},${snapshot},'applied','2026-01-01T00:00:00.000Z')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,applied_snapshot_json,state,created_at) VALUES('attempt','thread','run','pt','ps',1,${snapshot},${snapshot},'applied','2026-01-01T00:00:00.000Z')`;
       const listed = yield* catalog.list(input);
       assert.isUndefined(
         listed.entries.find((entry) => entry.origin === "managed" && entry.scope === "global")!
@@ -270,7 +270,7 @@ describe("SkillCatalogService", () => {
     Effect.gen(function* () {
       const index = yield* Index.SkillCatalogIndex;
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-lease-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-lease-" });
       const acquired: string[] = [];
       const released: string[] = [];
       const catalog = yield* make.pipe(
@@ -305,7 +305,7 @@ describe("SkillCatalogService", () => {
   it.effect("coalesces a paused reader's relevant changes and releases its project lease", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-subscribe-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-subscribe-" });
       const released: string[] = [];
       const catalog = yield* make.pipe(
         Effect.provideService(SkillWatchService, {
@@ -362,7 +362,7 @@ describe("SkillCatalogService", () => {
         revision = changed.catalogRevision;
       }
       const relevantRevision = revision;
-      const otherRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-unrelated-" });
+      const otherRoot = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-unrelated-" });
       revision = (yield* catalog.setProjectDisabled({
         projectId: ProjectId.make("other-project"),
         projectRoot: otherRoot,
@@ -464,7 +464,7 @@ describe("SkillCatalogService", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-skill-import-error-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-skill-import-error-" });
       const packageRoot = path.join(root, "source");
       yield* fs.makeDirectory(packageRoot);
       yield* fs.writeFileString(

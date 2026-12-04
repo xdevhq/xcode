@@ -5,10 +5,10 @@ import * as NodePath from "node:path";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { assert, it } from "@effect/vitest";
-import { SelfHostedRelayDeviceId } from "@t3tools/contracts/selfHostedRelay";
-import * as RelayDiagnostics from "@t3tools/relay-core/RelayDiagnostics";
-import { RelayRuntime, relayRuntimeLayer } from "@t3tools/relay-core/RelayRuntime";
-import { RelayStore } from "@t3tools/relay-core/RelayStore";
+import { SelfHostedRelayDeviceId } from "@xcode/contracts/selfHostedRelay";
+import * as RelayDiagnostics from "@xcode/relay-core/RelayDiagnostics";
+import { RelayRuntime, relayRuntimeLayer } from "@xcode/relay-core/RelayRuntime";
+import { RelayStore } from "@xcode/relay-core/RelayStore";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/http";
@@ -38,7 +38,7 @@ it.effect("accepts crash reports only from the device they name, within the size
   Effect.gen(function* () {
     const homeDirectory = yield* Effect.acquireRelease(
       Effect.promise(() =>
-        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-relay-crash-reports-http-")),
+        NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "xcode-relay-crash-reports-http-")),
       ),
       (home) => Effect.promise(() => NodeFSP.rm(home, { recursive: true, force: true })),
     );

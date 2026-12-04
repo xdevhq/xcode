@@ -2,8 +2,8 @@ import {
   ProjectIssueIntake,
   ProjectIssueSyncInput,
   type ProjectIssueSyncReceipt,
-} from "@t3tools/contracts";
-import * as GitHubIssueApi from "@t3tools/source-control-github/server/GitHubIssueApi";
+} from "@xcode/contracts";
+import * as GitHubIssueApi from "@xcode/source-control-github/server/GitHubIssueApi";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -53,7 +53,7 @@ export class ProjectIssueSyncWorker extends Context.Service<
       authorize: IssueHumanAuthorization,
     ) => Effect.Effect<ProjectIssueSyncReceipt, IssueBindingGatewayError>;
   }
->()("t3/projectWork/ProjectIssueSyncWorker") {}
+>()("xcode/projectWork/ProjectIssueSyncWorker") {}
 
 // Explicit one-page requests only. Acquiring this layer neither reads GitHub nor starts a fiber.
 const make = Effect.gen(function* () {
@@ -93,7 +93,7 @@ const make = Effect.gen(function* () {
         payload: string;
         bytes: number;
       }>`SELECT payload_json AS payload, length(CAST(payload_json AS BLOB)) AS bytes
-      FROM t3_workflow_v2_issue_pages WHERE project_id=${input.projectId} AND host=${input.host}
+      FROM xcode_workflow_v2_issue_pages WHERE project_id=${input.projectId} AND host=${input.host}
       AND repository_node_id=${input.repositoryNodeId} AND binding_revision=${binding.revision} AND request_hash=${requestHash}`;
       const cachedRow = cachedRows[0];
       if (cachedRow !== undefined && cachedRow.bytes > 4_194_304)
@@ -209,7 +209,7 @@ const make = Effect.gen(function* () {
         .executeAuthorized(command, () =>
           Effect.gen(function* () {
             yield* assertCurrent();
-            yield* sql`INSERT INTO t3_workflow_v2_issue_pages (project_id,host,repository_node_id,binding_revision,request_hash,payload_json)
+            yield* sql`INSERT INTO xcode_workflow_v2_issue_pages (project_id,host,repository_node_id,binding_revision,request_hash,payload_json)
         VALUES (${input.projectId},${input.host},${input.repositoryNodeId},${binding.revision},${requestHash},${payload})
         ON CONFLICT(project_id,host,repository_node_id) DO UPDATE SET binding_revision=excluded.binding_revision,request_hash=excluded.request_hash,payload_json=excluded.payload_json`;
             yield* writeIssueBinding(sql, {

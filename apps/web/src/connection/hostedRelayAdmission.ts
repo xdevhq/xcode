@@ -1,7 +1,7 @@
-import type { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
-import { HostedRelayAdmissionRequiredError } from "@t3tools/client-runtime/rpc";
-import { EnvironmentId, type VerifiedRouteBinding } from "@t3tools/contracts";
-import { RELAY_ADMISSION_HEADER } from "@t3tools/contracts/relay";
+import type { ConnectionOnboarding } from "@xcode/client-runtime/connection";
+import { HostedRelayAdmissionRequiredError } from "@xcode/client-runtime/rpc";
+import { EnvironmentId, type VerifiedRouteBinding } from "@xcode/contracts";
+import { RELAY_ADMISSION_HEADER } from "@xcode/contracts/relay";
 import {
   RELAY_BROWSER_HANDLE_PATTERN,
   RELAY_BROWSER_TICKETS_PATH,
@@ -10,7 +10,7 @@ import {
   RELAY_HOSTED_SESSION_REQUIRED,
   RELAY_HOSTED_WS_PROTOCOL,
   RELAY_HOSTED_WS_PROTOCOL_PREFIX,
-} from "@t3tools/contracts/selfHostedRelayHosted";
+} from "@xcode/contracts/selfHostedRelayHosted";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
@@ -315,7 +315,7 @@ export function openHostedRelaySocket(url: string, protocols?: string | string[]
   // Browsers hide the upgrade status. A fresh descriptor read can confirm the ingress marker.
   const checkAdmission = () => {
     if (admission.abort.signal.aborted) return;
-    void fetchHostedRelayResource(`${binding.httpsOrigin}/.well-known/t3/environment`, {
+    void fetchHostedRelayResource(`${binding.httpsOrigin}/.well-known/xcode/environment`, {
       signal: AbortSignal.timeout(2_500),
     })
       .then((response) => response.body?.cancel())

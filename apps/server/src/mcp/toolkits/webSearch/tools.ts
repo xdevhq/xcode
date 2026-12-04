@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
@@ -7,7 +7,7 @@ import * as Toolkit from "effect/ai/Toolkit";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as WebSearchMcpService from "../../WebSearchMcpService.ts";
 
-const WebSearchTool = Tool.make("t3_web_search", {
+const WebSearchTool = Tool.make("xcode_web_search", {
   description:
     "Search the web with a model that has live web search and get a sourced answer. Use it for current or external information you can't find in the workspace.",
   parameters: Schema.Struct({

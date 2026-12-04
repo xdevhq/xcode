@@ -1,7 +1,7 @@
 import {
   PREVIEW_ASSET_WIDGET_MAX_MESSAGE_BYTES,
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -344,7 +344,10 @@ describe("preview stream host setup", () => {
       onUnauthorized: vi.fn(),
       onHostSetup,
     });
-    const setup = { need: "root", command: "T3CODE_SERVER_BROWSER_SANDBOX=0 t3 serve" } as const;
+    const setup = {
+      need: "root",
+      command: "XCODEAPP_SERVER_BROWSER_SANDBOX=0 xcode-cli serve",
+    } as const;
     FakeSocket.current.dispatchEvent(
       Object.assign(new Event("close"), {
         code: PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,

@@ -324,7 +324,7 @@ describe("request inspector with a real mitmdump", () => {
     await using inspector = await openPackedInspector();
     expect(listFiles(inspector.extractedDir)).toEqual([
       NodePath.join("backend", "index.cjs"),
-      "t3-plugin.json",
+      "xcode-plugin.json",
       NodePath.join("ui", "inspector.html"),
     ]);
     // The panel is one inlined HTML file; keep it well under a megabyte so panels open fast.

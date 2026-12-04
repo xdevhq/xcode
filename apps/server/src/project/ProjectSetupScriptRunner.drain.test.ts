@@ -1,6 +1,6 @@
 import { assert, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { ProjectId, type TerminalEvent } from "@t3tools/contracts";
+import { ProjectId, type TerminalEvent } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

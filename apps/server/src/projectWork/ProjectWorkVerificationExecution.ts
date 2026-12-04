@@ -1,14 +1,11 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Bounded filesystem snapshots validate reviewed source without spawning processes inside SQL.
 import * as NodeCrypto from "node:crypto";
-import {
-  canonicalProjectWorkPayload,
-  type ProjectVerificationJobManifest,
-} from "@t3tools/contracts";
+import { canonicalProjectWorkPayload, type ProjectVerificationJobManifest } from "@xcode/contracts";
 import { verificationSha256 } from "./ProjectWorkVerificationExecutable.ts";
 import * as Effect from "effect/Effect";
 import { ProcessRunner } from "../processRunner.ts";
 import { verificationError } from "./ProjectWorkVerificationError.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as HostProcess from "@xcode/shared/HostProcess";
 
 const fs = process.getBuiltinModule("fs");
 const path = process.getBuiltinModule("path");

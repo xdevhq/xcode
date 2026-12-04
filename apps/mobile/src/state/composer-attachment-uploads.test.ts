@@ -1,4 +1,4 @@
-import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
@@ -176,10 +176,10 @@ vi.mock("./attachments", async () => {
   };
 });
 vi.mock("./assets", () => ({ assetEnvironment: { createUrl: (input: unknown) => input } }));
-vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => {
+vi.mock("@xcode/client-runtime/state/runtime", async (importOriginal) => {
   const Effect = await import("effect/Effect");
   return {
-    ...(await importOriginal<typeof import("@t3tools/client-runtime/state/runtime")>()),
+    ...(await importOriginal<typeof import("@xcode/client-runtime/state/runtime")>()),
     createEnvironmentRpcCommand: () => Symbol("rpc-command"),
     awaitAtomResult: (
       _registry: unknown,
@@ -350,10 +350,10 @@ function uploadState(attachment: DraftComposerAttachment = image) {
   ];
 }
 
-const outcomeKey = "t3code.attachment-upload.unknown:environment-1:image-1";
+const outcomeKey = "xcode.attachment-upload.unknown:environment-1:image-1";
 
 it("blocks a fresh worker from replaying a POST that committed before the draft was saved", async () => {
-  const fileUri = "file:///documents/t3-composer-attachments/photo.png";
+  const fileUri = "file:///documents/xcode-composer-attachments/photo.png";
   native.files.set(fileUri, Buffer.from("abc"));
   drafts.replaceComposerDraftAttachments(draftKey, [{ ...image, fileUri }]);
   await drafts.flushComposerDrafts();
@@ -516,14 +516,14 @@ it("blocks a restored draft whose previous upload outcome is unknown", async () 
     [draftKey]: { text: "Look at this", attachments: [attachment] },
   });
   await drafts.flushComposerDrafts();
-  native.uploadOutcomes.set("t3code.attachment-upload.unknown:environment-1:restored-unknown", "1");
+  native.uploadOutcomes.set("xcode.attachment-upload.unknown:environment-1:restored-unknown", "1");
   const queue = worker();
   await queue.settled();
   expect(uploadState(attachment)?.status).toBe("outcome-unknown");
   expect(native.nextId).toBe(0);
   expect(native.transfer).not.toHaveBeenCalled();
   expect(
-    native.uploadOutcomes.get("t3code.attachment-upload.unknown:environment-1:restored-unknown"),
+    native.uploadOutcomes.get("xcode.attachment-upload.unknown:environment-1:restored-unknown"),
   ).toBe("1");
 });
 
@@ -665,7 +665,7 @@ it("keeps a transport error with unconfirmed cleanup from replaying the upload",
 
   expect(uploadState(attachment)?.status).toBe("outcome-unknown");
   expect(
-    native.uploadOutcomes.has("t3code.attachment-upload.unknown:environment-1:unconfirmed-cleanup"),
+    native.uploadOutcomes.has("xcode.attachment-upload.unknown:environment-1:unconfirmed-cleanup"),
   ).toBe(true);
   expect(native.transfer).toHaveBeenCalledOnce();
 });

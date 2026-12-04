@@ -20,28 +20,28 @@ const definitions = [
 const objects: WorkflowFeatureMigration["objects"] = [
   ...definitions.map(([suffix, columns]) => ({
     type: "table" as const,
-    name: `t3_workflow_v2_history_${suffix}`,
-    sql: `CREATE TABLE t3_workflow_v2_history_${suffix} (${columns})`,
+    name: `xcode_workflow_v2_history_${suffix}`,
+    sql: `CREATE TABLE xcode_workflow_v2_history_${suffix} (${columns})`,
   })),
   {
     type: "index",
-    name: "t3_workflow_v2_history_thread_idx",
-    sql: "CREATE INDEX t3_workflow_v2_history_thread_idx ON t3_workflow_v2_history_archives(thread_id,created_at,archive_id)",
+    name: "xcode_workflow_v2_history_thread_idx",
+    sql: "CREATE INDEX xcode_workflow_v2_history_thread_idx ON xcode_workflow_v2_history_archives(thread_id,created_at,archive_id)",
   },
   {
     type: "index",
-    name: "t3_workflow_v2_history_source_ref_idx",
-    sql: "CREATE INDEX t3_workflow_v2_history_source_ref_idx ON t3_workflow_v2_history_archive_refs(source_ref)",
+    name: "xcode_workflow_v2_history_source_ref_idx",
+    sql: "CREATE INDEX xcode_workflow_v2_history_source_ref_idx ON xcode_workflow_v2_history_archive_refs(source_ref)",
   },
   {
     type: "index",
-    name: "t3_workflow_v2_history_attachment_idx",
-    sql: "CREATE INDEX t3_workflow_v2_history_attachment_idx ON t3_workflow_v2_history_archive_attachments(attachment_id)",
+    name: "xcode_workflow_v2_history_attachment_idx",
+    sql: "CREATE INDEX xcode_workflow_v2_history_attachment_idx ON xcode_workflow_v2_history_archive_attachments(attachment_id)",
   },
   {
     type: "trigger",
-    name: "t3_workflow_v2_history_immutable_rows",
-    sql: "CREATE TRIGGER t3_workflow_v2_history_immutable_rows BEFORE UPDATE ON t3_workflow_v2_history_archive_rows BEGIN SELECT RAISE(ABORT,'History payloads are immutable'); END",
+    name: "xcode_workflow_v2_history_immutable_rows",
+    sql: "CREATE TRIGGER xcode_workflow_v2_history_immutable_rows BEFORE UPDATE ON xcode_workflow_v2_history_archive_rows BEGIN SELECT RAISE(ABORT,'History payloads are immutable'); END",
   },
 ];
 export const threadHistoryArchiveMigration: WorkflowFeatureMigration = {

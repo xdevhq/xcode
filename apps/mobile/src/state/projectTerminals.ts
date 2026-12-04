@@ -3,9 +3,9 @@ import {
   applyProjectTerminalMetadataEvent,
   EMPTY_PROJECT_TERMINAL_DOCK,
   type ProjectTerminalDockState,
-} from "@t3tools/client-runtime/project-terminal-view";
-import { createProjectTerminalEnvironmentAtoms } from "@t3tools/client-runtime/state/project-terminals";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+} from "@xcode/client-runtime/project-terminal-view";
+import { createProjectTerminalEnvironmentAtoms } from "@xcode/client-runtime/state/project-terminals";
+import type { EnvironmentId, ProjectId } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
@@ -36,7 +36,7 @@ export function useStreamEvents<A, E>(
   const registry = useContext(RegistryContext);
   const handleValue = useEffectEvent(onValue);
   const handleError = useEffectEvent(onError);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the atom registry's stream for as long as this reader is mounted
+  // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- subscribes to the atom registry's stream for as long as this reader is mounted
   useEffect(() => {
     if (atom === null) return;
     let last: unknown = undefined;

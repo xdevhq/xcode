@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@xcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => ({
     ),
 }));
 
-vi.mock("@t3tools/client-runtime/state/runtime", async () => {
+vi.mock("@xcode/client-runtime/state/runtime", async () => {
   const Effect = await import("effect/Effect");
   return {
     awaitAtomResult: (...args: ReadonlyArray<unknown>) =>
@@ -263,10 +263,10 @@ describe("attachmentUploadQueue", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockResolvedValueOnce(
-        new Response(null, { status: 204, headers: { "T3-Relay-Admission": "active" } }),
+        new Response(null, { status: 204, headers: { "Xcode-Relay-Admission": "active" } }),
       )
       .mockResolvedValueOnce(
-        new Response(null, { status: 410, headers: { "T3-Relay-Admission": "retired" } }),
+        new Response(null, { status: 410, headers: { "Xcode-Relay-Admission": "retired" } }),
       );
     vi.stubGlobal("fetch", admission);
     try {
@@ -288,7 +288,7 @@ describe("attachmentUploadQueue", () => {
       );
       request.progress(1, 3);
       expect(admission).toHaveBeenCalledWith(
-        "https://environment.test/.well-known/t3/relay-admission",
+        "https://environment.test/.well-known/xcode/relay-admission",
         {
           method: "HEAD",
           credentials: "omit",
@@ -388,12 +388,12 @@ describe("attachmentUploadQueue", () => {
         .fn<typeof fetch>()
         .mockResolvedValueOnce(
           confirmed
-            ? new Response(null, { status: 204, headers: { "T3-Relay-Admission": "active" } })
+            ? new Response(null, { status: 204, headers: { "Xcode-Relay-Admission": "active" } })
             : new Response(null, { status: 503 }),
         )
         .mockResolvedValueOnce(
           retired
-            ? new Response(null, { status: 410, headers: { "T3-Relay-Admission": "retired" } })
+            ? new Response(null, { status: 410, headers: { "Xcode-Relay-Admission": "retired" } })
             : new Response(null, { status: 503 }),
         );
       vi.stubGlobal("fetch", admission);
@@ -442,7 +442,7 @@ describe("attachmentUploadQueue", () => {
     const admission = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(
-        new Response(null, { status: 204, headers: { "T3-Relay-Admission": "active" } }),
+        new Response(null, { status: 204, headers: { "Xcode-Relay-Admission": "active" } }),
       )
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce(new Response(null, { status: 410 }))

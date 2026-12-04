@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { PluginSubscriptionEvent } from "@t3tools/contracts";
+import type { PluginSubscriptionEvent } from "@xcode/contracts";
 
 import {
   createReplayTracker,

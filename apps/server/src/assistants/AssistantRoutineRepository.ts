@@ -11,7 +11,7 @@ import {
   ScheduledTaskId,
   ThreadId,
   type AssistantGetInput,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -134,7 +134,7 @@ export class AssistantRoutineRepository extends Context.Service<
     readonly pause: (taskId: ScheduledTaskId) => Effect.Effect<void, AssistantError>;
     readonly suspend: (scope: AssistantGetInput) => Effect.Effect<void, AssistantError>;
   }
->()("t3/assistants/AssistantRoutineRepository") {}
+>()("xcode/assistants/AssistantRoutineRepository") {}
 
 const isAssistantError = Schema.is(AssistantError);
 const unavailable = (cause: unknown) =>
@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
   const assistants = yield* AssistantRepository;
   const find = Effect.fn("AssistantRoutineRepository.find")(function* (taskId: ScheduledTaskId) {
     const rows = yield* sql.unsafe<Record<string, unknown>>(
-      `SELECT ${bindingColumns} FROM t3_workflow_v2_assistant_routines WHERE task_id=?`,
+      `SELECT ${bindingColumns} FROM xcode_workflow_v2_assistant_routines WHERE task_id=?`,
       [taskId],
     );
     const row = rows[0];
@@ -197,7 +197,7 @@ const make = Effect.gen(function* () {
       ))
     ) {
       yield* sql`UPDATE scheduled_tasks SET enabled=0 WHERE task_id=${binding.taskId}`;
-      yield* sql`UPDATE t3_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE task_id=${binding.taskId} AND enabled!=0`;
+      yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE task_id=${binding.taskId} AND enabled!=0`;
       return yield* new AssistantError({ reason: "needs-repair" });
     }
     if (task.enabled !== 1 && !options?.enabling)
@@ -242,14 +242,14 @@ const make = Effect.gen(function* () {
       }).pipe(Effect.provideService(SqlClient.SqlClient, sql)))
     )
       return yield* new AssistantError({ reason: "needs-repair" });
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_routines(task_id,environment_id,assistant_id,project_id,thread_id,configuration_revision,enabled,deleted) VALUES(${input.taskId},${input.environmentId},${input.assistantId},${summary.binding.backingProjectId},${task.thread_id},${summary.configurationRevision},${Number(input.enabled)},0) ON CONFLICT(task_id) DO UPDATE SET configuration_revision=excluded.configuration_revision,enabled=excluded.enabled,revision=t3_workflow_v2_assistant_routines.revision+1`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_routines(task_id,environment_id,assistant_id,project_id,thread_id,configuration_revision,enabled,deleted) VALUES(${input.taskId},${input.environmentId},${input.assistantId},${summary.binding.backingProjectId},${task.thread_id},${summary.configurationRevision},${Number(input.enabled)},0) ON CONFLICT(task_id) DO UPDATE SET configuration_revision=excluded.configuration_revision,enabled=excluded.enabled,revision=xcode_workflow_v2_assistant_routines.revision+1`;
     return (yield* find(input.taskId))!;
   }, Effect.mapError(unavailable));
   const list = Effect.fn("AssistantRoutineRepository.list")(function* (input: Page) {
     yield* assistants.get(input);
     const rows = yield* sql<{
       task_id: ScheduledTaskId;
-    }>`SELECT task_id FROM t3_workflow_v2_assistant_routines WHERE environment_id=${input.environmentId} AND assistant_id=${input.assistantId} AND task_id>${input.cursor ?? ""} ORDER BY task_id LIMIT ${Math.min(32, Math.max(1, input.limit ?? 32))}`;
+    }>`SELECT task_id FROM xcode_workflow_v2_assistant_routines WHERE environment_id=${input.environmentId} AND assistant_id=${input.assistantId} AND task_id>${input.cursor ?? ""} ORDER BY task_id LIMIT ${Math.min(32, Math.max(1, input.limit ?? 32))}`;
     return yield* Effect.forEach(rows, (row) =>
       find(row.task_id).pipe(Effect.map((binding) => binding!)),
     );
@@ -259,7 +259,7 @@ const make = Effect.gen(function* () {
     if (input.taskId) yield* assertOwned(input, input.taskId);
     const rows = yield* sql<
       Record<string, unknown>
-    >`SELECT f.fire_key AS fireKey,f.task_id AS taskId,f.environment_id AS environmentId,f.assistant_id AS assistantId,f.thread_id AS threadId,f.configuration_revision AS configurationRevision,f.trigger_kind AS trigger,f.trigger_identity AS triggerIdentity,f.command_id AS commandId,f.message_id AS messageId,f.prompt_hash AS promptHash,f.started_at AS startedAt,f.dispatched,m.run_id AS runId,a.configuration_revision AS admittedConfigurationRevision,r.status AS runStatus,c.status AS receiptStatus FROM t3_workflow_v2_assistant_routine_fires f LEFT JOIN orchestration_command_receipts c ON c.command_id=f.command_id AND c.aggregate_kind='thread' AND c.aggregate_id=f.thread_id LEFT JOIN orchestration_v2_projection_messages m ON m.message_id=f.message_id AND m.thread_id=f.thread_id LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=m.run_id AND r.thread_id=f.thread_id LEFT JOIN t3_workflow_v2_assistant_admissions a ON a.run_id=r.run_id AND a.thread_id=f.thread_id AND a.assistant_id=f.assistant_id WHERE f.environment_id=${input.environmentId} AND f.assistant_id=${input.assistantId} AND (${input.taskId ?? null} IS NULL OR f.task_id=${input.taskId ?? null}) AND f.fire_key>${input.cursor ?? ""} ORDER BY f.fire_key LIMIT ${Math.min(32, Math.max(1, input.limit ?? 32))}`;
+    >`SELECT f.fire_key AS fireKey,f.task_id AS taskId,f.environment_id AS environmentId,f.assistant_id AS assistantId,f.thread_id AS threadId,f.configuration_revision AS configurationRevision,f.trigger_kind AS trigger,f.trigger_identity AS triggerIdentity,f.command_id AS commandId,f.message_id AS messageId,f.prompt_hash AS promptHash,f.started_at AS startedAt,f.dispatched,m.run_id AS runId,a.configuration_revision AS admittedConfigurationRevision,r.status AS runStatus,c.status AS receiptStatus FROM xcode_workflow_v2_assistant_routine_fires f LEFT JOIN orchestration_command_receipts c ON c.command_id=f.command_id AND c.aggregate_kind='thread' AND c.aggregate_id=f.thread_id LEFT JOIN orchestration_v2_projection_messages m ON m.message_id=f.message_id AND m.thread_id=f.thread_id LEFT JOIN orchestration_v2_projection_runs r ON r.run_id=m.run_id AND r.thread_id=f.thread_id LEFT JOIN xcode_workflow_v2_assistant_admissions a ON a.run_id=r.run_id AND a.thread_id=f.thread_id AND a.assistant_id=f.assistant_id WHERE f.environment_id=${input.environmentId} AND f.assistant_id=${input.assistantId} AND (${input.taskId ?? null} IS NULL OR f.task_id=${input.taskId ?? null}) AND f.fire_key>${input.cursor ?? ""} ORDER BY f.fire_key LIMIT ${Math.min(32, Math.max(1, input.limit ?? 32))}`;
     return yield* Effect.forEach(rows, (row) => {
       const run = row.runStatus;
       const status =
@@ -287,9 +287,9 @@ const make = Effect.gen(function* () {
     if (!binding) return null;
     const prior = (yield* sql<{
       fire_key: string;
-    }>`SELECT fire_key FROM t3_workflow_v2_assistant_routine_fires WHERE task_id=${input.taskId} AND trigger_kind=${input.trigger} AND trigger_identity=${input.triggerIdentity}`)[0];
+    }>`SELECT fire_key FROM xcode_workflow_v2_assistant_routine_fires WHERE task_id=${input.taskId} AND trigger_kind=${input.trigger} AND trigger_identity=${input.triggerIdentity}`)[0];
     if (prior) return yield* new AssistantError({ reason: "conflict" });
-    yield* sql`INSERT INTO t3_workflow_v2_assistant_routine_fires(fire_key,task_id,environment_id,assistant_id,thread_id,configuration_revision,trigger_kind,trigger_identity,command_id,message_id,prompt_hash,started_at) VALUES(${input.fireKey},${input.taskId},${binding.environmentId},${binding.assistantId},${binding.threadId},${binding.configurationRevision},${input.trigger},${input.triggerIdentity},${input.commandId},${input.messageId},${input.promptHash},${input.startedAt})`;
+    yield* sql`INSERT INTO xcode_workflow_v2_assistant_routine_fires(fire_key,task_id,environment_id,assistant_id,thread_id,configuration_revision,trigger_kind,trigger_identity,command_id,message_id,prompt_hash,started_at) VALUES(${input.fireKey},${input.taskId},${binding.environmentId},${binding.assistantId},${binding.threadId},${binding.configurationRevision},${input.trigger},${input.triggerIdentity},${input.commandId},${input.messageId},${input.promptHash},${input.startedAt})`;
     return {
       ...input,
       ...binding,
@@ -308,12 +308,12 @@ const make = Effect.gen(function* () {
     const latest = (yield* sql<{
       fire_key: string;
       receipt_status: "accepted" | "rejected" | null;
-    }>`SELECT f.fire_key,c.status AS receipt_status FROM t3_workflow_v2_assistant_routine_fires f LEFT JOIN orchestration_command_receipts c ON c.command_id=f.command_id AND c.aggregate_kind='thread' AND c.aggregate_id=f.thread_id WHERE f.task_id=${taskId} AND (${identity?.trigger ?? null} IS NULL OR (f.trigger_kind=${identity?.trigger ?? null} AND f.trigger_identity=${identity?.triggerIdentity ?? null})) ORDER BY f.started_at DESC,f.fire_key DESC LIMIT 1`)[0];
+    }>`SELECT f.fire_key,c.status AS receipt_status FROM xcode_workflow_v2_assistant_routine_fires f LEFT JOIN orchestration_command_receipts c ON c.command_id=f.command_id AND c.aggregate_kind='thread' AND c.aggregate_id=f.thread_id WHERE f.task_id=${taskId} AND (${identity?.trigger ?? null} IS NULL OR (f.trigger_kind=${identity?.trigger ?? null} AND f.trigger_identity=${identity?.triggerIdentity ?? null})) ORDER BY f.started_at DESC,f.fire_key DESC LIMIT 1`)[0];
     if (!latest) return null;
     // Reuse the same canonical projection join; no scheduler timestamp can replace this fire identity.
     const previous = (yield* sql<{
       fire_key: string;
-    }>`SELECT fire_key FROM t3_workflow_v2_assistant_routine_fires WHERE environment_id=${binding.environmentId} AND assistant_id=${binding.assistantId} AND fire_key<${latest.fire_key} ORDER BY fire_key DESC LIMIT 1`)[0];
+    }>`SELECT fire_key FROM xcode_workflow_v2_assistant_routine_fires WHERE environment_id=${binding.environmentId} AND assistant_id=${binding.assistantId} AND fire_key<${latest.fire_key} ORDER BY fire_key DESC LIMIT 1`)[0];
     const fire = (yield* listFires({
       ...binding,
       taskId,
@@ -335,7 +335,7 @@ const make = Effect.gen(function* () {
       const binding = yield* assertRunnable(input.taskId);
       if (!binding) return yield* new AssistantError({ reason: "forbidden" });
       const rows =
-        yield* sql`SELECT fire_key FROM t3_workflow_v2_assistant_routine_fires WHERE task_id=${input.taskId} AND environment_id=${binding.environmentId} AND assistant_id=${binding.assistantId} AND thread_id=${input.threadId} AND thread_id=${binding.threadId} AND command_id=${input.commandId} AND message_id=${input.messageId} AND prompt_hash=${input.promptHash}`;
+        yield* sql`SELECT fire_key FROM xcode_workflow_v2_assistant_routine_fires WHERE task_id=${input.taskId} AND environment_id=${binding.environmentId} AND assistant_id=${binding.assistantId} AND thread_id=${input.threadId} AND thread_id=${binding.threadId} AND command_id=${input.commandId} AND message_id=${input.messageId} AND prompt_hash=${input.promptHash}`;
       if (rows.length !== 1) return yield* new AssistantError({ reason: "forbidden" });
     },
     Effect.mapError(unavailable),
@@ -349,7 +349,7 @@ const make = Effect.gen(function* () {
       task_id: ScheduledTaskId;
       thread_id: ThreadId;
       prompt_hash: string;
-    }>`SELECT task_id,thread_id,prompt_hash FROM t3_workflow_v2_assistant_routine_fires WHERE message_id=${input.messageId}`)[0];
+    }>`SELECT task_id,thread_id,prompt_hash FROM xcode_workflow_v2_assistant_routine_fires WHERE message_id=${input.messageId}`)[0];
     if (!fire) {
       const marked =
         yield* sql`SELECT message_id FROM orchestration_v2_projection_messages WHERE message_id=${input.messageId} AND thread_id=${input.threadId} AND json_extract(payload_json,'$.scheduledTaskId') IS NOT NULL`;
@@ -374,7 +374,7 @@ const make = Effect.gen(function* () {
   const markDispatched = Effect.fn("AssistantRoutineRepository.markDispatched")(function* (
     fireKey: string,
   ) {
-    yield* sql`UPDATE t3_workflow_v2_assistant_routine_fires SET dispatched=1 WHERE fire_key=${fireKey}`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routine_fires SET dispatched=1 WHERE fire_key=${fireKey}`;
   }, Effect.mapError(unavailable));
   const setEnabled = Effect.fn("AssistantRoutineRepository.setEnabled")(function* (
     scope: AssistantGetInput,
@@ -387,35 +387,35 @@ const make = Effect.gen(function* () {
       // Validate the retained destination before opening the admission gate again.
       yield* validate({ ...binding, enabled: true }, { enabling: true });
     }
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET enabled=${Number(enabled)},revision=revision+1 WHERE task_id=${taskId}`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET enabled=${Number(enabled)},revision=revision+1 WHERE task_id=${taskId}`;
   }, Effect.mapError(unavailable));
   const advanceRevision = Effect.fn("AssistantRoutineRepository.advanceRevision")(function* (
     scope: AssistantGetInput,
     taskId: ScheduledTaskId,
   ) {
     yield* assertOwned(scope, taskId);
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET revision=revision+1 WHERE task_id=${taskId}`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET revision=revision+1 WHERE task_id=${taskId}`;
   }, Effect.mapError(unavailable));
   const remove = Effect.fn("AssistantRoutineRepository.remove")(function* (
     scope: AssistantGetInput,
     taskId: ScheduledTaskId,
   ) {
     yield* assertOwned(scope, taskId);
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET enabled=0,deleted=1,revision=revision+1 WHERE task_id=${taskId} AND deleted=0`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET enabled=0,deleted=1,revision=revision+1 WHERE task_id=${taskId} AND deleted=0`;
   }, Effect.mapError(unavailable));
   const pause = Effect.fn("AssistantRoutineRepository.pause")(function* (taskId: ScheduledTaskId) {
     const binding = yield* find(taskId);
     if (!binding) return;
     yield* assistants.get(binding);
     yield* sql`UPDATE scheduled_tasks SET enabled=0 WHERE task_id=${taskId}`;
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE task_id=${taskId} AND enabled!=0`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE task_id=${taskId} AND enabled!=0`;
   }, Effect.mapError(unavailable));
   const suspend = Effect.fn("AssistantRoutineRepository.suspend")(function* (
     scope: AssistantGetInput,
   ) {
     yield* assistants.get(scope);
-    yield* sql`UPDATE scheduled_tasks SET enabled=0 WHERE task_id IN (SELECT task_id FROM t3_workflow_v2_assistant_routines WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId})`;
-    yield* sql`UPDATE t3_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId} AND enabled!=0`;
+    yield* sql`UPDATE scheduled_tasks SET enabled=0 WHERE task_id IN (SELECT task_id FROM xcode_workflow_v2_assistant_routines WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId})`;
+    yield* sql`UPDATE xcode_workflow_v2_assistant_routines SET enabled=0,revision=revision+1 WHERE environment_id=${scope.environmentId} AND assistant_id=${scope.assistantId} AND enabled!=0`;
   }, Effect.mapError(unavailable));
   return AssistantRoutineRepository.of({
     find,

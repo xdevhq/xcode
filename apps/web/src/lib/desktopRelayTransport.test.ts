@@ -1,4 +1,4 @@
-import type { DesktopRelayCommand, DesktopRelayEvent } from "@t3tools/contracts";
+import type { DesktopRelayCommand, DesktopRelayEvent } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { createDesktopRelayWebSocketConstructor } from "./desktopRelayTransport";
 
@@ -10,7 +10,7 @@ it("drains accepted text and Blob sends before a graceful socket close", async (
     closed = resolve;
   });
   vi.stubGlobal("window", {
-    location: { href: "t3://app/" },
+    location: { href: "xcode://app/" },
     desktopBridge: {
       relayTransport: {
         origins: ["https://relay.example"],

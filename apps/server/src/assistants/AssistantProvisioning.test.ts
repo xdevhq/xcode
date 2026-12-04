@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EventId, type Project, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import { EventId, type Project, type OrchestrationV2ThreadProjection } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -168,7 +168,7 @@ it.effect(
             },
           };
           const payload = yield* encodeRecord(partial);
-          yield* sql`UPDATE t3_workflow_v2_assistants SET provisioning_state='provisioning',payload_json=${payload}`;
+          yield* sql`UPDATE xcode_workflow_v2_assistants SET provisioning_state='provisioning',payload_json=${payload}`;
           if (mutation === "archived")
             projection = {
               ...originalProjection,
@@ -212,7 +212,7 @@ it.effect(
           },
         };
         const payload = yield* encodeRecord(partial);
-        yield* sql`UPDATE t3_workflow_v2_assistants SET provisioning_state='provisioning',payload_json=${payload}`;
+        yield* sql`UPDATE xcode_workflow_v2_assistants SET provisioning_state='provisioning',payload_json=${payload}`;
         projection = null;
         archivedReceipt = true;
         assert.equal((yield* provision.ensure(partial).pipe(Effect.result))._tag, "Failure");

@@ -17,22 +17,22 @@ it("bounds escaped Unicode JSON bytes, reads root before large native content, r
     logs: Array(8).fill('\n"'.repeat(200)),
   });
   expect(new TextEncoder().encode(JSON.stringify(envelope)).length).toBeLessThanOrEqual(4096);
-  const root = { t3OmpEval: envelope, content: [{ type: "text", text: "x".repeat(300000) }] };
-  expect(compactDynamicToolOutput(root)?.t3OmpEval).toEqual(envelope);
-  expect(readOmpEvalEnvelope({ t3OmpEval: { ...envelope, origin: "other" } })).toBeUndefined();
-  expect(readOmpEvalEnvelope({ t3OmpEval: { ...envelope, revision: -1 } })).toBeUndefined();
+  const root = { xcodeOmpEval: envelope, content: [{ type: "text", text: "x".repeat(300000) }] };
+  expect(compactDynamicToolOutput(root)?.xcodeOmpEval).toEqual(envelope);
+  expect(readOmpEvalEnvelope({ xcodeOmpEval: { ...envelope, origin: "other" } })).toBeUndefined();
+  expect(readOmpEvalEnvelope({ xcodeOmpEval: { ...envelope, revision: -1 } })).toBeUndefined();
   expect(
     readOmpEvalEnvelope({
-      t3OmpEval: { ...envelope, images: [{ index: 0, mimeType: "image/png", data: "YQ==" }] },
+      xcodeOmpEval: { ...envelope, images: [{ index: 0, mimeType: "image/png", data: "YQ==" }] },
     }),
   ).toBeUndefined();
 });
 it("keeps newest revision and settles truncated final or historical fallback without refetch loops", () => {
   const running = {
-    t3OmpEval: makeOmpEvalEnvelope({ revision: 2, status: "running", language: "javascript" }),
+    xcodeOmpEval: makeOmpEvalEnvelope({ revision: 2, status: "running", language: "javascript" }),
   };
   const done = {
-    t3OmpEval: makeOmpEvalEnvelope({
+    xcodeOmpEval: makeOmpEvalEnvelope({
       revision: 3,
       status: "completed",
       language: "javascript",
@@ -48,10 +48,10 @@ it("keeps newest revision and settles truncated final or historical fallback wit
 it("hydrates bounded final native detail after terminal wire and ignores an older running fetch without another loop", async () => {
   const { OmpEvalDetailState, decodeOmpEvalDetail } = await import("./ompEval.ts");
   const running = {
-    t3OmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "py" }),
+    xcodeOmpEval: makeOmpEvalEnvelope({ revision: 1, status: "running", language: "py" }),
   };
   const final = {
-    t3OmpEval: makeOmpEvalEnvelope({
+    xcodeOmpEval: makeOmpEvalEnvelope({
       revision: 2,
       status: "completed",
       language: "py",

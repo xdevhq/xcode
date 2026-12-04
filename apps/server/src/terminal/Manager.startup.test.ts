@@ -3,10 +3,10 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { DEFAULT_TERMINAL_ID, type TerminalSessionSnapshot } from "@t3tools/contracts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { PtySpawnError, type PtyExitEvent, type PtyProcess } from "@t3tools/shared/PtyAdapter";
-import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import { DEFAULT_TERMINAL_ID, type TerminalSessionSnapshot } from "@xcode/contracts";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import { PtySpawnError, type PtyExitEvent, type PtyProcess } from "@xcode/shared/PtyAdapter";
+import { SpawnExecutableResolution } from "@xcode/shared/shell";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -47,7 +47,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup deadlines", 
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-terminal-probes-" });
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-terminal-probes-" });
         const first = yield* Deferred.make<void>();
         const second = yield* Deferred.make<void>();
         const stalled: NodeChildProcess.ChildProcess[] = [];
@@ -73,7 +73,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup deadlines", 
         });
         const manager = yield* makeWithOptions({
           logsDir: path.join(root, "logs"),
-          env: { T3CODE_TERMINAL_SHELL: configured, SHELL: fallback },
+          env: { XCODEAPP_TERMINAL_SHELL: configured, SHELL: fallback },
           shellResolver: () => preferred,
           ptyAdapter: { spawn: () => Effect.sync(fakePtyProcess) },
         });
@@ -111,7 +111,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup deadlines", 
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-terminal-startup-" });
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-terminal-startup-" });
       const cacheDir = path.join(cwd, "cache");
       const receiptsDir = path.join(cacheDir, "acp-registry", "package-installs");
       const waiting = yield* Deferred.make<void>();
@@ -153,7 +153,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup deadlines", 
         cwd,
         threadId: "thread",
         terminalId: DEFAULT_TERMINAL_ID,
-        ...(stalled === "lookup" ? { env: { T3CODE_TERMINAL_SHELL: "stalled-shell" } } : {}),
+        ...(stalled === "lookup" ? { env: { XCODEAPP_TERMINAL_SHELL: "stalled-shell" } } : {}),
       };
       const opening = yield* manager.open(input).pipe(Effect.forkChild({ startImmediately: true }));
       yield* Deferred.await(waiting);
@@ -196,7 +196,7 @@ it.layer(services, { excludeTestServices: true })("terminal startup retention", 
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-terminal-reopen-" });
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-terminal-reopen-" });
         const writing = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const processes: PtyProcess[] = [];

@@ -5,7 +5,7 @@ import {
   AuthSourceControlWriteScope,
   CommandId,
   ProjectWorkDeliveryRequest,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Stream from "effect/Stream";
 import * as Effect from "effect/Effect";
@@ -69,7 +69,7 @@ it.effect(
           mergeMethod: "squash",
         },
       };
-      yield* sql`INSERT INTO t3_workflow_v2_delivery_previews(project_id,task_id,command_id,request_json,gate_id,base_ref) VALUES(${projectId},${taskId},'preview',${JSON.stringify(request)},'gate','main')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_delivery_previews(project_id,task_id,command_id,request_json,gate_id,base_ref) VALUES(${projectId},${taskId},'preview',${JSON.stringify(request)},'gate','main')`;
       const first = yield* readDeliveryRecovery(sql, env, { projectId, taskId, limit: 1 });
       assert.equal(first.items[0]!.result.stage, "claimed");
       assert.deepEqual(first.items[0]!.request, {
@@ -145,7 +145,7 @@ it.effect(
         ),
       );
       assert.equal(rejected._tag, "Failure");
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_delivery_previews`).length, 0);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_delivery_previews`).length, 0);
       const gate = {
         ...operation().decision.gate,
         recordId: "preview-gate",
@@ -329,7 +329,7 @@ it.effect(
       );
       assert.equal(captures, 1);
       assert.equal(qualifications, 2);
-      assert.equal((yield* sql`SELECT * FROM t3_workflow_v2_delivery_previews`).length, 1);
+      assert.equal((yield* sql`SELECT * FROM xcode_workflow_v2_delivery_previews`).length, 1);
       yield* createSession("only-operate", [AuthOrchestrationOperateScope]);
       yield* createSession("only-source", [AuthSourceControlWriteScope]);
       for (const id of ["only-operate", "only-source"])

@@ -1,9 +1,9 @@
-import type { ConnectionCatalogEntry, NetworkStatus } from "@t3tools/client-runtime/connection";
+import type { ConnectionCatalogEntry, NetworkStatus } from "@xcode/client-runtime/connection";
 import {
   AuthStandardClientScopes,
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_VERSION,
-} from "@t3tools/contracts";
+} from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -80,7 +80,7 @@ describe("hosted relay admission", () => {
       );
       await api.admitHostedRelay(binding, ticket);
       expect(fetch).toHaveBeenLastCalledWith(
-        `${binding.httpsOrigin}/.well-known/t3/relay-browser/hosted-session`,
+        `${binding.httpsOrigin}/.well-known/xcode/relay-browser/hosted-session`,
         expect.objectContaining({
           method: "POST",
           body: JSON.stringify({ ticket }),
@@ -99,7 +99,7 @@ describe("hosted relay admission", () => {
         cache: "no-store",
         referrerPolicy: "no-referrer",
       });
-      expect(new Headers(init?.headers).get("X-T3-Relay-Session")).toBe(handle);
+      expect(new Headers(init?.headers).get("X-Xcode-Relay-Session")).toBe(handle);
       expect(new Headers(init?.headers).get("range")).toBe("bytes=1-9");
 
       await api.fetchHostedRelayResource(`${direct}/api/assets/other`);
@@ -172,7 +172,7 @@ describe("hosted relay admission", () => {
         expect(local).toMatch(/^blob:/);
         const [issued, init] = fetch.mock.calls[1]!;
         expect(issued).toBe(url);
-        expect(new Headers(init?.headers).get("X-T3-Relay-Session")).toBe(handle);
+        expect(new Headers(init?.headers).get("X-Xcode-Relay-Session")).toBe(handle);
         const bytes = await readBoundedDocument(local, new AbortController().signal, 1024);
         expect(new TextDecoder().decode(bytes)).toBe(pdf);
         expect(fetch).toHaveBeenCalledTimes(3);
@@ -224,8 +224,8 @@ describe("hosted relay admission", () => {
       expect(api.openHostedRelaySocket(url, ["application"])).toBe(socket);
       expect(construct).toHaveBeenCalledExactlyOnceWith(url, [
         "application",
-        "t3-relay.v1",
-        `t3-relay.${handle}`,
+        "xcode-relay.v1",
+        `xcode-relay.${handle}`,
       ]);
       await vi.advanceTimersByTimeAsync(10_000);
       expect(socket.close).toHaveBeenCalledOnce();
@@ -291,7 +291,10 @@ describe("hosted relay admission", () => {
       expect(lifetime?.aborted).toBe(false);
 
       fetch.mockResolvedValueOnce(
-        new Response(null, { status: 401, headers: { "T3-Relay-Admission": "session-required" } }),
+        new Response(null, {
+          status: 401,
+          headers: { "Xcode-Relay-Admission": "session-required" },
+        }),
       );
       await expect(api.fetchHostedRelayResource(signed)).rejects.toThrow("new operator ticket");
       await expect(api.fetchHostedRelayResource(signed)).rejects.toThrow("new operator ticket");
@@ -310,8 +313,8 @@ describe("hosted relay admission", () => {
         const [api, connection, authorization, runtime, platform] = yield* Effect.promise(() =>
           Promise.all([
             import("./hostedRelayAdmission"),
-            import("@t3tools/client-runtime/connection"),
-            import("@t3tools/client-runtime/authorization"),
+            import("@xcode/client-runtime/connection"),
+            import("@xcode/client-runtime/authorization"),
             import("../lib/runtime"),
             import("./platform"),
           ]),
@@ -403,7 +406,7 @@ describe("hosted relay admission", () => {
           fetch.mockResolvedValueOnce(
             new Response(null, {
               status: 401,
-              headers: { "T3-Relay-Admission": "session-required" },
+              headers: { "Xcode-Relay-Admission": "session-required" },
             }),
           );
           const rejected = yield* prepare.pipe(Effect.flip);
@@ -441,7 +444,7 @@ describe("hosted relay admission", () => {
           ).toHaveLength(1);
           const headers = new Headers(fetch.mock.lastCall?.[1]?.headers);
           expect(headers.get("Authorization")).toBe("Bearer destination-bearer");
-          expect(headers.get("X-T3-Relay-Session")).toBe(renewedHandle);
+          expect(headers.get("X-Xcode-Relay-Session")).toBe(renewedHandle);
         }).pipe(Effect.provide(resolverLayer));
       }),
   );
@@ -459,7 +462,7 @@ describe("hosted relay admission", () => {
           .mockImplementationOnce(async () => {
             const response = new Response(new ReadableStream({ cancel: () => probe.resolve() }), {
               status: 401,
-              headers: rejected ? { "T3-Relay-Admission": "session-required" } : {},
+              headers: rejected ? { "Xcode-Relay-Admission": "session-required" } : {},
             });
             return response;
           });
@@ -474,7 +477,9 @@ describe("hosted relay admission", () => {
         openEnvironmentSocket("wss://relay.example.test:8443/ws?wsTicket=separate");
         socket.dispatchEvent(new Event("error"));
         expect(fetch).toHaveBeenCalledTimes(2);
-        expect(fetch.mock.lastCall?.[0]).toBe(binding.httpsOrigin + "/.well-known/t3/environment");
+        expect(fetch.mock.lastCall?.[0]).toBe(
+          binding.httpsOrigin + "/.well-known/xcode/environment",
+        );
         expect(new Headers(fetch.mock.lastCall?.[1]?.headers).has("Authorization")).toBe(false);
         await probe.promise;
         expect(admission?.aborted).toBe(rejected);
@@ -516,7 +521,7 @@ describe("hosted relay admission", () => {
       );
       expect(init?.method).toBe("POST");
       expect(cancel).toHaveBeenCalledOnce();
-      expect(new Headers(init?.headers).get("x-t3-relay-session")).toBe(handle);
+      expect(new Headers(init?.headers).get("x-xcode-relay-session")).toBe(handle);
     }));
 
   it("reads admitted Device event streams without EventSource and cancels on disposal", () =>
@@ -587,7 +592,7 @@ describe("hosted relay admission", () => {
           "/api/device-hub/vendor/serve-sim/api/event-log/events?device=sim&limit=100&wsTicket=separate%2B%2Fticket",
       ]);
       for (const [, init] of fetch.mock.calls.slice(1)) {
-        expect(new Headers(init?.headers).get("x-t3-relay-session")).toBe(handle);
+        expect(new Headers(init?.headers).get("x-xcode-relay-session")).toBe(handle);
         expect(init?.signal?.aborted).toBe(true);
       }
     }));

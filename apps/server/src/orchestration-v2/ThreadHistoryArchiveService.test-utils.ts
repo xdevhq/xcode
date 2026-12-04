@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 
-import { ThreadId, OrchestrationV2AppThreadJson, OrchestrationV2RunJson } from "@t3tools/contracts";
+import { ThreadId, OrchestrationV2AppThreadJson, OrchestrationV2RunJson } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -20,7 +20,7 @@ const infrastructure = Layer.mergeAll(
   Sqlite.layerMemory,
   NodeServices.layer,
   NodeCrypto.layer,
-  ServerConfig.layerTest(process.cwd(), { prefix: "t3-history-test-" }).pipe(
+  ServerConfig.layerTest(process.cwd(), { prefix: "xcode-history-test-" }).pipe(
     Layer.provide(NodeServices.layer),
   ),
 );
@@ -43,7 +43,7 @@ export const setup = Effect.fn("test.archive.setup")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const fs = yield* FileSystem.FileSystem;
   const driver = yield* GitVcsDriver.GitVcsDriver;
-  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-history-git-" });
+  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "xcode-history-git-" });
   const command = Effect.fn("test.archive.git")((args: ReadonlyArray<string>) =>
     driver.execute({ operation: "test.archive", cwd, args }),
   );
@@ -53,9 +53,9 @@ export const setup = Effect.fn("test.archive.setup")(function* () {
   yield* fs.writeFileString(`${cwd}/proof.txt`, "before");
   yield* command(["add", "."]);
   yield* command(["commit", "-m", "initial"]);
-  yield* command(["update-ref", "refs/t3/test-checkpoint", "HEAD"]);
+  yield* command(["update-ref", "refs/xcode/test-checkpoint", "HEAD"]);
   const present =
-    yield* sql`SELECT 1 FROM sqlite_schema WHERE name='t3_workflow_v2_history_archives'`;
+    yield* sql`SELECT 1 FROM sqlite_schema WHERE name='xcode_workflow_v2_history_archives'`;
   if (!present.length)
     for (const statement of threadHistoryArchiveMigration.statements) yield* sql.unsafe(statement);
   const seed = Effect.fn("test.archive.seed")(function* (
@@ -157,7 +157,7 @@ export const setup = Effect.fn("test.archive.setup")(function* () {
     thread_id: threadId,
     scope_id: "scope-stable",
     status: "ready",
-    payload_json: json({ id: "checkpoint-stable", ref: "refs/t3/test-checkpoint" }),
+    payload_json: json({ id: "checkpoint-stable", ref: "refs/xcode/test-checkpoint" }),
   });
   return { sql, fs, cwd, command, thread, run };
 });

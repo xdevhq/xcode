@@ -1,6 +1,6 @@
-import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
-import { EnvironmentId, ProjectId, ServerConfig } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { PrimaryConnectionTarget } from "@xcode/client-runtime/connection";
+import { EnvironmentId, ProjectId, ServerConfig } from "@xcode/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@xcode/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vite-plus/test";
@@ -26,7 +26,7 @@ const config = Schema.decodeSync(ServerConfig)({
     policy: "loopback-browser",
     bootstrapMethods: ["one-time-token"],
     sessionMethods: ["browser-session-cookie"],
-    sessionCookieName: "t3_session",
+    sessionCookieName: "xcode_session",
   },
   cwd: "/workspace/labs",
   keybindingsConfigPath: "/workspace/keybindings.json",

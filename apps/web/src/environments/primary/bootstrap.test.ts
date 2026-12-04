@@ -1,5 +1,5 @@
-import { ConnectionBlockedError } from "@t3tools/client-runtime/connection";
-import { EnvironmentId } from "@t3tools/contracts";
+import { ConnectionBlockedError } from "@xcode/client-runtime/connection";
+import { EnvironmentId } from "@xcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { readPrimaryEnvironmentTarget, resolvePrimaryEnvironmentHttpUrl } from ".";
@@ -32,8 +32,8 @@ describe("environmentBootstrap", () => {
     vi.stubEnv("VITE_HTTP_URL", "https://remote.example.com");
     vi.stubEnv("VITE_WS_URL", "wss://remote.example.com");
 
-    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/t3/environment")).toBe(
-      "https://remote.example.com/.well-known/t3/environment",
+    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/xcode/environment")).toBe(
+      "https://remote.example.com/.well-known/xcode/environment",
     );
   });
 
@@ -76,8 +76,8 @@ describe("environmentBootstrap", () => {
       },
     });
 
-    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/t3/environment")).toBe(
-      "http://127.0.0.1:5733/.well-known/t3/environment",
+    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/xcode/environment")).toBe(
+      "http://127.0.0.1:5733/.well-known/xcode/environment",
     );
   });
 
@@ -107,8 +107,8 @@ describe("environmentBootstrap", () => {
     vi.stubEnv("VITE_DEV_SERVER_URL", "http://127.0.0.1:5733");
     installAttachedDesktop({ environmentId: "environment-local" });
 
-    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/t3/environment")).toBe(
-      "http://127.0.0.1:4773/.well-known/t3/environment",
+    expect(resolvePrimaryEnvironmentHttpUrl("/.well-known/xcode/environment")).toBe(
+      "http://127.0.0.1:4773/.well-known/xcode/environment",
     );
     expect(
       attachedPrimaryIdentityError(

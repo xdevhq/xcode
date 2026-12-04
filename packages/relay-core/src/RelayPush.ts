@@ -1,13 +1,13 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Live Activity generations and alert ids use the Node CSPRNG and SHA-256.
 import * as NodeCrypto from "node:crypto";
 
-import type { EnvironmentId } from "@t3tools/contracts";
-import type { RelayAgentActivityAggregateState } from "@t3tools/contracts/relay";
+import type { EnvironmentId } from "@xcode/contracts";
+import type { RelayAgentActivityAggregateState } from "@xcode/contracts/relay";
 import type {
   SelfHostedRelayApsEnvironment,
   SelfHostedRelayDeviceId,
   SelfHostedRelayDevicePushView,
-} from "@t3tools/contracts/selfHostedRelay";
+} from "@xcode/contracts/selfHostedRelay";
 import {
   SELF_HOSTED_RELAY_PUSH_ALERT_FRESHNESS_MS,
   SELF_HOSTED_RELAY_PUSH_RECONCILE_MS,
@@ -16,7 +16,7 @@ import {
   type SelfHostedRelayPushFailureReason,
   type SelfHostedRelayPushStatus,
   selfHostedRelayPushPreferences,
-} from "@t3tools/contracts/selfHostedRelayPush";
+} from "@xcode/contracts/selfHostedRelayPush";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -104,7 +104,7 @@ export class RelayPushTransport extends Context.Service<
     readonly supports: (app: RelayPushApp) => boolean;
     readonly send: (request: RelayPushRequest) => Effect.Effect<RelayPushResult>;
   }
->()("@t3tools/relay-core/RelayPush/RelayPushTransport") {}
+>()("@xcode/relay-core/RelayPush/RelayPushTransport") {}
 
 type OperationError = Effect.Error<ReturnType<RelayRuntime["Service"]["authorize"]>>;
 
@@ -129,7 +129,7 @@ export class RelayPush extends Context.Service<
     /** Recomputes every device now and waits for that pass and its provider sends to finish. */
     readonly reconcile: Effect.Effect<void>;
   }
->()("@t3tools/relay-core/RelayPush") {}
+>()("@xcode/relay-core/RelayPush") {}
 
 export interface RelayPushHandoff {
   readonly deviceId: SelfHostedRelayDeviceId;
@@ -416,7 +416,7 @@ const make = Effect.fn("RelayPush.make")(function* (options: RelayPushOptions) {
     const key = `card:${card.device_id}`;
     if (!ready(key, nowMs)) return;
     const data = fitFcmData({
-      t3_kind: "agent_activity",
+      xcode_kind: "agent_activity",
       ...androidRecipientData(relayId, card.device_id),
       updated_at: String(nowMs),
       ...androidActivityData(null),
@@ -693,7 +693,7 @@ const make = Effect.fn("RelayPush.make")(function* (options: RelayPushOptions) {
       if (alert || refresh) {
         const token = android.fcmToken!;
         const data = fitFcmData({
-          t3_kind: "agent_activity",
+          xcode_kind: "agent_activity",
           ...androidRecipientData(relayId, deviceId),
           updated_at: String(nowMs),
           ...androidActivityData(displayed),
