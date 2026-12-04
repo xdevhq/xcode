@@ -33,6 +33,7 @@ import {
   resolveNewThreadModelSelection,
   resolveThreadQuotas,
   usageWindows,
+  quotaAccountReadings,
   zeroCapSpend,
   balanceIsLow,
 } from "./usageLimits.ts";
@@ -2187,6 +2188,41 @@ describe("spend and balance meters", () => {
     expect(
       usageWindows({ checkedAt, windows: [], meters: [{ ...spend(1, 10), period: undefined }] }),
     ).toEqual([]);
+  });
+
+  it("drops the window copy of a spend meter kept for older clients", () => {
+    const copy = {
+      id: "monthly_spend",
+      kind: "monthly",
+      label: "Monthly spend",
+      usedPercent: 25,
+    } as const;
+    expect(usageWindows({ checkedAt, windows: [window, copy], meters: [spend(25, 100)] })).toEqual([
+      window,
+      expect.objectContaining({ id: "monthly_spend", spend: spend(25, 100) }),
+    ]);
+    expect(usageWindows({ checkedAt, windows: [copy], meters: [spend(0, 0)] })).toEqual([]);
+  });
+
+  it("counts a quota account's periodic spend as a window and keeps its other meters", () => {
+    const balance = {
+      type: "balance",
+      id: "credits",
+      label: "Credits",
+      amount: 3,
+      currency: "USD",
+    } as const;
+    const once = { ...spend(5, 10), id: "once", period: undefined };
+    const readings = quotaAccountReadings({
+      id: "acct",
+      label: "Key",
+      windows: [],
+      meters: [spend(50, 50), balance, once],
+    });
+    expect(readings.windows).toEqual([
+      expect.objectContaining({ id: "monthly_spend", usedPercent: 100, spend: spend(50, 50) }),
+    ]);
+    expect(readings.meters).toEqual([balance, once]);
   });
 
   it("pools Claude monthly spend and keeps a $0 cap out of the bars", () => {

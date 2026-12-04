@@ -84,6 +84,8 @@ export const ServerHarnessUsageLimits = Schema.Struct({
   checkedAt: IsoDateTime,
   windows: ForwardCompatibleArray(ServerHarnessUsageWindow),
   meters: Schema.optional(UsageMeters),
+  /** Clients without `meters` read a $0 monthly cap from this flag. */
+  zeroSpendCap: Schema.optional(Schema.Boolean),
   credentialFingerprint: Schema.optional(TrimmedNonEmptyString),
   resetCredits: Schema.optional(ServerHarnessResetCredits),
   externalUsage: Schema.optional(

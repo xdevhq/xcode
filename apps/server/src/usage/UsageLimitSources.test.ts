@@ -678,6 +678,7 @@ it.effect("reads command sources and reports each failure on its own source", ()
       maxOutputBytes: 1024 * 1024,
       outputMode: "error",
       env: { XCODE_USAGE_SOURCE_TOKEN: "command-token" },
+      extendEnv: false,
     });
 
     const failures: ReadonlyArray<readonly [CommandOutcome, string]> = [
@@ -774,8 +775,17 @@ it.effect("reads command sources and reports each failure on its own source", ()
   );
 });
 
+function setServerProbe() {
+  process.env.XCODEAPP_USAGE_PROBE = "server-secret";
+}
+
+function clearServerProbe() {
+  delete process.env.XCODEAPP_USAGE_PROBE;
+}
+
 it.live("runs a command source's program directly with its arguments and token", () =>
   Effect.gen(function* () {
+    yield* Effect.acquireRelease(Effect.sync(setServerProbe), () => Effect.sync(clearServerProbe));
     const sources = yield* UsageLimitSources.make;
     yield* sources.refresh;
     const [snapshot] = yield* sources.current;
@@ -791,6 +801,7 @@ it.live("runs a command source's program directly with its arguments and token",
       },
     ]);
   }).pipe(
+    Effect.scoped,
     Effect.provide([
       noSecrets,
       ServerSettings.layerTest({
@@ -801,7 +812,8 @@ it.live("runs a command source's program directly with its arguments and token",
             args: [
               "-e",
               `const [label] = process.argv.slice(1);
-              const id = process.env.XCODE_USAGE_SOURCE_TOKEN === "inline-token" ? "token-ok" : "no-token";
+              const id = process.env.XCODEAPP_USAGE_PROBE !== undefined ? "leaked"
+                : process.env.XCODE_USAGE_SOURCE_TOKEN === "inline-token" ? "token-ok" : "no-token";
               console.log(JSON.stringify({ version: 2, accounts: [{ id, label,
                 meters: [{ type: "balance", id: "credits", label: "Credits", amount: 1, currency: "credits" }] }] }));`,
               "a b;$(echo no-shell)",

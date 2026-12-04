@@ -13,6 +13,7 @@ import {
   type LimitAccount,
   type LimitPoolWindow,
   zeroCapSpend,
+  quotaAccountReadings,
 } from "@xcode/shared/usageLimits";
 import {
   collectExternalUsageLinks,
@@ -508,6 +509,7 @@ export function UsageLimitsSection({
   const pools = collectLimitPools(collectLimitAccounts(selected), now);
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
+  const locale = useLocale();
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
   const colors = useHarnessColors();
@@ -531,19 +533,21 @@ export function UsageLimitsSection({
           {source.quotaAccounts?.map((account) => (
             <View key={account.id} className="gap-1">
               <Text className="text-sm font-xcode-medium text-foreground">{account.label}</Text>
-              {account.windows.map((window) => {
+              {quotaAccountReadings(account).windows.map((window) => {
                 const reset = resetLabels(window, now, m);
                 return (
                   <View key={window.id} className="flex-row justify-between gap-3">
                     <Text className="shrink text-sm text-foreground-muted">{window.label}</Text>
                     <Text className="text-sm text-foreground-muted">
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                      {window.spend
+                        ? formatSpendMeter(window.spend, m, locale)
+                        : gt("{remaining}% left", { remaining: remainingPercent(window) })}
                       {reset ? ` · ${reset.compact}` : ""}
                     </Text>
                   </View>
                 );
               })}
-              {account.meters?.map((meter) => (
+              {quotaAccountReadings(account).meters.map((meter) => (
                 <UsageMeterRow key={`${meter.type}:${meter.id}`} meter={meter} />
               ))}
             </View>

@@ -54,6 +54,10 @@ export function parseCommandArgs(text: string): readonly string[] {
   return text.split(/\r?\n/).filter((line) => line.length > 0);
 }
 
+export function sameArgs(a: readonly string[], b: readonly string[]) {
+  return a.length === b.length && a.every((arg, index) => arg === b[index]);
+}
+
 /** The settings row's address: a URL, or the command line as typed. */
 export function usageSourceTarget(source: UsageLimitSourceConfig): string {
   return source.kind === "command"

@@ -7,6 +7,7 @@ import {
   type UsageLimitsReport,
   type HarnessInstanceId,
   type HarnessConsumeResetCreditInput,
+  type HttpQuotaAccount,
   type ServerHarnessSlashCommand,
   isHarnessAvailable,
   isHarnessDriverKind,
@@ -17,6 +18,7 @@ import {
   type ServerHarnessUsageWindow,
   type UsageBalanceMeter,
   type UsageSpendMeter,
+  type UsageMeter,
   type UsageLimitSourceAccount,
   type UsageLimitSourceSnapshot,
   type UsageLimitSourceSnapshots,
@@ -31,14 +33,17 @@ const MINUTE = 60_000;
 /** A usage window, or a spend meter counted as one. */
 export type UsageWindow = ServerHarnessUsageWindow & { readonly spend?: UsageSpendMeter };
 
-const projectedWindows = new WeakMap<ServerHarnessUsageLimits, readonly UsageWindow[]>();
+type UsageReadings = ServerHarnessUsageLimits | HttpQuotaAccount;
+
+const projectedWindows = new WeakMap<UsageReadings, readonly UsageWindow[]>();
 
 /** Spend with a period and a cap also counts as a window, so pools and exhaustion treat it like one. */
-export function usageWindows(limits: ServerHarnessUsageLimits | undefined): readonly UsageWindow[] {
+export function usageWindows(limits: UsageReadings | undefined): readonly UsageWindow[] {
   if (!limits) return [];
   if (!limits.meters?.length) return limits.windows;
   const cached = projectedWindows.get(limits);
   if (cached) return cached;
+  const reported = reportedWindows(limits);
   const spend = limits.meters.flatMap((meter): UsageWindow[] =>
     meter.type === "spend" && meter.period !== undefined && meter.cap > 0
       ? [
@@ -53,9 +58,40 @@ export function usageWindows(limits: ServerHarnessUsageLimits | undefined): read
         ]
       : [],
   );
-  const windows = spend.length === 0 ? limits.windows : [...limits.windows, ...spend];
+  const windows = spend.length === 0 ? reported : [...reported, ...spend];
   projectedWindows.set(limits, windows);
   return windows;
+}
+
+/** Reported windows, minus the copies of spend meters kept for clients that predate meters. */
+export function reportedWindows(limits: UsageReadings) {
+  const spendIds = new Set(
+    (limits.meters ?? []).flatMap((meter) => (meter.type === "spend" ? [meter.id] : [])),
+  );
+  return spendIds.size === 0
+    ? limits.windows
+    : limits.windows.filter((window) => !spendIds.has(window.id));
+}
+
+const quotaReadings = new WeakMap<
+  HttpQuotaAccount,
+  { readonly windows: readonly UsageWindow[]; readonly meters: readonly UsageMeter[] }
+>();
+
+/** A quota account's windows with periodic spend counted as one, and the meters left over. */
+export function quotaAccountReadings(account: HttpQuotaAccount) {
+  const cached = quotaReadings.get(account);
+  if (cached) return cached;
+  const windows = usageWindows(account);
+  const projected = new Set<UsageMeter>(
+    windows.flatMap((window) => (window.spend ? [window.spend] : [])),
+  );
+  const readings = {
+    windows,
+    meters: (account.meters ?? []).filter((meter) => !projected.has(meter)),
+  };
+  quotaReadings.set(account, readings);
+  return readings;
 }
 
 export function hasUsageReadings(limits: Pick<ServerHarnessUsageLimits, "windows" | "meters">) {
@@ -393,14 +429,14 @@ export function resolveThreadQuotas(
         );
   return {
     windows: bound.flatMap(({ source, account }) =>
-      account.windows.map((window) => ({
+      quotaAccountReadings(account).windows.map((window) => ({
         key: JSON.stringify([source.id, account.id, window.id]),
         accountLabel: account.label,
         window,
       })),
     ),
     meters: bound.flatMap(({ source, account }) =>
-      (account.meters ?? []).map((meter) => ({
+      quotaAccountReadings(account).meters.map((meter) => ({
         key: JSON.stringify([source.id, account.id, meter.type, meter.id]),
         accountLabel: account.label,
         meter,

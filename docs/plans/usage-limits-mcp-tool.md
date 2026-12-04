@@ -69,3 +69,11 @@ Results (2026-12-04, self-checked, no independent validation yet):
 - Evals: `--dry-run` builds both usage cases with the tool listed. `--context` reports 108 tools. Live samples were not run (no API key here; cost needs the owner's OK).
 - `mcpToolListJsonBytes` 109160 → 109572; the PR needs the `agent-context-increase` label.
 - Manual (dev server, dark mode, Claude Haiku 5.5): asked how much usage was left before splitting work across subagents, the agent called `xcode_usage_limits_read` once. It answered from the digest with every harness and source: Claude and Codex windows, OpenRouter balance (flagged low), spend remaining and the $0 team cap, Venice units, and "no limits reported" for Replay. The activity log showed "checked remaining usage 1 time".
+
+PR review (2026-12-04, fresh reviewer on PR #4, 3 important and 5 nits, all fixed in a follow-up commit):
+
+- Claude monthly spend sends its window copy and `zeroSpendCap` again for clients without meters; new code drops a window that shares a spend meter's id.
+- The digest no longer exposes hub hosts. Sources without a user label are "<Kind> source N" with `source-N` ids, a command's stderr is cut to its exit code, empty readings report `none`, and hub accounts are numbered per harness.
+- Periodic spend on HTTP and command accounts counts as a window (bar, exhaustion, reset time) on web and mobile, as the docs promised.
+- Command sources run without the server's `XCODEAPP_*`, `VITE_*` and `ELECTRON_RUN_AS_NODE` variables; a live-process test fails when they leak.
+- The edit dialog compares parsed arguments, so a trailing newline no longer clears a saved token.

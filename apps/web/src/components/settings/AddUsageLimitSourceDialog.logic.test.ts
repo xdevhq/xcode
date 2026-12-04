@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   parseCommandArgs,
+  sameArgs,
   sourceIdFromCommand,
   sourceIdFromUrl,
   usageSourceTarget,
@@ -89,6 +90,11 @@ describe("command usage sources", () => {
       "--x",
     ]);
     expect(parseCommandArgs("")).toEqual([]);
+  });
+
+  it("treats blank lines and line endings as the same arguments", () => {
+    expect(sameArgs(parseCommandArgs("--json\r\n\n"), ["--json"])).toBe(true);
+    expect(sameArgs(parseCommandArgs("--json\n--all"), ["--json"])).toBe(false);
   });
 
   it("shows a command source by its command line", () => {

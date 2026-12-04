@@ -89,6 +89,21 @@ function commandFailure(error: ProcessRunner.ProcessRunError): string {
   }
 }
 
+/** The server's own credentials (`XCODEAPP_*`) stay out of a usage program's environment. */
+function commandEnv(token: string | undefined): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => {
+      const upper = key.toUpperCase();
+      return (
+        !upper.startsWith("XCODEAPP_") &&
+        !upper.startsWith("VITE_") &&
+        upper !== "ELECTRON_RUN_AS_NODE"
+      );
+    }),
+  );
+  return token ? { ...env, XCODE_USAGE_SOURCE_TOKEN: token } : env;
+}
+
 function commandExitError(code: number | null, stderr: string): string {
   if (code === null) return "Command was stopped before it exited.";
   const tail = stderr.trim().slice(-STDERR_TAIL_CHARS).trim();
@@ -216,7 +231,8 @@ export const make = Effect.gen(function* () {
           timeout: COMMAND_TIMEOUT,
           maxOutputBytes: MAX_SOURCE_OUTPUT_BYTES,
           outputMode: "error",
-          ...(managementKey ? { env: { XCODE_USAGE_SOURCE_TOKEN: managementKey } } : {}),
+          env: commandEnv(managementKey ?? undefined),
+          extendEnv: false,
         })
         .pipe(Effect.result);
       if (run._tag === "Failure") {

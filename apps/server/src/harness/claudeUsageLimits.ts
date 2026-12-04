@@ -91,15 +91,27 @@ function scopedWindow(
 
 const MONTHLY_SPEND = { id: "monthly_spend", label: "Monthly spend" } as const;
 
+// Meters carry the amounts; the matching window keeps clients that predate meters working.
 type ClaudeSpend =
-  | { readonly meter: UsageSpendMeter }
-  | { readonly window: ServerHarnessUsageWindow }
+  | { readonly meter?: UsageSpendMeter; readonly window: ServerHarnessUsageWindow | undefined }
   | undefined;
 
-function spendMeter(used: number, cap: number, currency: string): ClaudeSpend {
+function spendMeter(
+  used: number,
+  cap: number,
+  currency: string,
+  utilization?: number | null,
+): ClaudeSpend {
   return {
     meter: { type: "spend", ...MONTHLY_SPEND, used, cap, currency, period: "monthly" },
+    window: compatWindow(cap > 0 ? (used / cap) * 100 : utilization),
   };
+}
+
+function compatWindow(percent: number | null | undefined) {
+  return typeof percent === "number" && Number.isFinite(percent) && percent >= 0
+    ? { ...MONTHLY_SPEND, kind: "monthly" as const, usedPercent: clampPercent(percent) }
+    : undefined;
 }
 
 /** Amounts become a spend meter; a bare utilization stays a percent window. */
@@ -134,12 +146,11 @@ function readSpend(
       amounts.used_credits / scale,
       amounts.monthly_limit / scale,
       amounts.currency?.trim() || "USD",
+      extra.utilization,
     );
   }
-  const percent = extra.utilization;
-  return typeof percent === "number" && Number.isFinite(percent) && percent >= 0
-    ? { window: { ...MONTHLY_SPEND, kind: "monthly", usedPercent: clampPercent(percent) } }
-    : undefined;
+  const window = compatWindow(extra.utilization);
+  return window ? { window } : undefined;
 }
 
 /**
@@ -240,11 +251,13 @@ export function claudeUsageResponseToLimits(input: {
     overageIncluded ??= entry.display_name;
   }
   const spend = readSpend(response.rate_limits);
-  if (spend && "window" in spend) windows.push(spend.window);
+  if (spend?.window) windows.push(spend.window);
+  const extra = response.rate_limits.extra_usage;
   return {
     limits: {
       ...makeUsageLimits({ checkedAt, windows }),
-      ...(spend && "meter" in spend ? { meters: [spend.meter] } : {}),
+      ...(spend?.meter ? { meters: [spend.meter] } : {}),
+      ...(extra?.is_enabled && extra.monthly_limit === 0 ? { zeroSpendCap: true } : {}),
     },
     names: { overageIncluded },
   };

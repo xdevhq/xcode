@@ -148,7 +148,8 @@ describe("claudeUsageResponseToLimits", () => {
     expect(claudeUsageResponseToLimits({ checkedAt, response: enterpriseResponse }).limits).toEqual(
       {
         checkedAt,
-        windows: [],
+        // The window copy keeps clients that predate meters showing monthly spend.
+        windows: [monthlyWindow],
         meters: [monthlySpend(46.31, 500)],
       },
     );
@@ -173,6 +174,7 @@ describe("claudeUsageResponseToLimits", () => {
         usedPercent: 12,
         windowDurationMins: 300,
       },
+      monthlyWindow,
     ]);
     // spend wins over extra_usage, which reports 300 used here.
     expect(limits.meters).toEqual([monthlySpend(46.31, 500)]);
@@ -193,7 +195,7 @@ describe("claudeUsageResponseToLimits", () => {
     };
     expect(claudeUsageResponseToLimits({ checkedAt, response }).limits).toEqual({
       checkedAt,
-      windows: [],
+      windows: [monthlyWindow],
       meters: [monthlySpend(46.31, 500)],
     });
     const utilizationOnly = {
@@ -213,7 +215,7 @@ describe("claudeUsageResponseToLimits", () => {
     ).toEqual([monthlyWindow]);
   });
 
-  it("reports a $0 cap as a spend meter, not a monthly window", () => {
+  it("reports a $0 cap as a spend meter and the flag older clients read", () => {
     const response = {
       rate_limits_available: true,
       rate_limits: {
@@ -226,6 +228,7 @@ describe("claudeUsageResponseToLimits", () => {
       checkedAt,
       windows: [],
       meters: [monthlySpend(0, 0)],
+      zeroSpendCap: true,
     });
   });
 

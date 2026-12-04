@@ -12,6 +12,7 @@ import {
   remainingPercent,
   type ResetCreditChoice,
   zeroCapSpend,
+  quotaAccountReadings,
 } from "@xcode/shared/usageLimits";
 import { T, Var, useGT, useLocale, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
@@ -700,6 +701,7 @@ export function UsageLimitsPooled({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
@@ -742,7 +744,7 @@ export function UsageLimitsPooled({
           {source.quotaAccounts?.map((account) => (
             <div key={account.id} className="space-y-1">
               <h3 className="text-sm font-medium">{account.label}</h3>
-              {account.windows.map((window) => {
+              {quotaAccountReadings(account).windows.map((window) => {
                 const reset = formatResetsIn(window, now, m);
                 return (
                   <div
@@ -751,13 +753,15 @@ export function UsageLimitsPooled({
                   >
                     <span>{window.label}</span>
                     <span>
-                      {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+                      {window.spend
+                        ? formatSpendMeter(window.spend, m, locale)
+                        : gt("{remaining}% left", { remaining: remainingPercent(window) })}
                       {reset ? ` · ${reset}` : ""}
                     </span>
                   </div>
                 );
               })}
-              {account.meters?.map((meter) => (
+              {quotaAccountReadings(account).meters.map((meter) => (
                 <UsageMeterRow key={`${meter.type}:${meter.id}`} meter={meter} />
               ))}
             </div>

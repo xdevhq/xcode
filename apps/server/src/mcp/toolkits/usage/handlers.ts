@@ -28,6 +28,7 @@ export const layer = McpToolAccess.toLayer(UsageLimitsToolkit, {
       return usageLimitsDigest({
         harnesses: yield* registry.getHarnesses,
         sources: yield* sources.current,
+        userLabels: current.usageLimitSources,
         mappings: current.usageLimitMappings,
         now: yield* DateTime.now,
       });

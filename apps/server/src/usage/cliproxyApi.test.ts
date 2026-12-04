@@ -433,7 +433,8 @@ describe("CLIProxyAPI built-in management API", () => {
       });
       const { accounts: result } = yield* (yield* test.api).readAccounts(config);
       const limits = result[0]?.usageLimits;
-      expect(limits?.windows.map((window) => window.id)).toEqual(["five_hour"]);
+      // The monthly_spend window copy is for clients that predate meters.
+      expect(limits?.windows.map((window) => window.id)).toEqual(["five_hour", "monthly_spend"]);
       expect(limits?.meters).toEqual([
         expect.objectContaining({
           type: "spend",

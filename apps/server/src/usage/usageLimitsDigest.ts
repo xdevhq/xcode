@@ -9,9 +9,11 @@ import {
 } from "@xcode/contracts";
 import {
   balanceIsLow,
+  hasUsageReadings,
   hubAccountHarnesses,
   instanceHubs,
   remainingPercent,
+  reportedWindows,
 } from "@xcode/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
@@ -92,6 +94,16 @@ export type UsageLimitsDigest = typeof UsageLimitsDigest.Type;
 const capped = (text: string) =>
   text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH - 1)}…` : text;
 
+// A command's stderr is the program's own text; agents get only the exit code.
+const sourceError = (error: string) =>
+  capped(error.replace(/^(Command exited with code -?\d+):[\s\S]*$/, "$1."));
+
+const SOURCE_KIND_NAMES: Readonly<Record<string, string>> = {
+  cliproxy: "CLIProxyAPI",
+  http: "HTTP",
+  command: "Command",
+};
+
 const windowOf = (window: ServerHarnessUsageWindow, now: number) => {
   const resetAt = window.resetsAt === undefined ? Number.NaN : Date.parse(window.resetsAt);
   return {
@@ -130,9 +142,10 @@ const statusOf = (limits: ServerHarnessUsageLimits | undefined) =>
     ? "none"
     : limits.needsUsageAccess
       ? "needsUsageAccess"
-      : (limits.unavailable?.reason ?? "ok");
+      : (limits.unavailable?.reason ?? (hasUsageReadings(limits) ? "ok" : "none"));
 
 // Windows as reported: `usageWindows` would repeat periodic spend, which `meters` already carries.
+// `reportedWindows` also drops the window copy of a meter kept for older clients.
 const readingsOf = (limits: ServerHarnessUsageLimits | undefined, now: number) => {
   const status = statusOf(limits);
   const message = limits?.unavailable?.message;
@@ -141,27 +154,34 @@ const readingsOf = (limits: ServerHarnessUsageLimits | undefined, now: number) =
     status,
     ...(limits === undefined ? {} : { checkedAt: limits.checkedAt }),
     ...(message === undefined ? {} : { message: capped(message) }),
-    windows: shown ? limits.windows.map((window) => windowOf(window, now)) : [],
+    windows: shown ? reportedWindows(limits).map((window) => windowOf(window, now)) : [],
     meters: shown ? (limits.meters ?? []).map(meterOf) : [],
   };
 };
 
-/** What an agent may read about remaining usage: no emails, account ids, URLs or credentials. */
+/**
+ * What an agent may read about remaining usage: no emails, account ids, hosts, URLs or
+ * credentials. Sources without a label the user chose are named by kind and position.
+ */
 export function usageLimitsDigest(input: {
   readonly harnesses: readonly ServerHarness[];
   readonly sources: UsageLimitSourceSnapshots;
+  readonly userLabels: Readonly<Record<string, { readonly label?: string | undefined }>>;
   readonly mappings: Readonly<Record<string, string>>;
   readonly now: DateTime.Utc;
 }): UsageLimitsDigest {
   const { harnesses, sources, mappings } = input;
   const now = DateTime.toEpochMillis(input.now);
   const sameAccount = hubAccountHarnesses(harnesses, sources);
+  const aliases = new Map(sources.map((source, index) => [source.id, `source-${index + 1}`]));
   return {
     now: DateTime.formatIso(input.now),
     harnesses: harnesses
       .filter((harness) => harness.enabled)
       .map((harness) => {
-        const hubs = instanceHubs(harness, sources).map((source) => source.id);
+        const hubs = instanceHubs(harness, sources).flatMap(
+          (source) => aliases.get(source.id) ?? [],
+        );
         const limitsFrom = mappings[harness.instanceId];
         const available = harness.installed && isHarnessAvailable(harness);
         return {
@@ -177,12 +197,14 @@ export function usageLimitsDigest(input: {
             : { status: "harnessUnavailable", windows: [], meters: [] }),
         };
       }),
-    sources: sources.map((source) => ({
-      sourceId: source.id,
+    sources: sources.map((source, index) => ({
+      sourceId: aliases.get(source.id) ?? `source-${index + 1}`,
       kind: source.kind,
-      label: source.label,
+      label:
+        input.userLabels[source.id]?.label?.trim() ||
+        `${SOURCE_KIND_NAMES[source.kind] ?? source.kind} source ${index + 1}`,
       checkedAt: source.checkedAt,
-      ...(source.error === undefined ? {} : { error: capped(source.error) }),
+      ...(source.error === undefined ? {} : { error: sourceError(source.error) }),
       ...(source.unreadProviders?.length ? { unreadProviders: source.unreadProviders } : {}),
       accounts:
         source.error !== undefined
@@ -190,8 +212,11 @@ export function usageLimitsDigest(input: {
           : [
               ...source.accounts.map((account, index) => {
                 const same = sameAccount.get(account);
+                const number = source.accounts
+                  .slice(0, index + 1)
+                  .filter((other) => other.driver === account.driver).length;
                 return {
-                  label: `${HARNESS_DISPLAY_NAMES[account.driver] ?? account.driver} account ${index + 1}`,
+                  label: `${HARNESS_DISPLAY_NAMES[account.driver] ?? account.driver} account ${number}`,
                   driver: account.driver,
                   ...(account.plan ? { plan: account.plan } : {}),
                   ...(same === undefined ? {} : { sameAccountAs: same }),

@@ -23,6 +23,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import {
   parseCommandArgs,
+  sameArgs,
   sourceIdFromCommand,
   sourceIdFromUrl,
 } from "./AddUsageLimitSourceDialog.logic";
@@ -71,7 +72,7 @@ export function AddUsageLimitSourceDialog({
     existing !== undefined &&
     (existing.config.kind === "command"
       ? trimmedCommand === (existing.config.command ?? "") &&
-        args === (existing.config.args ?? []).join("\n")
+        sameArgs(parseCommandArgs(args), existing.config.args ?? [])
       : trimmedUrl === (existing.config.url ?? ""));
   const keepsSavedKey = hasSavedKey && sameAddress;
   const managementKey = typedKey === "" && keepsSavedKey ? savedKey : typedKey;
