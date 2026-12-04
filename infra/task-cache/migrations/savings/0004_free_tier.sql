@@ -1,0 +1,11 @@
+CREATE TABLE r2_usage (
+  month TEXT PRIMARY KEY,
+  class_a INTEGER NOT NULL DEFAULT 0,
+  class_b INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+CREATE TABLE native_storage (
+  key TEXT PRIMARY KEY,
+  bytes INTEGER NOT NULL,
+  stored_at INTEGER NOT NULL,
+  complete INTEGER NOT NULL CHECK (complete IN (0, 1))
+) WITHOUT ROWID;

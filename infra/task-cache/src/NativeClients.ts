@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { developerIdentity } from "./developerAuth.ts";
+import * as FreeTier from "./FreeTier.ts";
 
 export const routePrefix = "/projects/xcode/native-clients/";
 
@@ -20,6 +21,7 @@ export class Bindings extends Context.Service<
     readonly readerKeys: string;
     readonly readLimit: Cloudflare.RateLimit;
     readonly storeLimit: Cloudflare.RateLimit;
+    readonly storage: FreeTier.NativeStorage;
   }
 >()("@xcode/task-cache/NativeClients/Bindings") {}
 
@@ -32,7 +34,7 @@ const CompleteBody = Schema.fromJsonString(
   Schema.Struct({
     parts: Schema.Array(Schema.Struct({ partNumber: Schema.Number, etag: Schema.String })).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(64),
+      Schema.isMaxLength(FreeTier.nativeMaxParts),
     ),
   }),
 );
@@ -136,6 +138,8 @@ const make = Effect.gen(function* () {
           yield* Effect.annotateCurrentSpan({ "native.result": "exists" });
           return Response.json({ exists: true });
         }
+        if (!(yield* r2(() => bindings.storage.reserve(key))))
+          return yield* new NativeClientsError({ status: 507, reason: "storage_budget" });
         const buildMs = request.headers.get("x-xcode-build-ms") ?? "";
         const upload = yield* r2(() =>
           bindings.CLIENTS.createMultipartUpload(key, {
@@ -156,11 +160,17 @@ const make = Effect.gen(function* () {
       const upload = bindings.CLIENTS.resumeMultipartUpload(key, decodedId);
       if (operation === "abort") {
         yield* r2(() => upload.abort());
+        yield* r2(() => bindings.storage.release(key));
         return new Response(null, { status: 204 });
       }
       if (operation === "part") {
         if (!request.body || !request.headers.has("content-length"))
           return yield* new NativeClientsError({ status: 411, reason: "length_required" });
+        if (
+          Number(part) > FreeTier.nativeMaxParts ||
+          !(Number(request.headers.get("content-length")) <= FreeTier.nativePartBytes)
+        )
+          return yield* new NativeClientsError({ status: 413, reason: "client_too_large" });
         const uploaded = yield* r2(() =>
           upload.uploadPart(Number(part), request.body as unknown as Cloudflare.ReadableStream),
         );
@@ -173,7 +183,10 @@ const make = Effect.gen(function* () {
       const body = yield* decodeComplete(yield* r2(() => request.text())).pipe(
         Effect.mapError(() => new NativeClientsError({ status: 400, reason: "invalid_parts" })),
       );
-      yield* r2(() => upload.complete([...body.parts]));
+      if (body.parts.some(({ partNumber }) => partNumber > FreeTier.nativeMaxParts))
+        return yield* new NativeClientsError({ status: 413, reason: "client_too_large" });
+      const stored = yield* r2(() => upload.complete([...body.parts]));
+      yield* r2(() => bindings.storage.complete(key, stored.size));
       yield* Effect.annotateCurrentSpan({ "native.result": "stored" });
       return new Response(null, { status: 204 });
     },

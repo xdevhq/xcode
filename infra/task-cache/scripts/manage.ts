@@ -1,8 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Console from "effect/Console";
 import * as Layer from "effect/Layer";
@@ -13,8 +12,8 @@ import * as Command from "effect/cli/Command";
 
 import * as WriterRegistry from "../src/WriterRegistry.ts";
 
-const decodeDeployment = Schema.decodeEffect(
-  Schema.fromJsonString(Schema.Struct({ url: Schema.String })),
+const decodeTaskCache = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ endpoint: Schema.String })),
 );
 
 const name = Argument.String("name").pipe(Argument.withDescription("Lowercase writer name"));
@@ -26,24 +25,11 @@ const updateWriter = Effect.fn("TaskCache.manageWriter")(function* (
   const registry = yield* WriterRegistry.WriterRegistry;
   let endpoint: string | undefined;
   if (!revoke && WriterRegistry.isWriterName(name)) {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const output = yield* spawner.string(
-      ChildProcess.make(
-        "node",
-        [
-          `${import.meta.dirname}/../node_modules/alchemy/bin/cli.js`,
-          "state",
-          "read",
-          "XcodeTaskCache/prod/output",
-          "--backend",
-          "cloudflare",
-          "--no-input",
-        ],
-        { cwd: `${import.meta.dirname}/..`, stderr: "inherit" },
-      ),
+    const fs = yield* FileSystem.FileSystem;
+    const config = yield* decodeTaskCache(
+      yield* fs.readFileString(`${import.meta.dirname}/../../../.task-cache.json`),
     );
-    const deployed = yield* decodeDeployment(output);
-    endpoint = new URL("/projects/xcode", deployed.url).href;
+    endpoint = config.endpoint;
   }
   const file = yield* registry.update(name, revoke, endpoint, initialize);
   yield* Console.log(
