@@ -84,7 +84,7 @@ test(
               "Tidy up my global instructions",
               "--title",
               "Home path tools",
-              "--provider",
+              "--harness",
               "home-path-agent",
               "--model",
               "default",

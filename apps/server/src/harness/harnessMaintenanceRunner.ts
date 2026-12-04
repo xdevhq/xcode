@@ -338,7 +338,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
     makeAlreadyRunningError: () =>
       new ServerHarnessUpdateError({
         harness: HarnessDriverKind.make("unknown"),
-        reason: "An update is already running for this provider.",
+        reason: "An update is already running for this harness.",
       }),
   });
 
@@ -381,7 +381,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
             advisoryEnriched: true,
           })),
           Effect.catchCause((cause) =>
-            Effect.logWarning("Provider version verification failed", {
+            Effect.logWarning("Harness version verification failed", {
               harness,
               phase,
               cause: Cause.pretty(cause),
@@ -415,7 +415,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
     if (!update) {
       return yield* new ServerHarnessUpdateError({
         harness,
-        reason: "This provider does not support one-click updates.",
+        reason: "This harness does not support one-click updates.",
       });
     }
 
@@ -433,7 +433,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
         status: "queued",
         startedAt: null,
         finishedAt: null,
-        message: "Waiting for another provider update to finish.",
+        message: "Waiting for another harness update to finish.",
       }),
     ).pipe(Effect.asVoid);
 
@@ -473,7 +473,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
                 status: "failed",
                 startedAt,
                 finishedAt: yield* nowIso,
-                message: "Provider installation changed. Refresh and try again.",
+                message: "Harness installation changed. Refresh and try again.",
               }),
             );
           }
@@ -506,8 +506,8 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
                 finishedAt: yield* nowIso,
                 message:
                   targetVersion !== undefined
-                    ? "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings."
-                    : "The latest provider version is incompatible with this X Code release. Review provider settings.",
+                    ? "This version is no longer recommended or this installer cannot install a specific version. Refresh harness settings."
+                    : "The latest harness version is incompatible with this X Code release. Review harness settings.",
               }),
             );
           }
@@ -553,7 +553,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
             harness,
             update.lockKey,
           );
-          yield* setRunningMessage("Waiting for running provider work to finish.");
+          yield* setRunningMessage("Waiting for running harness work to finish.");
           const result = yield* installationGate.update(
             sharingInstances,
             setRunningMessage(`Running ${describeCommand(command)}`).pipe(
@@ -562,7 +562,7 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
           );
           const finishedAt = yield* nowIso;
           if (result.exitCode !== 0) {
-            yield* Effect.logWarning("Provider update command failed", {
+            yield* Effect.logWarning("Harness update command failed", {
               harness,
               command: describeCommand(command),
               exitCode: result.exitCode,
@@ -626,13 +626,13 @@ export const make = Effect.fn("HarnessMaintenanceRunner.make")(function* () {
               finishedAt,
               message: couldNotVerify
                 ? startupFailure
-                  ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
-                  : "Update command completed, but X Code could not verify the provider version."
+                  ? `Update command completed, but the harness cannot start: ${startupFailure.trim()}`
+                  : "Update command completed, but X Code could not verify the harness version."
                 : stillOutdated
-                  ? "Update command completed, but X Code still detects an outdated provider version."
+                  ? "Update command completed, but X Code still detects an outdated harness version."
                   : needsOpenCodeServerRestart(verifiedHarnesses)
                     ? OPENCODE_SERVER_RESTART_MESSAGE
-                    : "Provider updated.",
+                    : "Harness updated.",
               output: commandOutput(result),
             }),
           );

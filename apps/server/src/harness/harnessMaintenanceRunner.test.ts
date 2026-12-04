@@ -309,12 +309,12 @@ describe("harnessMaintenanceRunner", () => {
       assert.deepStrictEqual(
         (yield* Ref.get(updateStatesRef)).map((state) => [state.status, state.message]),
         [
-          ["queued", "Waiting for another provider update to finish."],
+          ["queued", "Waiting for another harness update to finish."],
           ["running", "Checking for the latest version"],
-          ["running", "Waiting for running provider work to finish."],
+          ["running", "Waiting for running harness work to finish."],
           ["running", "Running native-agent update"],
           ["running", "Verifying the installed version"],
-          ["succeeded", "Provider updated."],
+          ["succeeded", "Harness updated."],
         ],
       );
     }).pipe(
@@ -398,7 +398,7 @@ describe("harnessMaintenanceRunner", () => {
       assert.deepStrictEqual(
         (yield* Ref.get(updateStatesRef)).map((state) => [state.status, state.message]),
         [
-          ["queued", "Waiting for another provider update to finish."],
+          ["queued", "Waiting for another harness update to finish."],
           ["running", "Checking for the latest version"],
           ["succeeded", "Already up to date."],
         ],
@@ -636,7 +636,7 @@ describe("harnessMaintenanceRunner", () => {
         // The registry reports no new version, so a command that exits 0 ends as "unchanged".
         assert.strictEqual(
           result.harnesses[0]?.updateState?.message,
-          "Update command completed, but X Code still detects an outdated provider version.",
+          "Update command completed, but X Code still detects an outdated harness version.",
         );
       }).pipe(
         Effect.provide(
@@ -753,7 +753,7 @@ describe("harnessMaintenanceRunner", () => {
       assert.strictEqual(result.harnesses[0]?.updateState?.status, "failed");
       assert.strictEqual(
         result.harnesses[0]?.updateState?.message,
-        "Provider installation changed. Refresh and try again.",
+        "Harness installation changed. Refresh and try again.",
       );
       assert.deepStrictEqual(
         (yield* Ref.get(updateStatesRef)).map((state) => state.status),
@@ -913,8 +913,8 @@ describe("harnessMaintenanceRunner", () => {
   // prints nothing while it does. Killed mid-download, it leaves a truncated
   // binary behind that later updates mistake for an install.
   it.effect.each([
-    { runFor: "6 minutes", status: "succeeded", message: "Provider updated." },
-    { runFor: "2 hours", status: "succeeded", message: "Provider updated." },
+    { runFor: "6 minutes", status: "succeeded", message: "Harness updated." },
+    { runFor: "2 hours", status: "succeeded", message: "Harness updated." },
   ] as const)("lets a slow installer run for $runFor", ({ runFor, status, message }) => {
     const started = Deferred.makeUnsafe<void>();
     return Effect.gen(function* () {
@@ -1627,7 +1627,7 @@ it.effect(
 
       const unchanged = yield* updater.updateHarness(CODEX_DRIVER);
       assert.strictEqual(unchanged.harnesses[0]?.updateState?.status, "unchanged");
-      assert.match(unchanged.harnesses[0]?.updateState?.message ?? "", /outdated provider version/);
+      assert.match(unchanged.harnesses[0]?.updateState?.message ?? "", /outdated harness version/);
       assert.deepStrictEqual(calls, ["upgrade --cask codex"]);
 
       latest = "3.0.0";

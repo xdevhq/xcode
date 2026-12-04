@@ -34,7 +34,7 @@ function isExistingFile(filePath: string): boolean {
 }
 
 export const ClaudeExecutableFileCheck = Context.Reference<ExecutableFileCheck>(
-  "server/provider/Drivers/ClaudeExecutableFileCheck",
+  "server/harness/Drivers/ClaudeExecutableFileCheck",
   {
     defaultValue: () => isExistingFile,
   },

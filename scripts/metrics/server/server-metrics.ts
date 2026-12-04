@@ -1025,7 +1025,7 @@ const startServer = Effect.fn("serverMetrics.startServer")(function* (
       cli([
         "thread",
         "start",
-        "--provider",
+        "--harness",
         "claudeAgent",
         "--model",
         MODEL,

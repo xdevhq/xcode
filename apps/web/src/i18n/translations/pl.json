@@ -3943,7 +3943,7 @@
   "4bd0e071516c9200": "Otwórz konfigurację harnessu",
   "4314e052a3524c51": "Ulubione",
   "cb2476679502d798": "Model: {name}",
-  "dcc0e70050b56a6c": "{provider} jest niedostępne w tym wątku. Aby zmienić harness, rozpocznij nowy wątek.",
+  "dcc0e70050b56a6c": "Harness {provider} jest niedostępny w tym wątku. Aby zmienić harness, rozpocznij nowy wątek.",
   "071b1cfc4d0d10d9": "Szukaj modeli...",
   "ffea432e08602f9c": "Pokaż mniej",
   "04b2f5e7a86fd8db": "Pokaż więcej",

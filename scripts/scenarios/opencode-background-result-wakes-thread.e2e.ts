@@ -203,7 +203,7 @@ test(
         "Delegate a background task, then reply PARENT_OK.",
         "--title",
         "Background wake",
-        "--provider",
+        "--harness",
         "opencode",
         "--model",
         `${MODEL.providerID}/${MODEL.modelID}`,

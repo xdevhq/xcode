@@ -30,7 +30,7 @@ function harness(status: "running" | "succeeded" | "failed"): ServerHarness {
       status,
       startedAt: checkedAt,
       finishedAt: status === "running" ? null : "2026-10-19T04:00:00.000Z",
-      message: status === "failed" ? "Update failed." : "Provider updated.",
+      message: status === "failed" ? "Update failed." : "Harness updated.",
       output: null,
     },
   };

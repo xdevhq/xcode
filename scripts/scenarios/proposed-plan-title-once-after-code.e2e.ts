@@ -95,7 +95,7 @@ test(
           "Propose the release plan.",
           "--title",
           "Release",
-          "--provider",
+          "--harness",
           "plan-agent",
           "--model",
           "default",

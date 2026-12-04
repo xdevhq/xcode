@@ -72,7 +72,7 @@ test(
               "Compact the context.",
               "--title",
               "Failed compaction",
-              "--provider",
+              "--harness",
               "compaction-agent",
               "--model",
               "default",

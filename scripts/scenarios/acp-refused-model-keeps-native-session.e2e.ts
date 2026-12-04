@@ -117,7 +117,7 @@ test(
             "First request",
             "--title",
             "Refused model",
-            "--provider",
+            "--harness",
             "refusing-agent",
             "--model",
             "model-a",

@@ -193,7 +193,7 @@ describe("provider update launch notification logic", () => {
             status: "succeeded",
             startedAt: laterCheckedAt,
             finishedAt: laterCheckedAt,
-            message: "Provider updated.",
+            message: "Harness updated.",
             output: null,
           },
         }),
@@ -202,7 +202,7 @@ describe("provider update launch notification logic", () => {
     );
 
     expect(view).toMatchObject({
-      key: "succeeded:claudeAgent:2026-04-23T10:01:00.000Z:Provider updated.",
+      key: "succeeded:claudeAgent:2026-04-23T10:01:00.000Z:Harness updated.",
       tone: "success",
       title: "Claude updated: v1.1.0",
     });
@@ -249,7 +249,7 @@ describe("provider update launch notification logic", () => {
           status: "succeeded",
           startedAt: laterCheckedAt,
           finishedAt: laterCheckedAt,
-          message: "Provider updated.",
+          message: "Harness updated.",
           output: null,
         },
       }),
@@ -259,14 +259,14 @@ describe("provider update launch notification logic", () => {
       visibleAfterIso: sessionStartedAt,
     });
     expect(successView).toMatchObject({
-      key: "succeeded:codex:2026-04-23T10:01:00.000Z:Provider updated.",
+      key: "succeeded:codex:2026-04-23T10:01:00.000Z:Harness updated.",
       tone: "success",
       title: "Codex updated: v1.2.0",
     });
 
     const failureView = getHarnessUpdateSidebarPillView(harnesses, {
       visibleAfterIso: sessionStartedAt,
-      dismissedKeys: new Set(["succeeded:codex:2026-04-23T10:01:00.000Z:Provider updated."]),
+      dismissedKeys: new Set(["succeeded:codex:2026-04-23T10:01:00.000Z:Harness updated."]),
     });
     expect(failureView).toMatchObject({
       key: "failed:claudeAgent:2026-04-23T10:00:00.000Z:Update command exited with code 1.",
@@ -285,7 +285,7 @@ describe("provider update launch notification logic", () => {
         status: "succeeded",
         startedAt: checkedAt,
         finishedAt: checkedAt,
-        message: "Provider updated.",
+        message: "Harness updated.",
         output: null,
       },
     });
@@ -305,7 +305,7 @@ describe("provider update launch notification logic", () => {
           status: "succeeded",
           startedAt: laterCheckedAt,
           finishedAt: laterCheckedAt,
-          message: "Provider updated.",
+          message: "Harness updated.",
           output: null,
         },
       }),
@@ -415,7 +415,7 @@ describe("getHarnessUpdateRunToastView", () => {
           harnesses: [
             harness({
               driver: driver("codex"),
-              updateState: updateState("succeeded", "Provider updated."),
+              updateState: updateState("succeeded", "Harness updated."),
             }),
           ],
         }),

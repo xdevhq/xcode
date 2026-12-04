@@ -42,7 +42,7 @@ if (
   (harness !== "codex" && harness !== "opencode")
 ) {
   throw new Error(
-    "Use --out <directory> --model <configured model> [--provider codex|opencode] [--case <id>] [--samples <count>].",
+    "Use --out <directory> --model <configured model> [--harness codex|opencode] [--case <id>] [--samples <count>].",
   );
 }
 const Results = Schema.fromJsonString(

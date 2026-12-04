@@ -83,7 +83,7 @@ test(
               "Start a background command that reports DONE when it exits.",
               "--title",
               "Hermes background reply",
-              "--provider",
+              "--harness",
               "hermes-wrapper",
               "--model",
               "default",

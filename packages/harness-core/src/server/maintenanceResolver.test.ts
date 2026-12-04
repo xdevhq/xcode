@@ -781,7 +781,7 @@ it.layer(
     ).toMatchObject({
       status: "behind_latest",
       canUpdate: true,
-      message: "Install the update now or review provider settings.",
+      message: "Install the update now or review harness settings.",
     });
   });
 

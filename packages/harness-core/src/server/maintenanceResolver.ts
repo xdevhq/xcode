@@ -45,7 +45,7 @@ const PROBE_TIMEOUT_MS = 10_000;
 const NPM_REGISTRY_PROBE_TIMEOUT = null;
 const PROBE_MAX_BYTES = 256 * 1_024;
 const WRAPPER_SCRIPT_MAX_BYTES = 16 * 1_024;
-const HARNESS_UPDATE_ACTION_TOAST_MESSAGE = "Install the update now or review provider settings.";
+const HARNESS_UPDATE_ACTION_TOAST_MESSAGE = "Install the update now or review harness settings.";
 
 const MAINTENANCE_CAPABILITIES_CACHE_TTL = Duration.hours(1);
 

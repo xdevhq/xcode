@@ -93,7 +93,7 @@ test(
           "Ask for a screenshot.",
           "--title",
           "Screenshot question thread",
-          "--provider",
+          "--harness",
           instanceId,
           "--model",
           "default",

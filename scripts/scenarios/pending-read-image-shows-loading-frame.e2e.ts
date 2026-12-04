@@ -110,7 +110,7 @@ test(
           "Take a screenshot and look at it",
           "--title",
           "Pending read",
-          "--provider",
+          "--harness",
           "pending-read-agent",
           "--model",
           "default",

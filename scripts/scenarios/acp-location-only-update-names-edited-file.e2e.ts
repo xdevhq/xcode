@@ -75,7 +75,7 @@ test(
               "Edit the proof file.",
               "--title",
               "Location-only update",
-              "--provider",
+              "--harness",
               "location-agent",
               "--model",
               "default",
