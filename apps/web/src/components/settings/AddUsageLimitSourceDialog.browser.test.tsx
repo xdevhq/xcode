@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@xcode/contracts";
+import { EnvironmentId, SECRET_REDACTED, UsageLimitSourceId } from "@xcode/contracts";
 import { page, userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -44,5 +44,99 @@ describe("AddUsageLimitSourceDialog", () => {
       },
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("adds a command source with one argument per line", async () => {
+    updateSettings.mockClear();
+    await using _screen = await render(
+      <AddUsageLimitSourceDialog
+        open
+        kind="command"
+        onOpenChange={vi.fn()}
+        environmentId={EnvironmentId.make("local")}
+        environmentLabel="This Mac"
+        sources={{}}
+      />,
+    );
+
+    await userEvent.type(page.getByLabelText("Program"), "/opt/bin/usage-report");
+    await userEvent.type(
+      page.getByLabelText("Arguments, one per line (optional)"),
+      "--format{Enter}json with spaces",
+    );
+    await expect.element(page.getByRole("button", { name: "Add source" })).toBeEnabled();
+    await userEvent.type(page.getByLabelText("Program"), "{Enter}");
+
+    expect(updateSettings).toHaveBeenCalledWith({
+      usageLimitSources: {
+        "command-usage-report": {
+          kind: "command",
+          command: "/opt/bin/usage-report",
+          args: ["--format", "json with spaces"],
+          managementKey: "",
+          enabled: true,
+        },
+      },
+    });
+  });
+
+  it("edits a source in place and keeps its saved key", async () => {
+    updateSettings.mockClear();
+    const id = UsageLimitSourceId.make("command-usage-report");
+    const config = {
+      kind: "command" as const,
+      command: "/opt/bin/usage-report",
+      args: ["--json"],
+      managementKey: SECRET_REDACTED,
+      enabled: false,
+    };
+    await using _screen = await render(
+      <AddUsageLimitSourceDialog
+        open
+        existing={{ id, config }}
+        onOpenChange={vi.fn()}
+        environmentId={EnvironmentId.make("local")}
+        environmentLabel="This Mac"
+        sources={{ [id]: config }}
+      />,
+    );
+
+    await expect.element(page.getByLabelText("Program")).toHaveValue("/opt/bin/usage-report");
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeEnabled();
+    await userEvent.type(page.getByLabelText("Label (optional)"), "Router{Enter}");
+
+    expect(updateSettings).toHaveBeenCalledWith({
+      usageLimitSources: {
+        [id]: { ...config, label: "Router" },
+      },
+    });
+  });
+
+  it("does not send a saved token to a new endpoint", async () => {
+    updateSettings.mockClear();
+    const id = UsageLimitSourceId.make("http-quota.test");
+    const config = {
+      kind: "http" as const,
+      url: "https://quota.test/v1",
+      managementKey: SECRET_REDACTED,
+      enabled: true,
+    };
+    await using _screen = await render(
+      <AddUsageLimitSourceDialog
+        open
+        existing={{ id, config }}
+        onOpenChange={vi.fn()}
+        environmentId={EnvironmentId.make("local")}
+        environmentLabel="This Mac"
+        sources={{ [id]: config }}
+      />,
+    );
+
+    await userEvent.fill(page.getByLabelText("Endpoint URL"), "https://other.test/v2");
+    await userEvent.type(page.getByLabelText("Endpoint URL"), "{Enter}");
+
+    expect(updateSettings).toHaveBeenCalledWith({
+      usageLimitSources: { [id]: { ...config, url: "https://other.test/v2", managementKey: "" } },
+    });
   });
 });

@@ -11,8 +11,9 @@ import {
   paceRemainingPercent,
   remainingPercent,
   type ResetCreditChoice,
+  zeroCapSpend,
 } from "@xcode/shared/usageLimits";
-import { T, Var, useGT, useMessages } from "gt-react";
+import { T, Var, useGT, useLocale, useMessages } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
@@ -39,12 +40,14 @@ import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
+import { UsageMeterRow } from "./UsageMeterRow";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
   formatDuration,
   formatResetsIn,
+  formatSpendMeter,
   resetCreditChoices,
 } from "@xcode/shared/usageLimitsCopy";
 
@@ -150,6 +153,7 @@ function SegmentPopover({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const remaining = remainingPercent(window);
   const timeLeft = paceRemainingPercent(window, now);
   const resetsIn = formatResetsIn(window, now, m, "in");
@@ -198,6 +202,11 @@ function SegmentPopover({
       </div>
       <div className="flex flex-col gap-1 border-t border-border/60 pt-2.5">
         <Row label={gt("Left", { $context: "remaining usage" })}>{remaining}%</Row>
+        {window.spend ? (
+          <Row label={gt("Spent", { $context: "amount spent against a spending cap" })}>
+            {formatSpendMeter(window.spend, m, locale)}
+          </Row>
+        ) : null}
         {window.resetsAt ? (
           <Row label={gt("Resets", { $context: "when the usage window resets" })}>
             {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}
@@ -552,27 +561,32 @@ function PoolBar({
   readonly now: number;
 }) {
   const restores = new Map(pool.resets.map((reset) => [reset.member.account.key, reset]));
-  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
   return (
     <div className="@container/pool min-w-0">
       <div
         className="grid gap-x-1 gap-y-1"
         style={{ gridTemplateColumns: `repeat(${pool.columns.length}, minmax(0, 1fr))` }}
       >
-        {pool.columns.map((member, position) =>
-          member.window ? (
-            <PoolSegment
-              key={member.account.key}
-              account={member.account}
-              window={member.window}
-              reset={restores.get(member.account.key)}
-              refillPercent={member.refillPercent}
-              color={normalizeHarnessAccentColor(member.account.accentColor) ?? color}
-              now={now}
-              index={position + 1}
-              showAccountName={pool.columns.length > 1}
-            />
-          ) : pool.kind === "monthly" && member.account.limits.zeroSpendCap ? (
+        {pool.columns.map((member, position) => {
+          if (member.window) {
+            return (
+              <PoolSegment
+                key={member.account.key}
+                account={member.account}
+                window={member.window}
+                reset={restores.get(member.account.key)}
+                refillPercent={member.refillPercent}
+                color={normalizeHarnessAccentColor(member.account.accentColor) ?? color}
+                now={now}
+                index={position + 1}
+                showAccountName={pool.columns.length > 1}
+              />
+            );
+          }
+          const zeroCap = zeroCapSpend(member.account.limits, pool.id);
+          return zeroCap ? (
             <div
               key={member.account.key}
               style={{ gridColumn: position + 1, gridRow: 1 }}
@@ -582,10 +596,10 @@ function PoolBar({
                 account={member.account}
                 className="hidden min-w-0 truncate @2xl/pool:inline-flex"
               />
-              {gt("$0 cap")}
+              {formatSpendMeter(zeroCap, m, locale)}
             </div>
-          ) : null,
-        )}
+          ) : null;
+        })}
       </div>
     </div>
   );
@@ -743,6 +757,9 @@ export function UsageLimitsPooled({
                   </div>
                 );
               })}
+              {account.meters?.map((meter) => (
+                <UsageMeterRow key={`${meter.type}:${meter.id}`} meter={meter} />
+              ))}
             </div>
           ))}
         </section>

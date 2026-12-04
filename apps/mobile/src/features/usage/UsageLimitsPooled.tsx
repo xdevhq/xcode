@@ -12,13 +12,15 @@ import {
   remainingPercent,
   type LimitAccount,
   type LimitPoolWindow,
+  zeroCapSpend,
 } from "@xcode/shared/usageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  formatSpendMeter,
 } from "@xcode/shared/usageLimitsCopy";
-import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { Fragment, type ReactNode, use, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
@@ -37,6 +39,7 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageHarnessKind, useHarnessColors } from "./usageHarnesses";
+import { UsageMeterRow } from "./UsageMeterRow";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -192,6 +195,7 @@ function PoolWindowCard({
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const [barWidth, setBarWidth] = useState(0);
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
@@ -242,13 +246,27 @@ function PoolWindowCard({
       onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
     >
       {pool.columns.map((member, index) => {
-        if (!member.window)
+        if (!member.window) {
+          const zeroCap = zeroCapSpend(member.account.limits, pool.id);
           return (
             <View
               key={member.account.key}
-              className={wide ? "h-9 min-w-0 flex-1" : "h-7 min-w-0 flex-1"}
-            />
+              className={
+                zeroCap
+                  ? `${wide ? "h-9" : "h-7"} min-w-0 flex-1 items-center justify-center rounded-md border border-dashed border-border`
+                  : wide
+                    ? "h-9 min-w-0 flex-1"
+                    : "h-7 min-w-0 flex-1"
+              }
+            >
+              {zeroCap ? (
+                <Text numberOfLines={1} className="text-2xs text-foreground-muted">
+                  {formatSpendMeter(zeroCap, m, locale)}
+                </Text>
+              ) : null}
+            </View>
           );
+        }
         const { account, window } = member;
         const timeLeft = paceRemainingPercent(window, now);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
@@ -525,6 +543,9 @@ export function UsageLimitsSection({
                   </View>
                 );
               })}
+              {account.meters?.map((meter) => (
+                <UsageMeterRow key={`${meter.type}:${meter.id}`} meter={meter} />
+              ))}
             </View>
           ))}
         </View>
@@ -643,6 +664,8 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
   return (
     <SettingsScreen title={gt("Account", { $context: "screen title" })}>
       <ScrollView
@@ -703,6 +726,11 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                       })}
                     </Var>
                   </T>
+                </Text>
+              ) : null}
+              {window.spend ? (
+                <Text selectable className="text-sm text-foreground-muted">
+                  {formatSpendMeter(window.spend, m, locale)}
                 </Text>
               ) : null}
               {evenPace !== null ? (

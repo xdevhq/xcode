@@ -87,6 +87,34 @@ export function formatUsd(value: number, locale?: string): string {
   return numberFormatter(formatLocale(locale), true).format(value);
 }
 
+const amountFormatters = new Map<string, Intl.NumberFormat | null>();
+
+function amountFormatter(locale: string, currency: string | null): Intl.NumberFormat | null {
+  const key = `${locale}:${currency ?? ""}`;
+  let formatter = amountFormatters.get(key);
+  if (formatter === undefined) {
+    try {
+      formatter =
+        currency === null
+          ? new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+          : new Intl.NumberFormat(locale, { style: "currency", currency });
+    } catch {
+      formatter = null;
+    }
+    amountFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** ISO 4217 codes format as money; any other unit, such as "credits", follows the number. */
+export function formatUsageAmount(value: number, unit: string, locale?: string): string {
+  const resolved = formatLocale(locale);
+  const money = /^[A-Z]{3}$/.test(unit) ? amountFormatter(resolved, unit) : null;
+  if (money) return money.format(value);
+  const number = amountFormatter(resolved, null)?.format(value) ?? String(value);
+  return `${number} ${unit}`;
+}
+
 export function formatCount(value: number, locale?: string): string {
   return numberFormatter(formatLocale(locale), false).format(Math.round(value));
 }

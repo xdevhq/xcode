@@ -1,4 +1,4 @@
-import { useLocale, useMessages } from "gt-react-native";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { resolveMergeBackTargetThreadId } from "@xcode/client-runtime/state/thread-relationships";
 import { resolveLatestMergeBackRun } from "@xcode/client-runtime/state/thread-workflows";
@@ -13,8 +13,10 @@ import {
   collectLimitAccounts,
   findThreadLimitAccount,
   remainingPercent,
+  resolveThreadQuotas,
   resolveUsageLimitDriver,
   type LimitAccount,
+  usageWindows,
 } from "@xcode/shared/usageLimits";
 import { formatDuration } from "@xcode/shared/usageLimitsCopy";
 import type { Atom } from "effect/reactivity";
@@ -47,6 +49,7 @@ import {
   formatNextScheduledTaskRun,
 } from "../settings/scheduledTaskPresentation";
 import { AccountLimits, useBarColor } from "../usage/UsageLimitsSection";
+import { UsageMeterRow } from "../usage/UsageMeterRow";
 import { environmentIdsKey } from "@xcode/client-runtime/state/usage";
 import { limitsAutoRefreshSetAtom } from "../usage/usageLimitsRefresh";
 import {
@@ -80,6 +83,7 @@ export function ThreadUsageSection(props: {
   const shell = useThreadShell(props.target);
   const serverConfig = useEnvironmentServerConfig(environmentId);
   const now = useNowMinuteMs();
+  const gt = useGT();
   const [showAll, setShowAll] = useState(false);
   const accounts = useMemo(
     () =>
@@ -98,13 +102,33 @@ export function ThreadUsageSection(props: {
                 },
               ],
             ]),
-          ).filter((account) => account.limits.windows.length > 0),
+          ).filter((account) => usageWindows(account.limits).length > 0),
     [environmentId, serverConfig],
   );
   // Limits arrive on demand on mobile, so the section asks for them as the Usage screen does.
   useAtomMount(limitsAutoRefreshSetAtom(environmentIdsKey([environmentId])));
   if (serverConfig === null) return null;
-  if (accounts.length === 0) {
+  const instanceId = shell?.modelSelection.instanceId ?? null;
+  const quotas = resolveThreadQuotas(instanceId, serverConfig.usageLimitSources ?? []);
+  const quotaRows =
+    quotas.windows.length > 0 || quotas.meters.length > 0 ? (
+      <View className="gap-1 border-t border-border-subtle px-4 py-3">
+        {quotas.windows.map(({ key, accountLabel, window }) => (
+          <View key={key} className="flex-row justify-between gap-3">
+            <Text textRole="footnote" className="shrink text-foreground-muted">
+              {gt("{window} · {account}", { window: window.label, account: accountLabel })}
+            </Text>
+            <Text textRole="footnote" className="tabular-nums text-foreground-muted">
+              {gt("{remaining}% left", { remaining: remainingPercent(window) })}
+            </Text>
+          </View>
+        ))}
+        {quotas.meters.map(({ key, accountLabel, meter }) => (
+          <UsageMeterRow key={key} meter={meter} accountLabel={accountLabel} />
+        ))}
+      </View>
+    ) : null;
+  if (accounts.length === 0 && quotaRows === null) {
     return (
       <LiveSection id="usage" title="Usage" onLayout={props.onLayout}>
         <Text textRole="footnote" className="px-4 py-3 text-foreground-muted">
@@ -113,7 +137,6 @@ export function ThreadUsageSection(props: {
       </LiveSection>
     );
   }
-  const instanceId = shell?.modelSelection.instanceId ?? null;
   const threadAccount = findThreadLimitAccount(accounts, {
     environmentId,
     instanceId,
@@ -163,6 +186,7 @@ export function ThreadUsageSection(props: {
           </Text>
         </Pressable>
       ) : null}
+      {quotaRows}
     </LiveSection>
   );
 }
@@ -172,7 +196,7 @@ function UsageSummary(props: { readonly account: LimitAccount; readonly now: num
   const { account } = props;
   const harnessColor = useBarColor(account.driver);
   const color = normalizeHarnessAccentColor(account.accentColor) ?? harnessColor;
-  const windows = usageSummaryWindows(account.limits.windows);
+  const windows = usageSummaryWindows(usageWindows(account.limits));
   if (windows.length === 0) return null;
   const driverLabel = harnessClients.get(account.driver)?.label ?? String(account.driver);
   return (

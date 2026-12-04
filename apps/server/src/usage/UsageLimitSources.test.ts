@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   HarnessDriverKind,
@@ -19,10 +20,16 @@ import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as ProcessLauncher from "../process/ProcessLauncher.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as UsageLimitSources from "./UsageLimitSources.ts";
 
 const encodeConfigEvent = Schema.encodeSync(ServerConfigStreamEvent);
+
+const noProcesses = Layer.mock(ProcessRunner.ProcessRunner)({
+  run: () => Effect.die("Unexpected process"),
+});
 
 it.effect("keeps malformed source URLs encodable for config subscribers", () =>
   Effect.gen(function* () {
@@ -105,6 +112,7 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
         HttpClient.make(() => Effect.die("Unexpected network request")),
       ),
       NodeCrypto.layer,
+      noProcesses,
     ]),
   ),
 );
@@ -181,6 +189,7 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
       }),
       Layer.succeed(HttpClient.HttpClient, client),
       NodeCrypto.layer,
+      noProcesses,
     ]),
   );
 });
@@ -247,6 +256,7 @@ it.effect("reads a management key from its secret provider", () => {
         ),
       ),
       NodeCrypto.layer,
+      noProcesses,
     ]),
   );
 });
@@ -348,6 +358,7 @@ it.effect("keeps an account's last good reading when the hub's next read of it i
         ),
       ),
       NodeCrypto.layer,
+      noProcesses,
     ]),
   );
 });
@@ -522,4 +533,294 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
     yield* TestClock.adjust("5 seconds");
     expect(yield* Fiber.join(stalled)).toBeNull();
   }),
+);
+
+const noSecrets = Layer.succeed(SecretResolver.SecretResolver, {
+  label: (provider) => Effect.succeed(provider),
+  read: (references) => Effect.succeed(references.map(() => undefined)),
+  invalidate: () => Effect.void,
+});
+const noBackgroundRefresh = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+  shouldRunScopeWork: () => Effect.succeed(false),
+});
+const v2Response = {
+  version: 2,
+  accounts: [
+    {
+      id: "router",
+      label: "OpenRouter",
+      service: "openrouter",
+      harnessInstanceId: "pi-router",
+      meters: [
+        {
+          type: "balance",
+          id: "credits",
+          label: "Credits",
+          amount: 4.5,
+          currency: "USD",
+          warnBelow: 5,
+        },
+        { type: "spend", id: "month", label: "Monthly", used: 0, cap: 0, currency: "USD" },
+        { type: "gauge", id: "future", label: "Future" },
+      ],
+    },
+  ],
+};
+const v2QuotaAccounts = [
+  {
+    id: "router",
+    label: "OpenRouter",
+    service: "openrouter",
+    harnessInstanceId: "pi-router",
+    windows: [],
+    meters: [
+      {
+        type: "balance",
+        id: "credits",
+        label: "Credits",
+        amount: 4.5,
+        currency: "USD",
+        warnBelow: 5,
+      },
+      { type: "spend", id: "month", label: "Monthly", used: 0, cap: 0, currency: "USD" },
+    ],
+  },
+];
+
+it.effect("publishes version 2 HTTP accounts with their service and meters", () =>
+  Effect.gen(function* () {
+    const sources = yield* UsageLimitSources.make;
+    yield* sources.refresh;
+    const [snapshot] = yield* sources.current;
+    expect(snapshot).toMatchObject({ kind: "http", accounts: [], quotaAccounts: v2QuotaAccounts });
+    const all = yield* sources.current;
+    expect(() =>
+      encodeConfigEvent({
+        version: 1,
+        type: "usageLimitSourcesUpdated",
+        payload: { sources: all },
+      }),
+    ).not.toThrow();
+  }).pipe(
+    Effect.provide([
+      noSecrets,
+      ServerSettings.layerTest({
+        usageLimitSources: {
+          [UsageLimitSourceId.make("router")]: {
+            kind: "http",
+            url: "https://quota.test/v2",
+            managementKey: "",
+            enabled: true,
+          },
+        },
+      }),
+      noBackgroundRefresh,
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(request, new Response(JSON.stringify(v2Response))),
+          ),
+        ),
+      ),
+      NodeCrypto.layer,
+      noProcesses,
+    ]),
+  ),
+);
+
+const processInvocation = { command: "usage-report", argumentCount: 1 };
+type CommandOutcome =
+  | { readonly stdout?: string; readonly stderr?: string; readonly code?: number | null }
+  | { readonly error: ProcessRunner.ProcessRunError };
+
+it.effect("reads command sources and reports each failure on its own source", () => {
+  const runs: Array<ProcessRunner.ProcessRunInput> = [];
+  let outcome: CommandOutcome = { stdout: JSON.stringify(v2Response) };
+  const runner = Layer.mock(ProcessRunner.ProcessRunner)({
+    run: (input) => {
+      runs.push(input);
+      if ("error" in outcome) return Effect.fail(outcome.error);
+      return Effect.succeed({
+        stdout: outcome.stdout ?? "",
+        stderr: outcome.stderr ?? "",
+        code: (outcome.code === undefined ? 0 : outcome.code) as never,
+        timedOut: false,
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        stdoutInvalidUtf8: false,
+        stderrInvalidUtf8: false,
+      });
+    },
+  });
+  const httpWindow = { id: "day", kind: "session", label: "Day", usedPercent: 10 };
+  return Effect.gen(function* () {
+    const sources = yield* UsageLimitSources.make;
+    const read = Effect.gen(function* () {
+      yield* sources.refresh;
+      const snapshots = yield* sources.current;
+      expect(snapshots.find((source) => source.id === "quota")).toMatchObject({
+        quotaAccounts: [{ id: "plan", windows: [httpWindow] }],
+      });
+      expect(snapshots.find((source) => source.id === "quota")?.error).toBeUndefined();
+      return snapshots.find((source) => source.id === "local");
+    });
+
+    expect(yield* read).toMatchObject({
+      kind: "command",
+      label: "usage-report",
+      quotaAccounts: v2QuotaAccounts,
+    });
+    expect(runs[0]).toMatchObject({
+      command: "/opt/bin/usage-report",
+      args: ["--json"],
+      timeout: "10 seconds",
+      maxOutputBytes: 1024 * 1024,
+      outputMode: "error",
+      env: { XCODE_USAGE_SOURCE_TOKEN: "command-token" },
+    });
+
+    const failures: ReadonlyArray<readonly [CommandOutcome, string]> = [
+      [
+        { code: 2, stderr: `noise\n${"x".repeat(400)}\nboom: no API key` },
+        "Command exited with code 2: ",
+      ],
+      [{ code: null }, "Command was stopped before it exited."],
+      [{ stdout: "not json" }, "Command output is not a valid usage response."],
+      [
+        { stdout: JSON.stringify({ version: 3, accounts: [] }) },
+        "Command output is not a valid usage response.",
+      ],
+      [
+        {
+          error: new ProcessRunner.ProcessTimeoutError({ ...processInvocation, timeoutMs: 10_000 }),
+        },
+        "Command timed out after 10 seconds.",
+      ],
+      [
+        {
+          error: new ProcessRunner.ProcessOutputLimitError({
+            ...processInvocation,
+            stream: "stdout",
+            maxBytes: 1024 * 1024,
+            observedBytes: 2 * 1024 * 1024,
+          }),
+        },
+        "Command output is larger than 1 MiB.",
+      ],
+      [
+        { error: new ProcessRunner.ProcessSpawnError({ ...processInvocation, cause: "ENOENT" }) },
+        "Could not start the command.",
+      ],
+    ];
+    for (const [next, error] of failures) {
+      outcome = next;
+      const failed = yield* read;
+      expect(failed?.error?.startsWith(error)).toBe(true);
+      expect(failed?.quotaAccounts).toBeUndefined();
+    }
+    const exited = failures[0];
+    outcome = exited![0];
+    const tail = (yield* read)?.error ?? "";
+    expect(tail.endsWith("boom: no API key")).toBe(true);
+    expect(tail.length).toBeLessThan(360);
+
+    outcome = { stdout: JSON.stringify(v2Response) };
+    expect((yield* read)?.quotaAccounts).toEqual(v2QuotaAccounts);
+  }).pipe(
+    Effect.provide([
+      Layer.succeed(SecretResolver.SecretResolver, {
+        label: (provider) => Effect.succeed(provider),
+        read: (references) => Effect.succeed(references.map(() => "command-token")),
+        invalidate: () => Effect.void,
+      }),
+      ServerSettings.layerTest({
+        usageLimitSources: {
+          [UsageLimitSourceId.make("local")]: {
+            kind: "command",
+            command: "/opt/bin/usage-report",
+            args: ["--json"],
+            managementKey: { provider: SecretProviderId.make("homelab"), reference: "usage" },
+            enabled: true,
+          },
+          [UsageLimitSourceId.make("quota")]: {
+            kind: "http",
+            url: "https://quota.test/v1",
+            managementKey: "",
+            enabled: true,
+          },
+        },
+      }),
+      noBackgroundRefresh,
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(
+                JSON.stringify({
+                  version: 1,
+                  accounts: [{ id: "plan", label: "Plan", windows: [httpWindow] }],
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+      NodeCrypto.layer,
+      runner,
+    ]),
+  );
+});
+
+it.live("runs a command source's program directly with its arguments and token", () =>
+  Effect.gen(function* () {
+    const sources = yield* UsageLimitSources.make;
+    yield* sources.refresh;
+    const [snapshot] = yield* sources.current;
+    expect(snapshot?.error).toBeUndefined();
+    expect(snapshot?.quotaAccounts).toEqual([
+      {
+        id: "token-ok",
+        label: "a b;$(echo no-shell)",
+        windows: [],
+        meters: [
+          { type: "balance", id: "credits", label: "Credits", amount: 1, currency: "credits" },
+        ],
+      },
+    ]);
+  }).pipe(
+    Effect.provide([
+      noSecrets,
+      ServerSettings.layerTest({
+        usageLimitSources: {
+          [UsageLimitSourceId.make("node")]: {
+            kind: "command",
+            command: process.execPath,
+            args: [
+              "-e",
+              `const [label] = process.argv.slice(1);
+              const id = process.env.XCODE_USAGE_SOURCE_TOKEN === "inline-token" ? "token-ok" : "no-token";
+              console.log(JSON.stringify({ version: 2, accounts: [{ id, label,
+                meters: [{ type: "balance", id: "credits", label: "Credits", amount: 1, currency: "credits" }] }] }));`,
+              "a b;$(echo no-shell)",
+            ],
+            managementKey: "inline-token",
+            enabled: true,
+          },
+        },
+      }),
+      noBackgroundRefresh,
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make(() => Effect.die("Unexpected network request")),
+      ),
+      NodeCrypto.layer,
+      ProcessRunner.layer.pipe(
+        Layer.provide(ProcessLauncher.layerServer),
+        Layer.provide(NodeServices.layer),
+      ),
+    ]),
+  ),
 );

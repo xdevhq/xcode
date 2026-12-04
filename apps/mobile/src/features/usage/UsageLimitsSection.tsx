@@ -17,6 +17,7 @@ import {
   paceRemainingPercent,
   remainingPercent,
   resetCountdown,
+  usageWindows,
 } from "@xcode/shared/usageLimits";
 import { formatDuration, limitsNotice, resetCreditChoices } from "@xcode/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
@@ -217,7 +218,7 @@ export function AccountLimits(props: {
         <Text className="text-sm text-foreground-muted">{notice}</Text>
       ) : (
         <View className="gap-3">
-          {limits.windows.map((window) => (
+          {usageWindows(limits).map((window) => (
             <WindowRow key={window.id} window={window} color={color} now={now} />
           ))}
         </View>

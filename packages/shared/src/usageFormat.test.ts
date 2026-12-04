@@ -7,6 +7,7 @@ import {
   formatHourShort,
   formatPercent,
   formatTokens,
+  formatUsageAmount,
   makeWindow,
   usageSourceMessages,
 } from "./usageFormat.ts";
@@ -261,5 +262,15 @@ describe("localized usage source messages", () => {
     expect(localizedUsageSourceMessages([malformedSource(2)])).toEqual([
       "2 malformed or inconsistent usage records were skipped; usage may be incomplete.",
     ]);
+  });
+});
+
+describe("formatUsageAmount", () => {
+  it("formats currency codes as money and shows other units after the number", () => {
+    expect(formatUsageAmount(12.5, "USD")).toBe("$12.50");
+    expect(formatUsageAmount(12.5, "EUR")).toBe("€12.50");
+    expect(formatUsageAmount(12.5, "EUR", "de-DE")).toBe("12,50\u00a0€");
+    expect(formatUsageAmount(1234.567, "credits")).toBe("1,234.57 credits");
+    expect(formatUsageAmount(3, "usd")).toBe("3 usd");
   });
 });

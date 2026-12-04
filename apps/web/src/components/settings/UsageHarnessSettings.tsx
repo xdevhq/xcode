@@ -1,5 +1,11 @@
 import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
-import type { EnvironmentId, ServerHarness, UnifiedSettings } from "@xcode/contracts";
+import {
+  type EnvironmentId,
+  type ServerHarness,
+  type UnifiedSettings,
+  type UsageLimitSourceConfig,
+  UsageLimitSourceId,
+} from "@xcode/contracts";
 import { reportsOwnUsageLimits } from "@xcode/shared/usageLimits";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
@@ -18,6 +24,7 @@ import {
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import { commandName, usageSourceTarget } from "./AddUsageLimitSourceDialog.logic";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -42,7 +49,9 @@ export function UsageHarnessSettings({
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
+  const [adding, setAdding] = useState<UsageLimitSourceConfig["kind"] | null>(null);
+  const [editing, setEditing] = useState<UsageLimitSourceId | null>(null);
+  const editingConfig = editing === null ? undefined : sources[editing];
   const entries = Object.entries(sources);
 
   return (
@@ -59,6 +68,10 @@ export function UsageHarnessSettings({
               <Button size="xs" variant="outline" onClick={() => setAdding("http")}>
                 <PlusIcon className="size-3" aria-hidden />
                 <T>Add HTTP source</T>
+              </Button>
+              <Button size="xs" variant="outline" onClick={() => setAdding("command")}>
+                <PlusIcon className="size-3" aria-hidden />
+                <T>Add command source</T>
               </Button>
             </div>
           ) : null
@@ -78,8 +91,16 @@ export function UsageHarnessSettings({
           <SettingsRow title={gt("No usage sources configured.")} />
         ) : (
           entries.map(([id, source]) => {
-            const kindLabel = source.kind === "http" ? gt("HTTP quota source") : CLI_PROXY_NAME;
-            const label = source.label?.trim() || source.url;
+            const kindLabel =
+              source.kind === "http"
+                ? gt("HTTP quota source")
+                : source.kind === "command"
+                  ? gt("Command source")
+                  : CLI_PROXY_NAME;
+            const target = usageSourceTarget(source);
+            const label =
+              source.label?.trim() ||
+              (source.kind === "command" ? commandName(source.command ?? "") : target);
             return (
               <SettingsRow
                 key={id}
@@ -87,15 +108,24 @@ export function UsageHarnessSettings({
                 description={
                   <span className="break-all">
                     {source.enabled ? kindLabel : gt("{name} · Disabled", { name: kindLabel })}
-                    {label !== source.url ? ` · ${source.url}` : ""}
+                    {label !== target ? ` · ${target}` : ""}
                   </span>
                 }
                 control={
                   !readOnly ? (
-                    <RemoveUsageProviderButton
-                      label={label}
-                      onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
-                    />
+                    <div className="flex gap-1">
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => setEditing(UsageLimitSourceId.make(id))}
+                      >
+                        <T>Edit</T>
+                      </Button>
+                      <RemoveUsageProviderButton
+                        label={label}
+                        onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
+                      />
+                    </div>
                   ) : null
                 }
               />
@@ -103,6 +133,18 @@ export function UsageHarnessSettings({
           })
         )}
       </SettingsSection>
+      {editing !== null && editingConfig && !readOnly ? (
+        <AddUsageLimitSourceDialog
+          open
+          existing={{ id: editing, config: editingConfig }}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          sources={sources}
+        />
+      ) : null}
       {adding && !readOnly ? (
         <AddUsageLimitSourceDialog
           open

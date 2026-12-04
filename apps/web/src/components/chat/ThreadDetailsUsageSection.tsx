@@ -14,7 +14,9 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
+  resolveThreadQuotas,
   resolveUsageLimitDriver,
+  usageWindows,
 } from "@xcode/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@xcode/shared/usageLimitsCopy";
 
@@ -32,6 +34,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { barColor } from "../usage/UsageLimits";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
+import { UsageMeterRow } from "../usage/UsageMeterRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -41,7 +44,6 @@ import {
   nextPoolReset,
   poolSources,
   resolveThreadDetailsLimits,
-  resolveThreadHttpQuotas,
   resolveThreadUsage,
 } from "./ThreadDetailsUsage.logic";
 
@@ -294,7 +296,7 @@ function AccountLimits(props: { readonly account: LimitAccount; readonly now: nu
   return (
     <div className="flex flex-col gap-1.5">
       <AccountHeader driver={account.driver} name={account.displayName} plan={account.plan} />
-      {account.limits.windows.map((window) => (
+      {usageWindows(account.limits).map((window) => (
         <LimitWindowRow
           key={window.id}
           window={window}
@@ -335,7 +337,7 @@ export default function ThreadDetailsUsageSection(props: {
         },
       ],
     ]),
-  ).filter((account) => account.limits.windows.length > 0);
+  ).filter((account) => usageWindows(account.limits).length > 0);
   const harness = props.harnesses.find((entry) => entry.instanceId === props.harnessInstanceId);
   const resolved = resolveThreadDetailsLimits(
     props.harnessInstanceId,
@@ -344,7 +346,7 @@ export default function ThreadDetailsUsageSection(props: {
     props.usageLimitSources,
     now,
   );
-  const quotas = resolveThreadHttpQuotas(props.harnessInstanceId, props.usageLimitSources);
+  const quotas = resolveThreadQuotas(props.harnessInstanceId, props.usageLimitSources);
   const needsUsageAccess = resolved?.kind === "instance" && resolved.limits.needsUsageAccess;
   const usage = resolveThreadUsage(needsUsageAccess ? [] : accounts, {
     environmentId: props.environmentId,
@@ -448,7 +450,7 @@ export default function ThreadDetailsUsageSection(props: {
                   />
                 ))
               )}
-              {quotas.map(({ key, accountLabel, window }) => (
+              {quotas.windows.map(({ key, accountLabel, window }) => (
                 <LimitWindowRow
                   key={key}
                   window={window}
@@ -456,6 +458,9 @@ export default function ThreadDetailsUsageSection(props: {
                   color={barColor(threadDriver)}
                   now={now}
                 />
+              ))}
+              {quotas.meters.map(({ key, accountLabel, meter }) => (
+                <UsageMeterRow key={key} meter={meter} accountLabel={accountLabel} />
               ))}
             </div>
           ) : null}

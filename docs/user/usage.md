@@ -78,3 +78,55 @@ Open **Settings → Harnesses → Usage sources → Add HTTP source** with a GET
 ```
 
 `kind` is `session`, `weekly`, `monthly`, or `other`. Setting `harnessInstanceId` binds the quota windows to that instance's thread details card.
+
+### Balances and spend (version 2)
+
+Return `"version": 2` to also report prepaid balances and spend against a cap. Version 2 accounts take an optional `service`, the model provider that bills the account (such as `openrouter`), plus `windows` (same fields as above, including `modelIds` and `providerIds`) and `meters`:
+
+```json
+{
+  "version": 2,
+  "accounts": [
+    {
+      "id": "router",
+      "label": "OpenRouter",
+      "service": "openrouter",
+      "harnessInstanceId": "pi",
+      "meters": [
+        {
+          "type": "balance",
+          "id": "credits",
+          "label": "Credits",
+          "amount": 12.4,
+          "currency": "USD",
+          "warnBelow": 5
+        },
+        {
+          "type": "spend",
+          "id": "month",
+          "label": "Monthly spend",
+          "used": 8,
+          "cap": 50,
+          "currency": "USD",
+          "period": "monthly"
+        }
+      ]
+    }
+  ]
+}
+```
+
+- A **balance** shows its amount. At or below `warnBelow` it is marked low.
+- A **spend** meter shows "used of cap". A `cap` of 0 shows as a $0 cap. With a `period`, spend also counts toward that limit like a window.
+- `currency` is a three-letter currency code, shown as money, or any other unit, such as `credits`, shown after the number. Amounts in different units are never added together.
+- X Code skips a meter or account it cannot read and shows the rest.
+
+## Run a command as a usage source
+
+When a service has no usage endpoint, write a small program that prints the same JSON (version 1 or 2) to standard output, then open **Settings → Harnesses → Usage sources → Add command source**.
+
+- X Code runs the program directly, without a shell, on the environment's server, with one argument per line from the form. It refreshes on the same schedule as other sources.
+- The program has 10 seconds to finish and may print up to 1 MiB. A non-zero exit, a timeout, larger output, or invalid JSON shows an error on that source only. The error includes the end of the program's error output, which anyone who can see usage on the environment can read, so never print the token there.
+- Put an API key in the **Token** field, not the arguments: the program reads it from `XCODE_USAGE_SOURCE_TOKEN`, and the token stays in the server's secret storage. Changing the program or its arguments clears a saved token, so enter it again. Arguments are visible to anyone who can read the environment's settings.
+
+Anyone allowed to manage harnesses on an environment can add a command source, which runs a program on that server. Only give that permission to people you would let run commands there.

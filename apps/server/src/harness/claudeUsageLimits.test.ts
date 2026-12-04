@@ -128,6 +128,15 @@ describe("claudeUsageResponseToLimits", () => {
       },
     },
   };
+  const monthlySpend = (used: number, cap: number) => ({
+    type: "spend",
+    id: "monthly_spend",
+    label: "Monthly spend",
+    used: expect.closeTo(used, 10),
+    cap,
+    currency: "USD",
+    period: "monthly",
+  });
   const monthlyWindow = {
     id: "monthly_spend",
     kind: "monthly",
@@ -139,7 +148,8 @@ describe("claudeUsageResponseToLimits", () => {
     expect(claudeUsageResponseToLimits({ checkedAt, response: enterpriseResponse }).limits).toEqual(
       {
         checkedAt,
-        windows: [monthlyWindow],
+        windows: [],
+        meters: [monthlySpend(46.31, 500)],
       },
     );
     const response = {
@@ -154,7 +164,8 @@ describe("claudeUsageResponseToLimits", () => {
         },
       },
     };
-    expect(claudeUsageResponseToLimits({ checkedAt, response }).limits.windows).toEqual([
+    const limits = claudeUsageResponseToLimits({ checkedAt, response }).limits;
+    expect(limits.windows).toEqual([
       {
         id: "five_hour",
         kind: "session",
@@ -162,8 +173,9 @@ describe("claudeUsageResponseToLimits", () => {
         usedPercent: 12,
         windowDurationMins: 300,
       },
-      monthlyWindow,
     ]);
+    // spend wins over extra_usage, which reports 300 used here.
+    expect(limits.meters).toEqual([monthlySpend(46.31, 500)]);
   });
 
   it("falls back to enabled extra usage amounts or utilization when spend is unusable", () => {
@@ -179,9 +191,11 @@ describe("claudeUsageResponseToLimits", () => {
         extra_usage: { ...enterpriseResponse.rate_limits.extra_usage, utilization: 9 },
       },
     };
-    expect(claudeUsageResponseToLimits({ checkedAt, response }).limits.windows).toEqual([
-      monthlyWindow,
-    ]);
+    expect(claudeUsageResponseToLimits({ checkedAt, response }).limits).toEqual({
+      checkedAt,
+      windows: [],
+      meters: [monthlySpend(46.31, 500)],
+    });
     const utilizationOnly = {
       ...response,
       rate_limits: {
@@ -199,7 +213,7 @@ describe("claudeUsageResponseToLimits", () => {
     ).toEqual([monthlyWindow]);
   });
 
-  it("flags a $0 cap instead of reporting a monthly window", () => {
+  it("reports a $0 cap as a spend meter, not a monthly window", () => {
     const response = {
       rate_limits_available: true,
       rate_limits: {
@@ -211,7 +225,7 @@ describe("claudeUsageResponseToLimits", () => {
     expect(claudeUsageResponseToLimits({ checkedAt, response }).limits).toEqual({
       checkedAt,
       windows: [],
-      zeroSpendCap: true,
+      meters: [monthlySpend(0, 0)],
     });
   });
 

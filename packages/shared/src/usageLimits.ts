@@ -15,6 +15,8 @@ import {
   type ServerHarness,
   type ServerHarnessUsageLimits,
   type ServerHarnessUsageWindow,
+  type UsageBalanceMeter,
+  type UsageSpendMeter,
   type UsageLimitSourceAccount,
   type UsageLimitSourceSnapshot,
   type UsageLimitSourceSnapshots,
@@ -26,12 +28,58 @@ import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
 
+/** A usage window, or a spend meter counted as one. */
+export type UsageWindow = ServerHarnessUsageWindow & { readonly spend?: UsageSpendMeter };
+
+const projectedWindows = new WeakMap<ServerHarnessUsageLimits, readonly UsageWindow[]>();
+
+/** Spend with a period and a cap also counts as a window, so pools and exhaustion treat it like one. */
+export function usageWindows(limits: ServerHarnessUsageLimits | undefined): readonly UsageWindow[] {
+  if (!limits) return [];
+  if (!limits.meters?.length) return limits.windows;
+  const cached = projectedWindows.get(limits);
+  if (cached) return cached;
+  const spend = limits.meters.flatMap((meter): UsageWindow[] =>
+    meter.type === "spend" && meter.period !== undefined && meter.cap > 0
+      ? [
+          {
+            id: meter.id,
+            kind: meter.period,
+            label: meter.label,
+            usedPercent: Math.min(100, (meter.used / meter.cap) * 100),
+            ...(meter.resetsAt ? { resetsAt: meter.resetsAt } : {}),
+            spend: meter,
+          },
+        ]
+      : [],
+  );
+  const windows = spend.length === 0 ? limits.windows : [...limits.windows, ...spend];
+  projectedWindows.set(limits, windows);
+  return windows;
+}
+
+export function hasUsageReadings(limits: Pick<ServerHarnessUsageLimits, "windows" | "meters">) {
+  return limits.windows.length > 0 || (limits.meters?.length ?? 0) > 0;
+}
+
+/** A $0 cap allows no spend, so it has no percentage and never becomes a window. */
+export function zeroCapSpend(limits: ServerHarnessUsageLimits, id: string) {
+  return limits.meters?.find(
+    (meter): meter is UsageSpendMeter =>
+      meter.type === "spend" && meter.id === id && meter.cap === 0,
+  );
+}
+
+export function balanceIsLow(meter: UsageBalanceMeter): boolean {
+  return meter.warnBelow !== undefined && meter.amount <= meter.warnBelow;
+}
+
 export function exhaustedUsageWindow(
   harness: ServerHarness | undefined,
   now: number,
   model?: string,
 ) {
-  const windows = harness?.usageLimits?.windows ?? [];
+  const windows = usageWindows(harness?.usageLimits);
   const exhausted = windows.filter(
     (window) =>
       (window.usedPercent ?? 0) >= 100 &&
@@ -275,6 +323,7 @@ const hubRowKey = (
   resolveKey(account) ??
   `${hubIdentity(environmentId, source)}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
 
+/** The harness instance each hub account is the same login as, matched like the Usage page's merged rows. */
 // Source ids are environment-local, so only a remote endpoint names the same hub across environments.
 function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.
@@ -308,10 +357,42 @@ export interface LimitAccount {
   readonly limits: ServerHarnessUsageLimits;
 }
 
+/** Quota accounts an HTTP or command source binds to this harness instance, as rows. */
+export function resolveThreadQuotas(
+  harnessInstanceId: HarnessInstanceId | null,
+  sources: UsageLimitSourceSnapshots,
+) {
+  const bound =
+    harnessInstanceId === null
+      ? []
+      : sources.flatMap((source) =>
+          (source.quotaAccounts ?? [])
+            .filter((account) => account.harnessInstanceId === harnessInstanceId)
+            .map((account) => ({ source, account })),
+        );
+  return {
+    windows: bound.flatMap(({ source, account }) =>
+      account.windows.map((window) => ({
+        key: JSON.stringify([source.id, account.id, window.id]),
+        accountLabel: account.label,
+        window,
+      })),
+    ),
+    meters: bound.flatMap(({ source, account }) =>
+      (account.meters ?? []).map((meter) => ({
+        key: JSON.stringify([source.id, account.id, meter.type, meter.id]),
+        accountLabel: account.label,
+        meter,
+      })),
+    ),
+  };
+}
+export type ThreadQuotas = ReturnType<typeof resolveThreadQuotas>;
+
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
   return [...presentations].flatMap(([environmentId, presentation]) =>
     (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
-      source.kind === "http" && source.quotaAccounts?.length
+      source.quotaAccounts?.length
         ? [
             {
               ...source,
@@ -527,7 +608,7 @@ export function unshownFailedHubAccounts(
 
 export interface LimitPoolMember {
   readonly account: LimitAccount;
-  readonly window: ServerHarnessUsageWindow;
+  readonly window: UsageWindow;
   readonly refillPercent: number;
 }
 
@@ -565,7 +646,7 @@ function hasDuplicateCursorTotal(pool: LimitPool): boolean {
     auto !== undefined &&
     total.members.length === auto.members.length &&
     total.members.every(({ account, window }) =>
-      account.limits.windows.some(
+      usageWindows(account.limits).some(
         (candidate) =>
           candidate.id === auto.id &&
           candidate.kind === auto.kind &&
@@ -605,10 +686,10 @@ export function collectLimitPools(
   }
   return [...byDriver].map(([driver, members]) => {
     const orderWindow = members
-      .flatMap((account) => account.limits.windows)
+      .flatMap((account) => usageWindows(account.limits))
       .sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind])[0];
     const orderReset = (account: LimitAccount) => {
-      const window = account.limits.windows.find(
+      const window = usageWindows(account.limits).find(
         (window) => orderWindow && poolKey(driver, window) === poolKey(driver, orderWindow),
       );
       return (
@@ -654,10 +735,10 @@ function poolKey(driver: ServerHarness["driver"], window: ServerHarnessUsageWind
   return driver === "codex" ? window.kind : `${window.kind}:${window.id}`;
 }
 
-function poolMember(account: LimitAccount, reported: ServerHarnessUsageWindow, now: number) {
+function poolMember(account: LimitAccount, reported: UsageWindow, now: number) {
   const spentWeekly =
     reported.kind === "session"
-      ? account.limits.windows.find(
+      ? usageWindows(account.limits).find(
           (window) =>
             window.usedPercent >= 100 &&
             (account.driver === "claudeAgent"
@@ -713,7 +794,7 @@ function compensatedSum(values: readonly number[]): number {
 function poolWindows(accounts: readonly LimitAccount[], now: number): readonly LimitPoolWindow[] {
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
-    for (const reported of account.limits.windows) {
+    for (const reported of usageWindows(account.limits)) {
       const member = poolMember(account, reported, now);
       const { window } = member;
       const pooled = poolKey(account.driver, window);
@@ -795,7 +876,7 @@ function limitsNotice(limits: ServerHarnessUsageLimits): string | null {
   if (limits.unavailable?.reason === "probeFailed") {
     return limits.unavailable.message ?? "Could not read limits.";
   }
-  return limits.windows.length === 0 ? "No limits reported." : null;
+  return hasUsageReadings(limits) ? null : "No limits reported.";
 }
 
 export function remainingPercent(window: ServerHarnessUsageWindow): number {
@@ -1038,7 +1119,7 @@ export function collectHarnessUsageLimits(
   const nativeAccountKeys = new Set(
     native.flatMap(({ usage: { harness, limits } }) => {
       const key = resolveKey(nativeReport(harness));
-      return key && limits.windows.length && !limits.unavailable ? [key] : [];
+      return key && hasUsageReadings(limits) && !limits.unavailable ? [key] : [];
     }),
   );
   const accounts: Array<UsageLimitsReport["accounts"][number]> = [];
