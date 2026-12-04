@@ -16,7 +16,7 @@ import type {
 } from "@xcode/contracts";
 import {
   AuthOrchestrationOperateScope,
-  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -123,9 +123,9 @@ function composerAttachmentWireMimeType(attachment: DraftComposerAttachment): st
 
 function supportedImageWireMimeType(
   attachment: DraftComposerAttachment,
-): (typeof PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES)[number] {
+): (typeof HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES)[number] {
   const inferred = imageMimeType(attachment);
-  const mimeType = PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
+  const mimeType = HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
     (type) => type === attachment.mimeType.toLowerCase() || type === inferred,
   );
   if (!mimeType) {

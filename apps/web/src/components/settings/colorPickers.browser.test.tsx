@@ -4,7 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { useState, type ReactNode } from "react";
 
 import { act, render } from "../../../test/render";
-import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
+import { HarnessAccentColorPicker } from "./HarnessAccentColorPicker";
 import { ThemeColorField } from "./ThemeColorPicker";
 
 const HUE = "Accent color hue";
@@ -119,7 +119,7 @@ describe("theme color field", () => {
 async function renderAccentPicker(value: string) {
   const onCommit = vi.fn();
   const picker = (current: string) => (
-    <ProviderAccentColorPicker displayName="Codex" value={current} onCommit={onCommit} />
+    <HarnessAccentColorPicker displayName="Codex" value={current} onCommit={onCommit} />
   );
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(await renderPicker(picker(value)));
@@ -135,7 +135,7 @@ describe("provider accent color picker", () => {
   it("leaves the optional color unset when the preview is dismissed", async () => {
     const onCommit = vi.fn();
     await using _screen = await renderPicker(
-      <ProviderAccentColorPicker
+      <HarnessAccentColorPicker
         displayName="Example provider"
         value={undefined}
         onCommit={onCommit}
@@ -152,7 +152,7 @@ describe("provider accent color picker", () => {
   it("adds the displayed default without adjusting a color control", async () => {
     const onCommit = vi.fn();
     await using screen = await renderPicker(
-      <ProviderAccentColorPicker
+      <HarnessAccentColorPicker
         displayName="Example provider"
         value={undefined}
         onCommit={onCommit}
@@ -174,7 +174,7 @@ describe("provider accent color picker", () => {
   it("lets keyboard users add the displayed default", async () => {
     const onCommit = vi.fn();
     await using screen = await renderPicker(
-      <ProviderAccentColorPicker
+      <HarnessAccentColorPicker
         displayName="Example provider"
         value={undefined}
         onCommit={onCommit}
@@ -198,7 +198,7 @@ describe("provider accent color picker", () => {
   it("keeps live color editing and allows clearing back to unset", async () => {
     const onCommit = vi.fn();
     await using screen = await renderPicker(
-      <ProviderAccentColorPicker
+      <HarnessAccentColorPicker
         displayName="Example provider"
         value="#ff0000"
         onCommit={onCommit}

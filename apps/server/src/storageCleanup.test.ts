@@ -37,12 +37,12 @@ import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as Settings from "./serverSettings.ts";
 import * as PendingSettleScripts from "./orchestration-v2/PendingSettleScripts.ts";
 import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
-import { CodexProviderCapabilitiesV2 } from "./orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
 import { describe, expect, it } from "@effect/vitest";
@@ -50,9 +50,9 @@ import {
   CheckpointScopeId,
   EventId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -79,12 +79,12 @@ function shell(overrides: Partial<OrchestrationV2ThreadShell> = {}): Orchestrati
     id: ThreadId.make("thread-1"),
     projectId: ProjectId.make("project-1"),
     title: "Thread",
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: {
       rootThreadId: ThreadId.make("thread-1"),
       parentThreadId: null,
@@ -478,13 +478,13 @@ const cleanupFixture = (
             Effect.map((result) => result.stdout.trim() || null),
           ),
       } as unknown as GitWorkflowService.GitWorkflowService["Service"]),
-      Effect.provideService(ProviderSessionManager.ProviderSessionManagerV2, {
+      Effect.provideService(HarnessSessionManager.HarnessSessionManagerV2, {
         isLive: () =>
           Effect.sync(() => {
             sessionLiveChecks++;
             return sessionLive;
           }).pipe(Effect.tap(() => Effect.suspend(() => onLiveCheck))),
-      } as unknown as ProviderSessionManager.ProviderSessionManagerV2["Service"]),
+      } as unknown as HarnessSessionManager.HarnessSessionManagerV2["Service"]),
       Effect.provideService(Orchestrator.OrchestratorV2, {
         streamDomainEvents: Stream.suspend(() => events),
       } as unknown as Orchestrator.OrchestratorV2["Service"]),
@@ -496,17 +496,17 @@ const cleanupFixture = (
               strings.join("").includes("retained_checkpoint_threads")
                 ? []
                 : openSessionCwd !== null &&
-                    strings.join("").includes("projection_provider_sessions")
+                    strings.join("").includes("projection_harness_sessions")
                   ? [
                       {
                         payload_json: JSON.stringify({
                           id: "session-1",
                           driver: "codex",
-                          providerInstanceId: "codex",
+                          harnessInstanceId: "codex",
                           status: "ready",
                           cwd: openSessionCwd,
                           model: null,
-                          capabilities: CodexProviderCapabilitiesV2,
+                          capabilities: CodexHarnessCapabilitiesV2,
                           createdAt: "2026-06-01T12:00:00.000Z",
                           updatedAt: "2026-06-01T12:00:00.000Z",
                           lastError: null,
@@ -739,7 +739,7 @@ const checkpointCleanupFixture = Effect.fn("test.checkpointCleanupFixture")(func
       thread_id: id,
       project_id: "project-1",
       title: id,
-      default_provider: "codex",
+      default_harness: "codex",
       runtime_mode: "full-access",
       interaction_mode: "default",
       created_at: timestamp,
@@ -840,9 +840,9 @@ describe("checkpoint ref cleanup", () => {
         yield* addThread("deleted", { deleted: true });
         yield* addThread("active");
         enableFiles();
-        yield* fs.makeDirectory(config.providerLogsDir, { recursive: true });
-        const deletedLog = `${config.providerLogsDir}/events.deleted.log`;
-        const activeLog = `${config.providerLogsDir}/events.active.log`;
+        yield* fs.makeDirectory(config.harnessLogsDir, { recursive: true });
+        const deletedLog = `${config.harnessLogsDir}/events.deleted.log`;
+        const activeLog = `${config.harnessLogsDir}/events.active.log`;
         for (const file of [deletedLog, activeLog]) {
           yield* fs.writeFileString(file, "[2026-01-01T00:00:00.000Z] NTIVE: {}\n");
           yield* fs.utimes(file, 1, 1);
@@ -1958,7 +1958,7 @@ describe("deleted thread worktrees", () => {
       worktreePath: owner.worktreePath,
       status: "completed",
       createdBy: "agent",
-      creationSource: "provider",
+      creationSource: "harness",
       lineage: {
         rootThreadId: owner.id,
         parentThreadId: owner.id,
@@ -2046,17 +2046,17 @@ describe("deleted thread worktrees", () => {
       const delivered = yield* Deferred.make<void>();
       const stopped: OrchestrationV2DomainEvent = {
         id: EventId.make("event:session-stopped"),
-        type: "provider-session.updated",
+        type: "harness-session.updated",
         threadId,
         occurredAt: at(0),
         payload: {
-          id: ProviderSessionId.make("session-1"),
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          id: HarnessSessionId.make("session-1"),
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           status: "stopped",
           cwd,
           model: null,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: at(-DAY_MS),
           updatedAt: at(0),
           lastError: null,
@@ -2327,17 +2327,17 @@ describe("deleted thread worktrees", () => {
         } as unknown as OrchestrationV2DomainEvent;
         const stopped: OrchestrationV2DomainEvent = {
           id: EventId.make("event:session-stopped"),
-          type: "provider-session.updated",
+          type: "harness-session.updated",
           threadId: owner.id,
           occurredAt: at(0),
           payload: {
-            id: ProviderSessionId.make("session-1"),
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            id: HarnessSessionId.make("session-1"),
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: HarnessInstanceId.make("codex"),
             status: "stopped",
             cwd: fixture.worktree,
             model: null,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: at(-DAY_MS),
             updatedAt: at(0),
             lastError: null,
@@ -3077,17 +3077,17 @@ describe("storage cleanup reports and local file policies", () => {
             text: string,
           ): OrchestrationV2DomainEvent => ({
             id: EventId.make(`event:session:${status}:${text}`),
-            type: "provider-session.updated",
+            type: "harness-session.updated",
             threadId: ThreadId.make("thread-1"),
             occurredAt: at(0),
             payload: {
-              id: ProviderSessionId.make("session-1"),
-              driver: ProviderDriverKind.make("pi"),
-              providerInstanceId: ProviderInstanceId.make("pi"),
+              id: HarnessSessionId.make("session-1"),
+              driver: HarnessDriverKind.make("pi"),
+              harnessInstanceId: HarnessInstanceId.make("pi"),
               status,
               cwd: fixture.worktree,
               model: null,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexHarnessCapabilitiesV2,
               extensionStatuses: text === "" ? [] : [{ key: "watch", text }],
               createdAt: at(-DAY_MS),
               updatedAt: at(0),

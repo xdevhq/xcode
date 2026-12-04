@@ -921,7 +921,7 @@ export const make = Effect.gen(function* () {
       case "thread.pull-request-link-updated":
       case "thread.pull-request-synced":
       case "thread.issue-synced":
-      case "provider-session.detached":
+      case "harness-session.detached":
       case "run.background-work-cancelled":
         return enqueueThread(event.threadId);
       // Sweep only when the work can have ended: progress updates cannot settle anything.
@@ -929,7 +929,7 @@ export const make = Effect.gen(function* () {
         return isOrchestrationV2WorkActive(event.payload.status)
           ? Effect.void
           : enqueueThread(event.threadId);
-      case "provider-thread.updated":
+      case "harness-thread.updated":
         return backgroundWorkHoldsCompletion(event.payload.pendingBackgroundTasks ?? [])
           ? Effect.void
           : enqueueThread(event.threadId);
@@ -948,7 +948,7 @@ export const make = Effect.gen(function* () {
           ? enqueueThread(event.threadId)
           : Effect.void;
       }
-      case "provider-session.updated":
+      case "harness-session.updated":
         return event.payload.status !== "starting" && event.payload.status !== "running"
           ? enqueueThread(event.threadId)
           : Effect.void;

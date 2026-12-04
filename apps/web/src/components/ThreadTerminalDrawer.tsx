@@ -33,7 +33,7 @@ import {
   TerminalProcessChangedError,
   type TerminalWriteInput,
   type ContextMenuItem,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
@@ -493,7 +493,7 @@ interface TerminalViewportProps {
   cwd: string;
   worktreePath?: string | null;
   runtimeEnv?: Record<string, string>;
-  providerInstanceId?: ProviderInstanceId;
+  harnessInstanceId?: HarnessInstanceId;
   onSessionExited: () => void;
   onAddTerminalContext?: (selection: TerminalContextSelection) => void;
   /** Focuses the viewport when it mounts; otherwise focus arrives through `focusTerminal`. */
@@ -529,7 +529,7 @@ function TerminalSessionViewport({
   cwd,
   worktreePath,
   runtimeEnv,
-  providerInstanceId,
+  harnessInstanceId,
   onSessionExited,
   onAddTerminalContext,
   autoFocus = false,
@@ -650,7 +650,7 @@ function TerminalSessionViewport({
     cwd,
     ...(worktreePath !== undefined ? { worktreePath } : {}),
     ...(runtimeEnv ? { env: runtimeEnv } : {}),
-    ...(providerInstanceId ? { providerInstanceId } : {}),
+    ...(harnessInstanceId ? { harnessInstanceId } : {}),
   });
   // Attaching starts with the viewport, while the WASM surface is still loading;
   // the surface reads the session itself, so output chunks never re-render here.

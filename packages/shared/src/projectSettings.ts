@@ -11,7 +11,7 @@ import {
   type ProjectId,
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
-  resolveProjectProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
   type ResolvedServerSettings,
   type ServerSettings,
@@ -165,7 +165,7 @@ function resolveProjectOverrides(
       !(
         key === "textGenerationModelSelection"
           ? resolveTextGenerationSelectionEnabled
-          : resolveProjectProviderInstanceEnabled
+          : resolveProjectHarnessInstanceEnabled
       )(settings, projectId, (value as ModelSelection).instanceId)
     ) {
       continue;
@@ -175,11 +175,11 @@ function resolveProjectOverrides(
     // Custom models stay visible even when listed as hidden, as in the clients.
     if (key === "defaultModelSelection" && value !== null) {
       const { instanceId, model } = value as ModelSelection;
-      const config = settings.providerInstances[instanceId]?.config as
+      const config = settings.harnessInstances[instanceId]?.config as
         | { customModels?: unknown }
         | undefined;
       if (
-        settings.providerModelPreferences?.[instanceId]?.hiddenModels?.includes(model) &&
+        settings.harnessModelPreferences?.[instanceId]?.hiddenModels?.includes(model) &&
         !readCustomModelEntries(config?.customModels).some((entry) => entry.slug === model)
       ) {
         continue;
@@ -191,8 +191,8 @@ function resolveProjectOverrides(
   const textGeneration = effective.textGenerationModelSelection as ModelSelection;
   if (!resolveTextGenerationSelectionEnabled(settings, projectId, textGeneration.instanceId)) {
     const fallback = fallbackTextGenerationModelSelection(
-      settings.providerInstances,
-      (instanceId) => resolveProjectProviderInstanceEnabled(settings, projectId, instanceId),
+      settings.harnessInstances,
+      (instanceId) => resolveProjectHarnessInstanceEnabled(settings, projectId, instanceId),
       { defaultModelSelection: effective.defaultModelSelection as ModelSelection | null },
     );
     if (fallback !== null) effective.textGenerationModelSelection = fallback;

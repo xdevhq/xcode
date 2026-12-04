@@ -10,7 +10,7 @@ import { usePeerLinkHosts } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { isWslSettingsRowVisible } from "./ConnectionsSettings.logic";
-import { isProviderSettingsEnvironmentAvailable } from "./ProviderSettingsPanel.logic";
+import { isHarnessSettingsEnvironmentAvailable } from "./HarnessSettingsPanel.logic";
 import {
   filterAvailableSettingsSearchItems,
   getThreadAutoSettlementSearchAvailability,
@@ -29,9 +29,9 @@ export function useAvailableSettingsSearchItems() {
   // Explicit booleans keep flags out of the filter cache so environment updates do not rebuild the list.
   const hasEnvironment =
     environments.some((environment) => environment.serverConfig !== null) === true;
-  const hasProviderSettingsEnvironment =
+  const hasHarnessSettingsEnvironment =
     environments.some((environment) =>
-      isProviderSettingsEnvironmentAvailable({
+      isHarnessSettingsEnvironmentAvailable({
         connectionPhase: environment.connection.phase,
         hasServerConfig: environment.serverConfig !== null,
       }),
@@ -53,7 +53,7 @@ export function useAvailableSettingsSearchItems() {
     environments.some(
       (environment) =>
         environment.serverConfig !== null &&
-        environment.serverConfig.managedPolicy?.limits?.providers?.allowedDrivers === undefined,
+        environment.serverConfig.managedPolicy?.limits?.harnesses?.allowedDrivers === undefined,
     ) === true;
   const hasSecretProvidersEnvironment = useHasSecretProvidersEnvironment();
   const hasThreadAutoSettlement =
@@ -73,7 +73,7 @@ export function useAvailableSettingsSearchItems() {
   return filterAvailableSettingsSearchItems({
     localEnvironmentDisabled,
     hasEnvironment,
-    hasProviderSettingsEnvironment,
+    hasHarnessSettingsEnvironment,
     canManageLocalBackend,
     isWslSettingsRowVisible: wslSettingsRowVisible,
     hasThreadAutoSettlement,

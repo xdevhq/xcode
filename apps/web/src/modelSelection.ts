@@ -1,12 +1,13 @@
 import {
   DEFAULT_TEXT_GENERATION_MODEL,
-  DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+  DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS,
   defaultInstanceIdForDriver,
   type ModelSelection,
   type ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  modelProviderLabel,
+  HarnessInstanceId,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 import {
@@ -16,7 +17,7 @@ import {
   readCustomModelEntries,
   resolveSelectableModel,
 } from "@xcode/shared/model";
-import { getComposerProviderState } from "./components/chat/composerProviderState";
+import { getComposerHarnessState } from "./components/chat/composerHarnessState";
 import { type ClientSettings, UnifiedSettings } from "@xcode/contracts/settings";
 import { resolveModelPreferences } from "@xcode/shared/serverSettings";
 import * as Arr from "effect/Array";
@@ -24,33 +25,33 @@ import * as Equal from "effect/Equal";
 import * as Result from "effect/Result";
 import {
   getDefaultServerModel,
-  getProviderModels,
+  getHarnessModels,
   hasRuntimeModelCatalog,
   isRuntimeModelDefaultAlias,
-  resolveSelectableProvider,
-} from "./providerModels";
-import { ModelEsque } from "./components/chat/providerIconUtils";
+  resolveSelectableHarness,
+} from "./harnessModels";
+import { ModelEsque } from "./components/chat/harnessIconUtils";
 import {
-  type ProviderInstanceEntry,
-  deriveProviderInstanceEntries,
-  NO_PROVIDER_MODEL_SELECTION,
-  resolveDefaultProviderModelSelection,
-  resolveProjectDefaultProviderModelSelection,
-} from "./providerInstances";
-import { sortModelsForProviderInstance } from "./modelOrdering";
-import { resolveModelShortName } from "@xcode/client-runtime/provider-clients";
+  type HarnessInstanceEntry,
+  deriveHarnessInstanceEntries,
+  NO_HARNESS_MODEL_SELECTION,
+  resolveDefaultHarnessModelSelection,
+  resolveProjectDefaultHarnessModelSelection,
+} from "./harnessInstances";
+import { sortModelsForHarnessInstance } from "./modelOrdering";
+import { resolveModelShortName } from "@xcode/client-runtime/harness-clients";
 
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
-const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
+const DEFAULT_TEXT_GENERATION_INSTANCE_ID = HarnessInstanceId.make("codex");
 
 // Legacy per-driver buckets would leak custom-instance models into stock instances.
 export function readInstanceCustomModels(
   settings: UnifiedSettings,
-  instanceId: ProviderInstanceId,
-  driverKind: ProviderDriverKind,
+  instanceId: HarnessInstanceId,
+  driverKind: HarnessDriverKind,
 ): ReadonlyArray<CustomModelDefinition> {
   if (driverKind === "antigravity") return [];
-  const instance = settings.providerInstances?.[instanceId];
+  const instance = settings.harnessInstances?.[instanceId];
   const config = instance?.config;
   if (config !== null && typeof config === "object") {
     const value = (config as Record<string, unknown>).customModels;
@@ -65,7 +66,7 @@ export interface AppModelOption {
   slug: string;
   name: string;
   shortName?: string;
-  subProvider?: string;
+  provider?: string;
   aliases?: ReadonlyArray<string>;
   badge?: "new";
   isCustom: boolean;
@@ -76,17 +77,17 @@ export interface AppModelOption {
 
 function appendUnavailableDynamicModelSelection(
   options: AppModelOption[],
-  rawModels: ReadonlyArray<ServerProvider["models"][number]>,
-  provider: ProviderDriverKind,
+  rawModels: ReadonlyArray<ServerHarness["models"][number]>,
+  harness: HarnessDriverKind,
   selectedModel: string | null | undefined,
   hiddenModels: ReadonlyArray<string>,
 ): AppModelOption[] {
-  if (!hasRuntimeModelCatalog(provider)) return options;
+  if (!hasRuntimeModelCatalog(harness)) return options;
   const slug = normalizeCustomModelSlug(selectedModel);
   if (!slug) return options;
-  if (isRuntimeModelDefaultAlias(provider, slug)) return options;
+  if (isRuntimeModelDefaultAlias(harness, slug)) return options;
 
-  if (resolveSelectableModel(provider, slug, rawModels) !== null) return options;
+  if (resolveSelectableModel(harness, slug, rawModels) !== null) return options;
   if (hiddenModels.includes(slug)) return options;
   if (options.some((option) => option.slug === slug)) return options;
 
@@ -94,8 +95,8 @@ function appendUnavailableDynamicModelSelection(
 }
 
 function toAppModelOption(
-  model: ServerProvider["models"][number],
-  driverKind: ProviderDriverKind,
+  model: ServerHarness["models"][number],
+  driverKind: HarnessDriverKind,
 ): AppModelOption {
   const option: AppModelOption = {
     slug: model.slug,
@@ -104,7 +105,8 @@ function toAppModelOption(
   };
   const shortName = resolveModelShortName(model, driverKind);
   if (shortName) option.shortName = shortName;
-  if (model.subProvider) option.subProvider = model.subProvider;
+  const provider = modelProviderLabel(driverKind, model);
+  if (provider) option.provider = provider;
   if (model.aliases) option.aliases = model.aliases;
   if (model.badge) option.badge = model.badge;
   if (model.isDefault) option.isDefault = true;
@@ -114,9 +116,9 @@ function toAppModelOption(
 
 function readInstanceModelPreferences(
   settings: UnifiedSettings,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 ): { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> } {
-  const preferences = settings.providerModelPreferences?.[instanceId];
+  const preferences = settings.harnessModelPreferences?.[instanceId];
   return preferences?.hiddenModels ? preferences : { hiddenModels: [], modelOrder: [] };
 }
 
@@ -128,7 +130,7 @@ function applyInstanceModelPreferences(
   },
 ): AppModelOption[] {
   const hiddenModels = new Set(preferences.hiddenModels);
-  return sortModelsForProviderInstance(
+  return sortModelsForHarnessInstance(
     options.filter((option) => option.isCustom || !hiddenModels.has(option.slug)),
     { modelOrder: preferences.modelOrder },
   );
@@ -159,31 +161,31 @@ function normalizeCustomModelEntries(
 
 function getAppModelOptions(
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
-  provider: ProviderDriverKind,
+  harnesses: ReadonlyArray<ServerHarness>,
+  harness: HarnessDriverKind,
   selectedModel?: string | null,
 ): AppModelOption[] {
-  const rawModels = getProviderModels(providers, provider);
+  const rawModels = getHarnessModels(harnesses, harness);
   // Server custom-model snapshots can lag removals; rebuild custom rows from settings.
   const options: AppModelOption[] = rawModels
     .filter((model) => !model.isCustom)
-    .map((model) => toAppModelOption(model, provider));
+    .map((model) => toAppModelOption(model, harness));
   const seen = new Set(options.map((option) => option.slug));
   const builtInModelSlugs = new Set(
-    Arr.filterMap(getProviderModels(providers, provider), (model) =>
+    Arr.filterMap(getHarnessModels(harnesses, harness), (model) =>
       model.isCustom ? Result.failVoid : Result.succeed(model.slug),
     ),
   );
 
-  const defaultInstanceId = defaultInstanceIdForDriver(provider);
-  const customModels = readInstanceCustomModels(settings, defaultInstanceId, provider);
+  const defaultInstanceId = defaultInstanceIdForDriver(harness);
+  const customModels = readInstanceCustomModels(settings, defaultInstanceId, harness);
   for (const entry of normalizeCustomModelEntries(customModels, builtInModelSlugs)) {
     if (seen.has(entry.slug)) {
       continue;
     }
 
     seen.add(entry.slug);
-    const shortName = resolveModelShortName(entry, provider);
+    const shortName = resolveModelShortName(entry, harness);
     options.push({
       slug: entry.slug,
       name: entry.name,
@@ -196,7 +198,7 @@ function getAppModelOptions(
   return appendUnavailableDynamicModelSelection(
     applyInstanceModelPreferences(options, preferences),
     rawModels,
-    provider,
+    harness,
     selectedModel,
     preferences.hiddenModels,
   );
@@ -204,7 +206,7 @@ function getAppModelOptions(
 
 export function getAppModelOptionsForInstance(
   settings: UnifiedSettings,
-  entry: ProviderInstanceEntry,
+  entry: HarnessInstanceEntry,
   selectedModel?: string | null,
 ): AppModelOption[] {
   const options: AppModelOption[] = entry.models
@@ -244,27 +246,27 @@ export function getAppModelOptionsForInstance(
 }
 
 export function resolveAppModelSelection(
-  provider: ProviderDriverKind,
+  harness: HarnessDriverKind,
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   selectedModel: string | null | undefined,
 ): string {
-  const resolvedProvider = resolveSelectableProvider(providers, provider);
-  const options = getAppModelOptions(settings, providers, resolvedProvider, selectedModel);
+  const resolvedHarness = resolveSelectableHarness(harnesses, harness);
+  const options = getAppModelOptions(settings, harnesses, resolvedHarness, selectedModel);
   return (
-    resolveSelectableModel(resolvedProvider, selectedModel, options) ??
-    getDefaultServerModel(providers, resolvedProvider)
+    resolveSelectableModel(resolvedHarness, selectedModel, options) ??
+    getDefaultServerModel(harnesses, resolvedHarness)
   );
 }
 
 export function resolveAppModelSelectionForInstance(
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   selectedModel: string | null | undefined,
   resolutionOptions?: { readonly preserveUnavailableSelection?: boolean },
 ): string | null {
-  const entry = deriveProviderInstanceEntries(providers).find(
+  const entry = deriveHarnessInstanceEntries(harnesses).find(
     (candidate) => candidate.instanceId === instanceId,
   );
   if (!entry) return null;
@@ -295,13 +297,13 @@ export function resolveAppModelSelectionForInstance(
 // New drafts carry the stored selection; capabilities resolve its raw options later.
 export function resolveEffectiveDefaultModelSelection(
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   selection: ModelSelection,
 ): ModelSelection {
   const model = resolveAppModelSelectionForInstance(
     selection.instanceId,
     settings,
-    providers,
+    harnesses,
     selection.model,
     { preserveUnavailableSelection: true },
   );
@@ -313,15 +315,15 @@ export function defaultModelSelectionsAreMixed(
   targets: ReadonlyArray<{
     projectId: ProjectId | null;
     settings: ServerSettings;
-    providers: ReadonlyArray<ServerProvider>;
+    harnesses: ReadonlyArray<ServerHarness>;
   }>,
 ): boolean {
-  const selections = targets.map(({ projectId, settings, providers }) => {
+  const selections = targets.map(({ projectId, settings, harnesses }) => {
     const stored = settings.defaultModelSelection;
     const selection =
       stored === null
-        ? resolveProjectDefaultProviderModelSelection(providers, settings, projectId)
-        : resolveDefaultProviderModelSelection(providers, stored);
+        ? resolveProjectDefaultHarnessModelSelection(harnesses, settings, projectId)
+        : resolveDefaultHarnessModelSelection(harnesses, stored);
     return {
       stored,
       effective: selection
@@ -331,7 +333,7 @@ export function defaultModelSelectionsAreMixed(
               ...settings,
               ...resolveModelPreferences(settings, clientSettings),
             },
-            providers,
+            harnesses,
             selection,
           )
         : null,
@@ -342,12 +344,12 @@ export function defaultModelSelectionsAreMixed(
 
 export function getCustomModelOptionsByInstance(
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
-  selectedInstanceId?: ProviderInstanceId | null,
+  harnesses: ReadonlyArray<ServerHarness>,
+  selectedInstanceId?: HarnessInstanceId | null,
   selectedModel?: string | null,
-): ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>> {
-  const out = new Map<ProviderInstanceId, ReadonlyArray<ModelEsque>>();
-  for (const entry of deriveProviderInstanceEntries(providers)) {
+): ReadonlyMap<HarnessInstanceId, ReadonlyArray<ModelEsque>> {
+  const out = new Map<HarnessInstanceId, ReadonlyArray<ModelEsque>>();
+  for (const entry of deriveHarnessInstanceEntries(harnesses)) {
     out.set(
       entry.instanceId,
       getAppModelOptionsForInstance(
@@ -362,7 +364,7 @@ export function getCustomModelOptionsByInstance(
 
 function getTextGenerationModelOptionsForInstance(
   settings: UnifiedSettings,
-  entry: ProviderInstanceEntry,
+  entry: HarnessInstanceEntry,
   selectedModel?: string | null,
 ): AppModelOption[] {
   const unsupported = new Set(
@@ -378,13 +380,13 @@ function getTextGenerationModelOptionsForInstance(
 
 export function getTextGenerationModelOptionsByInstance(
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
-  selectedInstanceId?: ProviderInstanceId | null,
+  harnesses: ReadonlyArray<ServerHarness>,
+  selectedInstanceId?: HarnessInstanceId | null,
   selectedModel?: string | null,
-): ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>> {
+): ReadonlyMap<HarnessInstanceId, ReadonlyArray<ModelEsque>> {
   return new Map(
-    deriveProviderInstanceEntries(
-      providers.filter((provider) => provider.supportsTextGeneration !== false),
+    deriveHarnessInstanceEntries(
+      harnesses.filter((harness) => harness.supportsTextGeneration !== false),
     ).map((entry) => [
       entry.instanceId,
       getTextGenerationModelOptionsForInstance(
@@ -402,18 +404,18 @@ export function selectsPlanAgent(options: ModelSelection["options"]): boolean {
 
 export function resolveAppModelSelectionState(
   settings: UnifiedSettings,
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   // Project-scoped entries; snapshots alone carry only the environment's enabled flag.
-  scopedEntries?: ReadonlyArray<ProviderInstanceEntry>,
+  scopedEntries?: ReadonlyArray<HarnessInstanceEntry>,
 ): ModelSelection {
   const selection = settings.textGenerationModelSelection ?? {
     instanceId: DEFAULT_TEXT_GENERATION_INSTANCE_ID,
     model: DEFAULT_TEXT_GENERATION_MODEL,
   };
-  const supportedProviders = providers.filter(
-    (provider) => provider.supportsTextGeneration !== false,
+  const supportedHarnesses = harnesses.filter(
+    (harness) => harness.supportsTextGeneration !== false,
   );
-  const entries = deriveProviderInstanceEntries(supportedProviders).filter(
+  const entries = deriveHarnessInstanceEntries(supportedHarnesses).filter(
     (entry) =>
       !scopedEntries ||
       scopedEntries.some((scoped) => scoped.instanceId === entry.instanceId && scoped.enabled),
@@ -431,19 +433,19 @@ export function resolveAppModelSelectionState(
       resolveSelectableModel(entry.driverKind, selectedModel, options) ??
       resolveSelectableModel(
         entry.driverKind,
-        DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[entry.driverKind],
+        DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[entry.driverKind],
         options,
       ) ??
       options.find((option) => option.isDefault)?.slug ??
       options[0]?.slug ??
       entry.models.find((model) => model.supportsTextGeneration !== false)?.slug ??
-      DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[entry.driverKind];
+      DEFAULT_TEXT_GENERATION_MODEL_BY_HARNESS[entry.driverKind];
     if (!model) {
       return createModelSelection(entry.instanceId, "", []);
     }
-    const provider = entry.driverKind;
-    const { modelOptionsForDispatch } = getComposerProviderState({
-      provider,
+    const harness = entry.driverKind;
+    const { modelOptionsForDispatch } = getComposerHarnessState({
+      harness,
       model,
       models: entry.models,
       modelOptions: selectedEntry ? selection.options : undefined,
@@ -453,5 +455,5 @@ export function resolveAppModelSelectionState(
     return createModelSelection(entry.instanceId, model, modelOptionsForDispatch);
   }
 
-  return NO_PROVIDER_MODEL_SELECTION;
+  return NO_HARNESS_MODEL_SELECTION;
 }

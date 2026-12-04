@@ -2,7 +2,7 @@ import {
   collectComposerModelMentions,
   type ComposerModelMentionOccurrence,
 } from "@xcode/client-runtime/composer-model-mentions";
-import { isProviderSkillUserInvocable } from "@xcode/client-runtime/providerSkills";
+import { isHarnessSkillUserInvocable } from "@xcode/client-runtime/harnessSkills";
 import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
 import { filePreviewKind } from "@xcode/shared/filePreview";
 import { videoMimeType } from "@xcode/shared/video";
@@ -11,10 +11,10 @@ import { m } from "../i18n/messages";
 import {
   assistantCitationLabel,
   collectAssistantCitations,
-  expandAssistantCitationsForProvider,
+  expandAssistantCitationsForHarness,
 } from "@xcode/shared/assistantCitations";
 import {
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   COMPOSER_CONTEXT_MAX_RECORDS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   ComposerContextId,
@@ -22,7 +22,7 @@ import {
   OrchestrationMessageContext,
   type PullRequestContextMetadata,
   type ReviewCommentContextRecord,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
   type EnvironmentContextRecord,
   type EnvironmentId,
   type PluginInstallRecord,
@@ -48,8 +48,8 @@ const decodeMessageContext = Schema.decodeUnknownOption(OrchestrationMessageCont
 
 export function assistantCitationDraftWithinLimit(text: string): boolean {
   return (
-    text.length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS &&
-    expandAssistantCitationsForProvider(text).length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+    text.length <= HARNESS_SEND_TURN_MAX_INPUT_CHARS &&
+    expandAssistantCitationsForHarness(text).length <= HARNESS_SEND_TURN_MAX_INPUT_CHARS
   );
 }
 
@@ -201,12 +201,12 @@ export function pullRequestComposerContext(
 
 export function composerSkillLabels(
   skills: ReadonlyArray<
-    Pick<ServerProviderSkill, "name" | "displayName" | "enabled" | "userInvocable">
+    Pick<ServerHarnessSkill, "name" | "displayName" | "enabled" | "userInvocable">
   >,
 ) {
   return new Map(
     skills
-      .filter(isProviderSkillUserInvocable)
+      .filter(isHarnessSkillUserInvocable)
       .map((skill) => [skill.name, skill.displayName?.trim() || skill.name]),
   );
 }

@@ -109,10 +109,10 @@ const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(functio
       ] as const;
       for (const [threadId, projectId, runStatus, payload, updatedAt] of threads) {
         yield* sql`INSERT INTO orchestration_v2_projection_threads
-          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+          (thread_id, project_id, title, default_harness, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
           VALUES (${threadId}, ${projectId}, ${threadId}, 'codex', 'full-access', 'default', '2026-08-01', ${updatedAt}, ${payload})`;
         yield* sql`INSERT INTO orchestration_v2_projection_runs
-          (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+          (run_id, thread_id, ordinal, harness, status, requested_at, payload_json)
           VALUES (${`run-${threadId}`}, ${threadId}, 1, 'codex', ${runStatus}, '2026-08-01', '{}')`;
         yield* sql`INSERT INTO orchestration_events
           (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version)
@@ -127,15 +127,15 @@ const createFixtureSource = Effect.fn("createMigrateDevDbFixtureSource")(functio
         (thread_id, project_id, title, model_selection_json, runtime_mode, created_at, updated_at)
         VALUES ('stopped-thread', 'project-kept', 'stopped-thread',
           '{"instanceId":"codex","model":"gpt-5.4"}', 'full-access', '2026-08-01', '2026-08-01')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_sessions
-        (provider_session_id, thread_id, provider, status, updated_at, payload_json)
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_sessions
+        (harness_session_id, thread_id, harness, status, updated_at, payload_json)
         VALUES ('session-shared', 'running-thread', 'codex', 'stopped', '2026-08-01', '{}')`;
-      yield* sql`INSERT INTO orchestration_v2_projection_provider_session_bindings
-        (provider_session_id, thread_id)
+      yield* sql`INSERT INTO orchestration_v2_projection_harness_session_bindings
+        (harness_session_id, thread_id)
         VALUES ('session-shared', 'running-thread'), ('session-shared', 'stopped-thread')`;
       yield* sql`INSERT INTO orchestration_v2_projection_context_transfers
         (context_transfer_id, source_thread_id, target_thread_id, type, status, updated_at, payload_json)
-        VALUES ('transfer-1', 'archived-thread', 'stopped-thread', 'provider_handoff', 'completed', '2026-08-01', '{}')`;
+        VALUES ('transfer-1', 'archived-thread', 'stopped-thread', 'harness_handoff', 'completed', '2026-08-01', '{}')`;
       yield* sql`INSERT INTO scheduled_tasks
         (task_id, title, prompt, enabled, schedule_json, project_id, workspace_strategy_json,
           model_selection_json, runtime_mode, interaction_mode, created_by, creation_source,
@@ -179,8 +179,8 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
             SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id`;
           const events = yield* sql<{ stream_id: string }>`
             SELECT stream_id FROM orchestration_events ORDER BY stream_id`;
-          const sessions = yield* sql<{ provider_session_id: string }>`
-            SELECT provider_session_id FROM orchestration_v2_projection_provider_sessions`;
+          const sessions = yield* sql<{ harness_session_id: string }>`
+            SELECT harness_session_id FROM orchestration_v2_projection_harness_sessions`;
           const [pullRequest] = yield* sql<{ url: string | null; watch: string | null }>`
             SELECT
               json_extract(payload_json, '$.pullRequests[0].url') AS url,
@@ -214,7 +214,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
         ["fork-thread", "settled-thread", "stopped-thread"],
       );
       assert.deepStrictEqual(
-        kept.sessions.map((row) => row.provider_session_id),
+        kept.sessions.map((row) => row.harness_session_id),
         ["session-shared"],
       );
       assert.deepStrictEqual(
@@ -267,8 +267,8 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
           return {
             threads: yield* sql<{ thread_id: string }>`
               SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id`,
-            sessions: yield* sql<{ provider_session_id: string }>`
-              SELECT provider_session_id FROM orchestration_v2_projection_provider_sessions`,
+            sessions: yield* sql<{ harness_session_id: string }>`
+              SELECT harness_session_id FROM orchestration_v2_projection_harness_sessions`,
           };
         }),
       );
@@ -283,7 +283,7 @@ it.layer(Layer.merge(NodeServices.layer, NodeCrypto.layerDigest))("migrate-dev-d
         ],
       );
       assert.deepStrictEqual(
-        sessions.map((row) => row.provider_session_id),
+        sessions.map((row) => row.harness_session_id),
         ["session-shared"],
         "a session the kept stopped-thread still binds stays with it",
       );

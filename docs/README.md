@@ -27,9 +27,9 @@ New to X Code? Start with the **[User Guide & Index](./user/README.md)** for how
 - [Background service](./user/background-service.md) · [Updating X Code](./user/updating.md) · [Usage and limits](./user/usage.md) · [Maintenance & diagnostics](./user/diagnostics.md)
 - [CLI reference (`xcode`)](./user/cli.md) · [Product usage data](./user/telemetry.md) · [Managed policy](./user/managed-policy.md) · [Triage an issue](./user/triage.md) · [V1 migration](./user/thread-migration.md) · [Portable handoffs](./user/portable-handoffs.md) · [Question attachments](./user/question-attachments.md) · [Open source licenses](./user/open-source-licenses.md)
 
-### Providers
+### Harnesses
 
-[Codex](./user/providers-codex.md) · [Claude](./user/providers-claude.md) · [Grok Build](./user/providers-grok.md) · [Antigravity](./user/providers-antigravity.md) · [OpenCode](./user/providers-opencode.md) · [Kiro](./user/providers-kiro.md) · [Pi](./user/providers-pi.md) · [OMP](./user/providers-omp.md) · [Muse Code](./user/providers-muse.md) · [fx](./user/providers-fx.md) · [ACP providers](./user/providers-acp.md)
+[Codex](./user/harnesses-codex.md) · [Claude](./user/harnesses-claude.md) · [Grok Build](./user/harnesses-grok.md) · [Antigravity](./user/harnesses-antigravity.md) · [OpenCode](./user/harnesses-opencode.md) · [Kiro](./user/harnesses-kiro.md) · [Pi](./user/harnesses-pi.md) · [OMP](./user/harnesses-omp.md) · [Muse Code](./user/harnesses-muse.md) · [fx](./user/harnesses-fx.md) · [ACP harnesses](./user/harnesses-acp.md)
 
 ---
 
@@ -48,7 +48,7 @@ anything.
 - [00 · Glossary](./internals/00_glossary.md)
 - [01 · Architecture](./internals/01_architecture.md)
 - [02 · Effect services](./internals/02_effect-services.md)
-- [03 · Providers](./internals/03_providers.md)
+- [03 · Harnesses](./internals/03_harnesses.md)
 - [04 · Environment auth](./internals/04_environment-auth.md)
 - [05 · Remote environments](./internals/05_remote.md)
 - [06 · Self-hosted relay](./internals/06_relay.md)

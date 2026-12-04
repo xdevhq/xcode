@@ -33,7 +33,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useAtomValue } from "@effect/atom-react";
-import { ProviderInstanceId } from "@xcode/contracts";
+import { HarnessInstanceId } from "@xcode/contracts";
 
 import * as Schema from "effect/Schema";
 
@@ -49,7 +49,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../../state/environments";
 import { projectGroupsSpanEnvironments } from "../../sidebarProjectGrouping";
-import { sidebarProviderEntriesAtom } from "../Sidebar";
+import { sidebarHarnessEntriesAtom } from "../Sidebar";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
 import { previewThreads } from "./sidebarRowPreviewThreads";
@@ -617,7 +617,7 @@ function ItemChip(props: { token: SidebarRowToken; lifted?: boolean; joined?: bo
 }
 
 const noop = () => {};
-const EMPTY_PROVIDER_ENTRIES = new Map<string, never>();
+const EMPTY_HARNESS_ENTRIES = new Map<string, never>();
 
 // Mulberry32: one seed gives one mix, so a re-render keeps the threads it drew.
 function seededRandom(seed: number) {
@@ -696,7 +696,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
   const environmentId = usePrimaryEnvironmentId();
   const environments = useEnvironmentIdentities();
   const machines = useEnvironmentMachines();
-  const providerEntries = useAtomValue(sidebarProviderEntriesAtom);
+  const harnessEntries = useAtomValue(sidebarHarnessEntriesAtom);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const spansEnvironments = projectGroupsSpanEnvironments(useSidebarProjectGroups());
   const [several, setSeveral] = useState<boolean | null>(null);
@@ -706,10 +706,10 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
   const [width, setWidth] = useState(readSidebarWidth);
   const [now] = useState(() => Date.now());
   if (environmentId === null) return null;
-  const entries = providerEntries.get(environmentId) ?? EMPTY_PROVIDER_ENTRIES;
+  const entries = harnessEntries.get(environmentId) ?? EMPTY_HARNESS_ENTRIES;
   const threads = previewThreads({
     environmentId,
-    providerInstanceId: ProviderInstanceId.make(entries.keys().next().value ?? "codex"),
+    harnessInstanceId: HarnessInstanceId.make(entries.keys().next().value ?? "codex"),
     resolve: m,
     now,
     random: seed === null ? null : seededRandom(seed),
@@ -809,7 +809,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
                 }
                 project={sample.project}
                 projectDisplayName={sample.project.title}
-                providerEntryByInstanceId={entries}
+                harnessEntryByInstanceId={entries}
                 timestampFormat={timestampFormat}
                 onThreadClick={noop}
                 onThreadActivate={noop}

@@ -6,7 +6,7 @@ import {
   type ServerConfigStreamEvent,
   type ServerLifecycleLegacyThreadMigrationPayload,
   type ServerLifecycleWelcomePayload,
-  type ServerProvider,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 import {
@@ -27,7 +27,7 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
-import { reuseProvidersIgnoringCheckedAt } from "./serverProviders.logic";
+import { reuseHarnessesIgnoringCheckedAt } from "./serverHarnesses.logic";
 
 // Subscribe to every environment's themes; primary can change without reconnecting or updating the subscription.
 export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRuntime, {
@@ -53,7 +53,7 @@ interface PrimaryServerState {
   readonly welcome: ServerLifecycleWelcomePayload | null;
 }
 
-export const EMPTY_SERVER_PROVIDERS: ReadonlyArray<ServerProvider> = [];
+export const EMPTY_SERVER_HARNESSES: ReadonlyArray<ServerHarness> = [];
 const EMPTY_PRIMARY_SERVER_STATE: PrimaryServerState = {
   config: null,
   latestEvent: null,
@@ -117,10 +117,10 @@ export const primaryServerSettingsAtom = Atom.make(
   (get): ServerSettings => get(primaryServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
 ).pipe(Atom.withLabel("web-primary-server-settings"));
 
-export const primaryServerProvidersAtom = Atom.make(
-  (get): ReadonlyArray<ServerProvider> =>
-    get(primaryServerConfigAtom)?.providers ?? EMPTY_SERVER_PROVIDERS,
-).pipe(Atom.withLabel("web-primary-server-providers"));
+export const primaryServerHarnessesAtom = Atom.make(
+  (get): ReadonlyArray<ServerHarness> =>
+    get(primaryServerConfigAtom)?.harnesses ?? EMPTY_SERVER_HARNESSES,
+).pipe(Atom.withLabel("web-primary-server-harnesses"));
 
 /** Without a primary, global shortcuts follow unscoped Settings. */
 export function createShortcutKeybindingsAtom(input: {
@@ -200,11 +200,11 @@ export const themeServerSettingsAtom = Atom.make(
   (get): ServerSettings => get(themeServerConfigAtom)?.settings ?? DEFAULT_SERVER_SETTINGS,
 ).pipe(Atom.withLabel("web-theme-server-settings"));
 
-export const providersIgnoringCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): ReadonlyArray<ServerProvider> =>
-    reuseProvidersIgnoringCheckedAt(
-      Option.getOrNull(get.self<ReadonlyArray<ServerProvider>>()),
-      get(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS,
+export const harnessesIgnoringCheckedAtAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get): ReadonlyArray<ServerHarness> =>
+    reuseHarnessesIgnoringCheckedAt(
+      Option.getOrNull(get.self<ReadonlyArray<ServerHarness>>()),
+      get(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES,
     ),
-  ).pipe(Atom.withLabel(`web-providers-ignoring-checked-at:${environmentId}`)),
+  ).pipe(Atom.withLabel(`web-harnesses-ignoring-checked-at:${environmentId}`)),
 );

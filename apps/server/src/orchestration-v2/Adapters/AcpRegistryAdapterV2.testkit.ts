@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AcpRegistrySettings } from "@xcode/provider-acp-registry/settings";
+import { AcpRegistrySettings } from "@xcode/harness-acp-registry/settings";
 import { resolveSelfInvocation } from "@xcode/shared/nodeRuntime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,11 +9,11 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
 import {
   type AcpReplayTranscript,
   AcpReplayTranscriptDecodeError,
@@ -23,25 +23,25 @@ import {
 } from "./AcpAdapterV2.testkit.ts";
 import {
   ACP_REGISTRY_DEFAULT_INSTANCE_ID,
-  ACP_REGISTRY_PROVIDER,
+  ACP_REGISTRY_HARNESS,
   makeAcpRegistryAdapterV2,
-} from "@xcode/provider-acp-registry/testing";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+} from "@xcode/harness-acp-registry/testing";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 
 const REPLAY_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({
   agentId: "replay-agent",
   authMethodId: "replay",
 });
 
-function layerAcpRegistryProviderAdapterRegistryReplay(
+function layerAcpRegistryHarnessAdapterRegistryReplay(
   transcript: AcpReplayTranscript,
-  options: { readonly replayGate?: ProviderReplayGate } = {},
+  options: { readonly replayGate?: HarnessReplayGate } = {},
 ) {
-  const layerHost = TestProviderHost.layer().pipe(
+  const layerHost = TestHarnessHost.layer().pipe(
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
 
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -94,14 +94,14 @@ function layerAcpRegistryProviderAdapterRegistryReplay(
   );
 }
 
-export const AcpRegistryOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const AcpRegistryOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   AcpReplayTranscript,
   AcpReplayTranscriptDecodeError
 > = {
-  driver: ACP_REGISTRY_PROVIDER,
+  driver: ACP_REGISTRY_HARNESS,
   decodeTranscript: (transcript) =>
-    decodeAcpReplayTranscript(transcript, ACP_REGISTRY_PROVIDER, {
-      retargetProvider: true,
+    decodeAcpReplayTranscript(transcript, ACP_REGISTRY_HARNESS, {
+      retargetHarness: true,
     }),
-  makeProviderAdapterRegistryLayer: layerAcpRegistryProviderAdapterRegistryReplay,
+  makeHarnessAdapterRegistryLayer: layerAcpRegistryHarnessAdapterRegistryReplay,
 };

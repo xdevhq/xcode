@@ -132,7 +132,7 @@ function setup() {
           scopeId: "resource-test",
           revision: 1,
           enabled: false,
-          providerInstanceIds: [],
+          harnessInstanceIds: [],
           transport: {
             type: "streamable-http",
             url: "http://127.0.0.1:9/mcp",

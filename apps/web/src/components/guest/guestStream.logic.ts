@@ -5,7 +5,7 @@ import {
   GUEST_MESSAGE_MAX_ATTACHMENTS,
   GUEST_SHARE_PARAM,
   GuestStreamEvent,
-  isProviderSendTurnSupportedImageMimeType,
+  isHarnessSendTurnSupportedImageMimeType,
   type GuestMessageId,
   type GuestShareView,
   type OrchestrationV2ProjectedTurnItem,
@@ -205,7 +205,7 @@ export function guestFilesProblem(
     (file) =>
       file.size === 0 ||
       (file.type.toLowerCase().startsWith("image/") &&
-        !isProviderSendTurnSupportedImageMimeType(file.type)),
+        !isHarnessSendTurnSupportedImageMimeType(file.type)),
   );
   return unsupported
     ? resolve(msg("This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP."))

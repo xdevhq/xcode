@@ -43,7 +43,7 @@ it("clears the model search on Escape without closing the models dialog", async 
     <TextGeneratorsSettings
       environmentId={EnvironmentId.make("local")}
       environmentLabel="This device"
-      providers={[]}
+      harnesses={[]}
       readOnly={false}
     />,
   );
@@ -88,7 +88,7 @@ it("submits step 1 of the text generator wizard on Enter when Connect is enabled
     <TextGeneratorsSettings
       environmentId={EnvironmentId.make("local")}
       environmentLabel="This device"
-      providers={[]}
+      harnesses={[]}
       readOnly={false}
     />,
   );

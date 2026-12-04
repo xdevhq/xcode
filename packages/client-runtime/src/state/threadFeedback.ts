@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "../errors/translatable.ts";
-import { MessageId, type ProviderUploadFeedbackResult } from "@xcode/contracts";
+import { MessageId, type HarnessUploadFeedbackResult } from "@xcode/contracts";
 
 import {
   isAtomCommandInterrupted,
@@ -101,10 +101,10 @@ export async function submitCodexFeedback<E>(
     readonly submission: CodexFeedbackSubmissionDetails;
     readonly clearDraft: () => void;
     readonly onUpdate: (submission: CodexFeedbackSubmission) => void;
-    readonly upload: () => Promise<AtomCommandResult<ProviderUploadFeedbackResult, E>>;
+    readonly upload: () => Promise<AtomCommandResult<HarnessUploadFeedbackResult, E>>;
   },
   resolve: MFunctionType = mFallback,
-): Promise<AtomCommandResult<ProviderUploadFeedbackResult, E>> {
+): Promise<AtomCommandResult<HarnessUploadFeedbackResult, E>> {
   input.onUpdate({ ...input.submission, status: "uploading" });
   input.clearDraft();
 

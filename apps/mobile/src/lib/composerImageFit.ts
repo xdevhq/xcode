@@ -1,4 +1,4 @@
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import {
   downscalableImageMimeType,
   fitImageAttachmentSize,
@@ -13,9 +13,9 @@ function shrinkToByteLimit(
   size: { readonly width: number; readonly height: number },
   bytes: number,
 ): { width: number; height: number } | null {
-  if (bytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) return null;
+  if (bytes <= HARNESS_SEND_TURN_MAX_IMAGE_BYTES) return null;
   // Encoded size tracks pixel count, so scale each edge by the square root with some headroom.
-  const scale = Math.sqrt(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / bytes) * 0.9;
+  const scale = Math.sqrt(HARNESS_SEND_TURN_MAX_IMAGE_BYTES / bytes) * 0.9;
   const next = {
     width: Math.max(1, Math.floor(size.width * scale)),
     height: Math.max(1, Math.floor(size.height * scale)),

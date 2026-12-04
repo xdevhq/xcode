@@ -24,7 +24,7 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
     case "server-config":
     case "diagnostics":
       return JSON.stringify([environmentId, scope.type]);
-    case "provider-status":
+    case "harness-status":
       return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null]);
     case "vcs-status":
     case "git-refs":

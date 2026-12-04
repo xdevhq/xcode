@@ -117,7 +117,7 @@ export interface ComposerInsertionSnapshot {
   readonly epoch: number;
   readonly ownerKey: string;
   readonly target: ManagedResourceTarget;
-  readonly providerInstanceId: string | null;
+  readonly harnessInstanceId: string | null;
   readonly draft: string;
   readonly cursor: number;
   readonly selection: { readonly start: number; readonly end: number };
@@ -131,7 +131,7 @@ export function isComposerInsertionCurrent(
     selected.epoch === current.epoch &&
     selected.ownerKey === current.ownerKey &&
     managedResourceScopeKey(selected.target) === managedResourceScopeKey(current.target) &&
-    selected.providerInstanceId === current.providerInstanceId &&
+    selected.harnessInstanceId === current.harnessInstanceId &&
     selected.draft === current.draft &&
     selected.cursor === current.cursor &&
     selected.selection.start === current.selection.start &&

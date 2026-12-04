@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EventId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type ProjectTeamMemoryProcessIntent,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -99,7 +99,7 @@ const capture = Effect.fn("MemoryRuntimeTest.capture")(function* () {
         delegationDepth: 0,
         repairAllowance: 0,
         model: "selected-native",
-        providerInstanceId: ProviderInstanceId.make("chosen-instance"),
+        harnessInstanceId: HarnessInstanceId.make("chosen-instance"),
         tokenLimit: 1000,
         durationLimitMs: 1000,
       },

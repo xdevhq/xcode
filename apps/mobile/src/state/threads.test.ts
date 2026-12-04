@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -51,7 +51,7 @@ const creation: QueuedThreadMessage = {
   commandId: CommandId.make("command-1"),
   text: "Fix the flaky login test",
   attachments: [],
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
   creation: {
     projectId: ProjectId.make("project-1"),
     workspaceMode: "local",

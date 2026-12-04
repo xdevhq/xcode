@@ -16,7 +16,7 @@ const input: CompositionInput = {
   projectId: ProjectId.make("project"),
   resourceRoot: "/project",
   threadId: ThreadId.make("thread"),
-  providerInstanceId: "codex",
+  harnessInstanceId: "codex",
   configuration: { skillIds: ["review"], toolIds: ["read"], runtimeVersion: "native" },
   roleRevisionId: "role",
   roleRevision: 1,

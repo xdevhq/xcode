@@ -10,7 +10,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type Project,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
@@ -40,7 +40,7 @@ import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as RunAdmission from "../../orchestration-v2/RunAdmission.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadImportService from "../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
@@ -48,13 +48,13 @@ import {
   type CapturedTurn,
   makeCapturingCodexAdapter,
 } from "../../orchestration-v2/testkit/CapturingCodexAdapter.ts";
-import * as ProviderReplayHarness from "../../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
-import * as DocumentText from "../../provider/DocumentText.ts";
-import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
+import * as DocumentText from "../../harness/DocumentText.ts";
+import * as HarnessRegistry from "../../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../../secrets/SecretRequests.ts";
 import * as ServerSettings from "../../serverSettings.ts";
@@ -77,7 +77,7 @@ import * as PeerLinkRequests from "../PeerLinkRequests.ts";
 
 const laptop = descriptorOf("environment-laptop", "Laptop");
 const box = descriptorOf("environment-box", "Box");
-const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+const modelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
 
 const git = (cwd: string, args: ReadonlyArray<string>) =>
   VcsProcess.VcsProcess.pipe(
@@ -181,7 +181,7 @@ const layerOrchestration = (
     EventStore.layer.pipe(Layer.provideMerge(layerDatabase)),
     ProjectionStore.layer.pipe(Layer.provideMerge(layerDatabase)),
   );
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     {
       name,
       runtimePolicyOverride: {
@@ -190,7 +190,7 @@ const layerOrchestration = (
         sandboxPolicy: { type: "readOnly", access: { type: "fullAccess" }, networkAccess: false },
       },
     },
-    ProviderAdapterRegistry.layerSingle(
+    HarnessAdapterRegistry.layerSingle(
       makeCapturingCodexAdapter(captured, {
         response: `${name} replied.`,
         modelSelection,
@@ -209,8 +209,8 @@ const layerOrchestration = (
 };
 
 const unusedServices = Layer.mergeAll(
-  Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-  Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({ list: () => Effect.succeed([]) }),
+  Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+  Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({ list: () => Effect.succeed([]) }),
   Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),
   Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
@@ -901,8 +901,8 @@ it.live(
             requestNamespace: "test",
             thread: {
               threadId,
-              providerSessionId: "session",
-              providerInstanceId: modelSelection.instanceId,
+              harnessSessionId: "session",
+              harnessInstanceId: modelSelection.instanceId,
             },
             client: undefined,
             capabilities: new Set(["orchestration"]),
@@ -976,7 +976,7 @@ it.live(
         // An agent the user works through steers the same turn before it ends:
         // new instructions win.
         yield* until(a.orchestrator, threadId, (projection) =>
-          projection.providerTurns.some((turn) => turn.status === "running"),
+          projection.harnessTurns.some((turn) => turn.status === "running"),
         );
         const running = (yield* a.orchestrator.getThreadProjection(threadId)).runs.find(
           (run) => run.status === "running",

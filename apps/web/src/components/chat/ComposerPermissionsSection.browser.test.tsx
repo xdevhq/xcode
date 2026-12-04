@@ -1,11 +1,11 @@
-import { ProviderDriverKind, ProviderInstanceId, type RuntimeMode } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type RuntimeMode } from "@xcode/contracts";
 import { type ReactNode, useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { ComposerHandleContext, type ComposerHandleRef } from "../../composerHandleContext";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { deriveHarnessInstanceEntries } from "../../harnessInstances";
 import { ComposerContextPermissions } from "../ComposerContextPermissions";
 import { Menu, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -17,7 +17,7 @@ import {
 } from "./composerEventScope";
 import { ComposerFooterModeControls, ComposerPermissionsSection } from "./ComposerFooterControls";
 import { ComposerPickerFooter } from "./ComposerModelEffort";
-import { ProviderModelPicker } from "./ProviderModelPicker";
+import { HarnessModelPicker } from "./HarnessModelPicker";
 import { resolveRuntimeModeOption, runtimeModeOptions } from "./runtimeModeConfig";
 
 const options = runtimeModeOptions.map((mode) => resolveRuntimeModeOption(mode));
@@ -225,18 +225,20 @@ it("opens permissions directly from the context strip and applies a supported mo
 });
 
 it("closes the nested Permissions menu when composer.effort moves focus to effort", async () => {
-  const instanceId = ProviderInstanceId.make("codex");
-  const entries = deriveProviderInstanceEntries([
+  const instanceId = HarnessInstanceId.make("codex");
+  const entries = deriveHarnessInstanceEntries([
     {
       instanceId,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       enabled: true,
       installed: true,
       version: null,
       status: "ready",
       auth: { status: "authenticated" },
       checkedAt: "2026-01-01T00:00:00.000Z",
-      models: [{ slug: "model-a", name: "Model A", isCustom: false, capabilities: {} }],
+      models: [
+        { slug: "model-a", name: "Model A", provider: "test", isCustom: false, capabilities: {} },
+      ],
       slashCommands: [],
       skills: [],
     },
@@ -246,11 +248,11 @@ it("closes the nested Permissions menu when composer.effort moves focus to effor
   function Picker() {
     const [mode, setMode] = useState<RuntimeMode>("full-access");
     return (
-      <ProviderModelPicker
+      <HarnessModelPicker
         environmentId={null}
         activeInstanceId={instanceId}
         model="model-a"
-        lockedProvider={null}
+        lockedHarness={null}
         instanceEntries={entries}
         modelOptionsByInstance={modelOptions}
         triggerAriaLabel="Choose model"

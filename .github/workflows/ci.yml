@@ -650,7 +650,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Prove native policy and evaluator compatibility without inference
-        run: bun --no-env-file packages/provider-omp/src/testing/nativePolicyProof.ts --isolated --python python3
+        run: bun --no-env-file packages/harness-omp/src/testing/nativePolicyProof.ts --isolated --python python3
 
   # Branch protection requires this job by its name, `Check`. It fails when any
   # other job fails, is cancelled, or is skipped without a reason, so splitting

@@ -1,7 +1,7 @@
 import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthProvidersManageScope, ProviderDriverKind } from "@xcode/contracts";
+import { AuthHarnessesManageScope, HarnessDriverKind } from "@xcode/contracts";
 import { readPreparedConnection, useEnvironmentScope } from "../../state/session";
 import {
   isAtomCommandInterrupted,
@@ -12,11 +12,11 @@ import type {
   ChatGptHandoffInput,
   ChatGptTransferredProfile,
   EnvironmentId,
-  ProviderInstanceId,
-  ServerProvider,
+  HarnessInstanceId,
+  ServerHarness,
 } from "@xcode/contracts";
 import { codexAuthHandoffUrl } from "@xcode/shared/codexAuthHandoff";
-import { providerAuthReturnUrl } from "@xcode/shared/providerAuthReturnUrl";
+import { harnessAuthReturnUrl } from "@xcode/shared/harnessAuthReturnUrl";
 import { isLoopbackHost } from "@xcode/shared/preview";
 import { CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import {
@@ -50,12 +50,12 @@ import { OpenAI } from "../Icons";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingsRow } from "./settingsLayout";
 import { AddCodexAccountDialog } from "./AddCodexAccountDialog";
-import { getOnboardingProviderState } from "../../onboarding/providerReadiness.logic";
-import { getProviderSummary } from "./providerStatus";
+import { getOnboardingHarnessState } from "../../onboarding/harnessReadiness.logic";
+import { getHarnessSummary } from "./harnessStatus";
 import {
   settleAuthorizationPage,
   settleHandoffAuthorizationPage,
-  settleProviderInstall,
+  settleHarnessInstall,
 } from "./CodexSetupSection.logic";
 
 const noop = () => undefined;
@@ -93,8 +93,8 @@ function readSignInRouting(environmentId: EnvironmentId) {
 
 interface CodexSetupSectionProps {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
-  readonly provider: ServerProvider | undefined;
+  readonly instanceId: HarnessInstanceId;
+  readonly harness: ServerHarness | undefined;
   readonly mode: "managed" | "existing";
   readonly enabled: boolean;
   readonly readOnly?: boolean;
@@ -115,27 +115,27 @@ export function CodexSetupSection(props: CodexSetupSectionProps) {
   // A policy that owns Codex's launch settings also rules out ChatGPT's own runtime.
   const codexLocks = managedInstanceLocks(
     useManagedPolicy(props.environmentId),
-    ProviderDriverKind.make("codex"),
+    HarnessDriverKind.make("codex"),
     m,
   );
   const chatGptDenial = codexLocks?.configKeys.has("setupMode") ? codexLocks.reason : undefined;
-  const existingState = getOnboardingProviderState(props.provider);
+  const existingState = getOnboardingHarnessState(props.harness);
   const existingReady = props.enabled && existingState === "ready";
-  const existingAuthenticated = props.provider?.auth.status === "authenticated";
+  const existingAuthenticated = props.harness?.auth.status === "authenticated";
   const existingChecking = existingState === "checking";
-  const existingSummary = getProviderSummary(props.provider, m);
+  const existingSummary = getHarnessSummary(props.harness, m);
   const content =
     props.mode === "existing" && props.presentation === "onboarding" ? (
       <CodexWelcomeCard
-        title={props.displayName || props.provider?.displayName || "Codex"}
+        title={props.displayName || props.harness?.displayName || "Codex"}
         description={
           existingReady ? (
-            props.provider?.auth.email?.trim() ? (
+            props.harness?.auth.email?.trim() ? (
               <>
                 <T>
                   Signed in as{" "}
                   <RedactedSensitiveText
-                    value={props.provider.auth.email.trim()}
+                    value={props.harness.auth.email.trim()}
                     ariaLabel={gt("Toggle account email visibility")}
                     revealTooltip={gt("Click to reveal email")}
                     hideTooltip={gt("Click to hide email")}
@@ -149,7 +149,7 @@ export function CodexSetupSection(props: CodexSetupSectionProps) {
             )
           ) : existingChecking ? (
             gt("Checking your Codex CLI...")
-          ) : props.provider?.installed ? (
+          ) : props.harness?.installed ? (
             existingSummary.headline
           ) : (
             gt("Code with your ChatGPT subscription.")
@@ -195,10 +195,10 @@ export function CodexSetupSection(props: CodexSetupSectionProps) {
           ) : null
         }
       />
-    ) : props.mode === "existing" ? null : !props.provider?.setup?.canAuthenticate ? (
+    ) : props.mode === "existing" ? null : !props.harness?.setup?.canAuthenticate ? (
       props.presentation === "onboarding" ? (
         <CodexWelcomeCard
-          title={props.displayName || props.provider?.displayName || "Codex"}
+          title={props.displayName || props.harness?.displayName || "Codex"}
           description={<CodexSignInDescription />}
           control={
             <Button size="sm" variant="outline" className="min-w-44" disabled>
@@ -236,24 +236,24 @@ export function AddManagedCodexAccountDialog({
   readonly environmentId: EnvironmentId;
   readonly onClose: () => void;
   readonly onAccountCreated?:
-    | ((instanceId: ProviderInstanceId, displayName: string) => void)
+    | ((instanceId: HarnessInstanceId, displayName: string) => void)
     | undefined;
 }) {
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   return (
     <AddCodexAccountDialog
       environmentId={environmentId}
       onClose={onClose}
       onAccountCreated={onAccountCreated}
-      renderSetup={(instanceId, provider) => (
+      renderSetup={(instanceId, harness) => (
         <ManagedCodexSetup
           key={instanceId}
           environmentId={environmentId}
           instanceId={instanceId}
-          provider={provider}
+          harness={harness}
           mode="managed"
           enabled
-          readOnly={!canManageProviders}
+          readOnly={!canManageHarnesses}
           autoStart
           onAutoStartConsumed={noop}
           onModeChange={noop}
@@ -268,7 +268,7 @@ export function AddManagedCodexAccountDialog({
 function ManagedCodexSetup({
   environmentId,
   instanceId,
-  provider,
+  harness,
   enabled,
   readOnly,
   onModeChange,
@@ -286,9 +286,9 @@ function ManagedCodexSetup({
 }) {
   const gt = useGT();
   const target = { environmentId, input: { instanceId } };
-  const authQuery = useEnvironmentQuery(serverEnvironment.providerAuthState(target), useMessages());
+  const authQuery = useEnvironmentQuery(serverEnvironment.harnessAuthState(target), useMessages());
   const installQuery = useEnvironmentQuery(
-    serverEnvironment.providerInstallState(target),
+    serverEnvironment.harnessInstallState(target),
     useMessages(),
   );
   const [handoff, setHandoff] = useState<{
@@ -312,24 +312,24 @@ function ManagedCodexSetup({
   const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
   const local = isLoopbackUrl(httpBaseUrl);
   const options = { reportFailure: false, reportDefect: false };
-  const startAuth = useAtomCommand(serverEnvironment.startProviderAuth, options);
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, options);
-  const completeAuth = useAtomCommand(serverEnvironment.completeProviderAuth, options);
-  const cancelAuth = useAtomCommand(serverEnvironment.cancelProviderAuth, options);
-  const logoutAuth = useAtomCommand(serverEnvironment.logoutProviderAuth, options);
-  const removeAuthMethod = useAtomCommand(serverEnvironment.removeProviderAuthMethod, options);
+  const startAuth = useAtomCommand(serverEnvironment.startHarnessAuth, options);
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, options);
+  const completeAuth = useAtomCommand(serverEnvironment.completeHarnessAuth, options);
+  const cancelAuth = useAtomCommand(serverEnvironment.cancelHarnessAuth, options);
+  const logoutAuth = useAtomCommand(serverEnvironment.logoutHarnessAuth, options);
+  const removeAuthMethod = useAtomCommand(serverEnvironment.removeHarnessAuthMethod, options);
   const canRemoveAuthMethod = useAtomValue(
-    serverEnvironment.removeProviderAuthMethod.permissionAtom(environmentId),
+    serverEnvironment.removeHarnessAuthMethod.permissionAtom(environmentId),
   );
-  const startInstall = useAtomCommand(serverEnvironment.startProviderInstall, options);
-  const cancelInstall = useAtomCommand(serverEnvironment.cancelProviderInstall, options);
+  const startInstall = useAtomCommand(serverEnvironment.startHarnessInstall, options);
+  const cancelInstall = useAtomCommand(serverEnvironment.cancelHarnessInstall, options);
   const reconnectProfile = useAtomCommand(serverEnvironment.chatGptReconnectProfile, options);
   const importProfile = useAtomCommand(serverEnvironment.chatGptImportProfile, options);
   const clientCallback = !handoff && prefersClientCallback(local);
   const remoteWeb = clientCallback && !window.desktopBridge;
   const returnUrl = new URL(window.location.href);
   if (returnUrl.pathname === "/welcome") returnUrl.hash = `agents:${environmentId}`;
-  if (returnUrl.pathname === "/settings/providers")
+  if (returnUrl.pathname === "/settings/harnesses")
     returnUrl.searchParams.set("instanceId", instanceId);
   const needsManualCallback = remoteWeb;
   const callbackHelpId = useId();
@@ -337,7 +337,7 @@ function ManagedCodexSetup({
   const [callbackDraft, setCallbackDraft] = useState({ flowId: "", value: "" });
   const callbackUrl = callbackDraft.flowId === auth?.flowId ? callbackDraft.value : "";
   const [pending, setPending] = useState(false);
-  const [awaitingProvider, setAwaitingProvider] = useState<"sign-in" | "handoff" | null>(null);
+  const [awaitingHarness, setAwaitingHarness] = useState<"sign-in" | "handoff" | null>(null);
   const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // The setup or sign-in this client started. Its follow-up steps (sign in
@@ -356,33 +356,33 @@ function ManagedCodexSetup({
   useEffect(() => () => operation.current?.abort(), []);
   const [autoStartHandled, setAutoStartHandled] = useState(false);
   const installed = installation?.installedVersion != null;
-  const authenticated = provider?.auth.status === "authenticated";
+  const authenticated = harness?.auth.status === "authenticated";
   const updateAvailable =
     installed &&
     installation?.source !== "local" &&
     installation?.version != null &&
     installation.version !== installation.installedVersion;
   const finishingSignIn =
-    awaitingProvider !== null &&
+    awaitingHarness !== null &&
     !authenticated &&
-    (auth?.phase === "succeeded" || awaitingProvider === "handoff");
+    (auth?.phase === "succeeded" || awaitingHarness === "handoff");
   if (
-    awaitingProvider !== null &&
+    awaitingHarness !== null &&
     (authenticated || auth?.phase === "failed" || auth?.phase === "cancelled")
   ) {
-    setAwaitingProvider(null);
+    setAwaitingHarness(null);
   }
   // The server does not refresh the provider snapshot when a sign-in flow
   // succeeds, and the flow can finish elsewhere (callback, pasted redirect URL).
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- asks the server to refresh the provider snapshot once the sign-in flow succeeds
   useEffect(() => {
-    if (awaitingProvider && auth?.phase === "succeeded") {
-      void refreshProviders({ environmentId, input: { instanceId } });
+    if (awaitingHarness && auth?.phase === "succeeded") {
+      void refreshHarnesses({ environmentId, input: { instanceId } });
     }
-  }, [awaitingProvider, auth?.phase, refreshProviders, environmentId, instanceId]);
+  }, [awaitingHarness, auth?.phase, refreshHarnesses, environmentId, instanceId]);
   const startingAutomatically = autoStart && !autoStartHandled;
   const waitingForAuthState =
-    awaitingProvider === "sign-in" && !authenticated && (auth === null || auth.phase === "idle");
+    awaitingHarness === "sign-in" && !authenticated && (auth === null || auth.phase === "idle");
   const authInProgress =
     finishingSignIn ||
     waitingForAuthState ||
@@ -440,7 +440,7 @@ function ManagedCodexSetup({
       importProfile({ environmentId, input: { instanceId, profile } }),
     );
     if (succeeded) {
-      setAwaitingProvider("handoff");
+      setAwaitingHarness("handoff");
       setHandoff(null);
     }
     setTransferFailed(!succeeded);
@@ -470,7 +470,7 @@ function ManagedCodexSetup({
     setHandoff(null);
   }
   const cancelSignIn = () => {
-    setAwaitingProvider(null);
+    setAwaitingHarness(null);
     if (handoff) {
       setHandoff(null);
       return Promise.resolve();
@@ -485,7 +485,7 @@ function ManagedCodexSetup({
     viaClientCallback: boolean,
   ) => {
     try {
-      const receive = window.desktopBridge?.receiveProviderAuthCallback;
+      const receive = window.desktopBridge?.receiveHarnessAuthCallback;
       if (receive && viaClientCallback && flowId) {
         if (receivingCallback.current === authorizationUrl) {
           await ensureLocalApi().shell.openExternal(authorizationUrl);
@@ -512,7 +512,7 @@ function ManagedCodexSetup({
     setRequestedMethodId(methodId);
     const returnUrl = new URL(window.location.href);
     if (returnUrl.pathname === "/welcome") returnUrl.hash = `agents:${environmentId}`;
-    if (returnUrl.pathname === "/settings/providers")
+    if (returnUrl.pathname === "/settings/harnesses")
       returnUrl.searchParams.set("instanceId", instanceId);
     const { clientCallback, remoteWeb, primaryAuthEnvironmentId } =
       readSignInRouting(environmentId);
@@ -556,7 +556,7 @@ function ManagedCodexSetup({
           },
         }),
       (started) => {
-        setAwaitingProvider("sign-in");
+        setAwaitingHarness("sign-in");
         const startedFlowId = started.flowId;
         // A remote browser cannot receive the callback, so the user opens the page from the card.
         if (remoteWeb || startedFlowId === null) return;
@@ -566,7 +566,7 @@ function ManagedCodexSetup({
             ? Promise.resolve(startedPage)
             : waitForQuerySettled({
                 registry: appAtomRegistry,
-                atom: serverEnvironment.providerAuthState(target),
+                atom: serverEnvironment.harnessAuthState(target),
                 settle: (state) => settleAuthorizationPage(state, startedFlowId),
                 signal,
               })
@@ -589,8 +589,8 @@ function ManagedCodexSetup({
       (started) => {
         void waitForQuerySettled({
           registry: appAtomRegistry,
-          atom: serverEnvironment.providerInstallState(target),
-          settle: (current) => settleProviderInstall(started, current),
+          atom: serverEnvironment.harnessInstallState(target),
+          settle: (current) => settleHarnessInstall(started, current),
           signal,
         }).then((ready) => {
           if (ready && !signal.aborted) void signIn(methodId, signal);
@@ -605,7 +605,7 @@ function ManagedCodexSetup({
     !unavailable &&
     !busy &&
     installation !== null &&
-    provider?.setup?.canInstall
+    harness?.setup?.canInstall
   ) {
     setAutoStartHandled(true);
   }
@@ -624,7 +624,7 @@ function ManagedCodexSetup({
     if (!clientCallback || !url || !window.desktopBridge) return;
     return () => {
       if (receivingCallback.current === url) receivingCallback.current = null;
-      void window.desktopBridge?.cancelProviderAuthCallback(url).catch(() => undefined);
+      void window.desktopBridge?.cancelHarnessAuthCallback(url).catch(() => undefined);
     };
   }, [clientCallback, url]);
 
@@ -664,12 +664,12 @@ function ManagedCodexSetup({
       (auth?.message ?? gt("Finish signing in in your browser."))
     )
   ) : authenticated ? (
-    provider?.auth.email?.trim() ? (
+    harness?.auth.email?.trim() ? (
       <>
         <T>
           Signed in as{" "}
           <RedactedSensitiveText
-            value={provider.auth.email.trim()}
+            value={harness.auth.email.trim()}
             ariaLabel={gt("Toggle account email visibility")}
             revealTooltip={gt("Click to reveal email")}
             hideTooltip={gt("Click to hide email")}
@@ -685,7 +685,7 @@ function ManagedCodexSetup({
   );
 
   const handoffUrl =
-    needsManualCallback && url && auth?.flowId && providerAuthReturnUrl(returnUrl.toString())
+    needsManualCallback && url && auth?.flowId && harnessAuthReturnUrl(returnUrl.toString())
       ? codexAuthHandoffUrl(
           {
             authorizationUrl: url,
@@ -855,17 +855,17 @@ function ManagedCodexSetup({
       <>
         {accountPicker}
         <CodexWelcomeCard
-          title={displayName || provider?.displayName || "Codex"}
+          title={displayName || harness?.displayName || "Codex"}
           description={
             installActive ? (
               runtimeDescription
             ) : authenticated ? (
-              provider?.auth.email?.trim() ? (
+              harness?.auth.email?.trim() ? (
                 <>
                   <T>
                     Signed in as{" "}
                     <RedactedSensitiveText
-                      value={provider.auth.email.trim()}
+                      value={harness.auth.email.trim()}
                       ariaLabel={gt("Toggle account email visibility")}
                       revealTooltip={gt("Click to reveal email")}
                       hideTooltip={gt("Click to hide email")}
@@ -909,7 +909,7 @@ function ManagedCodexSetup({
                 disabled={
                   unavailable ||
                   busy ||
-                  (!installed ? !provider?.setup?.canInstall : !provider?.setup?.canAuthenticate)
+                  (!installed ? !harness?.setup?.canInstall : !harness?.setup?.canAuthenticate)
                 }
                 onClick={() => {
                   if (hasSavedAccount) setAccountPickerOpen(true);
@@ -1059,7 +1059,7 @@ function ManagedCodexSetup({
                   disabled={
                     unavailable ||
                     busy ||
-                    (!installed ? !provider?.setup?.canInstall : !provider?.setup?.canAuthenticate)
+                    (!installed ? !harness?.setup?.canInstall : !harness?.setup?.canAuthenticate)
                   }
                   onClick={() => {
                     if (hasSavedAccount) setAccountPickerOpen(true);
@@ -1123,15 +1123,15 @@ function ManagedCodexSetup({
 export function CodexManagedRuntimeFields({
   environmentId,
   instanceId,
-  provider,
+  harness,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
-  readonly provider: ServerProvider | undefined;
+  readonly instanceId: HarnessInstanceId;
+  readonly harness: ServerHarness | undefined;
 }) {
   const gt = useGT();
   const installation = useEnvironmentQuery(
-    serverEnvironment.providerInstallState({
+    serverEnvironment.harnessInstallState({
       environmentId,
       input: { instanceId },
     }),
@@ -1164,8 +1164,8 @@ export function CodexManagedRuntimeFields({
           <div className="w-full sm:w-80">
             <Input
               aria-label={gt("Codex home path")}
-              value={provider?.runtimePaths?.homePath ?? ""}
-              title={provider?.runtimePaths?.homePath}
+              value={harness?.runtimePaths?.homePath ?? ""}
+              title={harness?.runtimePaths?.homePath}
               placeholder={gt("Unavailable", { $context: "path cannot be read" })}
               disabled
             />
@@ -1175,7 +1175,7 @@ export function CodexManagedRuntimeFields({
       <SettingsRow
         title={gt("Shadow home path")}
         description={
-          provider?.runtimePaths?.shadowHomePath
+          harness?.runtimePaths?.shadowHomePath
             ? gt("Account-specific home sharing the Codex state above.")
             : gt("This instance uses the shared Codex home directly.")
         }
@@ -1183,10 +1183,10 @@ export function CodexManagedRuntimeFields({
           <div className="w-full sm:w-80">
             <Input
               aria-label={gt("Codex shadow home path")}
-              value={provider?.runtimePaths?.shadowHomePath ?? ""}
-              title={provider?.runtimePaths?.shadowHomePath ?? undefined}
+              value={harness?.runtimePaths?.shadowHomePath ?? ""}
+              title={harness?.runtimePaths?.shadowHomePath ?? undefined}
               placeholder={
-                provider?.runtimePaths
+                harness?.runtimePaths
                   ? gt("Not used")
                   : gt("Unavailable", { $context: "path cannot be read" })
               }

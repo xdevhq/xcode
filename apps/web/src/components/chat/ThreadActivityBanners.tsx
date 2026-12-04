@@ -1,14 +1,14 @@
 import type {
   EnvironmentId,
   OrchestrationV2PendingBackgroundTask,
-  OrchestrationV2ProviderGoal,
-  OrchestrationV2ProviderSession,
+  OrchestrationV2HarnessGoal,
+  OrchestrationV2HarnessSession,
   ThreadId,
 } from "@xcode/contracts";
 import type { EnvironmentThreadShell, ThreadStructure } from "@xcode/client-runtime/state/shell";
 import {
   presentPendingBackgroundWork,
-  presentProviderGoal,
+  presentHarnessGoal,
   type RunStopPresentation,
 } from "@xcode/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@xcode/client-runtime/state/threads";
@@ -37,7 +37,7 @@ import type { ThreadNowItem } from "./ThreadNow";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function extensionStatusBannerItem(
-  statuses: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>,
+  statuses: NonNullable<OrchestrationV2HarnessSession["extensionStatuses"]>,
 ): ComposerBannerStackItem | null {
   if (statuses.length === 0) return null;
   return {
@@ -96,14 +96,14 @@ export function childInputNowItem(
 export function goalNowItem(
   input: {
     readonly threadId: ThreadId;
-    readonly goal: OrchestrationV2ProviderGoal;
+    readonly goal: OrchestrationV2HarnessGoal;
     readonly isWorking: boolean;
     readonly onSendCommand: (text: string, failureMessage: string) => Promise<void>;
   },
   resolve: MessageResolver = m,
 ): ThreadNowItem {
   const { isWorking, onSendCommand } = input;
-  const presentation = presentProviderGoal(input.goal, isWorking, resolve);
+  const presentation = presentHarnessGoal(input.goal, isWorking, resolve);
   return {
     id: `goal:${input.threadId}`,
     icon: <TargetIcon />,

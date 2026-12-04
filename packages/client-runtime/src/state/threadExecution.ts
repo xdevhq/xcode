@@ -1,26 +1,26 @@
 import {
   latestExecutedRun,
-  latestRootProviderFailure,
-  latestRootProviderFailureItem,
+  latestRootHarnessFailure,
+  latestRootHarnessFailureItem,
   latestUnheldRun,
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@xcode/shared/orchestrationV2ThreadError";
 import {
   isOrchestrationV2WorkActive,
-  isProviderNativeSubagentThread,
-  latestProviderTurnForAttempt,
-  PROVIDER_DISPLAY_NAMES,
+  isHarnessNativeSubagentThread,
+  latestHarnessTurnForAttempt,
+  HARNESS_DISPLAY_NAMES,
   type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
+  type HarnessDriverKind,
+  type HarnessInstanceId,
   type OrchestrationV2NotificationSource,
   type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2ProviderGoal,
-  type OrchestrationV2ProviderSession,
-  type ProviderOptionDescriptor,
-  type ServerProvider,
-  type ServerProviderModel,
+  type OrchestrationV2HarnessGoal,
+  type OrchestrationV2HarnessSession,
+  type HarnessOptionDescriptor,
+  type ServerHarness,
+  type ServerHarnessModel,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2ThreadProjection,
@@ -35,8 +35,8 @@ import {
 import {
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
-  getProviderOptionCurrentLabel,
-  getProviderOptionStatedValue,
+  getHarnessOptionCurrentLabel,
+  getHarnessOptionStatedValue,
   resolveSelectableModel,
   withLegacyUltracodeEffort,
 } from "@xcode/shared/model";
@@ -61,42 +61,42 @@ import type { MFunctionType } from "gt-i18n/types";
 const ACTIVITY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting"]);
 const INTERRUPTIBLE_RUN_STATUSES = new Set(["preparing", "starting", "running"]);
 // Preparing runs show their workspace setup instead.
-const PROVIDER_STARTING_RUN_STATUSES = new Set(["starting", "running"]);
-const LIVE_PROVIDER_SESSION_STATUSES = new Set(["ready", "running", "waiting"]);
+const HARNESS_STARTING_RUN_STATUSES = new Set(["starting", "running"]);
+const LIVE_HARNESS_SESSION_STATUSES = new Set(["ready", "running", "waiting"]);
 
 /** The startup a send to this instance waits on, or null when its session is live and idle. */
-export function pendingProviderStartup(
+export function pendingHarnessStartup(
   projection: ThreadStructure | null,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 ): { readonly phase: string | undefined } | null {
-  const session = projection?.providerSessions.findLast(
-    (candidate) => candidate.providerInstanceId === instanceId,
+  const session = projection?.harnessSessions.findLast(
+    (candidate) => candidate.harnessInstanceId === instanceId,
   );
   const phase = projection === null ? undefined : startupPhaseFor(projection, session);
   return phase !== undefined || sessionNeedsLaunch(session) ? { phase } : null;
 }
 
-function sessionNeedsLaunch(session: Pick<OrchestrationV2ProviderSession, "status"> | undefined) {
-  return session === undefined || !LIVE_PROVIDER_SESSION_STATUSES.has(session.status);
+function sessionNeedsLaunch(session: Pick<OrchestrationV2HarnessSession, "status"> | undefined) {
+  return session === undefined || !LIVE_HARNESS_SESSION_STATUSES.has(session.status);
 }
 
-const EMPTY_EXTENSION_STATUSES: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]> =
+const EMPTY_EXTENSION_STATUSES: NonNullable<OrchestrationV2HarnessSession["extensionStatuses"]> =
   [];
 
 /** Only the selected provider's current session can supply transient extension status. */
-export function deriveProviderExtensionStatuses(
+export function deriveHarnessExtensionStatuses(
   projection:
     | (Pick<ThreadStructure, "thread"> & {
-        readonly providerThreads: ReadonlyArray<
+        readonly harnessThreads: ReadonlyArray<
           Pick<
-            ThreadStructure["providerThreads"][number],
-            "id" | "providerSessionId" | "providerInstanceId"
+            ThreadStructure["harnessThreads"][number],
+            "id" | "harnessSessionId" | "harnessInstanceId"
           >
         >;
-        readonly providerSessions: ReadonlyArray<
+        readonly harnessSessions: ReadonlyArray<
           Pick<
-            OrchestrationV2ProviderSession,
-            "id" | "providerInstanceId" | "status" | "extensionStatuses"
+            OrchestrationV2HarnessSession,
+            "id" | "harnessInstanceId" | "status" | "extensionStatuses"
           >
         >;
       })
@@ -104,15 +104,15 @@ export function deriveProviderExtensionStatuses(
 ) {
   if (projection === null) return EMPTY_EXTENSION_STATUSES;
   const instanceId = projection.thread.modelSelection.instanceId;
-  const activeThread = projection.providerThreads.find(
-    (thread) => thread.id === projection.thread.activeProviderThreadId,
+  const activeThread = projection.harnessThreads.find(
+    (thread) => thread.id === projection.thread.activeHarnessThreadId,
   );
-  if (activeThread !== undefined && activeThread.providerInstanceId !== instanceId)
+  if (activeThread !== undefined && activeThread.harnessInstanceId !== instanceId)
     return EMPTY_EXTENSION_STATUSES;
-  const session = projection.providerSessions.findLast(
+  const session = projection.harnessSessions.findLast(
     (session) =>
-      session.providerInstanceId === instanceId &&
-      (activeThread === undefined || session.id === activeThread.providerSessionId),
+      session.harnessInstanceId === instanceId &&
+      (activeThread === undefined || session.id === activeThread.harnessSessionId),
   );
   return session === undefined || session.status === "stopped"
     ? EMPTY_EXTENSION_STATUSES
@@ -133,55 +133,52 @@ function latestMatchingRun(
 }
 
 // Phases a provider can report while it prepares a turn; an unknown one keeps the plain label.
-function providerStartingPhase(phase: string | undefined, provider: string) {
+function harnessStartingPhase(phase: string | undefined, harness: string) {
   switch (phase) {
     case "plugins":
-      return msg("Loading {provider} plugins", { provider });
+      return msg("Loading {provider} plugins", { provider: harness });
     case "mcp":
-      return msg("Starting {provider} MCP servers", { provider });
+      return msg("Starting {provider} MCP servers", { provider: harness });
     case "hooks":
-      return msg("Loading {provider} hooks", { provider });
+      return msg("Loading {provider} hooks", { provider: harness });
     case "skills":
-      return msg("Loading {provider} rules and skills", { provider });
+      return msg("Loading {provider} rules and skills", { provider: harness });
     case "resume":
-      return msg("Resuming {provider} session", { provider });
+      return msg("Resuming {provider} session", { provider: harness });
     case "connecting":
-      return msg("Connecting to {provider}", { provider });
+      return msg("Connecting to {provider}", { provider: harness });
     default:
-      return msg("Starting {provider}", { provider });
+      return msg("Starting {provider}", { provider: harness });
   }
 }
 
 /** The instances a client knows, so a run names its provider before the provider session exists. */
-export type ProviderDrivers = ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">>;
+export type HarnessDrivers = ReadonlyArray<Pick<ServerHarness, "instanceId" | "driver">>;
 
 /** A provider that has not produced output yet: its logo, and the step it reports. */
-export function presentProviderStarting(input: {
-  readonly instanceId: ProviderInstanceId;
-  readonly driver: ProviderDriverKind | undefined;
+export function presentHarnessStarting(input: {
+  readonly instanceId: HarnessInstanceId;
+  readonly driver: HarnessDriverKind | undefined;
   readonly phase?: string | undefined;
-}): Pick<
-  ThreadRunSummary,
-  "providerStartingLabel" | "providerStartingLabelMsg" | "providerStarting"
-> {
-  const name = input.driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[input.driver];
+}): Pick<ThreadRunSummary, "harnessStartingLabel" | "harnessStartingLabelMsg" | "harnessStarting"> {
+  const name = input.driver === undefined ? undefined : HARNESS_DISPLAY_NAMES[input.driver];
   const label =
     name === undefined
       ? msg("Starting", { $context: "a provider is launching" })
-      : providerStartingPhase(input.phase, name);
+      : harnessStartingPhase(input.phase, name);
   return {
-    providerStartingLabel: markedTextEnglish([label]),
-    providerStartingLabelMsg: label,
+    harnessStartingLabel: markedTextEnglish([label]),
+    harnessStartingLabelMsg: label,
     ...(input.driver === undefined
       ? {}
-      : { providerStarting: { instanceId: input.instanceId, driver: input.driver } }),
+      : { harnessStarting: { instanceId: input.instanceId, driver: input.driver } }),
   };
 }
 
 // A session shared by several threads names the one thread its phase describes.
 function startupPhaseFor(
   projection: ThreadStructure,
-  session: OrchestrationV2ProviderSession | undefined,
+  session: OrchestrationV2HarnessSession | undefined,
 ) {
   return session?.startupPhaseThreadId === undefined ||
     session.startupPhaseThreadId === projection.thread.id
@@ -189,38 +186,38 @@ function startupPhaseFor(
     : undefined;
 }
 
-function providerStarting(
+function harnessStarting(
   run: OrchestrationV2ThreadProjection["runs"][number],
-  session: OrchestrationV2ProviderSession | undefined,
+  session: OrchestrationV2HarnessSession | undefined,
   phase: string | undefined,
-  providers: ProviderDrivers | undefined,
+  harnesses: HarnessDrivers | undefined,
 ) {
-  return presentProviderStarting({
-    instanceId: run.providerInstanceId,
+  return presentHarnessStarting({
+    instanceId: run.harnessInstanceId,
     driver:
       session?.driver ??
-      providers?.find((provider) => provider.instanceId === run.providerInstanceId)?.driver,
+      harnesses?.find((harness) => harness.instanceId === run.harnessInstanceId)?.driver,
     phase,
   });
 }
 
 // A phase only describes a run that has not answered yet.
-function runHasProviderOutput(projection: ThreadStructure, runId: RunId) {
+function runHasHarnessOutput(projection: ThreadStructure, runId: RunId) {
   return projection.turnItems.some(
-    (item) => item.runId === runId && item.providerTurnId !== null && item.type !== "user_message",
+    (item) => item.runId === runId && item.harnessTurnId !== null && item.type !== "user_message",
   );
 }
 
 function summarizeThreadRun(
   projection: ThreadStructure,
   run: OrchestrationV2ThreadProjection["runs"][number],
-  providers?: ProviderDrivers,
+  harnesses?: HarnessDrivers,
 ): ThreadRunSummary {
   const turnStatus = ACTIVITY_RUN_STATUSES.has(run.status)
-    ? latestProviderTurnForAttempt(projection.providerTurns, run.activeAttemptId)?.status
+    ? latestHarnessTurnForAttempt(projection.harnessTurns, run.activeAttemptId)?.status
     : undefined;
-  const session = projection.providerSessions.findLast(
-    (candidate) => candidate.providerInstanceId === run.providerInstanceId,
+  const session = projection.harnessSessions.findLast(
+    (candidate) => candidate.harnessInstanceId === run.harnessInstanceId,
   );
   const phase = startupPhaseFor(projection, session);
   return {
@@ -237,14 +234,14 @@ function summarizeThreadRun(
     // session reaches its turn at once unless it reports a slow step, and some providers
     // keep reporting that step after their turn opens, until the first output.
     ...(turnStatus === undefined
-      ? PROVIDER_STARTING_RUN_STATUSES.has(run.status) &&
+      ? HARNESS_STARTING_RUN_STATUSES.has(run.status) &&
         (phase !== undefined || sessionNeedsLaunch(session))
-        ? providerStarting(run, session, phase, providers)
+        ? harnessStarting(run, session, phase, harnesses)
         : {}
       : turnStatus === "pending" || turnStatus === "running"
-        ? phase === undefined || runHasProviderOutput(projection, run.id)
+        ? phase === undefined || runHasHarnessOutput(projection, run.id)
           ? {}
-          : providerStarting(run, session, phase, providers)
+          : harnessStarting(run, session, phase, harnesses)
         : { turnEnded: true }),
     ...(run.sourcePlanRef === undefined ? {} : { sourcePlanRef: run.sourcePlanRef }),
   };
@@ -253,13 +250,13 @@ function summarizeThreadRun(
 function presentedUsageLimitRun(
   projection: ThreadStructure,
 ): OrchestrationV2ThreadProjection["runs"][number] | null {
-  const providerSession = projection.providerSessions.findLast(
-    (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+  const harnessSession = projection.harnessSessions.findLast(
+    (session) => session.harnessInstanceId === projection.thread.harnessInstanceId,
   );
   return usageLimitRunPresentedAsLatest(
     projection.runs,
     projection.turnItems,
-    providerSession?.lastError ?? null,
+    harnessSession?.lastError ?? null,
   );
 }
 
@@ -276,33 +273,33 @@ export function deriveLatestThreadRun(projection: ThreadStructure): ThreadRunSum
 
 export function deriveThreadActivityRun(
   projection: ThreadStructure,
-  providers?: ProviderDrivers,
+  harnesses?: HarnessDrivers,
 ): ThreadRunSummary | null {
   const run =
     latestMatchingRun(projection, (candidate) => ACTIVITY_RUN_STATUSES.has(candidate.status)) ??
     presentedLatestRun(projection);
-  return run === null ? null : summarizeThreadRun(projection, run, providers);
+  return run === null ? null : summarizeThreadRun(projection, run, harnesses);
 }
 
 /**
- * Provider-native subagent threads never get app runs: their work is a runless
+ * Harness-native subagent threads never get app runs: their work is a runless
  * root turn whose status follows the subagent.
  */
 export function deriveRunlessWorkStartedAt(projection: ThreadStructure): string | null {
-  const status = deriveProviderSubagentStatus(projection);
+  const status = deriveHarnessSubagentStatus(projection);
   return status !== null && isOrchestrationV2WorkActive(status.status) ? status.startedAt : null;
 }
 
-export interface ProviderSubagentStatus {
+export interface HarnessSubagentStatus {
   readonly status: OrchestrationV2ExecutionNode["status"];
   readonly startedAt: string | null;
   readonly completedAt: string | null;
 }
 
-export function deriveProviderSubagentStatus(
+export function deriveHarnessSubagentStatus(
   projection: ThreadStructure,
-): ProviderSubagentStatus | null {
-  if (!isProviderNativeSubagentThread(projection.thread)) return null;
+): HarnessSubagentStatus | null {
+  if (!isHarnessNativeSubagentThread(projection.thread)) return null;
   const node = projection.nodes.findLast(
     (candidate) => candidate.kind === "root_turn" && candidate.runId === null,
   );
@@ -315,12 +312,12 @@ export function deriveProviderSubagentStatus(
 }
 
 export function deriveReportedModelSelection(projection: ThreadStructure): ModelSelection | null {
-  const providerThread = projection.providerThreads.find(
+  const harnessThread = projection.harnessThreads.find(
     (candidate) =>
-      candidate.id === projection.thread.activeProviderThreadId &&
-      candidate.providerInstanceId === projection.thread.modelSelection.instanceId,
+      candidate.id === projection.thread.activeHarnessThreadId &&
+      candidate.harnessInstanceId === projection.thread.modelSelection.instanceId,
   );
-  return providerThread?.nativeMetadata?.modelSelection ?? null;
+  return harnessThread?.nativeMetadata?.modelSelection ?? null;
 }
 
 export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
@@ -335,7 +332,7 @@ export const REASONING_EFFORT_OPTION_IDS: ReadonlyArray<string> = [
 
 export function formatModelSelectionEffort(
   selection: ModelSelection,
-  models: ReadonlyArray<ServerProviderModel> = [],
+  models: ReadonlyArray<ServerHarnessModel> = [],
   reportedSelection?: ModelSelection | null,
 ): string | null {
   const caps = models.find((model) => model.slug === selection.model)?.capabilities;
@@ -355,11 +352,11 @@ export function formatModelSelectionEffort(
     }),
   ];
   for (const descriptor of reasoningDescriptors) {
-    const value = getProviderOptionStatedValue(descriptor.id, current, reportedSelection);
+    const value = getHarnessOptionStatedValue(descriptor.id, current, reportedSelection);
     if (value === undefined && descriptor.id !== "variant") continue;
     if (typeof value === "boolean") continue;
     // Bypass picker normalization so an obsolete choice cannot become a catalog default.
-    const label = getProviderOptionCurrentLabel(
+    const label = getHarnessOptionCurrentLabel(
       { ...descriptor, currentValue: value },
       current,
       reportedSelection,
@@ -373,16 +370,16 @@ export function formatModelSelectionEffort(
 export function formatSubagentEffort(input: {
   readonly modelSlug: string | null;
   readonly modelSelection: ModelSelection | undefined;
-  readonly provider: Pick<ServerProvider, "driver" | "models"> | undefined;
+  readonly harness: Pick<ServerHarness, "driver" | "models"> | undefined;
 }): string | null {
-  const { modelSlug, modelSelection: selection, provider } = input;
-  if (!provider || !selection || !modelSlug) return null;
+  const { modelSlug, modelSelection: selection, harness } = input;
+  if (!harness || !selection || !modelSlug) return null;
   const selectionSlug =
-    resolveSelectableModel(provider.driver, selection.model, provider.models) ??
+    resolveSelectableModel(harness.driver, selection.model, harness.models) ??
     selection.model.trim();
   if (selectionSlug !== modelSlug) return null;
-  if (provider.models.some((model) => model.slug === modelSlug)) {
-    return formatModelSelectionEffort({ ...selection, model: modelSlug }, provider.models);
+  if (harness.models.some((model) => model.slug === modelSlug)) {
+    return formatModelSelectionEffort({ ...selection, model: modelSlug }, harness.models);
   }
   return readSelectedEffortValue(selection);
 }
@@ -390,7 +387,7 @@ export function formatSubagentEffort(input: {
 /** The raw saved effort, preferring the option the model marks as its reasoning control. */
 export function readSelectedEffortValue(
   selection: ModelSelection | undefined,
-  descriptors: ReadonlyArray<ProviderOptionDescriptor> = [],
+  descriptors: ReadonlyArray<HarnessOptionDescriptor> = [],
 ): string | null {
   const ids = [
     ...descriptors.flatMap((descriptor) =>
@@ -417,8 +414,8 @@ const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], str
   rolled_back: msg("Cancelled"),
 };
 
-export function formatProviderSubagentStatus(
-  status: ProviderSubagentStatus | null,
+export function formatHarnessSubagentStatus(
+  status: HarnessSubagentStatus | null,
   nowMs: number,
   resolve: MFunctionType = mFallback,
 ): string {
@@ -446,7 +443,7 @@ export function formatProviderSubagentStatus(
 export function deriveResumableRunId(
   projection: Pick<
     ThreadStructure,
-    "runs" | "turnItems" | "attempts" | "providerTurns" | "providerThreads" | "providerSessions"
+    "runs" | "turnItems" | "attempts" | "harnessTurns" | "harnessThreads" | "harnessSessions"
   >,
   runtime: Pick<ThreadStructureRuntime, "lastErrorClass"> | null,
 ): RunId | null {
@@ -455,11 +452,11 @@ export function deriveResumableRunId(
     run?.status === "interrupted" ||
     (run?.status === "failed" &&
       runtime?.lastErrorClass === "usage_limit" &&
-      latestRootProviderFailure(run, projection.turnItems)?.class === "usage_limit");
+      latestRootHarnessFailure(run, projection.turnItems)?.class === "usage_limit");
   if (!resumable) return null;
   // Without native resume the server can only resend a message the provider never received.
   if (
-    runProviderSession(projection, run)?.capabilities.turns.supportsNativeResume === false &&
+    runHarnessSession(projection, run)?.capabilities.turns.supportsNativeResume === false &&
     unsentManualContinuationSource({ manualContinuationOfRunId: run.id }, projection) === undefined
   ) {
     return null;
@@ -467,18 +464,18 @@ export function deriveResumableRunId(
   return run.id;
 }
 
-function runProviderSession(
-  projection: Pick<ThreadStructure, "providerThreads" | "providerSessions">,
+function runHarnessSession(
+  projection: Pick<ThreadStructure, "harnessThreads" | "harnessSessions">,
   run: ThreadStructure["runs"][number],
 ) {
-  const sessionId = projection.providerThreads.find(
-    (thread) => thread.id === run.providerThreadId,
-  )?.providerSessionId;
+  const sessionId = projection.harnessThreads.find(
+    (thread) => thread.id === run.harnessThreadId,
+  )?.harnessSessionId;
   return sessionId == null
-    ? projection.providerSessions.findLast(
-        (session) => session.providerInstanceId === run.providerInstanceId,
+    ? projection.harnessSessions.findLast(
+        (session) => session.harnessInstanceId === run.harnessInstanceId,
       )
-    : projection.providerSessions.find((session) => session.id === sessionId);
+    : projection.harnessSessions.find((session) => session.id === sessionId);
 }
 
 /**
@@ -508,8 +505,8 @@ export function deriveThreadStructureRuntime(
   projection: ThreadStructure,
 ): ThreadStructureRuntime | null {
   const latestRun = deriveLatestThreadRun(projection);
-  const providerSession = projection.providerSessions.findLast(
-    (session) => session.providerInstanceId === projection.thread.providerInstanceId,
+  const harnessSession = projection.harnessSessions.findLast(
+    (session) => session.harnessInstanceId === projection.thread.harnessInstanceId,
   );
   const usageLimitedRun = presentedUsageLimitRun(projection);
   const latestRunProjection = presentedLatestRun(projection);
@@ -520,9 +517,9 @@ export function deriveThreadStructureRuntime(
   const backgroundWorkHoldsRun = backgroundWorkHoldsCompletion(
     derivePendingBackgroundWork({
       latestRun: latestRunProjection,
-      providerThreads: projection.providerThreads,
+      harnessThreads: projection.harnessThreads,
       turnItems: projection.turnItems,
-      activeProviderThreadId: projection.thread.activeProviderThreadId,
+      activeHarnessThreadId: projection.thread.activeHarnessThreadId,
       runs: projection.runs,
       pullRequests: projection.thread.pullRequests,
     }),
@@ -531,8 +528,8 @@ export function deriveThreadStructureRuntime(
   if (latestRun === null && !backgroundWorkHoldsRun) return null;
   const activeRunId =
     latestMatchingRun(projection, (run) => INTERRUPTIBLE_RUN_STATUSES.has(run.status))?.id ?? null;
-  const failureItem = latestRootProviderFailureItem(latestRunProjection, projection.turnItems);
-  const sessionError = providerSession?.lastError ?? null;
+  const failureItem = latestRootHarnessFailureItem(latestRunProjection, projection.turnItems);
+  const sessionError = harnessSession?.lastError ?? null;
   return {
     status: usageLimitedRun
       ? "failed"
@@ -544,8 +541,8 @@ export function deriveThreadStructureRuntime(
       liveActivityRun === null
         ? null
         : DateTime.formatIso(orchestrationV2RunWorkStartedAt(liveActivityRun)),
-    providerInstanceId: projection.thread.providerInstanceId,
-    providerName: providerSession?.driver ?? null,
+    harnessInstanceId: projection.thread.harnessInstanceId,
+    harnessName: harnessSession?.driver ?? null,
     ...threadErrorSummary(failureItem?.failure ?? null, sessionError),
     lastErrorSource: threadErrorSource(failureItem, sessionError, projection),
   };
@@ -558,7 +555,7 @@ const isoOrEmpty = (at: DateTime.Utc | null) => (at === null ? "" : DateTime.for
  * Session timestamps are not used: providers rewrite them on unrelated updates.
  */
 function threadErrorSource(
-  failureItem: ReturnType<typeof latestRootProviderFailureItem>,
+  failureItem: ReturnType<typeof latestRootHarnessFailureItem>,
   sessionError: string | null,
   projection: Pick<ThreadStructure, "runs" | "turnItems">,
 ): string | null {
@@ -580,7 +577,7 @@ function threadErrorSource(
   const endedFailure =
     failureItem?.runId === ended.id
       ? failureItem
-      : latestRootProviderFailureItem(ended, projection.turnItems);
+      : latestRootHarnessFailureItem(ended, projection.turnItems);
   return endedFailure?.failure.message === sessionError
     ? itemSource(endedFailure)
     : `${ended.id}@${isoOrEmpty(ended.completedAt)}`;
@@ -588,12 +585,12 @@ function threadErrorSource(
 
 export interface UsageLimitNoticeRows {
   readonly itemIds: ReadonlySet<ThreadStructureTurnItem["id"]>;
-  /** Hidden only when its text reads as the provider's limit message; see PROVIDER_LIMIT_NOTICE. */
-  readonly providerNoticeItemId: ThreadStructureTurnItem["id"] | null;
+  /** Hidden only when its text reads as the provider's limit message; see HARNESS_LIMIT_NOTICE. */
+  readonly harnessNoticeItemId: ThreadStructureTurnItem["id"] | null;
 }
 
 // Claude Code's own limit messages, such as "You've hit your 5-hour limit · resets 7:10am".
-const PROVIDER_LIMIT_NOTICE =
+const HARNESS_LIMIT_NOTICE =
   /^(?:You[’']ve hit your (?:(?:5-hour|session|weekly|usage) )?limit|You[’']re out of extra usage|Claude AI usage limit reached)(?: · resets (?:[1-9]|1[0-2])(?::[0-5]\d)?(?:am|pm)(?: \([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*\))?)?\.?$/i;
 
 /**
@@ -609,9 +606,9 @@ export function deriveUsageLimitNoticeRows(
   if (runtime?.status !== "failed" || runtime.lastErrorClass !== "usage_limit" || run === null) {
     return null;
   }
-  const failure = latestRootProviderFailure(run, projection.turnItems);
+  const failure = latestRootHarnessFailure(run, projection.turnItems);
   const itemIds = new Set<ThreadStructureTurnItem["id"]>();
-  let failedProviderTurnId: ThreadStructureTurnItem["providerTurnId"] = null;
+  let failedHarnessTurnId: ThreadStructureTurnItem["harnessTurnId"] = null;
   for (const item of projection.turnItems) {
     if (item.runId !== run.id) continue;
     if (
@@ -621,32 +618,32 @@ export function deriveUsageLimitNoticeRows(
       item.failure.class === "usage_limit"
     ) {
       itemIds.add(item.id);
-      if (item.failure === failure) failedProviderTurnId = item.providerTurnId;
+      if (item.failure === failure) failedHarnessTurnId = item.harnessTurnId;
     }
   }
-  let providerNotice: ThreadStructureTurnItem | null = null;
-  if (failedProviderTurnId !== null) {
+  let harnessNotice: ThreadStructureTurnItem | null = null;
+  if (failedHarnessTurnId !== null) {
     for (const item of projection.turnItems) {
-      if (item.runId !== run.id || item.providerTurnId !== failedProviderTurnId) continue;
+      if (item.runId !== run.id || item.harnessTurnId !== failedHarnessTurnId) continue;
       if (
         item.type === "system_notice" &&
         item.nodeId === run.rootNodeId &&
         item.parentItemId === null &&
         item.nativeItemRef?.driver === "claudeAgent" &&
-        item.nativeItemRef.nativeId?.startsWith(`usage-limit:${failedProviderTurnId}:`) === true
+        item.nativeItemRef.nativeId?.startsWith(`usage-limit:${failedHarnessTurnId}:`) === true
       ) {
         itemIds.add(item.id);
       }
       if (
         item.type === "assistant_message" &&
         item.parentItemId === null &&
-        (providerNotice === null || item.ordinal > providerNotice.ordinal)
+        (harnessNotice === null || item.ordinal > harnessNotice.ordinal)
       ) {
-        providerNotice = item;
+        harnessNotice = item;
       }
     }
   }
-  return { itemIds, providerNoticeItemId: providerNotice?.id ?? null };
+  return { itemIds, harnessNoticeItemId: harnessNotice?.id ?? null };
 }
 
 export function withoutUsageLimitNoticeRows<
@@ -655,9 +652,9 @@ export function withoutUsageLimitNoticeRows<
   if (notice === null) return rows;
   const hidden = ({ item }: Row) =>
     notice.itemIds.has(item.id) ||
-    (item.id === notice.providerNoticeItemId &&
+    (item.id === notice.harnessNoticeItemId &&
       item.type === "assistant_message" &&
-      PROVIDER_LIMIT_NOTICE.test(item.text.trim()));
+      HARNESS_LIMIT_NOTICE.test(item.text.trim()));
   return rows.some(hidden) ? rows.filter((row) => !hidden(row)) : rows;
 }
 
@@ -884,14 +881,14 @@ function backgroundWorkSingleTitle(
   }
 }
 
-export interface ProviderGoalPresentation {
+export interface HarnessGoalPresentation {
   readonly title: string;
   readonly objective: string;
   readonly usage: string | null;
   readonly canResume: boolean;
 }
 
-const PROVIDER_GOAL_TITLES: Record<OrchestrationV2ProviderGoal["status"], string> = {
+const HARNESS_GOAL_TITLES: Record<OrchestrationV2HarnessGoal["status"], string> = {
   active: msg("Pursuing goal"),
   paused: msg("Goal paused"),
   blocked: msg("Goal blocked"),
@@ -907,11 +904,11 @@ function formatGoalTokens(tokens: number): string {
   return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
 }
 
-export function presentProviderGoal(
-  goal: OrchestrationV2ProviderGoal,
+export function presentHarnessGoal(
+  goal: OrchestrationV2HarnessGoal,
   working: boolean,
   resolve: MFunctionType = mFallback,
-): ProviderGoalPresentation {
+): HarnessGoalPresentation {
   const usage: Array<string> = [];
   if (goal.tokensUsed !== undefined && goal.tokensUsed > 0) {
     usage.push(
@@ -939,7 +936,7 @@ export function presentProviderGoal(
     title:
       goal.status === "active" && !working
         ? resolve(msg("Goal set"))
-        : resolve(PROVIDER_GOAL_TITLES[goal.status]),
+        : resolve(HARNESS_GOAL_TITLES[goal.status]),
     objective: goal.objective,
     usage: usage.length === 0 ? null : usage.join(" · "),
     canResume: goal.status !== "active" && goal.status !== "complete",

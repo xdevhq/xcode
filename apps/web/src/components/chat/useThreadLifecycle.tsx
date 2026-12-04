@@ -23,7 +23,7 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RuntimeMode,
 } from "@xcode/contracts";
 import {
@@ -154,7 +154,7 @@ interface ThreadLifecycleInput {
     createdAt: string;
     branch?: string;
     runtimeMode: RuntimeMode;
-    interactionMode: ProviderInteractionMode;
+    interactionMode: HarnessInteractionMode;
   }) => Promise<AtomCommandResult<void, unknown>>;
 }
 
@@ -556,7 +556,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const sendStandaloneCommand = async (text: string, failureMessage: string) => {
     if (!activeThread || !clientSettingsHydrated || sendInFlightRef.current) return;
     const context = composerRef.current?.getSendContext();
-    if (!context?.providerAvailable) return;
+    if (!context?.harnessAvailable) return;
 
     const threadId = activeThread.id;
     const messageId = newMessageId();

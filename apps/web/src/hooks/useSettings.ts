@@ -7,8 +7,8 @@ import {
   AuthSettingsWriteScope,
   requiredScopesForServerSettingsPatch,
   type EnvironmentId,
-  type ProviderInstanceMutation,
-  type ProviderInstanceId,
+  type HarnessInstanceMutation,
+  type HarnessInstanceId,
   ServerSettings,
   type ServerSettingsPatch,
   sessionGrantsScope,
@@ -347,7 +347,7 @@ export function mergeEnvironmentSettings(
 
 const selectLegacyModelPreferences = (settings: ClientSettings) => ({
   favorites: settings.favorites,
-  providerModelPreferences: settings.providerModelPreferences,
+  harnessModelPreferences: settings.harnessModelPreferences,
 });
 
 // Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
@@ -446,7 +446,7 @@ export async function prepareModelPreferencesPatch(
   settings: ServerSettings,
   patch: ServerSettingsPatch,
 ): Promise<ServerSettingsPatch> {
-  if (settings.favorites === null || settings.providerModelPreferences === null) {
+  if (settings.favorites === null || settings.harnessModelPreferences === null) {
     await ensureClientSettingsHydrated();
   }
   return { ...modelPreferencesMigrationPatch(settings, getClientSettings()), ...patch };
@@ -481,7 +481,7 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
   const save = useUpdateEnvironmentModelPreferences(environmentId);
-  return async (provider: ProviderInstanceId, model: string) => {
+  return async (harness: HarnessInstanceId, model: string) => {
     if (!environmentId) return;
     const settingsAtom = serverEnvironment.settingsValueAtom(environmentId);
     const settings = registry.get(settingsAtom);
@@ -500,13 +500,13 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     }
     const currentSettings = registry.get(settingsAtom) ?? settings;
     const favorites = resolveModelPreferences(currentSettings, getClientSettings()).favorites;
-    const key = JSON.stringify([environmentId, provider, model]);
+    const key = JSON.stringify([environmentId, harness, model]);
     const previous = pendingFavorites.current.get(key);
     // Keep the acknowledged choice until the config stream catches up with the RPC reply.
     const previousFavorite =
       previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
         ? previous.favorite
-        : favorites.some((favorite) => favorite.provider === provider && favorite.model === model);
+        : favorites.some((favorite) => favorite.harness === harness && favorite.model === model);
     const pending = {
       favorite: !previousFavorite,
       settings: currentSettings,
@@ -514,7 +514,7 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     };
     pendingFavorites.current.set(key, pending);
     const result = await save({
-      setModelFavorites: [{ provider, model, favorite: pending.favorite }],
+      setModelFavorites: [{ harness, model, favorite: pending.favorite }],
     });
     if (
       result &&
@@ -555,14 +555,14 @@ export function useEnvironmentSettings<T = UnifiedSettings>(
   return useMergedSettings(serverSettings ?? DEFAULT_SERVER_SETTINGS, selector);
 }
 
-export function usePersistEnvironmentProviderInstanceMutation(environmentId: EnvironmentId) {
-  const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
+export function usePersistEnvironmentHarnessInstanceMutation(environmentId: EnvironmentId) {
+  const mutateHarnessInstance = useAtomCommand(serverEnvironment.mutateHarnessInstance, {
     reportFailure: false,
   });
-  return (providerInstanceMutation: ProviderInstanceMutation, patch: ServerSettingsPatch = {}) =>
-    mutateProviderInstance({
+  return (harnessInstanceMutation: HarnessInstanceMutation, patch: ServerSettingsPatch = {}) =>
+    mutateHarnessInstance({
       environmentId,
-      input: { patch, providerInstanceMutation },
+      input: { patch, harnessInstanceMutation },
     });
 }
 

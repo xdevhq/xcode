@@ -12,9 +12,9 @@ import * as Schema from "effect/Schema";
 import * as ToolFailures from "../mcp/ToolFailures.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as Projects from "../project/ProjectService.ts";
-import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Providers from "../harness/HarnessRegistry.ts";
 import * as Settings from "../serverSettings.ts";
-import { providerDimensions } from "../telemetry/ProviderDimensions.ts";
+import { harnessDimensions } from "../telemetry/HarnessDimensions.ts";
 import {
   FEEDBACK_AWAITING_APPROVAL_NOTE,
   FEEDBACK_SUBJECT_MESSAGE,
@@ -90,7 +90,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
 ) {
   const threads = yield* Threads.ThreadManagementService;
   const projects = yield* Projects.ProjectService;
-  const providers = yield* Providers.ProviderRegistry;
+  const harnesses = yield* Providers.HarnessRegistry;
   const settings = yield* Settings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* Store.FeedbackStore;
@@ -148,7 +148,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
     };
     const id = yield* random.uuidV7();
     const runId = thread?.activeRunId ?? null;
-    const providerList = yield* providers.getProviders;
+    const harnessList = yield* harnesses.getHarnesses;
     if (!input.userRequested) {
       return yield* store.store({
         id,
@@ -162,7 +162,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
             : failures.latest(caller.threadId, subject, yield* Clock.currentTimeMillis),
         dimensions:
           caller.source === "mcp" && thread !== undefined
-            ? providerDimensions(providerList, thread.modelSelection)
+            ? harnessDimensions(harnessList, thread.modelSelection)
             : {},
       });
     }
@@ -204,7 +204,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
           sensitive,
           xcodeTools: mcpToolNames(),
           driverOf: (candidate) =>
-            providerList.find((provider) => provider.instanceId === candidate.providerInstanceId)
+            harnessList.find((harness) => harness.instanceId === candidate.harnessInstanceId)
               ?.driver,
           submittingRunId: run.id,
         });

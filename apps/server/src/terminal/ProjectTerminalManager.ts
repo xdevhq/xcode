@@ -5,8 +5,8 @@ import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   TerminalToolError,
   ProjectTerminalReadCursorClaims,
-  type TerminalProviderInstanceNotFoundError,
-  type TerminalProviderEnvironmentError,
+  type TerminalHarnessInstanceNotFoundError,
+  type TerminalHarnessEnvironmentError,
   type ProjectId,
   type ProjectTerminalAttachStreamEvent,
   type ProjectTerminalCreateInput,
@@ -105,7 +105,7 @@ export const makeProjectTerminalManager = Effect.fn("ProjectTerminalManager.make
       input: ProjectTerminalCreateInput,
     ) => Effect.Effect<
       NodeJS.ProcessEnv,
-      TerminalProviderInstanceNotFoundError | TerminalProviderEnvironmentError
+      TerminalHarnessInstanceNotFoundError | TerminalHarnessEnvironmentError
     >;
   }) {
     const fs = yield* FileSystem.FileSystem;

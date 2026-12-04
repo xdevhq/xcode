@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderInstanceId, type ModelCapabilities } from "@xcode/contracts";
+import { HarnessInstanceId, type ModelCapabilities } from "@xcode/contracts";
 
 import {
   applyClaudePromptEffortPrefix,
-  buildExplicitProviderOptionSelectionsFromDescriptors,
-  buildProviderOptionSelectionsFromDescriptors,
+  buildExplicitHarnessOptionSelectionsFromDescriptors,
+  buildHarnessOptionSelectionsFromDescriptors,
   createModelCapabilities,
   createModelSelection,
   DEFAULT_VARIANT_CHOICE_ID,
-  getProviderOptionCurrentLabel,
-  getProviderOptionCurrentValue,
-  getProviderOptionDescriptors,
+  getHarnessOptionCurrentLabel,
+  getHarnessOptionCurrentValue,
+  getHarnessOptionDescriptors,
   readCustomModelEntries,
   modelSelectionsEqual,
   pickModelSelection,
@@ -39,16 +39,16 @@ const codexCaps: ModelCapabilities = createModelCapabilities({
 
 describe("descriptor helpers", () => {
   it("builds dispatch options only from explicit selections", () => {
-    const descriptors = getProviderOptionDescriptors({
+    const descriptors = getHarnessOptionDescriptors({
       caps: codexCaps,
       selections: [{ id: "fastMode", value: true }],
     });
 
-    expect(buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, undefined)).toBe(
+    expect(buildExplicitHarnessOptionSelectionsFromDescriptors(descriptors, undefined)).toBe(
       undefined,
     );
     expect(
-      buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, [
+      buildExplicitHarnessOptionSelectionsFromDescriptors(descriptors, [
         { id: "fastMode", value: true },
       ]),
     ).toEqual([{ id: "fastMode", value: true }]);
@@ -56,7 +56,7 @@ describe("descriptor helpers", () => {
 
   it("dispatches an old Ultracode effort as Extra High with the Ultracode toggle", () => {
     const legacy = [{ id: "effort", value: "ultracode" }];
-    const descriptors = getProviderOptionDescriptors({
+    const descriptors = getHarnessOptionDescriptors({
       caps: createModelCapabilities({
         optionDescriptors: [
           {
@@ -74,18 +74,18 @@ describe("descriptor helpers", () => {
       selections: legacy,
     });
 
-    expect(buildExplicitProviderOptionSelectionsFromDescriptors(descriptors, legacy)).toEqual([
+    expect(buildExplicitHarnessOptionSelectionsFromDescriptors(descriptors, legacy)).toEqual([
       { id: "effort", value: "xhigh" },
       { id: "ultracode", value: true },
     ]);
   });
 
   it("compares complete model selections independent of option ordering", () => {
-    const left = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+    const left = createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
       { id: "reasoningEffort", value: "high" },
       { id: "fastMode", value: true },
     ]);
-    const reordered = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+    const reordered = createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
       { id: "fastMode", value: true },
       { id: "reasoningEffort", value: "high" },
     ]);
@@ -104,7 +104,7 @@ describe("descriptor helpers", () => {
   });
 
   it("keeps the options when the current model is picked again", () => {
-    const codex = ProviderInstanceId.make("codex");
+    const codex = HarnessInstanceId.make("codex");
     const current = createModelSelection(codex, "gpt-5.4", [
       { id: "reasoningEffort", value: "high" },
     ]);
@@ -114,7 +114,7 @@ describe("descriptor helpers", () => {
       instanceId: "codex",
       model: "gpt-5.5",
     });
-    expect(pickModelSelection(current, ProviderInstanceId.make("codex_work"), "gpt-5.4")).toEqual({
+    expect(pickModelSelection(current, HarnessInstanceId.make("codex_work"), "gpt-5.4")).toEqual({
       instanceId: "codex_work",
       model: "gpt-5.4",
     });
@@ -193,8 +193,8 @@ describe("readCustomModelEntries", () => {
   });
 });
 
-describe("provider-reported option display", () => {
-  const selection = createModelSelection(ProviderInstanceId.make("opencode"), "ling");
+describe("harness-reported option display", () => {
+  const selection = createModelSelection(HarnessInstanceId.make("opencode"), "ling");
   const reported = { ...selection, options: [{ id: "variant", value: "default" }] };
   const descriptor = {
     id: "variant",
@@ -207,40 +207,40 @@ describe("provider-reported option display", () => {
   };
 
   it("shows explicit reports without adding a choice or a dispatch option", () => {
-    expect(getProviderOptionCurrentLabel(descriptor, selection, reported)).toBe("Default");
+    expect(getHarnessOptionCurrentLabel(descriptor, selection, reported)).toBe("Default");
     expect(
-      getProviderOptionCurrentLabel(descriptor, selection, {
+      getHarnessOptionCurrentLabel(descriptor, selection, {
         ...reported,
         options: [{ id: "variant", value: "thinking" }],
       }),
     ).toBe("Thinking");
     expect(
-      getProviderOptionCurrentLabel(
+      getHarnessOptionCurrentLabel(
         { ...descriptor, currentValue: "none" },
         { ...selection, options: [{ id: "variant", value: "none" }] },
         reported,
       ),
     ).toBe("None");
     expect(descriptor.options.map((option) => option.id)).toEqual(["none", "thinking"]);
-    expect(buildProviderOptionSelectionsFromDescriptors([descriptor])).toBeUndefined();
-    expect(getProviderOptionCurrentLabel(descriptor, selection)).toBe("Unknown");
+    expect(buildHarnessOptionSelectionsFromDescriptors([descriptor])).toBeUndefined();
+    expect(getHarnessOptionCurrentLabel(descriptor, selection)).toBe("Unknown");
     const effortDescriptor = { ...descriptor, id: "effort", currentValue: "default" };
-    expect(getProviderOptionCurrentLabel(effortDescriptor, selection)).toBeUndefined();
+    expect(getHarnessOptionCurrentLabel(effortDescriptor, selection)).toBeUndefined();
     expect(
-      getProviderOptionCurrentLabel(effortDescriptor, selection, {
+      getHarnessOptionCurrentLabel(effortDescriptor, selection, {
         ...reported,
         model: "other",
         options: [{ id: "effort", value: "default" }],
       }),
     ).toBeUndefined();
     expect(
-      getProviderOptionCurrentLabel(effortDescriptor, selection, {
+      getHarnessOptionCurrentLabel(effortDescriptor, selection, {
         ...reported,
         options: [{ id: "effort", value: "default" }],
       }),
     ).toBe("Default");
     expect(
-      getProviderOptionCurrentLabel({ ...descriptor, currentValue: "thinking" }, selection),
+      getHarnessOptionCurrentLabel({ ...descriptor, currentValue: "thinking" }, selection),
     ).toBe("Unknown");
   });
 
@@ -250,10 +250,10 @@ describe("provider-reported option display", () => {
       options: [{ id: DEFAULT_VARIANT_CHOICE_ID, label: "Default" }, ...descriptor.options],
       currentValue: DEFAULT_VARIANT_CHOICE_ID,
     };
-    expect(getProviderOptionCurrentValue(withDefault, selection)).toBe(DEFAULT_VARIANT_CHOICE_ID);
-    expect(getProviderOptionCurrentLabel(withDefault, selection)).toBe("Default");
+    expect(getHarnessOptionCurrentValue(withDefault, selection)).toBe(DEFAULT_VARIANT_CHOICE_ID);
+    expect(getHarnessOptionCurrentLabel(withDefault, selection)).toBe("Default");
     expect(
-      getProviderOptionCurrentLabel(withDefault, selection, {
+      getHarnessOptionCurrentLabel(withDefault, selection, {
         ...reported,
         options: [{ id: "variant", value: "thinking" }],
       }),
@@ -262,10 +262,10 @@ describe("provider-reported option display", () => {
 
   it.each([
     { ...selection, model: "other" },
-    { ...selection, instanceId: ProviderInstanceId.make("other") },
+    { ...selection, instanceId: HarnessInstanceId.make("other") },
     { ...selection, options: [{ id: "variant", value: "none" }] },
   ])("ignores reports after changing the model, instance, or option: %j", (selected) => {
-    expect(getProviderOptionCurrentLabel(descriptor, selected, reported)).toBe("Unknown");
+    expect(getHarnessOptionCurrentLabel(descriptor, selected, reported)).toBe("Unknown");
   });
 });
 

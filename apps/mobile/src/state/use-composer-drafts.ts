@@ -7,16 +7,16 @@ import {
   COMPOSER_CONTEXT_MAX_RECORDS,
   ForwardCompatibleArray,
   OrchestrationMessageContext,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   ProjectId as ProjectIdSchema,
-  ProviderInteractionMode as ProviderInteractionModeSchema,
-  ProviderOptionSelection as ProviderOptionSelectionSchema,
+  HarnessInteractionMode as HarnessInteractionModeSchema,
+  HarnessOptionSelection as HarnessOptionSelectionSchema,
   RuntimeMode as RuntimeModeSchema,
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
-  type ProviderInteractionMode,
-  type ProviderOptionSelection,
+  type HarnessInteractionMode,
+  type HarnessOptionSelection,
   type RuntimeMode,
   type ScopedThreadRef,
   type ThreadId,
@@ -380,7 +380,7 @@ export function insertComposerDraftContext(
     const retained = draftWithoutInsertionSelection(draftKey, draft, target);
     if (
       attachments.length > 0 &&
-      retained.attachments.length + attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS
+      retained.attachments.length + attachments.length > HARNESS_SEND_TURN_MAX_ATTACHMENTS
     )
       return current;
     const nextDraft = draftWithInsertedContext(
@@ -445,7 +445,7 @@ export interface ComposerDraft {
   readonly importedShareIds?: ReadonlyArray<string>;
   readonly modelSelection?: ModelSelection;
   readonly runtimeMode?: RuntimeMode;
-  readonly interactionMode?: ProviderInteractionMode;
+  readonly interactionMode?: HarnessInteractionMode;
   /** `/clear` armed this draft: its next message starts a fresh provider session. */
   readonly freshContext?: boolean;
   readonly workspaceSelection?: ComposerDraftWorkspaceSelection;
@@ -523,7 +523,7 @@ const ComposerDraftSchema = Schema.Struct({
   importedShareIds: Schema.optional(Schema.Array(Schema.String)),
   modelSelection: Schema.optional(ModelSelectionSchema),
   runtimeMode: Schema.optional(RuntimeModeSchema),
-  interactionMode: Schema.optional(ProviderInteractionModeSchema),
+  interactionMode: Schema.optional(HarnessInteractionModeSchema),
   freshContext: Schema.optional(Schema.Boolean),
   workspaceSelection: Schema.optional(ComposerDraftWorkspaceSelectionSchema),
   project: Schema.optional(ComposerDraftProjectSchema),
@@ -536,7 +536,7 @@ const PersistedComposerDraftsSchema = Schema.Struct({
   modelOptionMemory: Schema.optional(
     Schema.Record(
       Schema.String,
-      Schema.Record(Schema.String, Schema.Array(ProviderOptionSelectionSchema)),
+      Schema.Record(Schema.String, Schema.Array(HarnessOptionSelectionSchema)),
     ),
   ),
 });
@@ -571,7 +571,7 @@ export const stickyComposerModelSelectionAtom = Atom.make<ModelSelection | null>
 );
 
 export type ModelOptionMemoryState = Readonly<
-  Record<string, Readonly<Record<string, ReadonlyArray<ProviderOptionSelection>>>>
+  Record<string, Readonly<Record<string, ReadonlyArray<HarnessOptionSelection>>>>
 >;
 
 export const modelOptionMemoryAtom = Atom.make<ModelOptionMemoryState>({}).pipe(
@@ -1224,8 +1224,8 @@ export function appendComposerDraftAttachments(
       : Math.max(
           0,
           Math.min(
-            PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-            options?.maxAttachments ?? PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+            options?.maxAttachments ?? HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           ) - retained.attachments.length,
         );
     const contextCapacity =
@@ -1562,7 +1562,7 @@ export function mergeComposerDraftContentState(
   });
   const attachments = [...existing.attachments, ...incomingAttachments].slice(
     0,
-    PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+    HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   );
   const text = mergeComposerDraftText(existing.text, content.text);
   const context = mergeReferencedComposerContext(text, existing.context, content.context);

@@ -1,7 +1,7 @@
 /** The free tier refuses deny-all sessions. */
-import type { ProviderReplayEntry } from "@xcode/contracts";
+import type { HarnessReplayEntry } from "@xcode/contracts";
 
-export const OPENCODE2_TITLE_GENERATION: ReadonlyArray<ProviderReplayEntry> = [
+export const OPENCODE2_TITLE_GENERATION: ReadonlyArray<HarnessReplayEntry> = [
   { type: "expect_outbound", label: "event.subscribe", frame: { type: "event.subscribe" } },
   {
     type: "emit_inbound",

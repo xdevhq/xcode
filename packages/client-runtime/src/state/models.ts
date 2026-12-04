@@ -5,15 +5,15 @@ import type {
   EnvironmentId,
   MessageId,
   OrchestrationProjectShell,
-  OrchestrationV2ProviderGoal,
+  OrchestrationV2HarnessGoal,
   OrchestrationV2RunStatus,
-  OrchestrationV2ProviderFailureClass,
+  OrchestrationV2HarnessFailureClass,
   OrchestrationV2ThreadProjection,
   OrchestrationV2ThreadShell,
   PlanId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -98,13 +98,13 @@ export interface ThreadRunSummary {
    * provider is still launching and nothing is generating. Clients show it
    * instead of "Thinking".
    */
-  readonly providerStartingLabel?: string;
-  /** `providerStartingLabel` as a `msg()` string; display sites resolve this one. */
-  readonly providerStartingLabelMsg?: string;
+  readonly harnessStartingLabel?: string;
+  /** `harnessStartingLabel` as a `msg()` string; display sites resolve this one. */
+  readonly harnessStartingLabelMsg?: string;
   /** The starting provider, so clients can show its logo beside the label. */
-  readonly providerStarting?: {
-    readonly instanceId: ProviderInstanceId;
-    readonly driver: ProviderDriverKind;
+  readonly harnessStarting?: {
+    readonly instanceId: HarnessInstanceId;
+    readonly driver: HarnessDriverKind;
   };
   readonly sourcePlanRef?: {
     readonly threadId: ThreadId;
@@ -116,10 +116,10 @@ export interface ThreadRuntimeSummary {
   readonly status: OrchestrationV2RunStatus | "idle";
   readonly activeRunId: RunId | null;
   readonly activityStartedAt?: string | null | undefined;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly providerName: string | null;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harnessName: string | null;
   readonly lastError: string | null;
-  readonly lastErrorClass?: OrchestrationV2ProviderFailureClass | null;
+  readonly lastErrorClass?: OrchestrationV2HarnessFailureClass | null;
   readonly lastErrorCode?: string | null;
   /** The record `lastError` came from, with its change time so a repeated failure differs. */
   readonly lastErrorSource?: string | null;
@@ -189,7 +189,7 @@ export interface EnvironmentThreadShell {
   readonly id: ThreadId;
   readonly projectId: ProjectId;
   readonly title: string;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly modelSelection: OrchestrationV2ThreadShell["modelSelection"];
   readonly runtimeMode: OrchestrationV2ThreadShell["runtimeMode"];
   readonly interactionMode: OrchestrationV2ThreadShell["interactionMode"];
@@ -204,7 +204,7 @@ export interface EnvironmentThreadShell {
   readonly handoff: NonNullable<OrchestrationV2ThreadShell["handoff"]> | null;
   /** The workflow run this thread is an agent step of, if it is one. */
   readonly workflowRun: OrchestrationV2ThreadShell["workflowRun"] | null;
-  readonly activeProviderThreadId: OrchestrationV2ThreadShell["activeProviderThreadId"];
+  readonly activeHarnessThreadId: OrchestrationV2ThreadShell["activeHarnessThreadId"];
   readonly latestRun: ThreadRunSummary | null;
   readonly runtime: ThreadRuntimeSummary | null;
   readonly blockedOnThreadWait?: boolean;
@@ -220,8 +220,8 @@ export interface EnvironmentThreadShell {
   readonly pendingBackgroundTasks: ReadonlyArray<
     NonNullable<OrchestrationV2ThreadShell["pendingBackgroundTasks"]>[number]
   >;
-  readonly providerInstanceHistory: ReadonlyArray<ProviderInstanceId>;
-  readonly goal: OrchestrationV2ProviderGoal | null;
+  readonly harnessInstanceHistory: ReadonlyArray<HarnessInstanceId>;
+  readonly goal: OrchestrationV2HarnessGoal | null;
   readonly itemCount: number;
   readonly visibleItemCount: number;
   readonly createdAt: string;
@@ -297,8 +297,8 @@ function shellRuntime(thread: OrchestrationV2ThreadShell): ThreadRuntimeSummary 
       thread.activityRunStartedAt === undefined
         ? undefined
         : nullableIso(thread.activityRunStartedAt),
-    providerInstanceId: thread.providerInstanceId,
-    providerName: null,
+    harnessInstanceId: thread.harnessInstanceId,
+    harnessName: null,
     lastError: thread.lastError ?? null,
     lastErrorClass: thread.lastErrorClass ?? null,
     lastErrorCode: thread.lastErrorCode ?? null,
@@ -349,7 +349,7 @@ export function presentThreadShell(
       thread.lineage.relationshipToParent === "subagent"
         ? formatSubagentDisplayTitle(thread.title)
         : thread.title,
-    providerInstanceId: thread.providerInstanceId,
+    harnessInstanceId: thread.harnessInstanceId,
     modelSelection: thread.modelSelection,
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
@@ -368,7 +368,7 @@ export function presentThreadShell(
     delegatedFrom: thread.delegatedFrom ?? null,
     handoff: thread.handoff ?? null,
     workflowRun: thread.workflowRun ?? null,
-    activeProviderThreadId: thread.activeProviderThreadId,
+    activeHarnessThreadId: thread.activeHarnessThreadId,
     latestRun,
     runtime,
     blockedOnThreadWait: thread.blockedOnThreadWait ?? false,
@@ -390,7 +390,7 @@ export function presentThreadShell(
     pendingGuestMessageCount: thread.pendingGuestMessageCount ?? 0,
     hasActionableProposedPlan: thread.hasActionableProposedPlan,
     pendingBackgroundTasks: thread.pendingBackgroundTasks ?? [],
-    providerInstanceHistory: thread.providerInstanceHistory ?? [],
+    harnessInstanceHistory: thread.harnessInstanceHistory ?? [],
     goal: thread.goal ?? null,
     itemCount: thread.itemCount,
     visibleItemCount: thread.visibleItemCount,
@@ -430,14 +430,14 @@ export function scopeThreadShell(
   return presentThreadShell(environmentId, thread);
 }
 
-const THREAD_PROVIDER_STACK_LIMIT = 3;
+const THREAD_HARNESS_STACK_LIMIT = 3;
 
-export function resolveThreadProviderStack(
-  thread: Pick<EnvironmentThreadShell, "providerInstanceHistory" | "modelSelection" | "runtime">,
-): ReadonlyArray<ProviderInstanceId> {
-  const current = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const previous = thread.providerInstanceHistory.filter((instanceId) => instanceId !== current);
-  return [...previous.slice(-(THREAD_PROVIDER_STACK_LIMIT - 1)), current];
+export function resolveThreadHarnessStack(
+  thread: Pick<EnvironmentThreadShell, "harnessInstanceHistory" | "modelSelection" | "runtime">,
+): ReadonlyArray<HarnessInstanceId> {
+  const current = thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId;
+  const previous = thread.harnessInstanceHistory.filter((instanceId) => instanceId !== current);
+  return [...previous.slice(-(THREAD_HARNESS_STACK_LIMIT - 1)), current];
 }
 
 /**

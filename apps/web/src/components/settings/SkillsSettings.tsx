@@ -1,10 +1,10 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { sessionSkillDeliveryLabel } from "@xcode/client-runtime/skills";
-import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   ManagedSkillKey,
   type ManagedSkillContentDraft,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type SkillCatalogListResult,
   type SkillCatalogRevision,
   type SkillCatalogSummary,
@@ -95,27 +95,27 @@ type SkillDialog =
   | { readonly kind: "install"; readonly entry: ManagedEntry }
   | { readonly kind: "native"; readonly entry: NativeEntry };
 
-function useProviderNames(target: ResourceSettingsTarget) {
+function useHarnessNames(target: ResourceSettingsTarget) {
   const config = useAtomValue(serverEnvironment.configValueAtom(target.environmentId));
-  const providers = config?.providers ?? [];
-  return (id: ProviderInstanceId) => {
-    const provider = providers.find((candidate) => candidate.instanceId === id);
-    return provider ? resolveProviderInstanceDisplayName(provider) : id;
+  const harnesses = config?.harnesses ?? [];
+  return (id: HarnessInstanceId) => {
+    const harness = harnesses.find((candidate) => candidate.instanceId === id);
+    return harness ? resolveHarnessInstanceDisplayName(harness) : id;
   };
 }
 
 function skillSourceLabel(
   entry: SkillCatalogSummary,
-  providerName: (id: ProviderInstanceId) => string,
+  harnessName: (id: HarnessInstanceId) => string,
 ) {
-  if (entry.origin === "native") return providerName(entry.providerInstanceId);
+  if (entry.origin === "native") return harnessName(entry.harnessInstanceId);
   return entry.scope === "project" ? "Project" : "Environment";
 }
 
 const skillCatalogInput = (target: ResourceSettingsTarget) => ({
   ...resourceCatalogInput(target),
-  ...(target.threadId !== null && target.providerInstanceId !== null
-    ? { providerInstanceId: target.providerInstanceId }
+  ...(target.threadId !== null && target.harnessInstanceId !== null
+    ? { harnessInstanceId: target.harnessInstanceId }
     : {}),
 });
 
@@ -140,13 +140,13 @@ export function SkillsSettings({
   const canWriteSession = useAtomValue(
     skillsEnvironment.sessionSetEnabled.permissionAtom(target.environmentId),
   );
-  const providerName = useProviderNames(target);
+  const harnessName = useHarnessNames(target);
   const [dialog, setDialog] = useState<SkillDialog | null>(null);
   const data = catalog.data;
   const context = { projectId: target.projectId, threadId: target.threadId };
   const canWrite =
     target.threadId !== null
-      ? canWriteSession && target.providerInstanceId !== null
+      ? canWriteSession && target.harnessInstanceId !== null
       : target.projectId !== null
         ? canWriteProject
         : canWriteGlobal;
@@ -163,13 +163,13 @@ export function SkillsSettings({
   // A row's failure shows on that row (keyed like its other actions); reset-all
   // shows under the section header.
   const sessionReset = (entry: ManagedEntry | null) => {
-    if (data === null || target.threadId === null || target.providerInstanceId === null) return;
+    if (data === null || target.threadId === null || target.harnessInstanceId === null) return;
     void runner
       .run(entry === null ? "session-reset" : skillEntryId(entry), skillsEnvironment.sessionReset, {
         environmentId: target.environmentId,
         input: {
           threadId: target.threadId,
-          providerInstanceId: target.providerInstanceId,
+          harnessInstanceId: target.harnessInstanceId,
           expectedRevision: data.catalogRevision,
           ...(entry === null ? {} : { key: entry.key }),
         },
@@ -177,13 +177,13 @@ export function SkillsSettings({
       .then(catalog.refresh);
   };
   const sessionToggle = (entry: ManagedEntry, enabled: boolean) => {
-    if (data === null || target.threadId === null || target.providerInstanceId === null) return;
+    if (data === null || target.threadId === null || target.harnessInstanceId === null) return;
     void runner
       .run(skillEntryId(entry), skillsEnvironment.sessionSetEnabled, {
         environmentId: target.environmentId,
         input: {
           threadId: target.threadId,
-          providerInstanceId: target.providerInstanceId,
+          harnessInstanceId: target.harnessInstanceId,
           expectedRevision: data.catalogRevision,
           key: entry.key,
           enabled,
@@ -266,7 +266,7 @@ export function SkillsSettings({
           </Button>
         </div>
       ) : null}
-      {target.threadId !== null && target.providerInstanceId === null ? (
+      {target.threadId !== null && target.harnessInstanceId === null ? (
         <div className="px-3 py-2 sm:px-4">
           <ResourceHint>
             This thread has no provider yet, so session overlays are unavailable.
@@ -285,7 +285,7 @@ export function SkillsSettings({
           key={skillEntryId(entry)}
           entry={entry}
           collides={collisions.has(entry.key)}
-          sourceLabel={skillSourceLabel(entry, providerName)}
+          sourceLabel={skillSourceLabel(entry, harnessName)}
           showDelivery={target.threadId !== null}
           runner={runner}
           actions={canWrite && data !== null ? skillActions(entry, context, data.entries) : []}
@@ -337,7 +337,7 @@ export function SkillsSettings({
           key={skillEntryId(entry)}
           entry={entry}
           collides={collisions.has(entry.key)}
-          sourceLabel={skillSourceLabel(entry, providerName)}
+          sourceLabel={skillSourceLabel(entry, harnessName)}
           showDelivery={false}
           runner={runner}
           actions={skillActions(entry, context).filter(
@@ -349,9 +349,9 @@ export function SkillsSettings({
       {data?.nativeDiscoveries
         ?.filter((discovery) => discovery.freshness !== "fresh")
         .map((discovery) => (
-          <div key={discovery.providerInstanceId} className="px-3 py-2 sm:px-4">
+          <div key={discovery.harnessInstanceId} className="px-3 py-2 sm:px-4">
             <ResourceHint>
-              {providerName(discovery.providerInstanceId)} skills are{" "}
+              {harnessName(discovery.harnessInstanceId)} skills are{" "}
               {discovery.freshness === "stale" ? "from an earlier scan" : "unavailable"}
               {discovery.discoveryError ? `: ${discovery.discoveryError.message}` : "."}
             </ResourceHint>
@@ -368,7 +368,7 @@ export function SkillsSettings({
         </div>
       ))}
       {target.threadId === null && data !== null ? (
-        <InstalledSkillCopies target={target} catalog={data} providerName={providerName} />
+        <InstalledSkillCopies target={target} catalog={data} harnessName={harnessName} />
       ) : null}
       {dialog !== null && data !== null ? (
         <SkillDialogs
@@ -381,7 +381,7 @@ export function SkillsSettings({
           target={target}
           catalog={data}
           canImport={canWriteGlobal}
-          providerName={providerName}
+          harnessName={harnessName}
           onDone={() => {
             setDialog(null);
             catalog.refresh();
@@ -537,7 +537,7 @@ function SkillDialogs(props: {
   target: ResourceSettingsTarget;
   catalog: SkillCatalogListResult;
   canImport: boolean;
-  providerName: (id: ProviderInstanceId) => string;
+  harnessName: (id: HarnessInstanceId) => string;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -1065,25 +1065,25 @@ function SkillInstallPanel({
   entry,
   target,
   catalog,
-  providerName,
+  harnessName,
   onClose,
 }: {
   entry: ManagedEntry;
   target: ResourceSettingsTarget;
   catalog: SkillCatalogListResult;
-  providerName: (id: ProviderInstanceId) => string;
+  harnessName: (id: HarnessInstanceId) => string;
   onClose: () => void;
 }) {
-  const providers = catalog.installProviderInstances ?? [];
-  const [providerInstanceId, setProviderInstanceId] = useState<ProviderInstanceId | null>(
-    providers[0] ?? null,
+  const harnesses = catalog.installHarnessInstances ?? [];
+  const [harnessInstanceId, setHarnessInstanceId] = useState<HarnessInstanceId | null>(
+    harnesses[0] ?? null,
   );
   const input =
-    providerInstanceId === null
+    harnessInstanceId === null
       ? null
       : {
           skillId: entry.id,
-          providerInstanceId,
+          harnessInstanceId,
           ...(target.projectId === null ? {} : { projectId: target.projectId }),
         };
   const deployments = useEnvironmentQuery(
@@ -1126,24 +1126,24 @@ function SkillInstallPanel({
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        {providers.length === 0 ? (
+        {harnesses.length === 0 ? (
           <ResourceHint>No provider on this environment accepts installed skills.</ResourceHint>
         ) : (
           <Select
-            value={providerInstanceId}
-            onValueChange={(value) => setProviderInstanceId(value as ProviderInstanceId)}
+            value={harnessInstanceId}
+            onValueChange={(value) => setHarnessInstanceId(value as HarnessInstanceId)}
           >
             <SelectTrigger size="sm" aria-label="Provider">
               <SelectValue>
-                {(value: ProviderInstanceId | null) =>
-                  value === null ? "Provider" : providerName(value)
+                {(value: HarnessInstanceId | null) =>
+                  value === null ? "Provider" : harnessName(value)
                 }
               </SelectValue>
             </SelectTrigger>
             <SelectPopup>
-              {providers.map((id) => (
+              {harnesses.map((id) => (
                 <SelectItem key={id} value={id}>
-                  {providerName(id)}
+                  {harnessName(id)}
                 </SelectItem>
               ))}
             </SelectPopup>
@@ -1226,20 +1226,20 @@ function SkillInstallPanel({
 function InstalledSkillCopies({
   target,
   catalog,
-  providerName,
+  harnessName,
 }: {
   target: ResourceSettingsTarget;
   catalog: SkillCatalogListResult;
-  providerName: (id: ProviderInstanceId) => string;
+  harnessName: (id: HarnessInstanceId) => string;
 }) {
-  const providers = catalog.installProviderInstances ?? [];
-  const [selected, setSelected] = useState<ProviderInstanceId | null>(null);
-  const providerInstanceId = selected ?? providers[0] ?? null;
+  const harnesses = catalog.installHarnessInstances ?? [];
+  const [selected, setSelected] = useState<HarnessInstanceId | null>(null);
+  const harnessInstanceId = selected ?? harnesses[0] ?? null;
   const input =
-    providerInstanceId === null
+    harnessInstanceId === null
       ? null
       : {
-          providerInstanceId,
+          harnessInstanceId,
           ...(target.projectId === null ? {} : { projectId: target.projectId }),
         };
   const deployments = useEnvironmentQuery(
@@ -1251,7 +1251,7 @@ function InstalledSkillCopies({
   const canChange = useAtomValue(
     skillsEnvironment.deploymentChange.permissionAtom(target.environmentId),
   );
-  if (providers.length === 0) return null;
+  if (harnesses.length === 0) return null;
   const managedKeys = new Set(
     catalog.entries.flatMap((entry) => (entry.origin === "managed" ? [entry.key] : [])),
   );
@@ -1270,29 +1270,29 @@ function InstalledSkillCopies({
         title={<span className="font-medium">Installed copies</span>}
         meta="Skill folders X Code wrote for providers that read skills from disk."
         actions={
-          providers.length > 1 ? (
+          harnesses.length > 1 ? (
             <Select
-              value={providerInstanceId}
-              onValueChange={(value) => setSelected(value as ProviderInstanceId)}
+              value={harnessInstanceId}
+              onValueChange={(value) => setSelected(value as HarnessInstanceId)}
             >
               <SelectTrigger size="sm" aria-label="Provider">
                 <SelectValue>
-                  {(value: ProviderInstanceId | null) =>
-                    value === null ? "Provider" : providerName(value)
+                  {(value: HarnessInstanceId | null) =>
+                    value === null ? "Provider" : harnessName(value)
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup>
-                {providers.map((id) => (
+                {harnesses.map((id) => (
                   <SelectItem key={id} value={id}>
-                    {providerName(id)}
+                    {harnessName(id)}
                   </SelectItem>
                 ))}
               </SelectPopup>
             </Select>
           ) : (
             <span className="text-xs text-muted-foreground">
-              {providerInstanceId === null ? null : providerName(providerInstanceId)}
+              {harnessInstanceId === null ? null : harnessName(harnessInstanceId)}
             </span>
           )
         }
@@ -1363,7 +1363,7 @@ function NativeSkillPanel({
   target,
   catalog,
   canImport,
-  providerName,
+  harnessName,
   onDone,
   onClose,
 }: {
@@ -1371,7 +1371,7 @@ function NativeSkillPanel({
   target: ResourceSettingsTarget;
   catalog: SkillCatalogListResult;
   canImport: boolean;
-  providerName: (id: ProviderInstanceId) => string;
+  harnessName: (id: HarnessInstanceId) => string;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -1410,7 +1410,7 @@ function NativeSkillPanel({
       <DialogHeader>
         <DialogTitle>{entry.name}</DialogTitle>
         <DialogDescription>
-          {providerName(entry.providerInstanceId)} discovered this skill. X Code shows it as the
+          {harnessName(entry.harnessInstanceId)} discovered this skill. X Code shows it as the
           provider reports it and does not change the original.
         </DialogDescription>
       </DialogHeader>

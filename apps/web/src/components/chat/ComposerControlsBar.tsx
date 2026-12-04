@@ -1,6 +1,6 @@
 import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
@@ -14,14 +14,14 @@ import {
 import {
   type EnvironmentId,
   type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
+  type HarnessDriverKind,
+  type HarnessInstanceId,
   type RuntimeMode,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import type { EffortDisplay } from "@xcode/contracts/settings";
 import { cn } from "~/lib/utils";
-import { resolveComposerTraitsInput } from "./composerProviderState";
+import { resolveComposerTraitsInput } from "./composerHarnessState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
@@ -29,7 +29,7 @@ import {
   ComposerPickerFooter,
   describeComposerEffort,
 } from "./ComposerModelEffort";
-import type { useComposerProviderModel } from "./useComposerProviderModel";
+import type { useComposerHarnessModel } from "./useComposerHarnessModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
 /**
@@ -46,11 +46,11 @@ export function ComposerControlsBar(props: {
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
   draftId: ChatComposerProps["draftId"];
-  selectedProvider: ProviderDriverKind;
-  selectedInstanceId: ProviderInstanceId;
+  selectedHarness: HarnessDriverKind;
+  selectedInstanceId: HarnessInstanceId;
   selectedModel: string;
-  selectedProviderModels: ServerProvider["models"];
-  composerModelOptions: ReturnType<typeof useComposerProviderModel>["composerModelOptions"];
+  selectedHarnessModels: ServerHarness["models"];
+  composerModelOptions: ReturnType<typeof useComposerHarnessModel>["composerModelOptions"];
   reportedModelSelection: ChatComposerProps["reportedModelSelection"];
   promptUltrathink: PromptUltrathink;
   onPromptEdit: (edit: (prompt: string) => string) => void;
@@ -65,23 +65,23 @@ export function ComposerControlsBar(props: {
   composerControlsHidden: boolean;
   restingHiddenBlockCount: number;
   iconOnlyBlockCount: number;
-  showProviderUnavailable: boolean;
-  providerSetupInstanceId: ProviderInstanceId | undefined;
-  onOpenProviderSetup: ChatComposerProps["onOpenProviderSetup"];
-  providerCatalogPending: boolean;
+  showHarnessUnavailable: boolean;
+  harnessSetupInstanceId: HarnessInstanceId | undefined;
+  onOpenHarnessSetup: ChatComposerProps["onOpenHarnessSetup"];
+  harnessCatalogPending: boolean;
   isSendBusy: boolean;
   multipleModelsEnabled: boolean;
   multipleModelSelections: ChatComposerProps["multipleModelSelections"];
   onMultipleModelSelectionsChange: ChatComposerProps["onMultipleModelSelectionsChange"];
   selectedModelSelection: ModelSelection;
-  onProviderModelSelect: ChatComposerProps["onProviderModelSelect"];
+  onHarnessModelSelect: ChatComposerProps["onHarnessModelSelect"];
   activeThreadModelSelection: ChatComposerProps["activeThreadModelSelection"];
   selectedModelForPickerWithCustomFallback: string;
-  lockedProvider: ChatComposerProps["lockedProvider"];
+  lockedHarness: ChatComposerProps["lockedHarness"];
   lockedContinuationGroupKey: string | null;
-  providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  harnessInstanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   keybindings: ChatComposerProps["keybindings"];
-  modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
+  modelOptionsByInstance: ReadonlyMap<HarnessInstanceId, ReadonlyArray<AppModelOption>>;
   terminalOpen: boolean;
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
@@ -93,10 +93,10 @@ export function ComposerControlsBar(props: {
     routeKind,
     routeThreadRef,
     draftId,
-    selectedProvider,
+    selectedHarness,
     selectedInstanceId,
     selectedModel,
-    selectedProviderModels,
+    selectedHarnessModels,
     composerModelOptions,
     reportedModelSelection,
     promptUltrathink,
@@ -109,21 +109,21 @@ export function ComposerControlsBar(props: {
     composerControlsHidden,
     restingHiddenBlockCount: measuredHiddenBlockCount,
     iconOnlyBlockCount,
-    showProviderUnavailable,
-    providerSetupInstanceId,
-    onOpenProviderSetup,
-    providerCatalogPending,
+    showHarnessUnavailable,
+    harnessSetupInstanceId,
+    onOpenHarnessSetup,
+    harnessCatalogPending,
     isSendBusy,
     multipleModelsEnabled,
     multipleModelSelections,
     onMultipleModelSelectionsChange,
     selectedModelSelection,
-    onProviderModelSelect,
+    onHarnessModelSelect,
     activeThreadModelSelection,
     selectedModelForPickerWithCustomFallback,
-    lockedProvider,
+    lockedHarness,
     lockedContinuationGroupKey,
-    providerInstanceEntries,
+    harnessInstanceEntries,
     keybindings,
     modelOptionsByInstance,
     terminalOpen,
@@ -151,14 +151,14 @@ export function ComposerControlsBar(props: {
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
   const traitsInput = resolveComposerTraitsInput({
-    provider: selectedProvider,
+    harness: selectedHarness,
     instanceId: selectedInstanceId,
     ...(routeKind === "server"
       ? { threadRef: routeThreadRef, onDraftModelOptionsChange: applyRouteThreadModelPick }
       : {}),
     ...(routeKind === "draft" && draftId ? { draftId } : {}),
     model: selectedModel,
-    models: selectedProviderModels,
+    models: selectedHarnessModels,
     modelOptions: composerModelOptions?.[selectedInstanceId],
     reportedModelSelection,
     promptUltrathink,
@@ -192,25 +192,25 @@ export function ComposerControlsBar(props: {
       isComposerOwned
       // The trigger grows away from this edge when its model or effort label changes.
       popupAlign={composerControlsCollapsed ? "start" : "end"}
-      disabled={providerCatalogPending || isSendBusy}
+      disabled={harnessCatalogPending || isSendBusy}
       multipleModelsEnabled={multipleModelsEnabled}
       multipleModelSelections={multipleModelSelections}
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
-      onProviderModelSelect={onProviderModelSelect}
+      onHarnessModelSelect={onHarnessModelSelect}
       activeInstanceId={
-        providerCatalogPending
+        harnessCatalogPending
           ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
           : selectedInstanceId
       }
       model={
-        providerCatalogPending
+        harnessCatalogPending
           ? (activeThreadModelSelection?.model ?? selectedModelForPickerWithCustomFallback)
           : selectedModelForPickerWithCustomFallback
       }
-      lockedProvider={lockedProvider}
+      lockedHarness={lockedHarness}
       lockedContinuationGroupKey={lockedContinuationGroupKey}
-      instanceEntries={providerInstanceEntries}
+      instanceEntries={harnessInstanceEntries}
       keybindings={keybindings}
       modelOptionsByInstance={modelOptionsByInstance}
       size={controlSize}
@@ -243,27 +243,27 @@ export function ComposerControlsBar(props: {
           : "var(--contrast-input)"
       }
       {...(modelPickerIconClassName
-        ? { activeProviderIconClassName: modelPickerIconClassName }
+        ? { activeHarnessIconClassName: modelPickerIconClassName }
         : {})}
       onOpenChange={onModelPickerOpenChange}
       getModelDisabledReason={getModelDisabledReason}
-      onOpenProviderSetup={onOpenProviderSetup}
+      onOpenHarnessSetup={onOpenHarnessSetup}
     />
   );
-  return showProviderUnavailable ? (
+  return showHarnessUnavailable ? (
     <ComposerControl
       type="button"
-      disabled={!providerSetupInstanceId}
+      disabled={!harnessSetupInstanceId}
       onClick={() => {
-        if (providerSetupInstanceId) {
-          onOpenProviderSetup(providerSetupInstanceId);
+        if (harnessSetupInstanceId) {
+          onOpenHarnessSetup(harnessSetupInstanceId);
         }
       }}
-      data-chat-provider-unavailable="true"
+      data-chat-harness-unavailable="true"
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
+      {harnessSetupInstanceId ? gt("Open harness settings") : gt("No harness available")}
     </ComposerControl>
   ) : (
     <>

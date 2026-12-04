@@ -1,8 +1,4 @@
-import type {
-  ChatGptHandoffState,
-  ProviderAuthState,
-  ProviderInstallState,
-} from "@xcode/contracts";
+import type { ChatGptHandoffState, HarnessAuthState, HarnessInstallState } from "@xcode/contracts";
 
 export function readCodexSetupMode(config: unknown): "managed" | "existing" {
   return config !== null &&
@@ -20,9 +16,9 @@ const RUNNING_INSTALL_PHASES = new Set(["downloading", "extracting", "verifying"
  * The subscription can still carry the previous operation's state when start
  * returns, so only a state with the same operation id settles a running install.
  */
-export function settleProviderInstall(
-  started: ProviderInstallState,
-  current: ProviderInstallState | null,
+export function settleHarnessInstall(
+  started: HarnessInstallState,
+  current: HarnessInstallState | null,
 ): boolean | undefined {
   const state = RUNNING_INSTALL_PHASES.has(started.phase)
     ? current?.operationId === started.operationId
@@ -40,7 +36,7 @@ export function settleProviderInstall(
  * per instance and another client can start a flow of its own.
  */
 export function settleAuthorizationPage(
-  state: ProviderAuthState | null,
+  state: HarnessAuthState | null,
   flowId: string | null,
 ): string | null | undefined {
   if (state === null || state.flowId === null) return undefined;

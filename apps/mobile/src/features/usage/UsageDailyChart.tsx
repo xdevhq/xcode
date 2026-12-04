@@ -3,7 +3,7 @@ import { View } from "react-native";
 import type { DailyTotals } from "@xcode/shared/usageMerge";
 
 import { buildChartDays, type UsageChartMetric } from "./usageChartData";
-import { useProviderColors } from "./usageProviders";
+import { useHarnessColors } from "./usageHarnesses";
 
 export interface UsageDailyChartProps {
   readonly days: readonly string[];
@@ -13,7 +13,7 @@ export interface UsageDailyChartProps {
 }
 
 export function UsageDailyChart({ days, daily, metric, height }: UsageDailyChartProps) {
-  const colors = useProviderColors();
+  const colors = useHarnessColors();
   const chartDays = buildChartDays(days, daily, metric);
   const max = chartDays.reduce((peak, day) => Math.max(peak, day.total), 0);
 
@@ -28,10 +28,10 @@ export function UsageDailyChart({ days, daily, metric, height }: UsageDailyChart
         >
           {day.values.map((entry) => (
             <View
-              key={entry.provider}
+              key={entry.harness}
               style={{
                 height: max === 0 ? 0 : (entry.value / max) * height,
-                backgroundColor: colors[entry.provider],
+                backgroundColor: colors[entry.harness],
               }}
             />
           ))}

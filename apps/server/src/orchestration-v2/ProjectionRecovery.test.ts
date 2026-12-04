@@ -8,11 +8,11 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Run,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -30,20 +30,20 @@ import * as Statement from "effect/sql/Statement";
 import delegatedRecoveryIndexes from "../persistence/Migrations/079_DelegatedRecoveryIndexes.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderRuntimeRecovery from "./ProviderRuntimeRecoveryService.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessRuntimeRecovery from "./HarnessRuntimeRecoveryService.ts";
 import { restartContinuationRun } from "./RestartContinuation.ts";
 
 const layerTest = Layer.mergeAll(
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
   EffectOutbox.layer,
 ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
-const layerRecoveryTest = ProviderRuntimeRecovery.layer.pipe(
+const layerRecoveryTest = HarnessRuntimeRecovery.layer.pipe(
   Layer.provideMerge(
     EventSink.layer.pipe(
       Layer.provideMerge(
@@ -58,9 +58,9 @@ const layerRecoveryTest = ProviderRuntimeRecovery.layer.pipe(
   ),
   Layer.provide(ServerSettings.layerTest()),
 );
-const providerInstanceId = ProviderInstanceId.make("codex");
-const modelSelection = { instanceId: providerInstanceId, model: "gpt-5.4" };
-const driver = ProviderDriverKind.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const modelSelection = { instanceId: harnessInstanceId, model: "gpt-5.4" };
+const driver = HarnessDriverKind.make("codex");
 
 const createThread = Effect.fn(function* (
   name: string,
@@ -75,13 +75,13 @@ const createThread = Effect.fn(function* (
     id: threadId,
     projectId: ProjectId.make("project:recovery"),
     title: name,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: now,
@@ -122,9 +122,9 @@ const createRun = Effect.fn(function* (
       id: runId,
       threadId,
       ordinal,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${runId}`),
       rootNodeId: null,
       activeAttemptId: null,
@@ -145,7 +145,7 @@ it.effect.each(["startup", "shutdown"] as const)(
   (trigger) =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
       const now = yield* DateTime.now;
       const bufferedThreads = [] as ThreadId[];
       const durableThreads = [] as ThreadId[];
@@ -178,7 +178,7 @@ it.effect.each(["startup", "shutdown"] as const)(
             createdAt: now,
             updatedAt: now,
             createdBy: kind === "user" ? "user" : "agent",
-            creationSource: buffered ? "provider" : "server",
+            creationSource: buffered ? "harness" : "server",
             ...(kind === "user" || kind === "delegated"
               ? {}
               : {
@@ -221,25 +221,25 @@ it.effect.each(["startup", "shutdown"] as const)(
   (trigger) =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
       const now = yield* DateTime.now;
       const threadId = yield* createThread("detached-session");
-      const providerSessionId = ProviderSessionId.make("session:recovery:detached");
+      const harnessSessionId = HarnessSessionId.make("session:recovery:detached");
       yield* projections.apply({
         id: EventId.make("event:recovery:detached-session:attached"),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: providerSessionId,
+          id: harnessSessionId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           status: "ready",
           cwd: "/workspace",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -247,26 +247,26 @@ it.effect.each(["startup", "shutdown"] as const)(
       });
       yield* projections.apply({
         id: EventId.make("event:recovery:detached-session:detached"),
-        type: "provider-session.detached",
+        type: "harness-session.detached",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
-        payload: { providerSessionId, detachedAt: now, reason: "Thread settled." },
+        payload: { harnessSessionId, detachedAt: now, reason: "Thread settled." },
       });
-      const providerThreadId = ProviderThreadId.make("provider-thread:recovery:detached");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:recovery:detached");
       yield* projections.apply({
-        id: EventId.make("event:recovery:detached-provider-thread"),
-        type: "provider-thread.updated",
+        id: EventId.make("event:recovery:detached-harness-thread"),
+        type: "harness-thread.updated",
         threadId,
         occurredAt: now,
         payload: {
-          id: providerThreadId,
+          id: harnessThreadId,
           appThreadId: threadId,
           ownerNodeId: null,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
           status: "active",
@@ -285,12 +285,12 @@ it.effect.each(["startup", "shutdown"] as const)(
       assert.equal(summary.stoppedSessions, 1);
       const sql = yield* SqlClient.SqlClient;
       const rows = yield* sql<{ readonly status: string }>`
-      SELECT status FROM orchestration_v2_projection_provider_sessions
-      WHERE provider_session_id = ${providerSessionId}
+      SELECT status FROM orchestration_v2_projection_harness_sessions
+      WHERE harness_session_id = ${harnessSessionId}
     `;
       assert.deepEqual(rows, [{ status: "stopped" }]);
       const projection = yield* projections.getThreadProjection(threadId);
-      assert.equal(projection.providerThreads[0]?.status, "idle");
+      assert.equal(projection.harnessThreads[0]?.status, "idle");
       const eventStore = yield* EventStore.EventStoreV2;
       const sequence = yield* eventStore.latestSequence();
       assert.deepEqual(yield* projections.getRecoveryThreadIds("runtime"), []);
@@ -304,18 +304,18 @@ it.effect.each(["attached", "detached", "replaced"] as const)(
   (state) =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
       const now = yield* DateTime.now;
       const threadId = yield* createThread("failed-status-session");
-      const providerSessionId = ProviderSessionId.make("session:recovery:failed-status");
+      const harnessSessionId = HarnessSessionId.make("session:recovery:failed-status");
       const session = {
-        id: providerSessionId,
+        id: harnessSessionId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "error" as const,
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         extensionStatuses: [{ key: "watch", text: "Watching" }],
         createdAt: now,
         updatedAt: now,
@@ -323,32 +323,32 @@ it.effect.each(["attached", "detached", "replaced"] as const)(
       };
       yield* projections.apply({
         id: EventId.make("event:recovery:failed-status:attached"),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: session,
       });
       if (state !== "attached") {
         yield* projections.apply({
           id: EventId.make("event:recovery:failed-status:detached"),
-          type: "provider-session.detached",
+          type: "harness-session.detached",
           threadId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
-          payload: { providerSessionId, detachedAt: now, reason: "Thread settled." },
+          payload: { harnessSessionId, detachedAt: now, reason: "Thread settled." },
         });
       }
-      const replacementSessionId = ProviderSessionId.make("session:recovery:replacement");
+      const replacementSessionId = HarnessSessionId.make("session:recovery:replacement");
       if (state === "replaced") {
         yield* projections.apply({
           id: EventId.make("event:recovery:replacement:attached"),
-          type: "provider-session.attached",
+          type: "harness-session.attached",
           threadId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: {
             ...session,
@@ -368,7 +368,7 @@ it.effect.each(["attached", "detached", "replaced"] as const)(
       const eventStore = yield* EventStore.EventStoreV2;
       const stored = yield* eventStore.read({ threadId }).pipe(Stream.runCollect);
       const sessionUpdates = stored.flatMap(({ event }) =>
-        event.type === "provider-session.updated"
+        event.type === "harness-session.updated"
           ? [
               {
                 id: event.payload.id,
@@ -385,7 +385,7 @@ it.effect.each(["attached", "detached", "replaced"] as const)(
           ? []
           : [
               {
-                id: state === "attached" ? providerSessionId : replacementSessionId,
+                id: state === "attached" ? harnessSessionId : replacementSessionId,
                 status: state === "attached" ? "error" : "stopped",
                 lastError: state === "attached" ? "Rate limited" : null,
                 extensionStatuses: [],
@@ -426,8 +426,8 @@ it.effect("selects unfinished recovery work without reading settled thread histo
         threadId: background,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -448,7 +448,7 @@ it.effect("selects unfinished recovery work without reading settled thread histo
         id: "effect:recovery:outbox-only",
         commandId: CommandId.make("command:recovery:outbox-only"),
         threadId: outboxOnly,
-        request: { type: "provider-turn.start", runId: RunId.make("run:outbox-only") },
+        request: { type: "harness-turn.start", runId: RunId.make("run:outbox-only") },
       },
     ]);
     const requestOnly = yield* createThread("request-only");
@@ -460,7 +460,7 @@ it.effect("selects unfinished recovery work without reading settled thread histo
       payload: {
         id: RuntimeRequestId.make("request:recovery:pending"),
         nodeId: NodeId.make("node:recovery:request"),
-        providerTurnId: null,
+        harnessTurnId: null,
         nativeRequestRef: null,
         kind: "user_input",
         status: "pending",
@@ -544,7 +544,7 @@ it.effect("maintains delegated candidate indexes across legacy rows and payload 
       JSON.stringify({
         ...original,
         lineage: { parentThreadId: parent, relationshipToParent: "subagent" },
-        forkedFrom: { type: "provider_thread" },
+        forkedFrom: { type: "harness_thread" },
       }),
       JSON.stringify({
         ...original,
@@ -650,8 +650,8 @@ it.effect("recovers terminal subagent results until their cross-thread transfer 
         targetThreadId: parent,
         sourcePoint: { threadId: completed },
         basePoint: null,
-        sourceProviderInstanceId: providerInstanceId,
-        targetProviderInstanceId: providerInstanceId,
+        sourceHarnessInstanceId: harnessInstanceId,
+        targetHarnessInstanceId: harnessInstanceId,
         targetRunId: null,
         status: "pending",
         resolution: null,
@@ -702,8 +702,8 @@ it.effect("recovers only recorded follow-up results with SQLite projections", ()
         targetThreadId: parent,
         sourcePoint: { threadId: child, runId: originalRunId },
         basePoint: null,
-        sourceProviderInstanceId: providerInstanceId,
-        targetProviderInstanceId: providerInstanceId,
+        sourceHarnessInstanceId: harnessInstanceId,
+        targetHarnessInstanceId: harnessInstanceId,
         targetRunId: null,
         status: "pending",
         resolution: null,
@@ -727,8 +727,8 @@ it.effect("recovers only recorded follow-up results with SQLite projections", ()
       origin: "app_owned" as const,
       createdBy: "agent" as const,
       driver,
-      providerInstanceId,
-      providerThreadId: null,
+      harnessInstanceId,
+      harnessThreadId: null,
       childThreadId: child,
       nativeTaskRef: null,
       prompt: "Check the follow-up.",
@@ -759,7 +759,7 @@ it.effect("recovers only recorded follow-up results with SQLite projections", ()
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("includes shared sessions and provider-owned background rosters in recovery", () =>
+it.effect("includes shared sessions and harness-owned background rosters in recovery", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const now = yield* DateTime.now;
@@ -767,23 +767,23 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
     const second = yield* createThread("shared-second", { archivedAt: now });
     const idleShared = [first, second];
     const sharedWork = yield* createThread("shared-work");
-    const providerSessionId = ProviderSessionId.make("session:recovery:shared");
+    const harnessSessionId = HarnessSessionId.make("session:recovery:shared");
     for (const threadId of [...idleShared, sharedWork]) {
       yield* projections.apply({
         id: EventId.make(`event:${threadId}:session`),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: providerSessionId,
+          id: harnessSessionId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           status: "ready",
           cwd: "/workspace",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -792,18 +792,18 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
     }
     yield* projections.apply({
       id: EventId.make("event:recovery:shared-work"),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId: sharedWork,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: ProviderThreadId.make("provider-thread:recovery:shared-work"),
+        id: HarnessThreadId.make("harness-thread:recovery:shared-work"),
         appThreadId: sharedWork,
         ownerNodeId: null,
         driver,
-        providerInstanceId,
-        providerSessionId,
+        harnessInstanceId,
+        harnessSessionId,
         nativeThreadRef: { driver, nativeId: "native:shared-work", strength: "strong" },
         nativeConversationHeadRef: null,
         status: "idle",
@@ -821,18 +821,18 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
     const roster = yield* createThread("roster");
     yield* projections.apply({
       id: EventId.make("event:recovery:roster"),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId: roster,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: ProviderThreadId.make("provider-thread:recovery:roster"),
+        id: HarnessThreadId.make("harness-thread:recovery:roster"),
         appThreadId: roster,
         ownerNodeId: null,
         driver,
-        providerInstanceId,
-        providerSessionId: null,
+        harnessInstanceId,
+        harnessSessionId: null,
         nativeThreadRef: null,
         nativeConversationHeadRef: null,
         status: "idle",
@@ -848,23 +848,23 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
       },
     });
     const prepared = yield* createThread("prepared-continuation");
-    const preparedSessionId = ProviderSessionId.make("session:recovery:prepared");
-    const preparedProviderThreadId = ProviderThreadId.make("provider-thread:recovery:prepared");
+    const preparedSessionId = HarnessSessionId.make("session:recovery:prepared");
+    const preparedHarnessThreadId = HarnessThreadId.make("harness-thread:recovery:prepared");
     yield* projections.apply({
       id: EventId.make("event:recovery:prepared-session"),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId: prepared,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         id: preparedSessionId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "stopped",
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -872,18 +872,18 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
     });
     yield* projections.apply({
       id: EventId.make("event:recovery:prepared-thread"),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId: prepared,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: preparedProviderThreadId,
+        id: preparedHarnessThreadId,
         appThreadId: prepared,
         ownerNodeId: null,
         driver,
-        providerInstanceId,
-        providerSessionId: preparedSessionId,
+        harnessInstanceId,
+        harnessSessionId: preparedSessionId,
         nativeThreadRef: { driver, nativeId: "native:prepared", strength: "strong" },
         nativeConversationHeadRef: null,
         status: "idle",
@@ -897,7 +897,7 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
       },
     });
     const preparedRunId = yield* createRun(prepared, "starting", {
-      providerThreadId: preparedProviderThreadId,
+      harnessThreadId: preparedHarnessThreadId,
       restartContinuationOfRunId: RunId.make("run:recovery:source"),
     });
     assert.deepEqual(
@@ -931,15 +931,15 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
     );
     const preparedState = yield* projections.getRuntimeRecoveryProjection(prepared);
     assert.deepEqual(
-      preparedState.providerSessions.map((session) => session.id),
+      preparedState.harnessSessions.map((session) => session.id),
       [preparedSessionId],
     );
     assert.equal(restartContinuationRun(preparedState, yield* DateTime.now)?.id, preparedRunId);
     assert.deepEqual(yield* projections.getUnreadableThreadIds(), []);
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
-      UPDATE orchestration_v2_projection_provider_sessions SET payload_json = '{}'
-      WHERE provider_session_id = ${providerSessionId}
+      UPDATE orchestration_v2_projection_harness_sessions SET payload_json = '{}'
+      WHERE harness_session_id = ${harnessSessionId}
     `;
     assert.deepEqual(
       new Set(yield* projections.getUnreadableThreadIds()),
@@ -1000,7 +1000,7 @@ it.effect("bounds streaming recovery reads by candidate runs and preserves messa
             createdAt,
             updatedAt: now,
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
           },
         });
       }
@@ -1055,7 +1055,7 @@ it.effect("bounds streaming recovery reads by candidate runs and preserves messa
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("bounds runtime provider-thread reads by ownership and preserves recovery liveness", () =>
+it.effect("bounds runtime harness-thread reads by ownership and preserves recovery liveness", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sql = yield* SqlClient.SqlClient;
@@ -1079,8 +1079,8 @@ it.effect("bounds runtime provider-thread reads by ownership and preserves recov
         kind: "root_turn",
         status: "completed",
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -1103,13 +1103,13 @@ it.effect("bounds runtime provider-thread reads by ownership and preserves recov
       { name: "unrelated-run", ownership: "none", status: "idle", ordinal: 9, included: false },
     ] as const;
     for (const entry of cases) {
-      const id = ProviderThreadId.make(`provider-thread:ownership:${entry.name}`);
+      const id = HarnessThreadId.make(`harness-thread:ownership:${entry.name}`);
       yield* projections.apply({
         id: EventId.make(`event:${id}`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id,
@@ -1122,8 +1122,8 @@ it.effect("bounds runtime provider-thread reads by ownership and preserves recov
           ownerNodeId:
             entry.ownership === "owner" || entry.ownership === "all" ? ownerNodeId : null,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
           status: entry.status,
@@ -1143,34 +1143,34 @@ it.effect("bounds runtime provider-thread reads by ownership and preserves recov
         for (const suffix of ["a", "b"]) {
           yield* sql`
             INSERT INTO orchestration_v2_projection_subagents
-              (subagent_id, thread_id, parent_node_id, provider, provider_thread_id,
+              (subagent_id, thread_id, parent_node_id, harness, harness_thread_id,
                origin, status, updated_at, payload_json)
             VALUES (${`${id}:${suffix}`}, ${threadId}, ${ownerNodeId}, 'codex', ${id},
-              'provider_native', 'completed', '', '{}')
+              'harness_native', 'completed', '', '{}')
           `;
         }
       }
       if (entry.name === "run" || entry.name === "unrelated-run") {
-        yield* createRun(threadId, "waiting", { ordinal: entry.ordinal, providerThreadId: id });
+        yield* createRun(threadId, "waiting", { ordinal: entry.ordinal, harnessThreadId: id });
       }
     }
-    const waitingProviderThreadId = ProviderThreadId.make("provider-thread:ownership:waiting-run");
+    const waitingHarnessThreadId = HarnessThreadId.make("harness-thread:ownership:waiting-run");
     const waitingRunId = yield* createRun(threadId, "completed", {
       ordinal: 6,
-      providerThreadId: waitingProviderThreadId,
+      harnessThreadId: waitingHarnessThreadId,
     });
     yield* sql`
       INSERT INTO orchestration_v2_projection_turn_items
-        (turn_item_id, thread_id, run_id, node_id, provider_thread_id, ordinal, type,
+        (turn_item_id, thread_id, run_id, node_id, harness_thread_id, ordinal, type,
          status, updated_at, payload_json)
       VALUES ('item:ownership', ${threadId}, ${waitingRunId}, ${ownerNodeId},
-        ${ProviderThreadId.make("provider-thread:ownership:item")}, 1, 'assistant_message', 'waiting', '', '{}')
+        ${HarnessThreadId.make("harness-thread:ownership:item")}, 1, 'assistant_message', 'waiting', '', '{}')
     `;
     const statements: Array<ReturnType<Statement.Statement<unknown>["compile"]>> = [];
     const nodeStatements: typeof statements = [];
     const observe: Statement.Transformer = (statement) => {
       const compiled = statement.compile();
-      if (compiled[0].includes("SELECT provider_thread.payload_json")) statements.push(compiled);
+      if (compiled[0].includes("SELECT harness_thread.payload_json")) statements.push(compiled);
       if (compiled[0].includes("SELECT node.payload_json")) nodeStatements.push(compiled);
       return Effect.succeed(statement);
     };
@@ -1187,21 +1187,21 @@ it.effect("bounds runtime provider-thread reads by ownership and preserves recov
       JSON.stringify(nodePlan),
     );
     assert.deepEqual(
-      projection.providerThreads.map((row) => row.id),
+      projection.harnessThreads.map((row) => row.id),
       cases
         .filter((entry) => entry.included)
         .toSorted((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0) || a.name.localeCompare(b.name))
-        .map((entry) => ProviderThreadId.make(`provider-thread:ownership:${entry.name}`)),
+        .map((entry) => HarnessThreadId.make(`harness-thread:ownership:${entry.name}`)),
     );
     assert.equal(statements.length, 1);
     const [query, params] = statements[0]!;
     const plan = yield* sql.unsafe<{ detail: string }>(`EXPLAIN QUERY PLAN ${query}`, params);
     assert.isFalse(
-      plan.some((row) => /^SCAN provider_thread(?:$| )/.test(row.detail)),
+      plan.some((row) => /^SCAN harness_thread(?:$| )/.test(row.detail)),
       JSON.stringify(plan),
     );
     assert.isTrue(
-      plan.some((row) => row.detail.includes("provider_threads_owner_idx")),
+      plan.some((row) => row.detail.includes("harness_threads_owner_idx")),
       JSON.stringify(plan),
     );
     assert.isFalse(
@@ -1218,18 +1218,18 @@ it.effect("reads the run that owns a background roster, not a queued or resumed 
     const withRoster = Effect.fn(function* (threadId: ThreadId) {
       yield* projections.apply({
         id: EventId.make(`event:${threadId}:roster`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: ProviderThreadId.make(`provider-thread:${threadId}`),
+          id: HarnessThreadId.make(`harness-thread:${threadId}`),
           appThreadId: threadId,
           ownerNodeId: null,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
           status: "idle",
@@ -1251,18 +1251,18 @@ it.effect("reads the run that owns a background roster, not a queued or resumed 
         .pipe(Effect.map((state) => state.runs.map((run) => run.id)));
     const settled = yield* createThread("roster-before-queue");
     const settledRun = yield* createRun(settled, "completed", {
-      providerThreadId: ProviderThreadId.make(`provider-thread:${settled}`),
+      harnessThreadId: HarnessThreadId.make(`harness-thread:${settled}`),
     });
     const queuedRun = yield* createRun(settled, "queued", { ordinal: 2, completedAt: null });
     yield* withRoster(settled);
     assert.deepEqual(yield* runIds(settled), [settledRun, queuedRun]);
     const resumed = yield* createThread("roster-after-resume");
     const resumedRun = yield* createRun(resumed, "completed", {
-      providerThreadId: ProviderThreadId.make(`provider-thread:${resumed}`),
+      harnessThreadId: HarnessThreadId.make(`harness-thread:${resumed}`),
       completedAt: DateTime.makeUnsafe("2026-10-03T10:05:00.000Z"),
     });
     const continuationRun = yield* createRun(resumed, "completed", {
-      providerThreadId: ProviderThreadId.make(`provider-thread:${resumed}`),
+      harnessThreadId: HarnessThreadId.make(`harness-thread:${resumed}`),
       ordinal: 2,
       completedAt: DateTime.makeUnsafe("2026-10-03T10:00:00.000Z"),
     });
@@ -1284,53 +1284,53 @@ it.effect.each([
 ] as const)("wakes the run whose subagent lost its shell, past %s", ([, later]) =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
     const sql = yield* SqlClient.SqlClient;
     const now = yield* DateTime.now;
     const threadId = yield* createThread("subagent-shell");
-    const providerThreadId = ProviderThreadId.make(`provider-thread:${threadId}`);
-    const providerSessionId = ProviderSessionId.make(`session:${threadId}`);
+    const harnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
+    const harnessSessionId = HarnessSessionId.make(`session:${threadId}`);
     yield* projections.apply({
       id: EventId.make(`event:${threadId}:session`),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: providerSessionId,
+        id: harnessSessionId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "ready",
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       },
     });
-    const settledRun = yield* createRun(threadId, "completed", { providerThreadId });
+    const settledRun = yield* createRun(threadId, "completed", { harnessThreadId });
     yield* createRun(threadId, later.status, {
       ordinal: 2,
-      providerThreadId,
+      harnessThreadId,
       completedAt: null,
       ...later,
     });
     yield* projections.apply({
       id: EventId.make(`event:${threadId}:roster`),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: providerThreadId,
+        id: harnessThreadId,
         appThreadId: threadId,
         ownerNodeId: null,
         driver,
-        providerInstanceId,
-        providerSessionId,
+        harnessInstanceId,
+        harnessSessionId,
         nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
         nativeConversationHeadRef: null,
         status: "idle",
@@ -1362,13 +1362,13 @@ it.effect.each([
 it.effect("wakes a settled run whose native subagent ran on its own provider thread", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
     const sql = yield* SqlClient.SqlClient;
     const now = yield* DateTime.now;
     const threadId = yield* createThread("native-subagent");
-    const parentProviderThreadId = ProviderThreadId.make(`provider-thread:${threadId}`);
-    const childProviderThreadId = ProviderThreadId.make(`provider-thread:${threadId}:child`);
-    const providerSessionId = ProviderSessionId.make(`session:${threadId}`);
+    const parentHarnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
+    const childHarnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}:child`);
+    const harnessSessionId = HarnessSessionId.make(`session:${threadId}`);
     const subagentId = NodeId.make(`node:${threadId}:subagent`);
     // An older thread on the same Codex session is recovered first and stops it.
     const sibling = yield* createThread("a-shared-session");
@@ -1376,19 +1376,19 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
     for (const boundThreadId of [sibling, threadId]) {
       yield* projections.apply({
         id: EventId.make(`event:${boundThreadId}:session`),
-        type: "provider-session.attached",
+        type: "harness-session.attached",
         threadId: boundThreadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
-          id: providerSessionId,
+          id: harnessSessionId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           status: "ready",
           cwd: "/workspace",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -1396,32 +1396,31 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
       });
     }
     const settledRun = yield* createRun(threadId, "completed", {
-      providerThreadId: parentProviderThreadId,
+      harnessThreadId: parentHarnessThreadId,
     });
     for (const [id, nativeId] of [
-      [parentProviderThreadId, "native-thread"],
-      [childProviderThreadId, "agent-thread"],
+      [parentHarnessThreadId, "native-thread"],
+      [childHarnessThreadId, "agent-thread"],
     ] as const) {
       yield* projections.apply({
         id: EventId.make(`event:${id}`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id,
-          appThreadId:
-            id === parentProviderThreadId ? threadId : ThreadId.make(`${threadId}:child`),
+          appThreadId: id === parentHarnessThreadId ? threadId : ThreadId.make(`${threadId}:child`),
           ownerNodeId: null,
           driver,
-          providerInstanceId,
-          providerSessionId,
+          harnessInstanceId,
+          harnessSessionId,
           nativeThreadRef: { driver, nativeId, strength: "strong" },
           nativeConversationHeadRef: null,
           status: "idle",
-          firstRunOrdinal: id === parentProviderThreadId ? 1 : null,
-          lastRunOrdinal: id === parentProviderThreadId ? 1 : null,
+          firstRunOrdinal: id === parentHarnessThreadId ? 1 : null,
+          lastRunOrdinal: id === parentHarnessThreadId ? 1 : null,
           handoffIds: [],
           forkedFrom: null,
           createdAt: now,
@@ -1432,9 +1431,9 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
     const subagent = {
       threadId,
       runId: settledRun,
-      origin: "provider_native",
+      origin: "harness_native",
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       childThreadId: null,
       prompt: "audit src",
       status: "running",
@@ -1453,7 +1452,7 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
         id: subagentId,
         parentNodeId: NodeId.make(`node:${threadId}:root`),
         createdBy: "agent",
-        providerThreadId: childProviderThreadId,
+        harnessThreadId: childHarnessThreadId,
         nativeTaskRef: { driver, nativeId: "call_1:agent-thread", strength: "strong" },
         title: null,
         model: null,
@@ -1468,8 +1467,8 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
         ...subagent,
         id: TurnItemId.make(`item:${threadId}:subagent`),
         nodeId: subagentId,
-        providerThreadId: childProviderThreadId,
-        providerTurnId: null,
+        harnessThreadId: childHarnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: { driver, nativeId: "call_1:agent-thread", strength: "strong" },
         parentItemId: null,
         ordinal: 1,
@@ -1499,7 +1498,7 @@ it.effect("wakes a settled run whose native subagent ran on its own provider thr
 it.effect("leaves a finished delegated child's background roster to the child", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
     const sql = yield* SqlClient.SqlClient;
     const now = yield* DateTime.now;
     // The parent sorts first, so it is reconciled before the child.
@@ -1508,45 +1507,45 @@ it.effect("leaves a finished delegated child's background roster to the child", 
     const child = yield* createThread("delegation:child", {
       lineage: { parentThreadId: parent, relationshipToParent: "subagent", rootThreadId: parent },
     });
-    const childProviderThreadId = ProviderThreadId.make(`provider-thread:${child}`);
-    const childSessionId = ProviderSessionId.make(`session:${child}`);
+    const childHarnessThreadId = HarnessThreadId.make(`harness-thread:${child}`);
+    const childSessionId = HarnessSessionId.make(`session:${child}`);
     yield* projections.apply({
       id: EventId.make(`event:${child}:session`),
-      type: "provider-session.attached",
+      type: "harness-session.attached",
       threadId: child,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         id: childSessionId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "ready",
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       },
     });
     const childRun = yield* createRun(child, "completed", {
-      providerThreadId: childProviderThreadId,
+      harnessThreadId: childHarnessThreadId,
     });
     yield* projections.apply({
       id: EventId.make(`event:${child}:roster`),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId: child,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
-        id: childProviderThreadId,
+        id: childHarnessThreadId,
         appThreadId: child,
         ownerNodeId: null,
         driver,
-        providerInstanceId,
-        providerSessionId: childSessionId,
+        harnessInstanceId,
+        harnessSessionId: childSessionId,
         nativeThreadRef: { driver, nativeId: "child-thread", strength: "strong" },
         nativeConversationHeadRef: null,
         status: "idle",
@@ -1576,8 +1575,8 @@ it.effect("leaves a finished delegated child's background roster to the child", 
         origin: "app_owned",
         createdBy: "agent",
         driver,
-        providerInstanceId,
-        providerThreadId: childProviderThreadId,
+        harnessInstanceId,
+        harnessThreadId: childHarnessThreadId,
         childThreadId: child,
         nativeTaskRef: null,
         prompt: "wait for the build",
@@ -1636,13 +1635,13 @@ it.effect("marks fork descendants unreadable when their source is missing or cor
 it.effect("startup ends the provider turn of a native child root it cancels", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+    const recovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
     const now = yield* DateTime.now;
     const parentThreadId = yield* createThread("native-child-root-turn-parent");
     const threadId = yield* createThread("native-child-root-turn");
     const rootNodeId = NodeId.make(`node:${threadId}:thread-root`);
-    const providerThreadId = ProviderThreadId.make(`provider-thread:${threadId}`);
-    const providerTurnId = ProviderTurnId.make(`provider-turn:${threadId}`);
+    const harnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
+    const harnessTurnId = HarnessTurnId.make(`harness-turn:${threadId}`);
     yield* projections.apply({
       id: EventId.make(`event:${threadId}:root`),
       type: "node.updated",
@@ -1659,8 +1658,8 @@ it.effect("startup ends the provider turn of a native child root it cancels", ()
         kind: "root_turn",
         status: "running",
         countsForRun: false,
-        providerThreadId,
-        providerTurnId,
+        harnessThreadId,
+        harnessTurnId,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -1670,15 +1669,15 @@ it.effect("startup ends the provider turn of a native child root it cancels", ()
     });
     // A native subagent's turn belongs to no run attempt.
     yield* projections.apply({
-      id: EventId.make(`event:${threadId}:provider-turn`),
-      type: "provider-turn.updated",
+      id: EventId.make(`event:${threadId}:harness-turn`),
+      type: "harness-turn.updated",
       threadId,
       nodeId: rootNodeId,
       driver,
       occurredAt: now,
       payload: {
-        id: providerTurnId,
-        providerThreadId,
+        id: harnessTurnId,
+        harnessThreadId,
         nodeId: rootNodeId,
         runAttemptId: null,
         nativeTurnRef: null,
@@ -1700,11 +1699,11 @@ it.effect("startup ends the provider turn of a native child root it cancels", ()
         threadId: parentThreadId,
         runId: null,
         parentNodeId: NodeId.make(`node:${parentThreadId}:root`),
-        origin: "provider_native",
+        origin: "harness_native",
         createdBy: "agent",
         driver,
-        providerInstanceId,
-        providerThreadId,
+        harnessInstanceId,
+        harnessThreadId,
         childThreadId: threadId,
         nativeTaskRef: null,
         title: null,
@@ -1724,9 +1723,9 @@ it.effect("startup ends the provider turn of a native child root it cancels", ()
     assert.deepEqual(
       {
         root: projection.nodes.find((node) => node.id === rootNodeId)?.status,
-        providerTurn: projection.providerTurns.find((turn) => turn.id === providerTurnId)?.status,
+        harnessTurn: projection.harnessTurns.find((turn) => turn.id === harnessTurnId)?.status,
       },
-      { root: "cancelled", providerTurn: "cancelled" },
+      { root: "cancelled", harnessTurn: "cancelled" },
       "a root startup recovery cancelled left its provider turn running",
     );
   }).pipe(Effect.provide(layerRecoveryTest)),

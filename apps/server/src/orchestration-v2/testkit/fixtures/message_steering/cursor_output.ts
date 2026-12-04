@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -17,9 +17,9 @@ import {
 
 export function assertCursorMessageSteeringOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
-  assert.equal(transcript.provider, "cursor");
+  assert.equal(transcript.harness, "cursor");
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
   const projection = projectionFor(result, transcript.scenario);
@@ -51,7 +51,7 @@ export function assertCursorMessageSteeringOutput(
         ],
   );
   assert.deepEqual(
-    projection.providerTurns.map((turn) => turn.status),
+    projection.harnessTurns.map((turn) => turn.status),
     nativeSteer ? ["completed"] : ["interrupted", "completed"],
   );
   assert.equal(projection.runs[0]?.activeAttemptId, projection.attempts.at(-1)?.id);

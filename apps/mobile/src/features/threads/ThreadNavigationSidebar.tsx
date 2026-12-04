@@ -71,7 +71,7 @@ import {
   ThreadListV2SnoozedShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "./thread-list-v2-items";
-import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance";
+import { useThreadRowHarnessInstanceResolver } from "./thread-harness-instance";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import {
@@ -268,7 +268,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
   const {
-    providersByEnvironmentId,
+    harnessesByEnvironmentId,
     machineByEnvironmentId,
     settlementEnvironmentIds,
     snoozeEnvironmentIds,
@@ -281,7 +281,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   } = listEnvironments;
   const { locale: snoozeMenuLocale, presetsByEnvironment: resolvedSnoozePresets } =
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
-  const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
+  const resolveHarnessInstance = useThreadRowHarnessInstanceResolver(harnessesByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListV2Layout,
@@ -452,8 +452,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             snoozeWakeLabelText={item.snoozeWakeLabelText}
             timeLabel={item.timeLabel}
             project={projectByKey.get(scopeKey) ?? null}
-            providerInstance={resolveProviderInstance(thread)}
-            providers={providersByEnvironmentId.get(thread.environmentId)}
+            harnessInstance={resolveHarnessInstance(thread)}
+            harnesses={harnessesByEnvironmentId.get(thread.environmentId)}
             environmentLabel={
               Object.keys(savedConnectionsById).length > 1
                 ? (savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)

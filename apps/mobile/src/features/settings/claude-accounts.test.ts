@@ -1,6 +1,6 @@
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ManagedPolicySummary,
   type ServerSettings,
 } from "@xcode/contracts";
@@ -8,17 +8,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { planClaudeAccountSave } from "./claude-accounts";
 
-const claude = ProviderDriverKind.make("claudeAgent");
-const work = ProviderInstanceId.make("claudeAgent_work");
+const claude = HarnessDriverKind.make("claudeAgent");
+const work = HarnessInstanceId.make("claudeAgent_work");
 
 describe("planClaudeAccountSave", () => {
   it("adds a signed-in config folder as a new Claude instance with a free id", () => {
-    const providerInstances: ServerSettings["providerInstances"] = {
+    const harnessInstances: ServerSettings["harnessInstances"] = {
       [work]: { driver: claude, config: { homePath: "~/.claude-work" } },
     };
     const plan = (name: string, configDir: string) =>
       planClaudeAccountSave({
-        providerInstances,
+        harnessInstances,
         policy: undefined,
         instanceId: null,
         draft: { name, configDir },
@@ -41,7 +41,7 @@ describe("planClaudeAccountSave", () => {
   });
 
   it("edits the name and folder without dropping the instance's other settings", () => {
-    const providerInstances: ServerSettings["providerInstances"] = {
+    const harnessInstances: ServerSettings["harnessInstances"] = {
       [work]: {
         driver: claude,
         displayName: "Work",
@@ -53,7 +53,7 @@ describe("planClaudeAccountSave", () => {
     };
     const edit = (name: string, configDir: string) =>
       planClaudeAccountSave({
-        providerInstances,
+        harnessInstances,
         policy: undefined,
         instanceId: work,
         draft: { name, configDir },
@@ -64,7 +64,7 @@ describe("planClaudeAccountSave", () => {
         operation: "upsert",
         instanceId: work,
         instance: {
-          ...providerInstances[work],
+          ...harnessInstances[work],
           displayName: "Willy",
           config: {
             binaryPath: "/opt/claude",
@@ -83,14 +83,14 @@ describe("planClaudeAccountSave", () => {
           driver: claude,
           accentColor: "#ff0000",
           enabled: false,
-          environment: providerInstances[work]!.environment,
+          environment: harnessInstances[work]!.environment,
           config: { binaryPath: "/opt/claude", launchArgs: "--chrome" },
         },
       },
     });
     expect(
       planClaudeAccountSave({
-        providerInstances: { [work]: { driver: claude, config: { homePath: "~/.claude-work" } } },
+        harnessInstances: { [work]: { driver: claude, config: { homePath: "~/.claude-work" } } },
         policy: undefined,
         instanceId: work,
         draft: { name: "", configDir: "" },
@@ -103,11 +103,11 @@ describe("planClaudeAccountSave", () => {
   it("refuses instances the managed policy pins", () => {
     const policy: ManagedPolicySummary = {
       organization: "Example Corp",
-      lockedSettings: ["providerInstances.claudeAgent_work.config.homePath"],
+      lockedSettings: ["harnessInstances.claudeAgent_work.config.homePath"],
     };
     expect(
       planClaudeAccountSave({
-        providerInstances: { [work]: { driver: claude } },
+        harnessInstances: { [work]: { driver: claude } },
         policy,
         instanceId: work,
         draft: { name: "Work", configDir: "~/.claude-other" },

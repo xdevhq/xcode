@@ -9,7 +9,7 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type RunId,
   ScheduledTaskUpsertInput,
   ThreadId,
@@ -38,18 +38,18 @@ import * as ClaudeAdapterV2 from "./Adapters/ClaudeAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 
 const sessionId = "automatic-delivery-session";
 const settings = Schema.decodeSync(ClaudeSettings)({});
@@ -58,7 +58,7 @@ const refusal =
   "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 const statusIds = ["status-1", "status-2", "status-3", "status-4"];
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: HarnessInstanceId.make("claudeAgent"),
   model: "claude-sonnet-4-6",
 };
 
@@ -219,7 +219,7 @@ it.effect.each(deliveries)(
           creationSource: "web",
         });
         const running = yield* watch(
-          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+          (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
         );
         yield* orchestrator.dispatch({
           type: "message.dispatch",
@@ -281,9 +281,9 @@ it.effect.each(deliveries)(
                   parentNodeId: parent.rootNodeId,
                   origin: "app_owned",
                   createdBy: "agent",
-                  driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-                  providerInstanceId: modelSelection.instanceId,
-                  providerThreadId: null,
+                  driver: ClaudeAdapterV2.CLAUDE_HARNESS,
+                  harnessInstanceId: modelSelection.instanceId,
+                  harnessThreadId: null,
                   childThreadId: null,
                   nativeTaskRef: null,
                   prompt: "Background work",
@@ -477,9 +477,9 @@ it.effect.each(deliveries)(
         assert.equal(offers.length, 2);
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: "claude-automatic-delivery" },
-            ProviderAdapterRegistry.layerSingle(adapter),
+            HarnessAdapterRegistry.layerSingle(adapter),
             { runEffectWorker: false },
           ),
         ),
@@ -488,7 +488,7 @@ it.effect.each(deliveries)(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -548,7 +548,7 @@ it.effect("applies an effort change to the running Claude query without waiting 
       const high = { ...modelSelection, options: [{ id: "effort", value: "high" }] };
       const running = yield* orchestrator.streamDomainEvents.pipe(
         Stream.filter(
-          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+          (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
         ),
         Stream.take(1),
         Stream.runDrain,
@@ -594,9 +594,9 @@ it.effect("applies an effort change to the running Claude query without waiting 
       assert.deepEqual(flagSettings, [{ effortLevel: "medium", fastMode: null, ultracode: null }]);
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "claude-live-effort" },
-          ProviderAdapterRegistry.layerSingle(adapter),
+          HarnessAdapterRegistry.layerSingle(adapter),
           { runEffectWorker: false },
         ),
       ),
@@ -605,7 +605,7 @@ it.effect("applies an effort change to the running Claude query without waiting 
     Effect.provide(
       Layer.mergeAll(
         IdAllocator.layer,
-        McpProviderSessions.layer,
+        McpHarnessSessions.layer,
         NodeServices.layer,
         NodeCrypto.layer,
       ),
@@ -666,7 +666,7 @@ const renamedClaudeSessionTitles = (options: { readonly renameDuringStartup: boo
       const threadId = ThreadId.make("thread:live-rename");
       const running = yield* orchestrator.streamDomainEvents.pipe(
         Stream.filter(
-          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+          (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
         ),
         Stream.take(1),
         Stream.runDrain,
@@ -720,9 +720,9 @@ const renamedClaudeSessionTitles = (options: { readonly renameDuringStartup: boo
       return renames;
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "claude-live-rename" },
-          ProviderAdapterRegistry.layerSingle({
+          HarnessAdapterRegistry.layerSingle({
             ...adapter,
             openSession: (input) =>
               options.renameDuringStartup
@@ -740,7 +740,7 @@ const renamedClaudeSessionTitles = (options: { readonly renameDuringStartup: boo
     Effect.provide(
       Layer.mergeAll(
         IdAllocator.layer,
-        McpProviderSessions.layer,
+        McpHarnessSessions.layer,
         NodeServices.layer,
         NodeCrypto.layer,
       ),
@@ -822,14 +822,14 @@ it.effect("offers a continuation for a later wake after a queued continuation is
     const path = yield* Path.Path;
     const random = yield* SecureRandom.SecureRandom;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
-    const continuations: ProviderContinuationRequests.ProviderContinuationRequest[] = [];
+    const continuations: HarnessContinuationRequests.HarnessContinuationRequest[] = [];
     const services =
       yield* Effect.context<
         Effect.Services<ReturnType<typeof ClaudeAdapterV2.makeClaudeAdapterV2>>
       >();
-    const registry = ProviderAdapterRegistry.layerFromAdaptersEffect(
+    const registry = HarnessAdapterRegistry.layerFromAdaptersEffect(
       Effect.gen(function* () {
-        const requests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+        const requests = yield* HarnessContinuationRequests.HarnessContinuationRequests;
         const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
           instanceId: modelSelection.instanceId,
           settings,
@@ -1028,7 +1028,7 @@ it.effect("offers a continuation for a later wake after a queued continuation is
       assert.lengthOf(continuations, 2, "two wakes must offer exactly two continuations");
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "claude-cancelled-continuation" },
           registry,
           { runEffectWorker: false, runContinuationWorker: true },
@@ -1039,7 +1039,7 @@ it.effect("offers a continuation for a later wake after a queued continuation is
     Effect.provide(
       Layer.mergeAll(
         IdAllocator.layer,
-        McpProviderSessions.layer,
+        McpHarnessSessions.layer,
         NodeServices.layer,
         NodeCrypto.layer,
       ),
@@ -1170,7 +1170,7 @@ it.effect.each([
         creationSource: "web",
       });
       const running = yield* watch(
-        (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+        (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
       );
       const send = (
         id: string,
@@ -1210,7 +1210,7 @@ it.effect.each([
         const ended = yield* settled(parent.id, "completed");
         const nextRunning = yield* watch(
           (event) =>
-            event.type === "provider-turn.updated" &&
+            event.type === "harness-turn.updated" &&
             event.payload.status === "running" &&
             event.payload.runAttemptId !== parent.activeAttemptId,
         );
@@ -1352,9 +1352,9 @@ it.effect.each([
       assert.equal(offers.length, 2);
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "claude-unread-steer" },
-          ProviderAdapterRegistry.layerSingle(adapter),
+          HarnessAdapterRegistry.layerSingle(adapter),
           { runEffectWorker: false },
         ),
       ),
@@ -1363,7 +1363,7 @@ it.effect.each([
     Effect.provide(
       Layer.mergeAll(
         IdAllocator.layer,
-        McpProviderSessions.layer,
+        McpHarnessSessions.layer,
         NodeServices.layer,
         NodeCrypto.layer,
       ),
@@ -1395,7 +1395,7 @@ const exitWhileIdle = (options: {
             path: yield* Path.Path,
             random: yield* SecureRandom.SecureRandom,
             idAllocator: yield* IdAllocator.IdAllocatorV2,
-            continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
+            continuationRequests: yield* HarnessContinuationRequests.HarnessContinuationRequests,
             queryRunner: {
               allocateSessionId: Effect.succeed(sessionId),
               open: () =>
@@ -1429,7 +1429,7 @@ const exitWhileIdle = (options: {
               assertComplete: Effect.void,
             },
           });
-          return ProviderAdapterRegistry.layerSingle(adapter);
+          return HarnessAdapterRegistry.layerSingle(adapter);
         }),
       ).pipe(
         Layer.provide(Layer.mergeAll(IdAllocator.layer, NodeServices.layer, NodeCrypto.layer)),
@@ -1437,7 +1437,7 @@ const exitWhileIdle = (options: {
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
         const threadId = ThreadId.make("thread:idle-exit-awaited-task");
         const watch = (predicate: (event: OrchestrationV2DomainEvent) => boolean) =>
           orchestrator.streamDomainEvents.pipe(
@@ -1461,7 +1461,7 @@ const exitWhileIdle = (options: {
           creationSource: "web",
         });
         const running = yield* watch(
-          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+          (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
         );
         yield* orchestrator.dispatch({
           type: "message.dispatch",
@@ -1479,7 +1479,7 @@ const exitWhileIdle = (options: {
         const firstProcess = processes[0]!;
         const rostered = yield* watch(
           (event) =>
-            event.type === "provider-thread.updated" &&
+            event.type === "harness-thread.updated" &&
             event.payload.pendingBackgroundTasks?.some((task) => task.taskId === taskId) === true,
         );
         yield* Queue.offer(
@@ -1494,19 +1494,19 @@ const exitWhileIdle = (options: {
         );
         yield* Fiber.join(rostered);
         if (awaited) {
-          const records = yield* orchestrator.getThreadRecords(threadId, ["providerThreads"]);
-          const providerThread = records.providerThreads[0]!;
-          const runtime = yield* sessions.get(providerThread.providerSessionId!);
+          const records = yield* orchestrator.getThreadRecords(threadId, ["harnessThreads"]);
+          const harnessThread = records.harnessThreads[0]!;
+          const runtime = yield* sessions.get(harnessThread.harnessSessionId!);
           if (Option.isNone(runtime) || runtime.value.awaitBackgroundTasks === undefined) {
             return yield* Effect.die("Claude runtime must accept background waits");
           }
           const awaitedRoster = yield* watch(
             (event) =>
-              event.type === "provider-thread.updated" &&
+              event.type === "harness-thread.updated" &&
               event.payload.pendingBackgroundTasks?.some((task) => task.awaited === true) === true,
           );
           yield* runtime.value.awaitBackgroundTasks({
-            providerThread,
+            harnessThread,
             taskIds: [taskId],
             awaited: true,
           });
@@ -1521,7 +1521,7 @@ const exitWhileIdle = (options: {
         const beforeExit = yield* orchestrator.getThreadProjection(threadId);
         const firstRun = beforeExit.runs[0]!;
         assert.deepEqual(
-          beforeExit.providerThreads[0]?.pendingBackgroundTasks?.map((task) => [
+          beforeExit.harnessThreads[0]?.pendingBackgroundTasks?.map((task) => [
             task.taskId,
             task.awaited,
           ]),
@@ -1605,7 +1605,7 @@ const exitWhileIdle = (options: {
         );
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: "claude-idle-exit-awaited-task" },
             registry,
             { runEffectWorker: false, runContinuationWorker: true },
@@ -1616,7 +1616,7 @@ const exitWhileIdle = (options: {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),

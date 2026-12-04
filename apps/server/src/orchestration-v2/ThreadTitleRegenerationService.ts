@@ -28,8 +28,8 @@ import * as ProjectStore from "./ProjectStore.ts";
 import { forkInheritedRunOrdinals, ProjectionStoreThreadNotFoundError } from "./ProjectionStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 
-import { formatThreadTitleContext } from "@xcode/provider-core/server/threadTitleContext";
-export { formatThreadTitleContext } from "@xcode/provider-core/server/threadTitleContext";
+import { formatThreadTitleContext } from "@xcode/harness-core/server/threadTitleContext";
+export { formatThreadTitleContext } from "@xcode/harness-core/server/threadTitleContext";
 
 export class ThreadTitleRegenerationService extends Context.Service<
   ThreadTitleRegenerationService,
@@ -45,7 +45,7 @@ export class ThreadTitleRegenerationService extends Context.Service<
       | OrchestratorV2Error
       | ProjectStore.ProjectStoreV2Error
       | ServerSettingsError
-      | ThreadManagementService.ThreadManagementProviderInstanceDisabledError
+      | ThreadManagementService.ThreadManagementHarnessInstanceDisabledError
     >;
   }
 >()("xcode/orchestration-v2/ThreadTitleRegenerationService") {}
@@ -59,10 +59,10 @@ const MAX_FAILURE_MESSAGE_LENGTH = 300;
 const isTextGenerationError = Schema.is(TextGenerationError);
 const isProjectionStoreThreadNotFoundError = Schema.is(ProjectionStoreThreadNotFoundError);
 // An auth, permission or quota refusal fails the same way on every attempt.
-const PROVIDER_REFUSAL = /\b(?:40[13]|forbidden|unauthori[sz]ed|quota|usage limit)\b/iu;
+const HARNESS_REFUSAL = /\b(?:40[13]|forbidden|unauthori[sz]ed|quota|usage limit)\b/iu;
 
 const isRetryableFailure = (error: unknown) =>
-  !(isTextGenerationError(error) && PROVIDER_REFUSAL.test(error.detail));
+  !(isTextGenerationError(error) && HARNESS_REFUSAL.test(error.detail));
 
 function failureMessage(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);

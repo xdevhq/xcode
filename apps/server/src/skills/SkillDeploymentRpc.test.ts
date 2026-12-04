@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ManagedSkillId,
   ManagedSkillKey,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillContentHash,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -11,22 +11,22 @@ import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { NodeServices } from "@effect/platform-node";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
-import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import { HarnessInstanceRegistry } from "../harness/HarnessInstanceRegistry.ts";
 import { SkillCatalogService } from "./SkillCatalogService.ts";
 import { SkillDeploymentService, makeSkillDeploymentService } from "./SkillDeploymentService.ts";
 import { hashSkillPackage } from "./SkillPackage.ts";
 
 import { selectSkillDeploymentChange, makeSkillDeploymentRpc } from "./SkillDeploymentRpc.ts";
 import { skillInstallTargets } from "./SkillInstallTargets.ts";
-import { ProviderDriverKind } from "@xcode/contracts";
+import { HarnessDriverKind } from "@xcode/contracts";
 
 const skillId = ManagedSkillId.make("skill-review");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const key = ManagedSkillKey.make("review");
 const hash = SkillContentHash.make("hash-1");
 const targets = skillInstallTargets({
-  driverKind: ProviderDriverKind.make("codex"),
+  driverKind: HarnessDriverKind.make("codex"),
   environment: { HOME: "/tmp/person" },
   projectRoot: "/tmp/project",
 });
@@ -37,7 +37,7 @@ describe("skill deployment RPC selection", () => {
     Effect.gen(function* () {
       const input = {
         skillId,
-        providerInstanceId,
+        harnessInstanceId,
         target: "agents-project" as const,
         operation: "install" as const,
         expectedHash: hash,
@@ -52,7 +52,7 @@ describe("skill deployment RPC selection", () => {
       ).pipe(Effect.flip);
       expect(stale.code).toBe("revision_conflict");
       const wrongTarget = yield* selectSkillDeploymentChange(
-        { ...input, target: "provider-project" },
+        { ...input, target: "harness-project" },
         source,
         targets,
       ).pipe(Effect.flip);
@@ -63,7 +63,7 @@ describe("skill deployment RPC selection", () => {
   it.effect("allows uninstall of an X Code-owned copy after the source is gone", () =>
     Effect.gen(function* () {
       const selected = yield* selectSkillDeploymentChange(
-        { providerInstanceId, target: "agents-user", operation: "uninstall", key },
+        { harnessInstanceId, target: "agents-user", operation: "uninstall", key },
         undefined,
         targets,
       );
@@ -73,7 +73,7 @@ describe("skill deployment RPC selection", () => {
         target: { root: "/tmp/person/.agents/skills" },
       });
       const missing = yield* selectSkillDeploymentChange(
-        { providerInstanceId, target: "agents-user", operation: "uninstall" },
+        { harnessInstanceId, target: "agents-user", operation: "uninstall" },
         undefined,
         targets,
       ).pipe(Effect.flip);
@@ -109,18 +109,18 @@ const makeRpcFixture = Effect.fn("SkillDeploymentRpc.test.makeFixture")(function
       revision: { revision: 1, hash: currentHash },
     }),
   );
-  const firstId = ProviderInstanceId.make("codex-first");
-  const secondId = ProviderInstanceId.make("codex-second");
-  const unsupportedId = ProviderInstanceId.make("codex-no-install-hook");
+  const firstId = HarnessInstanceId.make("codex-first");
+  const secondId = HarnessInstanceId.make("codex-second");
+  const unsupportedId = HarnessInstanceId.make("codex-no-install-hook");
   const firstRoot = path.join(root, "configured-first");
   const secondRoot = sharedRoot ? firstRoot : path.join(root, "configured-second");
-  const configured = (instanceId: ProviderInstanceId, targetRoot?: string): ProviderInstance => ({
+  const configured = (instanceId: HarnessInstanceId, targetRoot?: string): HarnessInstance => ({
     instanceId,
-    driverKind: ProviderDriverKind.make("codex"),
+    driverKind: HarnessDriverKind.make("codex"),
     enabled: true,
     displayName: undefined,
     continuationIdentity: {
-      driverKind: ProviderDriverKind.make("codex"),
+      driverKind: HarnessDriverKind.make("codex"),
       continuationKey: instanceId,
     },
     ...(targetRoot === undefined
@@ -131,7 +131,7 @@ const makeRpcFixture = Effect.fn("SkillDeploymentRpc.test.makeFixture")(function
               {
                 id: "agents-project" as const,
                 root: targetRoot,
-                readers: [ProviderDriverKind.make("codex")],
+                readers: [HarnessDriverKind.make("codex")],
               },
             ]),
         }),
@@ -154,7 +154,7 @@ const makeRpcFixture = Effect.fn("SkillDeploymentRpc.test.makeFixture")(function
   const rpc = yield* makeSkillDeploymentRpc.pipe(
     Effect.provide(
       Layer.mergeAll(
-        Layer.mock(ProviderInstanceRegistry)({
+        Layer.mock(HarnessInstanceRegistry)({
           getInstance: (id) =>
             Effect.succeed(instances.find((instance) => instance.instanceId === id)),
         }),
@@ -202,19 +202,19 @@ it.effect(
         operation: "install" as const,
         expectedHash: currentHash,
       };
-      expect((yield* rpc.change({ ...input, providerInstanceId: firstId })).status.status).toBe(
+      expect((yield* rpc.change({ ...input, harnessInstanceId: firstId })).status.status).toBe(
         "owned",
       );
       expect(
         (yield* rpc
-          .change({ ...input, providerInstanceId: secondId, expectedHash: hash })
+          .change({ ...input, harnessInstanceId: secondId, expectedHash: hash })
           .pipe(Effect.flip)).code,
       ).toBe("revision_conflict");
       expect(yield* fs.exists(secondRoot)).toBe(false);
       expect(
-        (yield* rpc.change({ ...input, providerInstanceId: unsupportedId }).pipe(Effect.flip)).code,
+        (yield* rpc.change({ ...input, harnessInstanceId: unsupportedId }).pipe(Effect.flip)).code,
       ).toBe("install_unavailable");
-      expect((yield* rpc.change({ ...input, providerInstanceId: secondId })).status.path).toBe(
+      expect((yield* rpc.change({ ...input, harnessInstanceId: secondId })).status.path).toBe(
         secondRoot,
       );
       expect(
@@ -227,13 +227,13 @@ it.effect(
         path.join(firstRoot, "review", "SKILL.md"),
         "User edited installed copy",
       );
-      expect((yield* rpc.list({ skillId, providerInstanceId: firstId })).targets[0]?.status).toBe(
+      expect((yield* rpc.list({ skillId, harnessInstanceId: firstId })).targets[0]?.status).toBe(
         "drifted",
       );
       expect(
         (yield* rpc
           .change({
-            providerInstanceId: firstId,
+            harnessInstanceId: firstId,
             key,
             target: "agents-project",
             operation: "uninstall",
@@ -258,17 +258,17 @@ it.effect(
         operation: "install" as const,
         expectedHash: currentHash,
       };
-      yield* rpc.change({ ...input, providerInstanceId: firstId });
+      yield* rpc.change({ ...input, harnessInstanceId: firstId });
       expect(
-        (yield* rpc.change({ ...input, providerInstanceId: secondId }).pipe(Effect.flip)).code,
+        (yield* rpc.change({ ...input, harnessInstanceId: secondId }).pipe(Effect.flip)).code,
       ).toBe("ownership_mismatch");
       yield* fs.remove(packagePath, { recursive: true });
-      expect((yield* rpc.list({ providerInstanceId: firstId })).targets).toMatchObject([
+      expect((yield* rpc.list({ harnessInstanceId: firstId })).targets).toMatchObject([
         { key, status: "owned" },
       ]);
       expect(
         (yield* rpc.change({
-          providerInstanceId: firstId,
+          harnessInstanceId: firstId,
           key,
           target: "agents-project",
           operation: "uninstall",

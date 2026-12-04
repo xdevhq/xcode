@@ -96,7 +96,7 @@ it.effect(
       assert.equal((yield* Effect.result(gateway.write(intent, reader)))._tag, "Failure");
       const caller = {
         threadId: record.detail.summary.binding.canonicalThreadId,
-        providerSessionId: "native",
+        harnessSessionId: "native",
       };
       assert.equal(
         (yield* Effect.result(gateway.readNative({ ...scope, operation: "confirmations" }, caller)))

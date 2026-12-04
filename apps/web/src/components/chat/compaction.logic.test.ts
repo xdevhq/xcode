@@ -1,17 +1,17 @@
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
-import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { deriveHarnessInstanceEntries } from "../../harnessInstances";
 import { hasDismissedResumeCompaction } from "@xcode/client-runtime/state/context-window";
-import { hasAvailableCompactionProvider } from "./compaction.logic";
+import { hasAvailableCompactionHarness } from "./compaction.logic";
 
-function claudeProvider(input: {
+function claudeHarness(input: {
   instanceId: string;
   continuationGroupKey: string;
   enabled?: boolean;
-}): ServerProvider {
+}): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make(input.instanceId),
-    driver: ProviderDriverKind.make("claudeAgent"),
+    instanceId: HarnessInstanceId.make(input.instanceId),
+    driver: HarnessDriverKind.make("claudeAgent"),
     continuation: { groupKey: input.continuationGroupKey },
     enabled: input.enabled ?? true,
     installed: true,
@@ -25,26 +25,26 @@ function claudeProvider(input: {
   };
 }
 
-describe("hasAvailableCompactionProvider", () => {
-  const originalInstanceId = ProviderInstanceId.make("claude_original");
+describe("hasAvailableCompactionHarness", () => {
+  const originalInstanceId = HarnessInstanceId.make("claude_original");
 
   it("rejects a fallback in a different locked continuation group", () => {
-    const providers = deriveProviderInstanceEntries([
-      claudeProvider({
+    const harnesses = deriveHarnessInstanceEntries([
+      claudeHarness({
         instanceId: originalInstanceId,
         continuationGroupKey: "claude:home:/original",
         enabled: false,
       }),
-      claudeProvider({
+      claudeHarness({
         instanceId: "claude_other",
         continuationGroupKey: "claude:home:/other",
       }),
     ]);
 
     expect(
-      hasAvailableCompactionProvider({
-        providers,
-        driverKind: ProviderDriverKind.make("claudeAgent"),
+      hasAvailableCompactionHarness({
+        harnesses,
+        driverKind: HarnessDriverKind.make("claudeAgent"),
         instanceId: originalInstanceId,
         lockedInstanceId: originalInstanceId,
       }),
@@ -52,22 +52,22 @@ describe("hasAvailableCompactionProvider", () => {
   });
 
   it("accepts an enabled fallback in the locked continuation group", () => {
-    const providers = deriveProviderInstanceEntries([
-      claudeProvider({
+    const harnesses = deriveHarnessInstanceEntries([
+      claudeHarness({
         instanceId: originalInstanceId,
         continuationGroupKey: "claude:home:/original",
         enabled: false,
       }),
-      claudeProvider({
+      claudeHarness({
         instanceId: "claude_fallback",
         continuationGroupKey: "claude:home:/original",
       }),
     ]);
 
     expect(
-      hasAvailableCompactionProvider({
-        providers,
-        driverKind: ProviderDriverKind.make("claudeAgent"),
+      hasAvailableCompactionHarness({
+        harnesses,
+        driverKind: HarnessDriverKind.make("claudeAgent"),
         instanceId: originalInstanceId,
         lockedInstanceId: originalInstanceId,
       }),

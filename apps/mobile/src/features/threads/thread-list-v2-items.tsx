@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
-import type { ThreadRowProviderInstance } from "./thread-provider-instance";
+import type { ThreadRowHarnessInstance } from "./thread-harness-instance";
 import {
   THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
   THREAD_LIST_V2_ROW_DIVIDERS,
@@ -48,10 +48,10 @@ import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import {
-  ProviderIcon,
-  ProviderInstanceIcon,
-  providerInstanceNameLabel,
-} from "../../components/ProviderIcon";
+  HarnessIcon,
+  HarnessInstanceIcon,
+  harnessInstanceNameLabel,
+} from "../../components/HarnessIcon";
 import { useNowAfter } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -83,7 +83,7 @@ import {
   threadHasUnseenCompletion,
   resolveThreadListV2RowStatus,
   resolveThreadListV2Status,
-  resolveThreadListV2ProviderStack,
+  resolveThreadListV2HarnessStack,
   resolveThreadListV2SwipeActions,
   layoutThreadListV2RowMenuActions,
   threadListV2RowAccessibilityLabel,
@@ -869,8 +869,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly snoozePresetMinute: string | undefined;
   readonly resolvedSnoozePresets: ReadonlyArray<SnoozePreset> | undefined;
   readonly project: EnvironmentProject | null;
-  readonly providers: ReadonlyArray<ThreadListProvider> | undefined;
-  readonly providerInstance: ThreadRowProviderInstance | null;
+  readonly harnesses: ReadonlyArray<ThreadListProvider> | undefined;
+  readonly harnessInstance: ThreadRowHarnessInstance | null;
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind;
   readonly rowLayout: SidebarRowLayout;
@@ -948,25 +948,25 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
-  const { providerStack, providerIconUrl } = useMemo(() => {
-    const provider = props.providers?.find(
+  const { harnessStack, harnessIconUrl } = useMemo(() => {
+    const harness = props.harnesses?.find(
       (candidate) =>
         candidate.instanceId ===
-        (thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId),
+        (thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId),
     );
     return {
-      providerStack: resolveThreadListV2ProviderStack(thread, props.providers),
-      providerIconUrl: provider?.iconUrl,
+      harnessStack: resolveThreadListV2HarnessStack(thread, props.harnesses),
+      harnessIconUrl: harness?.iconUrl,
     };
-  }, [thread, props.providers]);
+  }, [thread, props.harnesses]);
 
-  const providerInstance = props.providerInstance;
-  const providerNameLabel = providerInstance
-    ? providerInstanceNameLabel({
-        provider: providerInstance.driverKind,
-        iconUrl: providerIconUrl,
-        displayName: providerInstance.displayName,
-        showBadge: providerInstance.showBadge,
+  const harnessInstance = props.harnessInstance;
+  const harnessNameLabel = harnessInstance
+    ? harnessInstanceNameLabel({
+        harness: harnessInstance.driverKind,
+        iconUrl: harnessIconUrl,
+        displayName: harnessInstance.displayName,
+        showBadge: harnessInstance.showBadge,
       })
     : null;
   const pr = useThreadPr(thread);
@@ -1017,7 +1017,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             : gt("Working", { $context: "thread status" }))),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
-      providerNameLabel,
+      harnessNameLabel,
       hasQueuedMessages: props.hasQueuedMessages === true,
       regeneratingTitle: isRegeneratingTitle,
     },
@@ -1543,12 +1543,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       : null,
     environmentLabel: props.environmentLabel,
     environmentMachine: props.environmentMachine,
-    agents: providerInstance
+    agents: harnessInstance
       ? {
-          instance: providerInstance,
-          iconUrl: providerIconUrl,
-          nameLabel: providerNameLabel,
-          earlier: providerStack.slice(0, -1),
+          instance: harnessInstance,
+          iconUrl: harnessIconUrl,
+          nameLabel: harnessNameLabel,
+          earlier: harnessStack.slice(0, -1),
         }
       : null,
     subagents: thread.pendingBackgroundTasks.filter((task) => task.kind === "subagent").length,
@@ -1565,7 +1565,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       time: selected
         ? selectedThreadRowColors.foregroundClassName
         : rowAppearance.tertiaryForegroundClassName,
-      providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
+      harnessSurfaceColor: rowAppearance.harnessIconSurfaceColor,
     },
   };
   const showsError =
@@ -1734,7 +1734,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             >
               {thread.title}
             </Text>
-            {providerNameLabel ? (
+            {harnessNameLabel ? (
               <Text
                 className={cn(
                   "text-xs",
@@ -1745,7 +1745,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
                 ellipsizeMode="middle"
                 numberOfLines={1}
               >
-                {providerNameLabel}
+                {harnessNameLabel}
               </Text>
             ) : null}
             {props.searchMatch ? (
@@ -1872,7 +1872,7 @@ export interface ThreadRowItemContent {
   readonly environmentLabel: string | null;
   readonly environmentMachine?: EnvironmentMachineKind | undefined;
   readonly agents: {
-    readonly instance: ThreadRowProviderInstance;
+    readonly instance: ThreadRowHarnessInstance;
     readonly iconUrl: string | null | undefined;
     readonly nameLabel: string | null;
     /** Providers the thread was handed off from, oldest first. */
@@ -1887,7 +1887,7 @@ export interface ThreadRowItemContent {
     readonly icon: string;
     readonly mutedIcon: string;
     readonly time: string;
-    readonly providerSurfaceColor: string | undefined;
+    readonly harnessSurfaceColor: string | undefined;
   };
 }
 
@@ -2027,21 +2027,21 @@ export function threadRowItemNode(
     case "agents":
       return agents ? (
         <View className="flex-row items-center">
-          {agents.earlier?.map((provider) => (
+          {agents.earlier?.map((harness) => (
             // Clipped, not covered: the next logo starts 6px in, and a clip holds on any row
             // background, including the hover one.
-            <View key={provider.instanceId} className="mr-px w-[5px] overflow-hidden opacity-30">
-              <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={12} />
+            <View key={harness.instanceId} className="mr-px w-[5px] overflow-hidden opacity-30">
+              <HarnessIcon harness={harness.driver} iconUrl={harness.iconUrl} size={12} />
             </View>
           ))}
-          <ProviderInstanceIcon
+          <HarnessInstanceIcon
             iconUrl={agents.iconUrl}
-            provider={agents.instance.driverKind}
+            harness={agents.instance.driverKind}
             size={14}
             displayName={agents.instance.displayName}
             accentColor={agents.instance.accentColor}
             showBadge={agents.instance.showBadge}
-            surfaceColor={tone.providerSurfaceColor}
+            surfaceColor={tone.harnessSurfaceColor}
           />
           {agents.nameLabel ? (
             <Text

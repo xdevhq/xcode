@@ -1,4 +1,4 @@
-import type { ProviderOptionDescriptor } from "@xcode/contracts";
+import type { HarnessOptionDescriptor } from "@xcode/contracts";
 import { ZapIcon } from "lucide-react";
 
 import type { ComposerControlSize } from "./ComposerControl";
@@ -8,7 +8,7 @@ const GLYPH_HEIGHT_XS = 12;
 // Bars stop this far above the box's bottom, which puts their flat base on the text baseline.
 const BASELINE_INSET = 2;
 
-type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
+type SelectDescriptor = Extract<HarnessOptionDescriptor, { type: "select" }>;
 
 // Older servers offer Ultracode as a level. It changes the workflow, so it keeps its name.
 // Max and Ultra sit above the bar scale. Default leaves the level to the agent.

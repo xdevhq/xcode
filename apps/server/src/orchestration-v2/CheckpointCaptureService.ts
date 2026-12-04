@@ -4,7 +4,7 @@ import {
   type OrchestrationV2Checkpoint,
   type OrchestrationV2CheckpointScope,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
   RunId,
@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
@@ -77,7 +77,7 @@ export const layer: Layer.Layer<
       const context = yield* projections.getCheckpointCaptureContext(input.threadId, input, {
         preservedCheckpoints: "baselines",
       });
-      const { run, rootNode, scope, providerThread, preservedCheckpointOrdinals, sideChat } =
+      const { run, rootNode, scope, harnessThread, preservedCheckpointOrdinals, sideChat } =
         context;
       // Runs settle before capture; `waiting` is a run persisted before captures ran after settling.
       const settled =
@@ -98,7 +98,7 @@ export const layer: Layer.Layer<
         rootNode === undefined ||
         scope === undefined ||
         rootNode.checkpointScopeId !== scope.id ||
-        providerThread === undefined
+        harnessThread === undefined
       ) {
         return yield* new CheckpointCaptureExecutionError({
           threadId: input.threadId,
@@ -216,8 +216,8 @@ export const layer: Layer.Layer<
           threadId: input.threadId,
           ...(payload.runId === null ? {} : { runId: payload.runId }),
           nodeId: payload.nodeId,
-          driver: providerThread.driver,
-          providerInstanceId: run.providerInstanceId,
+          driver: harnessThread.driver,
+          harnessInstanceId: run.harnessInstanceId,
           occurredAt: capturedAt,
           payload,
         }));
@@ -233,7 +233,7 @@ export const layer: Layer.Layer<
                     threadId: input.threadId,
                     runId: run.id,
                     nodeId: rootNode.id,
-                    providerInstanceId: run.providerInstanceId,
+                    harnessInstanceId: run.harnessInstanceId,
                     occurredAt: capturedAt,
                     payload: capture.scope,
                   },
@@ -299,8 +299,8 @@ export const layer: Layer.Layer<
                       type: "checkpoint.captured" as const,
                       threadId: input.threadId,
                       nodeId: threadStartCheckpoint.nodeId,
-                      driver: providerThread.driver,
-                      providerInstanceId: run.providerInstanceId,
+                      driver: harnessThread.driver,
+                      harnessInstanceId: run.harnessInstanceId,
                       occurredAt: capturedAt,
                       payload: threadStartCheckpoint,
                     },
@@ -313,8 +313,8 @@ export const layer: Layer.Layer<
                       type: "checkpoint.captured" as const,
                       threadId: input.threadId,
                       nodeId: baselineCheckpoint.nodeId,
-                      driver: providerThread.driver,
-                      providerInstanceId: run.providerInstanceId,
+                      driver: harnessThread.driver,
+                      harnessInstanceId: run.harnessInstanceId,
                       occurredAt: capturedAt,
                       payload: baselineCheckpoint,
                     },
@@ -325,8 +325,8 @@ export const layer: Layer.Layer<
                 threadId: input.threadId,
                 runId: run.id,
                 nodeId: rootNode.id,
-                driver: providerThread.driver,
-                providerInstanceId: run.providerInstanceId,
+                driver: harnessThread.driver,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: capturedAt,
                 payload: checkpoint,
               },
@@ -336,14 +336,14 @@ export const layer: Layer.Layer<
                 threadId: input.threadId,
                 runId: run.id,
                 nodeId: rootNode.id,
-                driver: providerThread.driver,
-                providerInstanceId: run.providerInstanceId,
+                driver: harnessThread.driver,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: capturedAt,
                 payload: makeCheckpointTurnItem({
                   idAllocator: ids,
                   run,
                   rootNode,
-                  providerThread,
+                  harnessThread,
                   checkpoint,
                   completedAt: capturedAt,
                 }),
@@ -357,13 +357,13 @@ export const layer: Layer.Layer<
                       threadId: input.threadId,
                       runId: run.id,
                       nodeId: rootNode.id,
-                      providerInstanceId: run.providerInstanceId,
+                      harnessInstanceId: run.harnessInstanceId,
                       occurredAt: capturedAt,
                       payload: makeInterruptResultTurnItem({
                         idAllocator: ids,
                         run,
                         rootNode,
-                        providerThread,
+                        harnessThread,
                         reason: stopRequest.message,
                         completedAt: capturedAt,
                       }),
@@ -375,7 +375,7 @@ export const layer: Layer.Layer<
                 threadId: input.threadId,
                 runId: run.id,
                 nodeId: rootNode.id,
-                providerInstanceId: run.providerInstanceId,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: capturedAt,
                 payload: settlesRun
                   ? {
@@ -395,7 +395,7 @@ export const layer: Layer.Layer<
                       threadId: input.threadId,
                       runId: run.id,
                       nodeId: rootNode.id,
-                      providerInstanceId: run.providerInstanceId,
+                      harnessInstanceId: run.harnessInstanceId,
                       occurredAt: capturedAt,
                       payload: {
                         ...rootNode,
@@ -429,20 +429,20 @@ function makeCheckpointTurnItem(input: {
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
   readonly run: OrchestrationV2Run;
   readonly rootNode: OrchestrationV2ExecutionNode;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly checkpoint: OrchestrationV2Checkpoint;
   readonly completedAt: DateTime.Utc;
 }): OrchestrationV2TurnItem {
   return {
-    id: input.idAllocator.derive.turnItemFromProviderItem({
-      driver: input.providerThread.driver,
+    id: input.idAllocator.derive.turnItemFromHarnessItem({
+      driver: input.harnessThread.driver,
       nativeItemId: `checkpoint:${input.checkpoint.id}`,
     }),
     threadId: input.run.threadId,
     runId: input.run.id,
     nodeId: input.rootNode.id,
-    providerThreadId: input.providerThread.id,
-    providerTurnId: input.rootNode.providerTurnId,
+    harnessThreadId: input.harnessThread.id,
+    harnessTurnId: input.rootNode.harnessTurnId,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: input.run.ordinal * 100 + 99,

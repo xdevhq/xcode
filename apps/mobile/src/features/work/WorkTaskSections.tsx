@@ -24,7 +24,7 @@ import { Notice } from "../../components/ui/Notice";
 import { uuidv4 } from "../../lib/uuid";
 import { useProject } from "../../state/entities";
 import { useWorktreeRepositoryChoices } from "../../state/use-worktree-repository-choices";
-import { useWorkProviderCatalog } from "./useWorkProviderCatalog";
+import { useWorkHarnessCatalog } from "./useWorkHarnessCatalog";
 import { workRouteLabel } from "@xcode/client-runtime/project-work-logic";
 import { WorkBlock, WorkFormActions, WorkInput, WorkReadNotice, WorkText } from "./WorkParts";
 import type { Surface } from "./workSurface";
@@ -49,7 +49,7 @@ import {
   FRESHNESS_LABEL,
   gateFreshness,
   makeDispatchIntent,
-  memberProviderInstanceId,
+  memberHarnessInstanceId,
   makeMemoryRetractIntent,
   makeMemorySharesIntent,
   makeMessageAttentionIntent,
@@ -137,7 +137,7 @@ export function executionState(surface: Surface) {
 // ── Workers, questions, messages ───────────────────────────────────────────
 
 export function TaskWorkers({ surface }: { surface: Surface }) {
-  const catalog = useWorkProviderCatalog(surface.scope.environmentId);
+  const catalog = useWorkHarnessCatalog(surface.scope.environmentId);
   if (!surface.model.guided) return null;
   const bindings = recordsOfKind(surface.records, "run-binding").sort(newestFirst).slice(0, 8);
   return (
@@ -152,7 +152,7 @@ export function TaskWorkers({ surface }: { surface: Surface }) {
             <WorkText>
               {bindingPhase(binding.status).label} ·{" "}
               {workRouteLabel(catalog, {
-                providerInstanceId: binding.providerInstanceId,
+                harnessInstanceId: binding.harnessInstanceId,
                 model: binding.model,
                 options: binding.configuration?.options,
               })}
@@ -180,7 +180,7 @@ export function TaskWorkers({ surface }: { surface: Surface }) {
 
 function StartWorker({ surface }: { surface: Surface }) {
   const { scope, writer, model } = surface;
-  const catalog = useWorkProviderCatalog(scope.environmentId);
+  const catalog = useWorkHarnessCatalog(scope.environmentId);
   const availability = startAvailability({
     membership: model.membership,
     records: surface.records,
@@ -277,7 +277,7 @@ function StartWorker({ surface }: { surface: Surface }) {
           description={
             entry.ineligible ??
             `${entry.role.role} · ${workRouteLabel(catalog, {
-              providerInstanceId: memberProviderInstanceId(entry.role, plan),
+              harnessInstanceId: memberHarnessInstanceId(entry.role, plan),
               model: entry.role.model,
               options: entry.role.options,
             })}`
@@ -323,7 +323,7 @@ function StartWorker({ surface }: { surface: Surface }) {
           Runs{" "}
           {chosen
             ? workRouteLabel(catalog, {
-                providerInstanceId: memberProviderInstanceId(chosen.role, plan),
+                harnessInstanceId: memberHarnessInstanceId(chosen.role, plan),
                 model: chosen.role.model,
                 options: chosen.role.options,
               })

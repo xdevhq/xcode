@@ -4,15 +4,15 @@ import {
   CommandId,
   MessageId,
   NodeId,
-  ProviderDriverKind,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   EventId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
@@ -49,13 +49,13 @@ const makeEvent = (
     title: id,
     createdBy: "user",
     creationSource: "web",
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: now,
@@ -244,7 +244,7 @@ it.effect(
         const outbox = yield* EffectOutbox.EffectOutboxV2;
         const now = yield* DateTime.now;
         const threadId = ThreadId.make("late-native");
-        const providerThreadId = ProviderThreadId.make("provider-thread:shared");
+        const harnessThreadId = HarnessThreadId.make("harness-thread:shared");
         const oldAttempt = RunAttemptId.make("attempt:old");
         const successorAttempt = RunAttemptId.make("attempt:successor");
         const oldRun = RunId.make("run:old");
@@ -268,9 +268,9 @@ it.effect(
                 runId: attempt.runId,
                 attemptOrdinal: 1,
                 rootNodeId: attempt.nodeId,
-                providerInstanceId: ProviderInstanceId.make("codex"),
-                providerThreadId,
-                providerTurnId: null,
+                harnessInstanceId: HarnessInstanceId.make("codex"),
+                harnessThreadId,
+                harnessTurnId: null,
                 reason: "initial",
                 status: "running",
                 startedAt: now,
@@ -281,12 +281,12 @@ it.effect(
               id: EventId.make("event:successor-native-destination"),
               threadId,
               occurredAt: now,
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               payload: {
-                id: providerThreadId,
-                driver: ProviderDriverKind.make("codex"),
-                providerInstanceId: ProviderInstanceId.make("codex"),
-                providerSessionId: ProviderSessionId.make("session:successor"),
+                id: harnessThreadId,
+                driver: HarnessDriverKind.make("codex"),
+                harnessInstanceId: HarnessInstanceId.make("codex"),
+                harnessSessionId: HarnessSessionId.make("session:successor"),
                 appThreadId: threadId,
                 ownerNodeId: successorNode,
                 nativeThreadRef: null,
@@ -316,14 +316,14 @@ it.effect(
           threadId,
           runId,
           occurredAt: now,
-          type: "provider-turn.updated",
+          type: "harness-turn.updated",
           payload: {
-            id: ProviderTurnId.make(`turn:${runAttemptId}`),
-            providerThreadId,
+            id: HarnessTurnId.make(`turn:${runAttemptId}`),
+            harnessThreadId,
             runAttemptId,
             nodeId,
             nativeTurnRef: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               nativeId: `native:${runAttemptId}`,
               strength: "strong",
             },
@@ -334,18 +334,18 @@ it.effect(
           },
         });
         yield* sink.write({
-          providerEventOrigin: {
+          harnessEventOrigin: {
             threadId,
             runId: oldRun,
-            providerSessionId: ProviderSessionId.make("session:old"),
+            harnessSessionId: HarnessSessionId.make("session:old"),
           },
           events: [turnEvent(oldRun, oldAttempt, oldNode, "running")],
         });
         yield* sink.write({
-          providerEventOrigin: {
+          harnessEventOrigin: {
             threadId,
             runId: successorRun,
-            providerSessionId: ProviderSessionId.make("session:successor"),
+            harnessSessionId: HarnessSessionId.make("session:successor"),
           },
           events: [turnEvent(successorRun, successorAttempt, successorNode, "running")],
         });
@@ -353,10 +353,10 @@ it.effect(
         const effects = yield* outbox.listByCommandId(stopId);
         assert.equal(effects.length, 1);
         assert.deepEqual(effects[0]?.request, {
-          type: "provider-turn.interrupt",
-          providerSessionId: ProviderSessionId.make("session:old"),
-          providerThreadId,
-          providerTurnId: ProviderTurnId.make("turn:attempt:old"),
+          type: "harness-turn.interrupt",
+          harnessSessionId: HarnessSessionId.make("session:old"),
+          harnessThreadId,
+          harnessTurnId: HarnessTurnId.make("turn:attempt:old"),
         });
         assert.deepEqual(
           yield* outbox.listByCommandId(
@@ -365,10 +365,10 @@ it.effect(
           [],
         );
         yield* sink.write({
-          providerEventOrigin: {
+          harnessEventOrigin: {
             threadId,
             runId: oldRun,
-            providerSessionId: ProviderSessionId.make("session:old"),
+            harnessSessionId: HarnessSessionId.make("session:old"),
           },
           events: [turnEvent(oldRun, oldAttempt, oldNode, "completed")],
         });
@@ -393,8 +393,8 @@ it.effect("rejects an exact native stop when the same run has moved to a success
     const runId = RunId.make("run:shared");
     const successorAttempt = RunAttemptId.make("attempt:next");
     const successorNode = NodeId.make("node:next");
-    const providerThreadId = ProviderThreadId.make("provider-thread:shared");
-    const providerSessionId = ProviderSessionId.make("session:shared");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:shared");
+    const harnessSessionId = HarnessSessionId.make("session:shared");
     yield* sink.write({
       events: [
         makeEvent(threadId, now),
@@ -408,9 +408,9 @@ it.effect("rejects an exact native stop when the same run has moved to a success
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId: ProviderInstanceId.make("codex"),
-            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-            providerThreadId,
+            harnessInstanceId: HarnessInstanceId.make("codex"),
+            modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+            harnessThreadId,
             userMessageId: MessageId.make("message:root"),
             rootNodeId: successorNode,
             activeAttemptId: successorAttempt,
@@ -423,15 +423,15 @@ it.effect("rejects an exact native stop when the same run has moved to a success
           },
         },
         {
-          id: EventId.make("event:successor-provider-thread"),
+          id: EventId.make("event:successor-harness-thread"),
           threadId,
-          type: "provider-thread.updated",
+          type: "harness-thread.updated",
           occurredAt: now,
           payload: {
-            id: providerThreadId,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: ProviderInstanceId.make("codex"),
-            providerSessionId,
+            id: harnessThreadId,
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: HarnessInstanceId.make("codex"),
+            harnessSessionId,
             appThreadId: threadId,
             ownerNodeId: successorNode,
             nativeThreadRef: null,
@@ -461,8 +461,8 @@ it.effect("rejects an exact native stop when the same run has moved to a success
         runId,
         runAttemptId: RunAttemptId.make("attempt:old"),
         rootNodeId: NodeId.make("node:old"),
-        providerThreadId,
-        providerSessionId,
+        harnessThreadId,
+        harnessSessionId,
       },
       events: [
         {
@@ -486,10 +486,10 @@ it.effect("rejects an exact native stop when the same run has moved to a success
           commandId,
           threadId,
           request: {
-            type: "provider-turn.interrupt",
-            providerThreadId,
-            providerSessionId,
-            providerTurnId: ProviderTurnId.make("turn:next"),
+            type: "harness-turn.interrupt",
+            harnessThreadId,
+            harnessSessionId,
+            harnessTurnId: HarnessTurnId.make("turn:next"),
           },
         },
       ],

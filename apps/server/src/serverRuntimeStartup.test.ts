@@ -3,8 +3,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
+  HarnessInstanceId,
+  HarnessDriverKind,
   CommandId,
   EnvironmentId,
   type ServerLifecycleStreamEvent,
@@ -35,8 +35,8 @@ import * as EffectWorker from "./orchestration-v2/EffectWorker.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
-import * as ProviderRuntimeRecovery from "./orchestration-v2/ProviderRuntimeRecoveryService.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessRuntimeRecovery from "./orchestration-v2/HarnessRuntimeRecoveryService.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -57,9 +57,7 @@ it.effect.each([
 ] as const)("keeps bootstrap launch failures separate from project failures: %s", (scenario) =>
   Effect.gen(function* () {
     const projectId = ProjectId.make("bootstrap-project");
-    const instanceId = ProviderInstanceId.make(
-      scenario === "disabled-default" ? "custom" : "codex",
-    );
+    const instanceId = HarnessInstanceId.make(scenario === "disabled-default" ? "custom" : "codex");
     const events: ServerLifecycleStreamEvent[] = [];
     const recovery = {
       terminalizedRuns: 0,
@@ -111,13 +109,13 @@ it.effect.each([
         reconcileShells: Effect.succeed(imports),
         importPendingTranscripts: Effect.succeed(imports),
       }),
-      Layer.mock(ProviderRuntimeRecovery.ProviderRuntimeRecoveryService)({
+      Layer.mock(HarnessRuntimeRecovery.HarnessRuntimeRecoveryService)({
         recover: Effect.succeed(recovery),
         prepareForShutdown: Effect.void,
         reconcile: () => Effect.succeed(recovery),
       }),
       Layer.mock(Orchestrator.OrchestratorV2)({ recoverDelegatedTasks: Effect.void }),
-      Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({ shutdown: Effect.void }),
+      Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({ shutdown: Effect.void }),
       Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({ start: () => Effect.void }),
       Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({ runOnce: () => Effect.never }),
       Layer.mock(ServerLifecycleEvents.ServerLifecycleEvents)({
@@ -135,9 +133,9 @@ it.effect.each([
           ...DEFAULT_SERVER_SETTINGS,
           defaultModelSelection:
             scenario === "disabled-default" ? { instanceId, model: "custom-model" } : null,
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               enabled: false,
               config: {},
             },
@@ -198,7 +196,7 @@ it.effect.each([
                 }),
               )
             : Effect.fail(
-                new ThreadManagement.ThreadManagementProviderInstanceDisabledError({
+                new ThreadManagement.ThreadManagementHarnessInstanceDisabledError({
                   projectId,
                   instanceId,
                 }),

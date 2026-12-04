@@ -5,9 +5,9 @@ import {
   type ModelSelection,
   type OrchestrationV2AppThread,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type RuntimeMode,
-  type ServerProvider,
+  type ServerHarness,
   ThreadId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
@@ -15,10 +15,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
-import { acpPermissionDisposition } from "@xcode/provider-acp/server/clientPolicy";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import { acpPermissionDisposition } from "@xcode/harness-acp/server/clientPolicy";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
@@ -26,9 +26,9 @@ import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 const projectId = ProjectId.make("project:runtime-policy");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const modelSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "gpt-5.5",
 } satisfies ModelSelection;
 
@@ -44,13 +44,13 @@ function makeThread(input: {
     id: threadId,
     projectId,
     title: "Runtime policy",
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: input.runtimeMode ?? "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: input.worktreePath,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -67,20 +67,20 @@ function makeThread(input: {
   };
 }
 
-const grokInstanceId = ProviderInstanceId.make("grok");
-const antigravityInstanceId = ProviderInstanceId.make("antigravity");
-const supportedRuntimeModesByInstance = new Map<ProviderInstanceId, ReadonlyArray<RuntimeMode>>([
+const grokInstanceId = HarnessInstanceId.make("grok");
+const antigravityInstanceId = HarnessInstanceId.make("antigravity");
+const supportedRuntimeModesByInstance = new Map<HarnessInstanceId, ReadonlyArray<RuntimeMode>>([
   [grokInstanceId, ["approval-required", "auto", "full-access"]],
   [antigravityInstanceId, ["approval-required", "auto-accept-edits", "full-access"]],
 ]);
-const providerInstanceFor = (instanceId: ProviderInstanceId) =>
+const harnessInstanceFor = (instanceId: HarnessInstanceId) =>
   ({
     snapshot: {
       getSnapshot: Effect.succeed({
         supportedRuntimeModes: supportedRuntimeModesByInstance.get(instanceId),
-      } as ServerProvider),
+      } as ServerHarness),
     },
-  }) as ProviderInstance;
+  }) as HarnessInstance;
 
 const noWorkspace = { folders: [], extraRoots: [] };
 const trackedWorkspace = {
@@ -104,8 +104,8 @@ const layerWithPolicy = (
     Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(layerWorkspaceFolders),
     Layer.provide(
-      Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
-        getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
+      Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
+        getInstance: (instanceId) => Effect.succeed(harnessInstanceFor(instanceId)),
         listInstances: Effect.succeed([]),
         listUnavailable: Effect.succeed([]),
         streamChanges: Stream.empty,
@@ -192,7 +192,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;
       const now = yield* DateTime.now;
-      const modeFor = (instanceId: ProviderInstanceId, runtimeMode: RuntimeMode) =>
+      const modeFor = (instanceId: HarnessInstanceId, runtimeMode: RuntimeMode) =>
         policy
           .resolve({
             thread: makeThread({ now, worktreePath: null, runtimeMode }),
@@ -203,7 +203,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       assert.equal(yield* modeFor(grokInstanceId, "auto-accept-edits"), "approval-required");
       assert.equal(yield* modeFor(grokInstanceId, "auto"), "auto");
       assert.equal(yield* modeFor(grokInstanceId, "full-access"), "full-access");
-      assert.equal(yield* modeFor(providerInstanceId, "auto-accept-edits"), "auto-accept-edits");
+      assert.equal(yield* modeFor(harnessInstanceId, "auto-accept-edits"), "auto-accept-edits");
     }),
   );
 

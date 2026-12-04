@@ -21,7 +21,7 @@ import {
   type PreviewAssetWidgetKind,
   PREVIEW_ASSET_WIDGET_MAX_MESSAGE_BYTES,
   PREVIEW_ASSET_WIDGET_GESTURE_MS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   type PreviewAutomationActionEvent,
   type PreviewAutomationClickInput,
   type PreviewAutomationDialogInput,
@@ -2979,7 +2979,7 @@ const make = Effect.gen(function* () {
           (globalThis as unknown as EncoderWindow).__xcodeRecorder.stop(),
         );
         // Checked before the transfer so an oversized video never lands in this process.
-        if (bytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+        if (bytes > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
           throw new ServerBrowserPage.ServerBrowserOperationError({
             tag: "PreviewAutomationRecordingTooLargeError",
             message: "The recording is larger than the attachment limit.",

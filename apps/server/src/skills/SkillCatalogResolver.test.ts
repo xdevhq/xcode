@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type {
   ManagedSkillId,
   ManagedSkillKey,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillContentHash,
   SkillNativeObservation,
 } from "@xcode/contracts";
@@ -42,7 +42,7 @@ const snapshot = (
 
 const native = (nativeIdentity: string): SkillNativeObservation => ({
   observationId: `observation-${nativeIdentity}` as SkillNativeObservation["observationId"],
-  providerInstanceId: "codex" as ProviderInstanceId,
+  harnessInstanceId: "codex" as HarnessInstanceId,
   nativeIdentity,
   key: key("deploy"),
   displayName: "Native deploy",
@@ -124,7 +124,7 @@ describe("SkillCatalogResolver", () => {
       project: snapshot("project", []),
       nativeDiscoveries: [
         {
-          providerInstanceId: "codex" as ProviderInstanceId,
+          harnessInstanceId: "codex" as HarnessInstanceId,
           freshness: "fresh",
           attemptedAt: "2026-09-20T12:00:00.000Z",
           observations: [native("user:deploy:a"), native("project:deploy:b")],

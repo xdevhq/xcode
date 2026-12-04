@@ -10,7 +10,7 @@ import type {
 } from "@xcode/contracts";
 import {
   isListedThreadLineage,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   OrchestrationV2ThreadShell,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
@@ -140,7 +140,7 @@ export function resolveListedAncestorThreadRef(
   return ref;
 }
 
-/** Provider-native
+/** Harness-native
     subagents ask on their parent, so they are skipped. */
 function subagentRequest(thread: OrchestrationV2ThreadShell): PendingSubagentRequest | null {
   const kind = thread.pendingRuntimeRequest?.kind;
@@ -148,7 +148,7 @@ function subagentRequest(thread: OrchestrationV2ThreadShell): PendingSubagentReq
     kind === undefined ||
     kind === "auth_refresh" ||
     (thread.lineage.relationshipToParent !== "subagent" && thread.delegatedFrom === undefined) ||
-    isProviderNativeSubagentThread(thread) ||
+    isHarnessNativeSubagentThread(thread) ||
     !isChildRunLive(thread)
   ) {
     return null;

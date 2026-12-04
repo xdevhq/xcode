@@ -1,7 +1,7 @@
 // Answers stay in the secret store behind one-use refs; orchestration records only status, and
 // consumers keep values out of transcripts, projections, clients and model context. A `file`
 // request (or a secret pasted in chat, with no card) goes to an owner-only file for the agent's
-// shell; a provider-native masked prompt gets its answer live and never stored.
+// shell; a harness-native masked prompt gets its answer live and never stored.
 import {
   CommandId,
   SecretRef,
@@ -13,8 +13,8 @@ import {
   type RunId,
   type RunAttemptId,
   type NodeId,
-  type ProviderThreadId,
-  type ProviderSessionId,
+  type HarnessThreadId,
+  type HarnessSessionId,
   type SecretReference,
   type SecretRequestAnswerInput,
   type ThreadId,
@@ -38,7 +38,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
+import * as HarnessSecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -75,8 +75,8 @@ export interface SecretRequestExecution {
   readonly runId: RunId;
   readonly runAttemptId: RunAttemptId;
   readonly nodeId: NodeId;
-  readonly providerThreadId: ProviderThreadId;
-  readonly providerSessionId: ProviderSessionId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessSessionId: HarnessSessionId;
 }
 
 type SecretRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "secret_request" }>;
@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-  const liveInputs = yield* ProviderSecretInputs.ProviderSecretInputs;
+  const liveInputs = yield* HarnessSecretInputs.HarnessSecretInputs;
   const resolver = yield* SecretResolver.SecretResolver;
   // Beside the store's own files so the same owner-only directory and cleanup rules apply.
   const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
@@ -241,7 +241,7 @@ const make = Effect.gen(function* () {
         receiver === undefined ||
         receiver.owner.runId !== item.runId ||
         receiver.owner.nodeId !== item.nodeId ||
-        receiver.owner.providerThreadId !== item.providerThreadId ||
+        receiver.owner.harnessThreadId !== item.harnessThreadId ||
         !(yield* mayRelease(
           { threadId: input.threadId, turnItemId: item.id, execution: receiver.owner },
           "pending",
@@ -346,18 +346,18 @@ const make = Effect.gen(function* () {
       const records = yield* threadManagement
         .getThreadRecords(
           input.threadId,
-          ["runs", "turnItems", "providerThreads", "providerSessions"],
+          ["runs", "turnItems", "harnessThreads", "harnessSessions"],
           { turnItemTypes: ["secret_request"], messageRoles: [] },
         )
         .pipe(Effect.option);
       if (Option.isNone(records)) return false;
       const item = records.value.turnItems.find((item) => item.id === input.turnItemId);
       const run = records.value.runs.find((run) => run.id === execution.runId);
-      const providerThread = records.value.providerThreads.find(
-        (thread) => thread.id === execution.providerThreadId,
+      const harnessThread = records.value.harnessThreads.find(
+        (thread) => thread.id === execution.harnessThreadId,
       );
-      const session = records.value.providerSessions.find(
-        (session) => session.id === execution.providerSessionId,
+      const session = records.value.harnessSessions.find(
+        (session) => session.id === execution.harnessSessionId,
       );
       if (
         item?.type !== "secret_request" ||
@@ -368,8 +368,8 @@ const make = Effect.gen(function* () {
         ThreadManagementService.isTerminalRunStatus(run.status) ||
         run.rootNodeId !== execution.nodeId ||
         run.activeAttemptId !== execution.runAttemptId ||
-        run.providerThreadId !== execution.providerThreadId ||
-        providerThread?.providerSessionId !== execution.providerSessionId ||
+        run.harnessThreadId !== execution.harnessThreadId ||
+        harnessThread?.harnessSessionId !== execution.harnessSessionId ||
         session === undefined ||
         session.status === "stopped" ||
         session.status === "error"
@@ -385,11 +385,11 @@ const make = Effect.gen(function* () {
           ? {}
           : {
               runId: execution.runId,
-              originSessionId: execution.providerSessionId,
+              originSessionId: execution.harnessSessionId,
               nativeTarget: {
                 runAttemptId: execution.runAttemptId,
-                providerThreadId: execution.providerThreadId,
-                providerSessionId: execution.providerSessionId,
+                harnessThreadId: execution.harnessThreadId,
+                harnessSessionId: execution.harnessSessionId,
                 nodeId: execution.nodeId,
               },
             }),

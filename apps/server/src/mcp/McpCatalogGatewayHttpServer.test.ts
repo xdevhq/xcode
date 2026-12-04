@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { HttpRouter, HttpServerResponse } from "effect/http";
@@ -15,8 +15,8 @@ it.effect("a catalog URL is not authority and builtin /mcp routing coexists", ()
       requestNamespace: "issued",
       thread: {
         threadId: ThreadId.make("thread"),
-        providerSessionId: "issued",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "issued",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       },
       client: undefined,
       capabilities: new Set(),

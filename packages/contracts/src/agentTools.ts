@@ -7,7 +7,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 /**
  * MCP servers and skill switches that X Code applies to every provider session.
@@ -198,7 +198,7 @@ export const AgentToolsSkill = Schema.Struct({
   name: Schema.String,
   description: Schema.optionalKey(Schema.String),
   /** The provider instances whose agents can load it. */
-  providers: Schema.Array(ProviderInstanceId),
+  harnesses: Schema.Array(HarnessInstanceId),
   settingsEnabled: Schema.Boolean,
   enabled: Schema.Boolean,
 });

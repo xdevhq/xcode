@@ -13,8 +13,8 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2AppThread,
   ProjectId,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   ThreadId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
@@ -29,9 +29,9 @@ import {
   makeSubagentConversationArtifacts,
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
-  PROVIDER_STOP_REASON_SIGNAL,
-} from "@xcode/provider-core/server/subagentProjection";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+  HARNESS_STOP_REASON_SIGNAL,
+} from "@xcode/harness-core/server/subagentProjection";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -39,14 +39,14 @@ import { resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
 
 const parentThreadId = ThreadId.make("thread:subagent-snoozed-parent");
 const childThreadId = ThreadId.make("thread:subagent-awake-child");
-const parentProviderInstanceId = ProviderInstanceId.make("codex");
-const childProviderInstanceId = ProviderInstanceId.make("claude");
+const parentHarnessInstanceId = HarnessInstanceId.make("codex");
+const childHarnessInstanceId = HarnessInstanceId.make("claude");
 const parentModelSelection = {
-  instanceId: parentProviderInstanceId,
+  instanceId: parentHarnessInstanceId,
   model: "gpt-5.4",
 } satisfies ModelSelection;
 const childModelSelection = {
-  instanceId: childProviderInstanceId,
+  instanceId: childHarnessInstanceId,
   model: "claude-opus-4-1",
 } satisfies ModelSelection;
 const parentCreatedAt = DateTime.makeUnsafe("2026-07-24T09:00:00.000Z");
@@ -61,13 +61,13 @@ function makeParentThread(): OrchestrationV2AppThread {
     id: parentThreadId,
     projectId: ProjectId.make("project:subagent-snooze"),
     title: "Snoozed parent",
-    providerInstanceId: parentProviderInstanceId,
+    harnessInstanceId: parentHarnessInstanceId,
     modelSelection: parentModelSelection,
     runtimeMode: "full-access",
     interactionMode: "plan",
     branch: "feature/source",
     worktreePath: "/tmp/source-worktree",
-    activeProviderThreadId: ProviderThreadId.make("provider-thread:subagent-snoozed-parent"),
+    activeHarnessThreadId: HarnessThreadId.make("harness-thread:subagent-snoozed-parent"),
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -98,19 +98,19 @@ it("resets a subagent child's snooze, title job and remote delegation but keeps 
       title: "Linked parent",
     },
   };
-  const childProviderThreadId = ProviderThreadId.make("provider-thread:subagent-awake-child");
+  const childHarnessThreadId = HarnessThreadId.make("harness-thread:subagent-awake-child");
   const parentNodeId = NodeId.make("node:subagent-parent");
   const childThread = makeSubagentChildThread({
     parentThread,
     childThreadId,
     parentNodeId,
-    activeProviderThreadId: childProviderThreadId,
-    providerInstanceId: childProviderInstanceId,
+    activeHarnessThreadId: childHarnessThreadId,
+    harnessInstanceId: childHarnessInstanceId,
     modelSelection: childModelSelection,
     title: "Awake child",
     now: childCreatedAt,
     createdBy: "agent",
-    creationSource: "provider",
+    creationSource: "harness",
   });
 
   assert.isNull(childThread.snoozedUntil);
@@ -123,9 +123,9 @@ it("resets a subagent child's snooze, title job and remote delegation but keeps 
   assert.equal(childThread.branch, parentThread.branch);
   assert.equal(childThread.worktreePath, parentThread.worktreePath);
   assert.deepEqual(childThread.toolOverrides, parentThread.toolOverrides);
-  assert.equal(childThread.providerInstanceId, childProviderInstanceId);
+  assert.equal(childThread.harnessInstanceId, childHarnessInstanceId);
   assert.deepEqual(childThread.modelSelection, childModelSelection);
-  assert.equal(childThread.activeProviderThreadId, childProviderThreadId);
+  assert.equal(childThread.activeHarnessThreadId, childHarnessThreadId);
   assert.isUndefined(childThread.historyOrigin);
   assert.deepEqual(childThread.lineage, {
     parentThreadId,
@@ -138,7 +138,7 @@ it("resets a subagent child's snooze, title job and remote delegation but keeps 
   });
 });
 
-it.effect.each(["provider", "mcp"] as const)(
+it.effect.each(["harness", "mcp"] as const)(
   "a %s child does not inherit parent settlement protections and settles once its parent settles",
   (creationSource) =>
     Effect.gen(function* () {
@@ -153,8 +153,8 @@ it.effect.each(["provider", "mcp"] as const)(
         parentThread,
         childThreadId,
         parentNodeId: NodeId.make("node:subagent-parent"),
-        activeProviderThreadId: null,
-        providerInstanceId: childProviderInstanceId,
+        activeHarnessThreadId: null,
+        harnessInstanceId: childHarnessInstanceId,
         modelSelection: childModelSelection,
         title: "Child",
         now: childCreatedAt,
@@ -231,9 +231,9 @@ function taskFixture() {
     id: RunId.make("initial"),
     threadId: parentThreadId,
     ordinal: 1,
-    providerInstanceId: parentProviderInstanceId,
+    harnessInstanceId: parentHarnessInstanceId,
     modelSelection: parentModelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make("prompt"),
     rootNodeId: NodeId.make("root"),
     activeAttemptId: RunAttemptId.make("attempt"),
@@ -314,7 +314,7 @@ it("waits for nested work and retains the report across monitor acknowledgements
     assert.equal(
       delegatedTaskProgress({
         ...projection,
-        providerThreads: [
+        harnessThreads: [
           {
             pendingBackgroundTasks: [
               { taskId: "background-audit", kind: "command", ...(awaited ? { awaited } : {}) },
@@ -348,8 +348,8 @@ it("waits for nested work and retains the report across monitor acknowledgements
     turnItemId: TurnItemId.make("monitor-item"),
     threadId: parentThreadId,
     rootNodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     role: "user",
     text: "Monitor update",
@@ -436,8 +436,8 @@ it("keeps the report when a run queued behind it ends without assistant text", (
     turnItemId: TurnItemId.make("report"),
     threadId: parentThreadId,
     rootNodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     role: "assistant",
     text: "REPORT-OK",
@@ -500,8 +500,8 @@ it("exposes the provider failure rather than a progress message from the failed 
     turnItemId: TurnItemId.make("error"),
     threadId: parentThreadId,
     rootNodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     role: "assistant",
     text: "Starting the audit.",
@@ -533,13 +533,13 @@ it("reports a provider's stop reason with and without assistant progress", () =>
   const notice = {
     id: IdAllocator.derive.runSignalTurnItem({
       runId: run.id,
-      signal: PROVIDER_STOP_REASON_SIGNAL,
+      signal: HARNESS_STOP_REASON_SIGNAL,
     }),
     threadId: parentThreadId,
     runId: run.id,
     nodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 98,
@@ -561,8 +561,8 @@ it("reports a provider's stop reason with and without assistant progress", () =>
     turnItemId: TurnItemId.make("before-hook-stop"),
     threadId: parentThreadId,
     rootNodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     role: "assistant",
     text: "I am checking the remaining files.",
@@ -608,8 +608,8 @@ it("keeps the final report of a run that failed after its turn ended", () => {
     turnItemId: TurnItemId.make("report"),
     threadId: parentThreadId,
     rootNodeId: NodeId.make("root"),
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     role: "assistant",
     text: "Review complete: no blocking issues.",
@@ -654,8 +654,8 @@ it("orders a task's assistant messages by turn item, not by timestamps", () => {
       turnItemId: TurnItemId.make(id),
       threadId: parentThreadId,
       rootNodeId: NodeId.make("root"),
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       role: "assistant",
       text,
@@ -683,7 +683,7 @@ it("orders a task's assistant messages by turn item, not by timestamps", () => {
   const reported = { runAttemptId: run.activeAttemptId, ordinal: 1, model: "gpt-5.4-mini" };
   assert.equal(
     subagentResultForRun(
-      { ...projection, messages: [report.message], providerTurns: [reported as never] },
+      { ...projection, messages: [report.message], harnessTurns: [reported as never] },
       run,
     ).text,
     "Requested model gpt-5.4; the provider reported running gpt-5.4-mini.\n\nAll steps passed.",
@@ -693,7 +693,7 @@ it("orders a task's assistant messages by turn item, not by timestamps", () => {
 it.effect("ends an orphaned native subagent's node when only its record already ended", () =>
   Effect.gen(function* () {
     const id = NodeId.make("node:orphaned-native-subagent");
-    const subagent = { id, origin: "provider_native", status: "running", runId: null };
+    const subagent = { id, origin: "harness_native", status: "running", runId: null };
     const events = yield* endOrphanedNativeSubagent({
       projection: {
         subagents: [subagent],
@@ -726,10 +726,10 @@ it.effect("ends a runless root turn's items when its node already ended", () =>
     const item = (id: string) => ({ id, nodeId: root.id, runId: null, status: "running" });
     const events = yield* endRunlessRootTurns({
       threadId: childThreadId,
-      providerInstanceId: parentProviderInstanceId,
+      harnessInstanceId: parentHarnessInstanceId,
       projection: {
         nodes: [root],
-        providerTurns: [],
+        harnessTurns: [],
         turnItems: [item("turn-item:command"), item("turn-item:reasoning")],
       } as never,
       status: "cancelled",

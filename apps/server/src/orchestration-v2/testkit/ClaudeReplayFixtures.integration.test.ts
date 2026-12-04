@@ -2,11 +2,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   MessageId,
-  ProviderDriverKind,
-  type ProviderReplayEntry,
-  type ServerProvider,
+  HarnessDriverKind,
+  type HarnessReplayEntry,
+  type ServerHarness,
   UsageLimitSourceId,
   type UsageLimitSourceSnapshot,
 } from "@xcode/contracts";
@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as Orchestrator from "../Orchestrator.ts";
 import { userFacingDispatchErrorMessage } from "../UserFacingErrors.ts";
 import * as UsageLimitSources from "../../usage/UsageLimitSources.ts";
@@ -22,7 +22,7 @@ import { claudeUsageLimitFailure } from "./fixtures/usage_limit/claude_output.ts
 import { provideDeterministicTestRuntime } from "./DeterministicRuntime.ts";
 import { subagentInput } from "./fixtures/subagent/input.ts";
 import { runOrchestratorV2Scenario } from "./OrchestratorScenario.ts";
-import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "./HarnessReplayHarness.ts";
 import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
 import {
   CLAUDE_MODEL_SELECTION,
@@ -34,11 +34,11 @@ import {
   itRunsReplayFixtures,
   runReplayFixture,
   type ReplayFixtureCase,
-} from "./ProviderReplayFixtures.ts";
-import { readProviderReplayTranscript } from "@xcode/provider-testing/replayTranscript";
+} from "./HarnessReplayFixtures.ts";
+import { readHarnessReplayTranscript } from "@xcode/harness-testing/replayTranscript";
 
 const readTranscript = Effect.fn("readClaudeReplayFixture")(function* (file: URL) {
-  return yield* readProviderReplayTranscript(file);
+  return yield* readHarnessReplayTranscript(file);
 }, Effect.provide(NodeServices.layer));
 
 function readClaudeTranscriptFixture(path: string) {
@@ -57,14 +57,14 @@ describe("Claude Agent SDK replay fixtures", () => {
       const raw = yield* readClaudeTranscriptFixture("subagent");
       const transcript = yield* ClaudeOrchestratorReplayHarness.decodeTranscript(
         materializeReplayTranscriptRuntimeInstructions(raw, {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: HarnessDriverKind.make("claudeAgent"),
           model: CLAUDE_MODEL_SELECTION.model,
         }),
       );
       const materialized = yield* materializeFixtureInput({
         scenario: "subagent",
         fixtureInput: subagentInput(),
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         modelSelection: CLAUDE_MODEL_SELECTION,
       }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
       const scenario = {
@@ -78,7 +78,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         const result = yield* runOrchestratorV2Scenario(scenario);
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         const child = [...result.projections.values()].find((projection) =>
-          isProviderNativeSubagentThread(projection.thread),
+          isHarnessNativeSubagentThread(projection.thread),
         );
         assert.isDefined(child);
         const before = yield* orchestrator.getThreadEventSequence(child.thread.id);
@@ -120,7 +120,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         assert.deepEqual(after.messages, child.messages);
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerProviderReplay(scenario, ClaudeOrchestratorReplayHarness),
+          HarnessReplayHarness.layerHarnessReplay(scenario, ClaudeOrchestratorReplayHarness),
         ),
         provideDeterministicTestRuntime,
         Effect.scoped,
@@ -131,11 +131,11 @@ describe("Claude Agent SDK replay fixtures", () => {
   it.effect("takes the reset of the hub accounts that serve the model the hub refused", () =>
     Effect.gen(function* () {
       const fixture = findReplayFixture("usage_limit")!;
-      const driver = fixture.providers[0]!;
+      const driver = fixture.harnesses[0]!;
       const endpoint = "http://127.0.0.1:18319";
       const account = (id: string, model: string, usedPercent: number, resetsAt: string) => ({
         id,
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         models: [model],
         usageLimits: {
           checkedAt: resetsAt,
@@ -165,13 +165,13 @@ describe("Claude Agent SDK replay fixtures", () => {
             ),
         },
         harness: ClaudeOrchestratorReplayHarness,
-        providerInstances: {
+        harnessInstances: {
           getInstance: () =>
             Effect.succeed({
               snapshot: {
                 getSnapshot: Effect.succeed({
                   auth: { status: "unknown", type: "customEndpoint", endpoint },
-                } as ServerProvider),
+                } as ServerHarness),
               },
             } as never),
         },
@@ -200,15 +200,15 @@ describe("Claude Agent SDK replay fixtures", () => {
   );
 
   const afterRootFixture = findReplayFixture("claude_background_subagent_after_root");
-  const afterRootProvider = afterRootFixture?.providers[0];
-  if (afterRootFixture !== undefined && afterRootProvider !== undefined) {
+  const afterRootHarness = afterRootFixture?.harnesses[0];
+  if (afterRootFixture !== undefined && afterRootHarness !== undefined) {
     const OPEN_TOOL_ID = "toolu_01QDa5jV5g1H9h6QyDfeJohD";
     const SUBAGENT_TASK_ID = "a2995bfced8019363";
 
     const moveOpenToolBeforeRootResult = (
       move: boolean,
-      entries: ReadonlyArray<ProviderReplayEntry>,
-    ): ReadonlyArray<ProviderReplayEntry> => {
+      entries: ReadonlyArray<HarnessReplayEntry>,
+    ): ReadonlyArray<HarnessReplayEntry> => {
       if (!move) return entries;
       const toolIndex = entries.findIndex(
         (entry) =>
@@ -231,7 +231,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         fixtureName: afterRootFixture.name,
         buildInput: afterRootFixture.buildInput,
         driver: {
-          ...afterRootProvider,
+          ...afterRootHarness,
           assertOutput: (result) => {
             const childThreadId = projectionFor(result, afterRootFixture.name).subagents[0]
               ?.childThreadId;
@@ -250,7 +250,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           },
         },
         transformTranscript: (transcript) => {
-          const isBashFrame = (entry: ProviderReplayEntry) => {
+          const isBashFrame = (entry: HarnessReplayEntry) => {
             if (entry.type !== "emit_inbound") return false;
             const frame = entry.frame as Record<string, any>;
             return (
@@ -294,7 +294,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           fixtureName: afterRootFixture.name,
           buildInput: afterRootFixture.buildInput,
           driver: {
-            ...afterRootProvider,
+            ...afterRootHarness,
             assertOutput: (result) => {
               const parent = projectionFor(result, afterRootFixture.name);
               assert.deepEqual(
@@ -337,7 +337,7 @@ describe("Claude Agent SDK replay fixtures", () => {
             ...transcript,
             entries: moveOpenToolBeforeRootResult(
               opens === "before root settles",
-              transcript.entries.flatMap((entry): ReadonlyArray<ProviderReplayEntry> => {
+              transcript.entries.flatMap((entry): ReadonlyArray<HarnessReplayEntry> => {
                 if (entry.type !== "emit_inbound") return [entry];
                 const frame = entry.frame as Record<string, any>;
                 if (

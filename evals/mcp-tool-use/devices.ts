@@ -16,7 +16,7 @@ import {
   EnvironmentId,
   LOCAL_DEVICE_HOST_ID,
   LOCAL_DEVICE_HOST_LABEL,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
@@ -807,8 +807,8 @@ export const makeDeviceTools = Effect.fn("evaluateMcpToolUse.makeDeviceTools")(f
     requestNamespace: "mcp-tool-use-eval",
     thread: {
       threadId: ThreadId.make("mcp-tool-use-eval"),
-      providerSessionId: "mcp-tool-use-eval",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: "mcp-tool-use-eval",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     // A thread holds `device` when agent device access was on as its session started.

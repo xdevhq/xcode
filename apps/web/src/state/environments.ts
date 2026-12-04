@@ -55,13 +55,13 @@ export function useEnvironments() {
 }
 
 /** Provider statuses change on every push, so they live apart from the presentations. */
-export function useEnvironmentProviders() {
-  return useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+export function useEnvironmentHarnesses() {
+  return useAtomValue(environmentPresentations.harnessesByEnvironmentAtom);
 }
 
-export function readEnvironmentProviders(environmentId: EnvironmentId) {
+export function readEnvironmentHarnesses(environmentId: EnvironmentId) {
   return appAtomRegistry
-    .get(environmentPresentations.providersByEnvironmentAtom)
+    .get(environmentPresentations.harnessesByEnvironmentAtom)
     .get(environmentId);
 }
 

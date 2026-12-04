@@ -151,7 +151,7 @@ function SettingsContentLayout() {
   const pathname = useRenderedSettingsPathname();
   const { search, environment } = useSettingsScope();
   const contentScopeKey =
-    pathname === "/settings/diagnostics" || pathname === "/settings/providers"
+    pathname === "/settings/diagnostics" || pathname === "/settings/harnesses"
       ? environment?.environmentId
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
@@ -193,7 +193,7 @@ function SettingsRouteLayout() {
       search={rawSearch}
       // Resource catalogs are per environment, so a write never fans out across machines.
       singleEnvironment={
-        pathname === "/settings/providers" ||
+        pathname === "/settings/harnesses" ||
         pathname === "/settings/resources" ||
         pathname === "/settings/plugins" ||
         pathname === "/settings/secrets"

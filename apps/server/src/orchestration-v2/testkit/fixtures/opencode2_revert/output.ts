@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ import {
 
 export function assertOpenCode2RevertOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -26,9 +26,9 @@ export function assertOpenCode2RevertOutput(
   assertSemanticProjectionIntegrity(projection);
   assertVisibleUserMessagesInclude(projection, [OPENCODE2_REVERT_FIRST_PROMPT]);
   assertVisibleUserMessagesExclude(projection, [OPENCODE2_REVERT_SECOND_PROMPT]);
-  const kept = projection.providerTurns.find((turn) => turn.ordinal === 1);
+  const kept = projection.harnessTurns.find((turn) => turn.ordinal === 1);
   assert.equal(
-    projection.providerThreads[0]?.nativeConversationHeadRef?.nativeId,
+    projection.harnessThreads[0]?.nativeConversationHeadRef?.nativeId,
     kept?.nativeTurnRef?.nativeId,
   );
 }

@@ -3,12 +3,12 @@ import {
   type EnvironmentId,
   type EnvironmentMachineKind,
   type ServerConfig,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
 
 export type ThreadListProvider = Pick<
-  ServerProvider,
+  ServerHarness,
   "instanceId" | "driver" | "enabled" | "displayName" | "accentColor" | "iconUrl"
 >;
 
@@ -17,7 +17,7 @@ const capabilityKeys = ["threadAutoSettleOptOut"] as const;
 function selectEnvironment(config: ServerConfig, isConnected: boolean) {
   return {
     isConnected,
-    providers: config.providers.map(
+    harnesses: config.harnesses.map(
       ({ instanceId, driver, enabled, displayName, accentColor, iconUrl }) => ({
         instanceId,
         driver,
@@ -35,28 +35,28 @@ function selectEnvironment(config: ServerConfig, isConnected: boolean) {
 
 type ListEnvironment = ReturnType<typeof selectEnvironment>;
 
-function sameProviders(
+function sameHarnesses(
   left: ReadonlyArray<ThreadListProvider>,
   right: ReadonlyArray<ThreadListProvider>,
 ) {
   return (
     left.length === right.length &&
-    left.every((provider, index) => {
+    left.every((harness, index) => {
       const other = right[index]!;
       return (
-        provider.instanceId === other.instanceId &&
-        provider.driver === other.driver &&
-        provider.enabled === other.enabled &&
-        provider.displayName === other.displayName &&
-        provider.accentColor === other.accentColor &&
-        provider.iconUrl === other.iconUrl
+        harness.instanceId === other.instanceId &&
+        harness.driver === other.driver &&
+        harness.enabled === other.enabled &&
+        harness.displayName === other.displayName &&
+        harness.accentColor === other.accentColor &&
+        harness.iconUrl === other.iconUrl
       );
     })
   );
 }
 
 function collectEnvironments(environments: ReadonlyMap<EnvironmentId, ListEnvironment>) {
-  const providersByEnvironmentId = new Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>();
+  const harnessesByEnvironmentId = new Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>();
   const machineByEnvironmentId = new Map<EnvironmentId, EnvironmentMachineKind>();
   // Every protocol-2 server supports these thread actions; they only wait for its config.
   const loadedEnvironmentIds = new Set<EnvironmentId>();
@@ -65,9 +65,9 @@ function collectEnvironments(environments: ReadonlyMap<EnvironmentId, ListEnviro
   const snoozePresetsByEnvironmentId = new Map<EnvironmentId, ListEnvironment["snoozePresets"]>();
   for (const [
     id,
-    { providers, machineKind, capabilities, isConnected, snoozePresets },
+    { harnesses, machineKind, capabilities, isConnected, snoozePresets },
   ] of environments) {
-    providersByEnvironmentId.set(id, providers);
+    harnessesByEnvironmentId.set(id, harnesses);
     snoozePresetsByEnvironmentId.set(id, snoozePresets);
     machineByEnvironmentId.set(id, machineKind);
     loadedEnvironmentIds.add(id);
@@ -75,7 +75,7 @@ function collectEnvironments(environments: ReadonlyMap<EnvironmentId, ListEnviro
     if (isConnected) reorderableEnvironmentIds.add(id);
   }
   return {
-    providersByEnvironmentId,
+    harnessesByEnvironmentId,
     machineByEnvironmentId,
     settlementEnvironmentIds: loadedEnvironmentIds,
     snoozeEnvironmentIds: loadedEnvironmentIds,
@@ -102,15 +102,15 @@ export function createThreadListEnvironmentsAtom(
     for (const [id, config] of configs) {
       const selected = selectEnvironment(config, connectedEnvironmentIds.has(id));
       const prior = previous.get(id);
-      if (prior && sameProviders(prior.providers, selected.providers)) {
-        selected.providers = prior.providers;
+      if (prior && sameHarnesses(prior.harnesses, selected.harnesses)) {
+        selected.harnesses = prior.harnesses;
       }
       if (prior && JSON.stringify(prior.snoozePresets) === JSON.stringify(selected.snoozePresets)) {
         selected.snoozePresets = prior.snoozePresets;
       }
       const unchanged =
         prior &&
-        prior.providers === selected.providers &&
+        prior.harnesses === selected.harnesses &&
         prior.machineKind === selected.machineKind &&
         prior.isConnected === selected.isConnected &&
         prior.snoozePresets === selected.snoozePresets &&

@@ -27,7 +27,7 @@ const REPORT_INTERVAL_MS = 25_000;
 const REPORT_TIMEOUT_MS = 15_000;
 const LEASE_TTL_MS = 45_000;
 const RECENT_INTERACTION_WINDOW_MS = LEASE_TTL_MS;
-const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
+const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "harness-status" }];
 
 interface RetainedScope {
   readonly environmentId: EnvironmentId;
@@ -51,7 +51,7 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
     case "server-config":
     case "diagnostics":
       return JSON.stringify([environmentId, scope.type]);
-    case "provider-status":
+    case "harness-status":
       return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null]);
     case "vcs-status":
     case "git-refs":

@@ -8,7 +8,7 @@ import {
   McpCatalogOverrideId,
   type EnvironmentId,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ThreadId,
 } from "@xcode/contracts";
 import { PlugIcon } from "lucide-react";
@@ -35,14 +35,14 @@ export default function ThreadDetailsMcpSection(props: {
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
-  readonly providerInstanceId: ProviderInstanceId | null;
+  readonly harnessInstanceId: HarnessInstanceId | null;
 }) {
   const { environmentId } = props;
   const { snapshot, view } = useMcpCatalogView({
     environmentId,
     projectId: props.projectId,
     threadId: props.threadId,
-    providerInstanceId: props.providerInstanceId,
+    harnessInstanceId: props.harnessInstanceId,
   });
   const canWrite = useAtomValue(mcpCatalogEnvironment.write.permissionAtom(environmentId));
   const runner = useResourceCommand();

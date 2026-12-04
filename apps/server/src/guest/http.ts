@@ -14,7 +14,7 @@ import {
   GuestStreamEvent,
   GuestSubmitRequest,
   guestSessionCookieName,
-  isProviderSendTurnSupportedImageMimeType,
+  isHarnessSendTurnSupportedImageMimeType,
   OrchestrationV2CommandOutputFrame,
   OrchestrationV2GetTurnItemResult,
   OrchestrationV2ThreadHistoryPage,
@@ -321,7 +321,7 @@ const attachmentRoute = HttpRouter.add(
           headers: {
             ...FILE_HEADERS,
             ...(attachment.type === "image" &&
-            isProviderSendTurnSupportedImageMimeType(attachment.mimeType)
+            isHarnessSendTurnSupportedImageMimeType(attachment.mimeType)
               ? { "content-type": attachment.mimeType }
               : {
                   "content-type": "application/octet-stream",

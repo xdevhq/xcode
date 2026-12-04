@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as ContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as Checkpoints from "../orchestration-v2/CheckpointService.ts";
@@ -12,11 +12,11 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as CommandPolicy from "../orchestration-v2/CommandPolicy.ts";
 import * as Receipts from "../orchestration-v2/CommandReceiptStore.ts";
 import * as ContextHandoff from "../orchestration-v2/ContextHandoffService.ts";
-import * as AdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderSwitch from "../orchestration-v2/ProviderSwitchService.ts";
+import * as AdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessSwitch from "../orchestration-v2/HarnessSwitchService.ts";
 import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadFork from "../orchestration-v2/ThreadForkService.ts";
-import * as Continuation from "../orchestration-v2/ProviderContinuationService.ts";
+import * as Continuation from "../orchestration-v2/HarnessContinuationService.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   AssistantConfigurationSnapshot,
@@ -29,13 +29,13 @@ import {
   MessageId,
   McpDefinitionId,
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderSessionId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessSessionId,
+  HarnessTurnId,
   RuntimeRequestId,
-  type OrchestrationV2ProviderSession,
+  type OrchestrationV2HarnessSession,
   ProjectId,
   RunId,
   RunAttemptId,
@@ -44,12 +44,12 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
 } from "@xcode/contracts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Stream from "effect/Stream";
 import * as NativeRequests from "../orchestration-v2/RuntimeRequestService.ts";
-import * as NativeSessions from "../orchestration-v2/ProviderSessionManager.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as NativeSessions from "../orchestration-v2/HarnessSessionManager.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -153,13 +153,13 @@ const thread = (
   title: "Assistant home",
   createdBy: "system",
   creationSource: "server",
-  providerInstanceId: configuration.modelSelection.instanceId,
+  harnessInstanceId: configuration.modelSelection.instanceId,
   modelSelection: configuration.modelSelection,
   runtimeMode: configuration.runtimeMode,
   interactionMode: configuration.interactionMode,
   branch: null,
   worktreePath: null,
-  activeProviderThreadId: null,
+  activeHarnessThreadId: null,
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
   forkedFrom: null,
   createdAt: now,
@@ -266,15 +266,15 @@ const createRun = Effect.fn("AssistantAdmissionIntegration.createRun")(function*
   name: string,
   status: "preparing" | "queued" = "preparing",
   ordinal = 1,
-  native?: Pick<OrchestrationV2Run, "activeAttemptId" | "providerThreadId" | "rootNodeId">,
+  native?: Pick<OrchestrationV2Run, "activeAttemptId" | "harnessThreadId" | "rootNodeId">,
 ) {
   const run: OrchestrationV2Run = {
     id: RunId.make(name),
     threadId: home.id,
     ordinal,
-    providerInstanceId: home.modelSelection.instanceId,
+    harnessInstanceId: home.modelSelection.instanceId,
     modelSelection: home.modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`${name}:message`),
     rootNodeId: null,
     activeAttemptId: null,
@@ -404,18 +404,18 @@ it.live(
           ],
         ],
         [
-          "raw-home-provider",
+          "raw-home-harness",
           "provider.switch",
           [
             {
-              id: EventId.make("provider-change"),
-              type: "thread.provider-switched",
+              id: EventId.make("harness-change"),
+              type: "thread.harness-switched",
               threadId: home.id,
               occurredAt: now,
               payload: {
                 ...home,
-                providerInstanceId: ProviderInstanceId.make("claude"),
-                modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "opus" },
+                harnessInstanceId: HarnessInstanceId.make("claude"),
+                modelSelection: { instanceId: HarnessInstanceId.make("claude"), model: "opus" },
               },
             },
           ],
@@ -617,7 +617,7 @@ it.live(
             occurredAt: now,
             payload: {
               ...chat,
-              modelSelection: { instanceId: ProviderInstanceId.make("claude"), model: "opus" },
+              modelSelection: { instanceId: HarnessInstanceId.make("claude"), model: "opus" },
             },
           },
           "thread.model.set",
@@ -997,23 +997,23 @@ it.live.each(["disable", "archive"] as const)(
       const now = yield* DateTime.now;
       const nodeId = NodeId.make("native-node");
       const attemptId = RunAttemptId.make("native-attempt");
-      const providerThreadId = ProviderThreadId.make("native-thread");
-      const providerSessionId = ProviderSessionId.make("native-session");
-      const providerTurnId = ProviderTurnId.make("native-turn");
+      const harnessThreadId = HarnessThreadId.make("native-thread");
+      const harnessSessionId = HarnessSessionId.make("native-session");
+      const harnessTurnId = HarnessTurnId.make("native-turn");
       const { run, result } = yield* createRun(home, "native-run", "preparing", 1, {
         activeAttemptId: attemptId,
-        providerThreadId,
+        harnessThreadId,
         rootNodeId: nodeId,
       });
       assert.equal(result.receipt.status, "accepted");
-      const providerSession: OrchestrationV2ProviderSession = {
-        id: providerSessionId,
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: home.providerInstanceId,
+      const harnessSession: OrchestrationV2HarnessSession = {
+        id: harnessSessionId,
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: home.harnessInstanceId,
         status: "running",
         cwd: workspaceRoot,
         model: home.modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -1021,21 +1021,21 @@ it.live.each(["disable", "archive"] as const)(
       const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
         {
           id: EventId.make("native-session"),
-          type: "provider-session.attached",
+          type: "harness-session.attached",
           threadId: home.id,
           occurredAt: now,
-          payload: providerSession,
+          payload: harnessSession,
         },
         {
           id: EventId.make("native-thread"),
-          type: "provider-thread.updated",
+          type: "harness-thread.updated",
           threadId: home.id,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: home.providerInstanceId,
-            providerSessionId,
+            id: harnessThreadId,
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: home.harnessInstanceId,
+            harnessSessionId,
             appThreadId: home.id,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -1068,9 +1068,9 @@ it.live.each(["disable", "archive"] as const)(
             runId: run.id,
             attemptOrdinal: 1,
             rootNodeId: nodeId,
-            providerInstanceId: home.providerInstanceId,
-            providerThreadId,
-            providerTurnId,
+            harnessInstanceId: home.harnessInstanceId,
+            harnessThreadId,
+            harnessTurnId,
             reason: "initial",
             status: "running",
             startedAt: now,
@@ -1092,8 +1092,8 @@ it.live.each(["disable", "archive"] as const)(
             kind: "root_turn",
             status: "running",
             countsForRun: true,
-            providerThreadId,
-            providerTurnId,
+            harnessThreadId,
+            harnessTurnId,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -1103,13 +1103,13 @@ it.live.each(["disable", "archive"] as const)(
         },
         {
           id: EventId.make("native-turn"),
-          type: "provider-turn.updated",
+          type: "harness-turn.updated",
           threadId: home.id,
           runId: run.id,
           occurredAt: now,
           payload: {
-            id: providerTurnId,
-            providerThreadId,
+            id: harnessTurnId,
+            harnessThreadId,
             nodeId,
             runAttemptId: attemptId,
             nativeTurnRef: null,
@@ -1140,8 +1140,8 @@ it.live.each(["disable", "archive"] as const)(
             kind,
             status: "running",
             countsForRun: true,
-            providerThreadId,
-            providerTurnId,
+            harnessThreadId,
+            harnessTurnId,
             nativeItemRef: null,
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -1159,11 +1159,11 @@ it.live.each(["disable", "archive"] as const)(
           payload: {
             id: RuntimeRequestId.make("native-approval"),
             nodeId: NodeId.make("native-approval"),
-            providerTurnId,
+            harnessTurnId,
             nativeRequestRef: null,
             kind: "command",
             status: "resolved",
-            responseCapability: { type: "live", providerSessionId },
+            responseCapability: { type: "live", harnessSessionId },
             createdAt: now,
             resolvedAt: now,
           },
@@ -1178,11 +1178,11 @@ it.live.each(["disable", "archive"] as const)(
           payload: {
             id: RuntimeRequestId.make(`native-${kind}`),
             nodeId,
-            providerTurnId,
+            harnessTurnId,
             nativeRequestRef: null,
             kind,
             status: "resolved",
-            responseCapability: { type: "live", providerSessionId },
+            responseCapability: { type: "live", harnessSessionId },
             createdAt: now,
             resolvedAt: now,
           },
@@ -1192,14 +1192,14 @@ it.live.each(["disable", "archive"] as const)(
         (yield* commit("native-observations", home.id, events, "provider.event")).receipt.status,
         "accepted",
       );
-      const acknowledgements: Array<ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput> =
+      const acknowledgements: Array<HarnessAdapter.HarnessAdapterV2RuntimeRequestResponseInput> =
         [];
       const unexpected = () => Effect.die("Unexpected native execution");
-      const session: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
-        instanceId: home.providerInstanceId,
-        driver: ProviderDriverKind.make("codex"),
-        providerSessionId,
-        providerSession,
+      const session: HarnessAdapter.HarnessAdapterV2SessionRuntime = {
+        instanceId: home.harnessInstanceId,
+        driver: HarnessDriverKind.make("codex"),
+        harnessSessionId,
+        harnessSession,
         events: Stream.empty,
         ensureThread: unexpected,
         resumeThread: unexpected,
@@ -1216,9 +1216,9 @@ it.live.each(["disable", "archive"] as const)(
       };
       const native = NativeRequests.layer.pipe(
         Layer.provide(
-          Layer.mock(NativeSessions.ProviderSessionManagerV2)({
+          Layer.mock(NativeSessions.HarnessSessionManagerV2)({
             get: (id) =>
-              Effect.succeed(id === providerSessionId ? Option.some(session) : Option.none()),
+              Effect.succeed(id === harnessSessionId ? Option.some(session) : Option.none()),
           }),
         ),
       );
@@ -1226,13 +1226,13 @@ it.live.each(["disable", "archive"] as const)(
         const service = yield* NativeRequests.RuntimeRequestServiceV2;
         yield* service.respond({
           threadId: home.id,
-          providerSessionId,
+          harnessSessionId,
           requestId: RuntimeRequestId.make("native-command"),
           decision: "accept",
         });
         yield* service.respond({
           threadId: home.id,
-          providerSessionId,
+          harnessSessionId,
           requestId: RuntimeRequestId.make("native-approval"),
           decision: "accept",
         });
@@ -1245,7 +1245,7 @@ it.live.each(["disable", "archive"] as const)(
         });
         yield* service.respond({
           threadId: home.id,
-          providerSessionId,
+          harnessSessionId,
           requestId: RuntimeRequestId.make("native-user_input"),
           answers: { choice: ["continue"] },
         });
@@ -1260,7 +1260,7 @@ it.live.each(["disable", "archive"] as const)(
         const stale = yield* service
           .respond({
             threadId: home.id,
-            providerSessionId: ProviderSessionId.make("stale-session"),
+            harnessSessionId: HarnessSessionId.make("stale-session"),
             requestId: RuntimeRequestId.make("native-command"),
             decision: "accept",
           })
@@ -1313,7 +1313,7 @@ it.live.each(["disable", "archive"] as const)(
             threadId: home.id,
             operation: "continue",
             now: DateTime.formatIso(now),
-            originSessionId: providerSessionId,
+            originSessionId: harnessSessionId,
           }))._tag,
           "admitted",
         );
@@ -1333,12 +1333,12 @@ it.live.each(["disable", "archive"] as const)(
     }).pipe(Effect.provide(testLayer)),
 );
 
-const nativeBoundary = Layer.mock(NativeSessions.ProviderSessionManagerV2)({});
+const nativeBoundary = Layer.mock(NativeSessions.HarnessSessionManagerV2)({});
 const adapters = AdapterRegistry.layerFromAdapters([
   {
     instanceId: configuration.modelSelection.instanceId,
-    driver: ProviderDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    driver: HarnessDriverKind.make("codex"),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Continuation only commits V2 effects."),
   },
@@ -1349,7 +1349,7 @@ const continuationPorts = Layer.mergeAll(
   CommandPolicy.layer,
   Receipts.layer,
   ContextHandoff.layer.pipe(Layer.provide(IdAllocator.layer)),
-  ProviderSwitch.layer.pipe(Layer.provide(adapters)),
+  HarnessSwitch.layer.pipe(Layer.provide(adapters)),
   Layer.succeed(RuntimePolicy.RuntimePolicyV2, {
     resolve: Effect.fn("RuntimePolicy.RuntimePolicyV2.resolve")(function* (input) {
       return {
@@ -1391,14 +1391,14 @@ it.live.each(["active", "archived", "revised"] as const)(
   (mode) =>
     Effect.gen(function* () {
       const { home, repository, binding, record } = yield* setup();
-      const providerThreadId = ProviderThreadId.make("completed-native-thread");
+      const harnessThreadId = HarnessThreadId.make("completed-native-thread");
       const messageId = MessageId.make("delegated-completion-message");
       const taskId = NodeId.make("completed-delegated-task");
       const now = yield* DateTime.now;
       const { run, result } = yield* createRun(home, "completed-source", "preparing", 1, {
         activeAttemptId: null,
         rootNodeId: null,
-        providerThreadId,
+        harnessThreadId,
       });
       assert.equal(result.receipt.status, "accepted");
       assert.equal(
@@ -1446,10 +1446,10 @@ it.live.each(["active", "archived", "revised"] as const)(
           configuration: { ...configuration, prompt: "Revised next turn prompt" },
         });
       const cleared = yield* Deferred.make<void>();
-      yield* (yield* ContinuationRequests.ProviderContinuationRequests).offer({
+      yield* (yield* ContinuationRequests.HarnessContinuationRequests).offer({
         threadId: home.id,
-        providerThreadId,
-        driver: ProviderDriverKind.make("codex"),
+        harnessThreadId,
+        driver: HarnessDriverKind.make("codex"),
         detail: null,
         clearIfCurrent: () => Deferred.succeed(cleared, undefined).pipe(Effect.asVoid),
         delegatedCompletion: { parentRunId: run.id, generation: 1, messageId },
@@ -1626,8 +1626,8 @@ it.live(
       });
       const now = yield* DateTime.now;
       const childId = ThreadId.make("lineage-only-child");
-      const providerThreadId = ProviderThreadId.make("lineage-only-provider-thread");
-      const providerSessionId = ProviderSessionId.make("lineage-only-native-session");
+      const harnessThreadId = HarnessThreadId.make("lineage-only-harness-thread");
+      const harnessSessionId = HarnessSessionId.make("lineage-only-native-session");
       const child: OrchestrationV2AppThread = {
         ...thread(childId, home.projectId, now),
         lineage: {
@@ -1655,7 +1655,7 @@ it.live(
       );
       const retained = yield* createRun(child, "lineage-only-run", "preparing", 1, {
         activeAttemptId: null,
-        providerThreadId,
+        harnessThreadId,
         rootNodeId: null,
       });
       assert.equal(retained.result.receipt.status, "accepted");
@@ -1673,15 +1673,15 @@ it.live(
               payload: { ...retained.run, status: "running", startedAt: now },
             },
             {
-              id: EventId.make("lineage-only-provider-thread"),
-              type: "provider-thread.updated",
+              id: EventId.make("lineage-only-harness-thread"),
+              type: "harness-thread.updated",
               threadId: childId,
               occurredAt: now,
               payload: {
-                id: providerThreadId,
-                driver: ProviderDriverKind.make("codex"),
-                providerInstanceId: child.providerInstanceId,
-                providerSessionId,
+                id: harnessThreadId,
+                driver: HarnessDriverKind.make("codex"),
+                harnessInstanceId: child.harnessInstanceId,
+                harnessSessionId,
                 appThreadId: childId,
                 ownerNodeId: null,
                 nativeThreadRef: null,
@@ -1701,7 +1701,7 @@ it.live(
         "accepted",
       );
       const resources = yield* NativeResources.AssistantNativeResources;
-      assert.deepStrictEqual(yield* resources.tools(childId, providerSessionId), [
+      assert.deepStrictEqual(yield* resources.tools(childId, harnessSessionId), [
         "definition:read",
       ]);
       const admission = yield* Admission.RunAdmission;
@@ -1719,10 +1719,10 @@ it.live(
         yield* sql`SELECT * FROM xcode_workflow_v2_assistant_admissions WHERE thread_id=${childId}`;
       const factsBefore = yield* (yield* Projections.ProjectionStoreV2).getThreadRecords(childId, [
         "runs",
-        "providerThreads",
+        "harnessThreads",
       ]);
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.lineage.parentThreadId',NULL) WHERE thread_id=${childId}`;
-      assert.deepStrictEqual(yield* resources.tools(childId, providerSessionId), []);
+      assert.deepStrictEqual(yield* resources.tools(childId, harnessSessionId), []);
       assert.equal(
         (yield* admission.check({
           threadId: childId,
@@ -1747,10 +1747,10 @@ it.live(
       );
       const factsAfter = yield* (yield* Projections.ProjectionStoreV2).getThreadRecords(childId, [
         "runs",
-        "providerThreads",
+        "harnessThreads",
       ]);
       assert.deepStrictEqual(factsAfter.runs, factsBefore.runs);
-      assert.deepStrictEqual(factsAfter.providerThreads, factsBefore.providerThreads);
+      assert.deepStrictEqual(factsAfter.harnessThreads, factsBefore.harnessThreads);
       assert.deepStrictEqual(factsAfter.thread, {
         ...factsBefore.thread,
         lineage: { ...factsBefore.thread.lineage, parentThreadId: null },
@@ -1821,10 +1821,10 @@ it.live(
       assert.equal(captured.configuration.configuration.interactionMode, "plan");
       assert.equal(captured.configuration.configuration.prompt, configuration.prompt);
 
-      const elsewhere = { instanceId: ProviderInstanceId.make("claude"), model: "opus" };
+      const elsewhere = { instanceId: HarnessInstanceId.make("claude"), model: "opus" };
       const { result: refused } = yield* createRun(
-        { ...overridden, providerInstanceId: elsewhere.instanceId, modelSelection: elsewhere },
-        "other-provider-turn",
+        { ...overridden, harnessInstanceId: elsewhere.instanceId, modelSelection: elsewhere },
+        "other-harness-turn",
         "preparing",
         2,
       );

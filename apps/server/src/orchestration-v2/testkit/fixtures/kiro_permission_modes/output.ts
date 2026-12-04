@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -16,13 +16,13 @@ interface Frame {
   readonly params?: { readonly configId?: unknown; readonly value?: unknown };
 }
 
-function frames(transcript: ProviderReplayTranscript) {
+function frames(transcript: HarnessReplayTranscript) {
   return transcript.entries.flatMap((entry) =>
     entry.type === "runtime_exit" ? [] : [{ type: entry.type, frame: entry.frame as Frame }],
   );
 }
 
-function autopilotWrites(transcript: ProviderReplayTranscript) {
+function autopilotWrites(transcript: HarnessReplayTranscript) {
   return frames(transcript).flatMap(({ type, frame }) =>
     type === "expect_outbound" &&
     frame.kind === "request" &&
@@ -39,7 +39,7 @@ interface PermissionParams {
 }
 
 /** Kiro's permission requests in order: "tool" for a tool call, "turn" for its review of changes. */
-function permissionRequestKinds(transcript: ProviderReplayTranscript) {
+function permissionRequestKinds(transcript: HarnessReplayTranscript) {
   return frames(transcript).flatMap(({ type, frame }) => {
     if (
       type !== "emit_inbound" ||
@@ -55,7 +55,7 @@ function permissionRequestKinds(transcript: ProviderReplayTranscript) {
 
 function assertCompletedWrite(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
@@ -70,7 +70,7 @@ function assertCompletedWrite(
  */
 export function assertKiroSupervisedWriteOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = assertCompletedWrite(result, transcript);
   assert.deepEqual(autopilotWrites(transcript), ["off"], "Supervised turns Autopilot off");
@@ -89,7 +89,7 @@ export function assertKiroSupervisedWriteOutput(
  */
 export function assertKiroFullAccessWriteOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = assertCompletedWrite(result, transcript);
   assert.deepEqual(autopilotWrites(transcript), [], "Kiro already opens on Autopilot");

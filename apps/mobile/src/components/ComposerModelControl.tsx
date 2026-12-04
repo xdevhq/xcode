@@ -1,31 +1,31 @@
-import type { ModelSelection, ProviderDriverKind } from "@xcode/contracts";
+import type { ModelSelection, HarnessDriverKind } from "@xcode/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
 } from "@xcode/client-runtime/model-traits";
 import type { ModelOption } from "../lib/modelOptions";
-import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
+import { resolveHarnessOptionDescriptors } from "../lib/harnessOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
-import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { HarnessIcon, HarnessInstanceIcon, harnessInstanceNameLabel } from "./HarnessIcon";
 
 /** The model, provider instance and reasoning summary the composer's model button shows. */
 export function composerModelDisplay(props: {
   readonly modelOption: ModelOption | null;
   readonly selection: ModelSelection | null;
-  readonly provider: ProviderDriverKind | undefined;
+  readonly harness: HarnessDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const descriptors = resolveProviderOptionDescriptors({
+  const descriptors = resolveHarnessOptionDescriptors({
     capabilities: props.modelOption?.capabilities,
     selections: props.selection?.options,
   });
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
-  const summary = props.provider
+  const summary = props.harness
     ? buildTraitsTriggerDisplay(
         {
           descriptors,
@@ -37,24 +37,24 @@ export function composerModelDisplay(props: {
         m,
       ).label
     : "";
-  const badge = props.modelOption?.providerBadge;
+  const badge = props.modelOption?.harnessBadge;
   const label = props.modelOption?.label ?? props.selection?.model ?? gt("Choose model");
-  const providerNameLabel = badge
-    ? providerInstanceNameLabel({
-        provider: props.modelOption?.providerDriver,
-        iconUrl: props.modelOption?.providerIconUrl,
+  const harnessNameLabel = badge
+    ? harnessInstanceNameLabel({
+        harness: props.modelOption?.harnessDriver,
+        iconUrl: props.modelOption?.harnessIconUrl,
         displayName: badge.displayName,
         showBadge: badge.showBadge,
       })
     : null;
   const shortLabel = props.modelOption?.shortName ?? label;
-  return { summary, badge, label, providerNameLabel, shortLabel };
+  return { summary, badge, label, harnessNameLabel, shortLabel };
 }
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
   readonly selection: ModelSelection | null;
-  readonly provider: ProviderDriverKind | undefined;
+  readonly harness: HarnessDriverKind | undefined;
   readonly reportedSelection?: ModelSelection | null | undefined;
   readonly prompt: string;
   readonly surfaceColor: string;
@@ -64,7 +64,7 @@ export function ComposerModelControl(props: {
   readonly onPress: () => void;
 }) {
   const gt = useGT();
-  const { summary, badge, label, providerNameLabel, shortLabel } = composerModelDisplay(props);
+  const { summary, badge, label, harnessNameLabel, shortLabel } = composerModelDisplay(props);
   return (
     <ComposerInlineControl
       accessibilityLabel={[
@@ -80,9 +80,9 @@ export function ComposerModelControl(props: {
       emphasized
       renderIcon={(size) =>
         badge?.showBadge ? (
-          <ProviderInstanceIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
+          <HarnessInstanceIcon
+            iconUrl={props.modelOption?.harnessIconUrl}
+            harness={props.modelOption?.harnessDriver}
             displayName={badge.displayName}
             accentColor={badge.accentColor}
             showBadge
@@ -90,19 +90,19 @@ export function ComposerModelControl(props: {
             size={size}
           />
         ) : (
-          <ProviderIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
+          <HarnessIcon
+            iconUrl={props.modelOption?.harnessIconUrl}
+            harness={props.modelOption?.harnessDriver}
             size={size}
           />
         )
       }
-      label={providerNameLabel ?? shortLabel}
-      labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
+      label={harnessNameLabel ?? shortLabel}
+      labelEllipsizeMode={harnessNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}
-      suffixWidth={providerNameLabel ? 96 : undefined}
+      suffixWidth={harnessNameLabel ? 96 : undefined}
       suffix={
-        providerNameLabel ? (
+        harnessNameLabel ? (
           <Text
             className={
               props.size === "large"

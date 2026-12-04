@@ -1,11 +1,11 @@
-import type { ModelSelection, ProviderInstanceId } from "@xcode/contracts";
+import type { ModelSelection, HarnessInstanceId } from "@xcode/contracts";
 import { createModelSelection } from "@xcode/shared/model";
 
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useEnvironmentProviders } from "../../state/environments";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
+import { useEnvironmentHarnesses } from "../../state/environments";
+import { EMPTY_SERVER_HARNESSES } from "../../state/server";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import { toastManager } from "../ui/toast";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
@@ -34,7 +34,7 @@ export type DelegatedModelToolConfig = DelegatedModelToolKeys & {
   readonly modelSearchId: SettingsSearchItemId;
   readonly modelLabel: string;
   readonly modelDescription: string;
-  readonly noProviderMessage: string;
+  readonly noHarnessMessage: string;
   readonly noEnvironmentMessage: string;
   readonly patchEnabled: (enabled: boolean) => ScopedSettingsPatch;
   readonly patchModel: (selection: ModelSelection) => ScopedSettingsPatch;
@@ -52,19 +52,15 @@ export function DelegatedModelToolSection({
   const mixedEnabled = useScopedSettingsMixed([config.enabledKey]);
   const mixedModel = useScopedSettingsMixed([config.modelKey]);
   const { environment, connectedEnvironments, target } = useSettingsScope();
-  const providersByEnvironment = useEnvironmentProviders();
-  const providers = (
+  const harnessesByEnvironment = useEnvironmentHarnesses();
+  const harnesses = (
     (environment?.serverConfig
-      ? providersByEnvironment.get(environment.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS
-  ).filter((provider) => provider.supportsTextGeneration !== false);
-  const instanceEntries = providerInstanceEntriesFor(
-    providers,
-    settings,
-    target?.projectId ?? null,
-  );
+      ? harnessesByEnvironment.get(environment.environmentId)
+      : undefined) ?? EMPTY_SERVER_HARNESSES
+  ).filter((harness) => harness.supportsTextGeneration !== false);
+  const instanceEntries = harnessInstanceEntriesFor(harnesses, settings, target?.projectId ?? null);
   const scopedDisabledReason = useScopedModelDisabledReason(settings, instanceEntries);
-  const disabledReason = (instanceId: ProviderInstanceId, model: string) => {
+  const disabledReason = (instanceId: HarnessInstanceId, model: string) => {
     const entry = instanceEntries.find((candidate) => candidate.instanceId === instanceId);
     return entry === undefined || !config.drivers.has(entry.driverKind)
       ? config.unsupportedDriverReason
@@ -110,17 +106,17 @@ export function DelegatedModelToolSection({
             connectedEnvironments.length === 0 ? (
               <span className="text-sm text-muted-foreground">{config.noEnvironmentMessage}</span>
             ) : selection === null ? (
-              <span className="text-sm text-muted-foreground">{config.noProviderMessage}</span>
+              <span className="text-sm text-muted-foreground">{config.noHarnessMessage}</span>
             ) : (
-              <ProviderModelPicker
+              <HarnessModelPicker
                 environmentId={environment?.environmentId ?? null}
                 activeInstanceId={selection.instanceId}
                 model={selection.model}
-                lockedProvider={null}
+                lockedHarness={null}
                 instanceEntries={instanceEntries}
                 modelOptionsByInstance={getCustomModelOptionsByInstance(
                   settings,
-                  providers,
+                  harnesses,
                   selection.instanceId,
                   selection.model,
                 )}

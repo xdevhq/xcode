@@ -1,4 +1,4 @@
-import { makeProviderSettingsSchema, SourceControlProviderKind } from "@xcode/contracts";
+import { makeHarnessSettingsSchema, SourceControlProviderKind } from "@xcode/contracts";
 import {
   buildCommitUrl,
   changeRequestUrlBelow,
@@ -55,7 +55,7 @@ export const APP_SIGN_IN: SourceControlAppSignIn = {
   revokeUrl: "https://github.com/settings/apps/authorizations",
 };
 
-export const settings = makeProviderSettingsSchema(hostCredentialSettingsFields);
+export const settings = makeHarnessSettingsSchema(hostCredentialSettingsFields);
 export type GitHubSettings = typeof settings.Type;
 
 export const definition = defineSourceControl({

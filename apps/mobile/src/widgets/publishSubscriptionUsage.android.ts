@@ -25,6 +25,6 @@ export async function publishSubscriptionUsage(snapshot: SubscriptionUsageSnapsh
     "XcodeWidgetExpiry",
   )?.schedule(
     "SubscriptionUsage",
-    snapshot.providers.map((provider) => provider.expiresAt).filter((at) => at > 0),
+    snapshot.harnesses.map((harness) => harness.expiresAt).filter((at) => at > 0),
   );
 }

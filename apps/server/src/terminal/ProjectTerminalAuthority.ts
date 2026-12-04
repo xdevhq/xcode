@@ -3,7 +3,7 @@ import {
   type RunId,
   type ThreadId,
   type OrchestrationV2Run,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2TurnItem,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
@@ -22,11 +22,11 @@ type AuthorityProjection = {
   readonly runs: ReadonlyArray<
     Pick<
       OrchestrationV2Run,
-      "id" | "activeAttemptId" | "providerThreadId" | "providerInstanceId" | "status"
+      "id" | "activeAttemptId" | "harnessThreadId" | "harnessInstanceId" | "status"
     >
   >;
-  readonly providerThreads: ReadonlyArray<
-    Pick<OrchestrationV2ProviderThread, "id" | "providerSessionId">
+  readonly harnessThreads: ReadonlyArray<
+    Pick<OrchestrationV2HarnessThread, "id" | "harnessSessionId">
   >;
   readonly turnItems: ReadonlyArray<Pick<OrchestrationV2TurnItem, "runId" | "type">>;
 };
@@ -40,15 +40,15 @@ export const evaluateTerminalAuthority = Effect.fn("ProjectTerminalAuthority.eva
   }) {
     const projection = input.projection;
     const run = projection.runs.find((run) => run.id === input.runId);
-    const providerThread = projection.providerThreads.find(
-      (thread) => thread.id === run?.providerThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (thread) => thread.id === run?.harnessThreadId,
     );
     if (
       !run ||
       !run.activeAttemptId ||
-      !providerThread?.providerSessionId ||
-      providerThread.providerSessionId !== input.caller.providerSessionId ||
-      run.providerInstanceId !== input.caller.providerInstanceId ||
+      !harnessThread?.harnessSessionId ||
+      harnessThread.harnessSessionId !== input.caller.harnessSessionId ||
+      run.harnessInstanceId !== input.caller.harnessInstanceId ||
       !["preparing", "starting", "running", "waiting"].includes(run.status) ||
       projection.turnItems.some(
         (item) => item.runId === run.id && item.type === "run_interrupt_request",
@@ -57,15 +57,15 @@ export const evaluateTerminalAuthority = Effect.fn("ProjectTerminalAuthority.eva
       return yield* denied();
     const nativeTarget: NativeTarget = {
       runAttemptId: run.activeAttemptId,
-      providerThreadId: providerThread.id,
-      providerSessionId: providerThread.providerSessionId,
+      harnessThreadId: harnessThread.id,
+      harnessSessionId: harnessThread.harnessSessionId,
     };
     const result = yield* input.admission
       .check({
         threadId: input.threadId,
         runId: run.id,
         nativeTarget,
-        originSessionId: input.caller.providerSessionId,
+        originSessionId: input.caller.harnessSessionId,
         operation: "continue",
         now: DateTime.formatIso(yield* DateTime.now),
       })
@@ -83,8 +83,8 @@ export const evaluateTerminalAuthority = Effect.fn("ProjectTerminalAuthority.eva
             threadId: input.threadId,
             runId: run.id,
             runAttemptId: run.activeAttemptId,
-            providerThreadId: providerThread.id,
-            providerSessionId: providerThread.providerSessionId,
+            harnessThreadId: harnessThread.id,
+            harnessSessionId: harnessThread.harnessSessionId,
           }
         : undefined;
     return { runId: run.id, nativeTarget, owner };
@@ -111,8 +111,8 @@ export const sameTerminalAuthority = (
 ) =>
   before.runId === after.runId &&
   before.nativeTarget.runAttemptId === after.nativeTarget.runAttemptId &&
-  before.nativeTarget.providerThreadId === after.nativeTarget.providerThreadId &&
-  before.nativeTarget.providerSessionId === after.nativeTarget.providerSessionId &&
+  before.nativeTarget.harnessThreadId === after.nativeTarget.harnessThreadId &&
+  before.nativeTarget.harnessSessionId === after.nativeTarget.harnessSessionId &&
   before.owner?.rootId === after.owner?.rootId &&
   before.owner?.bindingId === after.owner?.bindingId &&
   before.owner?.generation === after.owner?.generation &&

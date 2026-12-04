@@ -1,19 +1,19 @@
 import { assert, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import {
   AssistantConfigurationSnapshot,
   OrchestrationV2InstructionSnapshot,
   AuthSessionId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessSessionId,
+  HarnessThreadId,
   CommandId,
   EventId,
   MessageId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ProjectId,
   ThreadId,
   type OrchestrationV2AppThread,
@@ -73,12 +73,12 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as CommandPolicy from "../orchestration-v2/CommandPolicy.ts";
 import * as Receipts from "../orchestration-v2/CommandReceiptStore.ts";
 import * as ContextHandoff from "../orchestration-v2/ContextHandoffService.ts";
-import * as AdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
-import * as ProviderSwitch from "../orchestration-v2/ProviderSwitchService.ts";
+import * as AdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
+import * as HarnessSwitch from "../orchestration-v2/HarnessSwitchService.ts";
 import * as RuntimePolicy from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadFork from "../orchestration-v2/ThreadForkService.ts";
-import * as NativeSessions from "../orchestration-v2/ProviderSessionManager.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as NativeSessions from "../orchestration-v2/HarnessSessionManager.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { configuration, environmentId } from "./AssistantTestHelpers.ts";
 const decodeAdmission = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
@@ -146,13 +146,13 @@ const thread = (
   title: "Assistant home",
   createdBy: "system",
   creationSource: "server",
-  providerInstanceId: configuration.modelSelection.instanceId,
+  harnessInstanceId: configuration.modelSelection.instanceId,
   modelSelection: configuration.modelSelection,
   runtimeMode: configuration.runtimeMode,
   interactionMode: configuration.interactionMode,
   branch: null,
   worktreePath: null,
-  activeProviderThreadId: null,
+  activeHarnessThreadId: null,
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
   forkedFrom: null,
   createdAt: now,
@@ -254,12 +254,12 @@ const setup = Effect.fn("AssistantRoutinesIntegration.setup")(function* (
     home,
   };
 });
-const nativeBoundary = Layer.mock(NativeSessions.ProviderSessionManagerV2)({});
+const nativeBoundary = Layer.mock(NativeSessions.HarnessSessionManagerV2)({});
 const adapters = AdapterRegistry.layerFromAdapters([
   {
     instanceId: configuration.modelSelection.instanceId,
-    driver: ProviderDriverKind.make("codex"),
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    driver: HarnessDriverKind.make("codex"),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Continuation only commits V2 effects."),
   },
@@ -270,7 +270,7 @@ const dispatchPorts = Layer.mergeAll(
   CommandPolicy.layer,
   Receipts.layer,
   ContextHandoff.layer.pipe(Layer.provide(IdAllocator.layer)),
-  ProviderSwitch.layer.pipe(Layer.provide(adapters)),
+  HarnessSwitch.layer.pipe(Layer.provide(adapters)),
   Layer.succeed(RuntimePolicy.RuntimePolicyV2, {
     resolve: Effect.fn("RuntimePolicy.RuntimePolicyV2.resolve")(function* (input) {
       return {
@@ -924,7 +924,7 @@ it.live("webhook handoff refuses native callers, sibling owners and mutated reta
       (yield* gateway
         .readNative(input, {
           threadId: home.id,
-          providerSessionId: "native-cannot-request-private-url",
+          harnessSessionId: "native-cannot-request-private-url",
         })
         .pipe(Effect.result))._tag,
       "Failure",
@@ -1107,38 +1107,38 @@ it.live(
       });
       const run = dispatched.run;
       assert.isNotNull(run.activeAttemptId);
-      const providerSessionId = ProviderSessionId.make("routine-native-session");
-      const providerThreadId = ProviderThreadId.make("routine-native-thread");
+      const harnessSessionId = HarnessSessionId.make("routine-native-session");
+      const harnessThreadId = HarnessThreadId.make("routine-native-thread");
       const now = yield* DateTime.now;
       const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
         {
           id: EventId.make("routine-session"),
-          type: "provider-session.attached",
+          type: "harness-session.attached",
           threadId: home.id,
           occurredAt: now,
           payload: {
-            id: providerSessionId,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: home.providerInstanceId,
+            id: harnessSessionId,
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: home.harnessInstanceId,
             status: "running",
             cwd: workspaceRoot,
             model: home.modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
           },
         },
         {
-          id: EventId.make("routine-provider-thread"),
-          type: "provider-thread.updated",
+          id: EventId.make("routine-harness-thread"),
+          type: "harness-thread.updated",
           threadId: home.id,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
-            driver: ProviderDriverKind.make("codex"),
-            providerInstanceId: home.providerInstanceId,
-            providerSessionId,
+            id: harnessThreadId,
+            driver: HarnessDriverKind.make("codex"),
+            harnessInstanceId: home.harnessInstanceId,
+            harnessSessionId,
             appThreadId: home.id,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -1158,7 +1158,7 @@ it.live(
           threadId: home.id,
           runId: run.id,
           occurredAt: now,
-          payload: { ...run, providerThreadId, status: "running", startedAt: now },
+          payload: { ...run, harnessThreadId, status: "running", startedAt: now },
         },
       ];
       assert.equal(
@@ -1167,13 +1167,13 @@ it.live(
         "accepted",
       );
       const gateway = yield* RoutineGateway.AssistantRoutineGateway;
-      const caller = { threadId: home.id, providerSessionId };
+      const caller = { threadId: home.id, harnessSessionId };
       const input = { ...scope, operation: "list" as const, limit: 20 };
       const listed = yield* gateway.readNative(input, caller);
       assert.equal(listed.operation, "list");
       if (listed.operation === "list") assert.equal(listed.routines[0]!.taskId, taskId);
       for (const invalid of [
-        { ...caller, providerSessionId: "old-session" },
+        { ...caller, harnessSessionId: "old-session" },
         { ...caller, threadId: ThreadId.make("sibling") },
       ]) {
         assert.equal(

@@ -11,21 +11,21 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { Command, Flag } from "effect/cli";
-import * as CursorSdk from "@xcode/provider-cursor/server/CursorSdk";
+import * as CursorSdk from "@xcode/harness-cursor/server/CursorSdk";
 
 import {
   recordCursorAgentSdkReplayTranscript,
   type CursorAgentSdkReplayTranscript,
 } from "../src/orchestration-v2/Adapters/CursorAdapterV2.testkit.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import {
   CURSOR_MODEL_SELECTION,
   MESSAGE_STEERING_INITIAL_PROMPT,
   MESSAGE_STEERING_STEER_PROMPT,
   MULTI_TURN_FIRST_PROMPT,
   MULTI_TURN_SECOND_PROMPT,
-  PROVIDER_THREAD_RESUME_FIRST_PROMPT,
-  PROVIDER_THREAD_RESUME_SECOND_PROMPT,
+  HARNESS_THREAD_RESUME_FIRST_PROMPT,
+  HARNESS_THREAD_RESUME_SECOND_PROMPT,
   PROPOSED_PLAN_PROMPT,
   READ_ONLY_NEVER_POLICY,
   SIMPLE_PROMPT,
@@ -57,10 +57,10 @@ const RECORDINGS = {
     output: "../src/orchestration-v2/testkit/fixtures/message_steering/cursor_transcript.ndjson",
     steerAfterRunStartPromptIndex: 0,
   },
-  provider_thread_resume: {
-    prompts: [PROVIDER_THREAD_RESUME_FIRST_PROMPT, PROVIDER_THREAD_RESUME_SECOND_PROMPT],
+  harness_thread_resume: {
+    prompts: [HARNESS_THREAD_RESUME_FIRST_PROMPT, HARNESS_THREAD_RESUME_SECOND_PROMPT],
     output:
-      "../src/orchestration-v2/testkit/fixtures/provider_thread_resume/cursor_transcript.ndjson",
+      "../src/orchestration-v2/testkit/fixtures/harness_thread_resume/cursor_transcript.ndjson",
     restartBeforePromptIndex: 1,
   },
   queued_turn: {

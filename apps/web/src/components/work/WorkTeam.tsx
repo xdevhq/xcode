@@ -12,8 +12,8 @@ import {
 import { ArrowLeftIcon, PencilIcon, PowerIcon, PowerOffIcon } from "lucide-react";
 import { useId, useState } from "react";
 
-import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { useEnvironmentProviders } from "../../state/environments";
+import { deriveHarnessInstanceEntries } from "../../harnessInstances";
+import { useEnvironmentHarnesses } from "../../state/environments";
 import { ModelSelectionPicker } from "../chat/ModelSelectionPicker";
 import { WorkTeamMembers } from "./WorkTeamRoster";
 import { useWorkTeamRoster } from "./useWorkTeamRoster";
@@ -55,7 +55,7 @@ import {
   MEMORY_ACCESS,
   recordedTeamConfiguration,
   syncModelPolicies,
-  teamProviderOf,
+  teamHarnessOf,
   type TeamConfigurationValues,
 } from "@xcode/client-runtime/project-work-logic";
 import { workStateLabel } from "./workModel";
@@ -106,7 +106,7 @@ export function WorkTeam({
   onOpenTask: (id: ProjectWorkTaskId) => void;
 }) {
   const { limits, roles, members, records, roster } = useWorkTeamRoster(scope);
-  const providersByEnvironment = useEnvironmentProviders();
+  const harnessesByEnvironment = useEnvironmentHarnesses();
   const [draft, setDraft] = useState<Draft | null>(null);
   const key = "team:configure";
 
@@ -128,11 +128,11 @@ export function WorkTeam({
     (!projectWorkSelectionIsCurrent(draft.selected, current) ||
       draft.generation !== recorded?.generation);
 
-  const providers = deriveProviderInstanceEntries(
-    providersByEnvironment.get(scope.environmentId) ?? [],
+  const harnesses = deriveHarnessInstanceEntries(
+    harnessesByEnvironment.get(scope.environmentId) ?? [],
   ).filter((entry) => entry.enabled);
   const availableModels = new Map(
-    providers.map((entry) => [
+    harnesses.map((entry) => [
       entry.instanceId as string,
       new Set(entry.models.map((model) => model.slug)),
     ]),
@@ -161,13 +161,13 @@ export function WorkTeam({
     const values =
       recorded.kind === "configured"
         ? recorded.values
-        : providers[0] === undefined
+        : harnesses[0] === undefined
           ? empty
           : {
               ...empty,
               profiles: empty.profiles.map((profile) => ({
                 ...profile,
-                providerInstanceId: providers[0]!.instanceId,
+                harnessInstanceId: harnesses[0]!.instanceId,
               })),
             };
     setDraft({
@@ -225,7 +225,7 @@ export function WorkTeam({
       values: rebased,
     });
   };
-  const providerChoices = providers.map((entry) => ({
+  const harnessChoices = harnesses.map((entry) => ({
     id: entry.instanceId as string,
     label: entry.displayName,
     models: entry.models.map((model) => ({ slug: model.slug, name: model.name })),
@@ -310,7 +310,7 @@ export function WorkTeam({
         <TeamEditView
           draft={draft}
           scope={scope}
-          providers={providerChoices}
+          harnesses={harnessChoices}
           changed={changed}
           dirty={dirty}
           blocked={blocked}
@@ -415,7 +415,7 @@ export function WorkTeam({
             environmentId={scope.environmentId}
             values={draft.values}
             recorded={draft.recorded}
-            providers={providerChoices}
+            harnesses={harnessChoices}
             onChange={update}
           />
           <div className="flex flex-wrap gap-2">
@@ -470,7 +470,7 @@ function EditIconButton(props: {
 function TeamEditView(props: {
   readonly draft: Draft;
   readonly scope: ProjectWorkScope;
-  readonly providers: ReadonlyArray<ProviderChoice>;
+  readonly harnesses: ReadonlyArray<HarnessChoice>;
   readonly changed: boolean;
   readonly dirty: boolean;
   readonly blocked: string | null;
@@ -557,7 +557,7 @@ function TeamEditView(props: {
       ) : (
         <TeamSettingsFields
           values={draft.values}
-          providers={props.providers}
+          harnesses={props.harnesses}
           onChange={props.onChange}
         />
       )}
@@ -567,7 +567,7 @@ function TeamEditView(props: {
   );
 }
 
-interface ProviderChoice {
+interface HarnessChoice {
   readonly id: string;
   readonly label: string;
   readonly models: ReadonlyArray<{ readonly slug: string; readonly name: string }>;
@@ -575,7 +575,7 @@ interface ProviderChoice {
 
 interface TeamFieldsProps {
   readonly values: TeamConfigurationValues;
-  readonly providers: ReadonlyArray<ProviderChoice>;
+  readonly harnesses: ReadonlyArray<HarnessChoice>;
   readonly onChange: (values: TeamConfigurationValues) => void;
 }
 
@@ -584,7 +584,7 @@ function TeamForm({
   environmentId,
   values,
   recorded,
-  providers,
+  harnesses,
   onChange,
 }: TeamFieldsProps & {
   readonly environmentId: EnvironmentId;
@@ -601,7 +601,7 @@ function TeamForm({
         />
         <Label htmlFor={enabledId}>Team enabled</Label>
       </div>
-      {providers.length === 0 ? (
+      {harnesses.length === 0 ? (
         <WorkMeta>No providers are enabled on this environment. Enable one in Settings.</WorkMeta>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -644,7 +644,7 @@ function TeamForm({
           </fieldset>
         ))}
       </div>
-      <TeamSettingsFields values={values} providers={providers} onChange={onChange} />
+      <TeamSettingsFields values={values} harnesses={harnesses} onChange={onChange} />
     </div>
   );
 }
@@ -725,9 +725,9 @@ function MemberFields({
               <ModelSelectionPicker
                 environmentId={environmentId}
                 selection={
-                  profile.providerInstanceId && profile.model
+                  profile.harnessInstanceId && profile.model
                     ? {
-                        instanceId: profile.providerInstanceId,
+                        instanceId: profile.harnessInstanceId,
                         model: profile.model,
                         ...(profile.options === undefined ? {} : { options: profile.options }),
                       }
@@ -743,7 +743,7 @@ function MemberFields({
                       // The picker owns the route: its options replace the member's.
                       return {
                         ...rest,
-                        providerInstanceId: selection.instanceId,
+                        harnessInstanceId: selection.instanceId,
                         model: selection.model,
                         ...(selection.options === undefined || selection.options.length === 0
                           ? {}
@@ -804,11 +804,11 @@ function MemberFields({
 }
 
 /** Team-wide limits: per provider and model, and for the whole team. */
-function TeamSettingsFields({ values, providers, onChange }: TeamFieldsProps) {
-  const providerName = (id: string) =>
-    providers.find((entry) => entry.id === id)?.label ?? `${id} (unavailable)`;
+function TeamSettingsFields({ values, harnesses, onChange }: TeamFieldsProps) {
+  const harnessName = (id: string) =>
+    harnesses.find((entry) => entry.id === id)?.label ?? `${id} (unavailable)`;
   const modelName = (id: string, model: string) =>
-    providers.find((entry) => entry.id === id)?.models.find((entry) => entry.slug === model)
+    harnesses.find((entry) => entry.id === id)?.models.find((entry) => entry.slug === model)
       ?.name ?? model;
   return (
     <div className="flex flex-col gap-4">
@@ -825,11 +825,11 @@ function TeamSettingsFields({ values, providers, onChange }: TeamFieldsProps) {
               });
             return (
               <div
-                key={`${teamProviderOf(values, policy)}:${policy.model}`}
+                key={`${teamHarnessOf(values, policy)}:${policy.model}`}
                 className="grid gap-2 sm:grid-cols-3"
               >
                 <WorkNumber
-                  label={`${providerName(teamProviderOf(values, policy))} · ${modelName(teamProviderOf(values, policy), policy.model)}: tokens`}
+                  label={`${harnessName(teamHarnessOf(values, policy))} · ${modelName(teamHarnessOf(values, policy), policy.model)}: tokens`}
                   value={policy.tokenLimit}
                   min={1}
                   onChange={(value) => set({ tokenLimit: value })}

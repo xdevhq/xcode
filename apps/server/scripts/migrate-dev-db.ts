@@ -217,13 +217,13 @@ const CLEARED_TABLES: ReadonlyArray<string> = [
   "orchestration_v2_effect_outbox",
   "orchestration_v2_thread_launch_workflows",
   "orchestration_command_receipts",
-  "provider_session_runtime",
+  "harness_session_runtime",
   "auth_sessions",
   "auth_pairing_links",
   "peer_environment_links",
 ];
 
-const PROVIDER_SESSIONS_TABLE = "orchestration_v2_projection_provider_sessions";
+const HARNESS_SESSIONS_TABLE = "orchestration_v2_projection_harness_sessions";
 const FTS5_SHADOW_SUFFIXES = ["_data", "_idx", "_content", "_docsize", "_config"];
 
 // Settled threads stay: they are most of real history, and the UI shows them.
@@ -315,7 +315,7 @@ const copySourceSlice = Effect.fn("copyDevDbSourceSlice")(function* (sourcePath:
             ? // Two ranges let SQLite seek the (aggregate_kind, stream_id) index instead of scanning.
               `WHERE (aggregate_kind = 'thread' AND stream_id IN (SELECT thread_id FROM copied_threads))
                 OR aggregate_kind < 'thread' OR aggregate_kind > 'thread'`
-            : nullable === undefined || name === PROVIDER_SESSIONS_TABLE
+            : nullable === undefined || name === HARNESS_SESSIONS_TABLE
               ? ""
               : `WHERE thread_id IN (SELECT thread_id FROM copied_threads)${nullable ? " OR thread_id IS NULL" : ""}`;
         yield* sql.unsafe(`INSERT INTO main."${name}" SELECT * FROM src."${name}" ${filter}`)
@@ -429,15 +429,15 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
           for (const { name } of yield* sql<{ name: string }>`
             SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) c
             WHERE m.type = 'table' AND c.name = 'thread_id'
-              AND m.name <> ${PROVIDER_SESSIONS_TABLE}`) {
+              AND m.name <> ${HARNESS_SESSIONS_TABLE}`) {
             yield* sql`DELETE FROM ${sql(name)}
               WHERE thread_id IN (SELECT thread_id FROM resumable_families)`;
           }
           // A session a kept thread still binds stays, as pruning keeps it.
-          yield* sql`DELETE FROM ${sql(PROVIDER_SESSIONS_TABLE)}
+          yield* sql`DELETE FROM ${sql(HARNESS_SESSIONS_TABLE)}
             WHERE thread_id IN (SELECT thread_id FROM resumable_families)
-              AND provider_session_id NOT IN (
-                SELECT provider_session_id FROM orchestration_v2_projection_provider_session_bindings
+              AND harness_session_id NOT IN (
+                SELECT harness_session_id FROM orchestration_v2_projection_harness_session_bindings
                 WHERE thread_id NOT IN (SELECT thread_id FROM resumable_families)
               )`;
           yield* sql`DELETE FROM orchestration_v2_projection_context_transfers
@@ -517,16 +517,16 @@ const pruneSnapshot = Effect.fn("pruneDevDbSnapshot")(function* (input: RunMigra
   const threadTables = yield* sql<{ name: string }>`
     SELECT m.name FROM sqlite_master m, pragma_table_info(m.name) c
     WHERE m.type = 'table' AND c.name = 'thread_id'
-      AND m.name <> ${PROVIDER_SESSIONS_TABLE}`;
+      AND m.name <> ${HARNESS_SESSIONS_TABLE}`;
 
   yield* sql.withTransaction(
     Effect.gen(function* () {
       yield* sql`DELETE FROM projection_projects
         WHERE project_id NOT IN (SELECT project_id FROM kept_projects)`;
-      yield* sql`DELETE FROM ${sql(PROVIDER_SESSIONS_TABLE)}
+      yield* sql`DELETE FROM ${sql(HARNESS_SESSIONS_TABLE)}
         WHERE COALESCE(thread_id, '') NOT IN (SELECT thread_id FROM kept_threads)
-          AND provider_session_id NOT IN (
-            SELECT provider_session_id FROM orchestration_v2_projection_provider_session_bindings
+          AND harness_session_id NOT IN (
+            SELECT harness_session_id FROM orchestration_v2_projection_harness_session_bindings
             WHERE thread_id IN (SELECT thread_id FROM kept_threads)
           )`;
       for (const { name } of threadTables) {

@@ -7,7 +7,7 @@ function liveComposer() {
   const live = {
     ownerKey: "thread:a",
     target: { environmentId: EnvironmentId.make("local"), projectId: ProjectId.make("p") },
-    providerInstanceId: "codex" as string | null,
+    harnessInstanceId: "codex" as string | null,
     draft: "/rev src/a.ts",
     cursor: 4,
     selection: { start: 4, end: 4 },
@@ -39,10 +39,10 @@ describe("createComposerInsertionGuard", () => {
   it("rejects after a provider switch, including switching back", () => {
     const { live, guard, begin } = liveComposer();
     const pending = begin();
-    live.providerInstanceId = "claude";
+    live.harnessInstanceId = "claude";
     expect(pending?.isCurrent()).toBe(false);
     guard.cancel();
-    live.providerInstanceId = "codex";
+    live.harnessInstanceId = "codex";
     expect(pending?.isCurrent()).toBe(false);
   });
 

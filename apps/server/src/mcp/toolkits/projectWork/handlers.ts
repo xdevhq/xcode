@@ -7,7 +7,7 @@ import { ProjectWorkToolkit } from "./tools.ts";
 
 const authority = Effect.gen(function* () {
   const { scope, caller } = yield* readCaller();
-  const sessionId = scope.thread?.providerSessionId ?? scope.client?.sessionId;
+  const sessionId = scope.thread?.harnessSessionId ?? scope.client?.sessionId;
   if (sessionId === undefined)
     return yield* new OrchestratorMcpFailure({
       code: "capability_denied",

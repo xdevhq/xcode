@@ -1,7 +1,7 @@
 import {
   MessageId,
   type OrchestrationV2Run,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -132,9 +132,9 @@ describe("nextThreadAnnouncement", () => {
         id,
         threadId: ThreadId.make("thread-1"),
         ordinal,
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
-        providerThreadId: null,
+        harnessInstanceId: HarnessInstanceId.make("codex"),
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
+        harnessThreadId: null,
         userMessageId: MessageId.make(`message-${ordinal}`),
         rootNodeId: null,
         activeAttemptId: null,

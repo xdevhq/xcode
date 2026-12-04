@@ -41,9 +41,9 @@ export function installSubscriptionUsageRefresh(): () => void {
   const refresh = createWidgetRefresher((environmentId: EnvironmentId) =>
     runAtomCommand(
       appAtomRegistry,
-      serverEnvironment.refreshProviders,
+      serverEnvironment.refreshHarnesses,
       { environmentId, input: { limitsOnly: true } },
-      { label: serverEnvironment.refreshProviders.label, reportFailure: false },
+      { label: serverEnvironment.refreshHarnesses.label, reportFailure: false },
     ),
   );
   const update = () => {

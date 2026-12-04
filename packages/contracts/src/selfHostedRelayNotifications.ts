@@ -103,7 +103,7 @@ export const SelfHostedRelayDiagnosticReason = Schema.Literals([
   "payload_too_large",
   "auth",
   "rate_limited",
-  "provider_error",
+  "harness_error",
 ]);
 export type SelfHostedRelayDiagnosticReason = typeof SelfHostedRelayDiagnosticReason.Type;
 

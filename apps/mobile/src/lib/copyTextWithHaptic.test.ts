@@ -71,17 +71,17 @@ describe("copyTextWithHaptic", () => {
     mocks.setStringAsync.mockRejectedValueOnce(clipboardCause);
     mocks.impactAsync.mockRejectedValueOnce(hapticCause);
 
-    await tryCopyTextWithHaptic(content, { target: "provider-sign-in-link" });
+    await tryCopyTextWithHaptic(content, { target: "harness-sign-in-link" });
 
     expect(consoleError).toHaveBeenCalledWith(
-      "Failed to copy provider-sign-in-link to the clipboard.",
+      "Failed to copy harness-sign-in-link to the clipboard.",
       expect.objectContaining({
         _tag: "CopyTextClipboardWriteError",
-        target: "provider-sign-in-link",
+        target: "harness-sign-in-link",
       }),
     );
     expect(consoleError).toHaveBeenCalledWith(
-      "Failed to trigger light-impact haptic feedback after copying provider-sign-in-link.",
+      "Failed to trigger light-impact haptic feedback after copying harness-sign-in-link.",
       expect.objectContaining({ _tag: "CopyTextHapticFeedbackError", feedback: "light-impact" }),
     );
     const diagnostics = JSON.stringify(consoleError.mock.calls);

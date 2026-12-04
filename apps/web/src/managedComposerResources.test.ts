@@ -6,7 +6,7 @@ import {
   EnvironmentId,
   ManagedSkillId,
   ManagedSkillKey,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillContentHash,
   SkillNativeObservationId,
   type SkillCatalogSummary,
@@ -231,8 +231,8 @@ describe("managed composer menu items", () => {
       ...managed,
       origin: "native",
       id: SkillNativeObservationId.make("observation-1"),
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      scope: "provider",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      scope: "harness",
       scopeId: "codex",
     };
     const items = managedSkillMenuItems({
@@ -351,7 +351,7 @@ describe("isComposerInsertionCurrent", () => {
     epoch: 4,
     ownerKey: "thread:a",
     target: { environmentId: EnvironmentId.make("local"), projectId: ProjectId.make("p") },
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     draft: "/rev",
     cursor: 4,
     selection: { start: 4, end: 4 },
@@ -370,8 +370,8 @@ describe("isComposerInsertionCurrent", () => {
       // Shift+Right from the caret: the caret stays, only the selection end moves.
       { ...selected, selection: { start: 4, end: 5 } },
       // A switched provider has its own session overlays; the old catalog read proves nothing.
-      { ...selected, providerInstanceId: "claude" },
-      { ...selected, providerInstanceId: null },
+      { ...selected, harnessInstanceId: "claude" },
+      { ...selected, harnessInstanceId: null },
     ])
       expect(isComposerInsertionCurrent(selected, current)).toBe(false);
   });

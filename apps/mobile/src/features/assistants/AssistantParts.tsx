@@ -48,7 +48,7 @@ export function AssistantModelChoice(props: {
       <ListRow
         icon="cube"
         label="Model"
-        detail={selected ? `${selected.providerLabel} · ${selected.label}` : "Choose a model"}
+        detail={selected ? `${selected.harnessLabel} · ${selected.label}` : "Choose a model"}
         disabled={props.disabled}
         onPress={() => setOpen((value) => !value)}
       />
@@ -57,7 +57,7 @@ export function AssistantModelChoice(props: {
             <ListChoiceRow
               key={option.key}
               label={option.label}
-              description={option.providerLabel}
+              description={option.harnessLabel}
               selected={option === selected}
               disabled={props.disabled}
               onPress={() => {

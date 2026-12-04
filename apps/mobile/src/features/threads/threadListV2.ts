@@ -13,7 +13,7 @@ import { hasUnseenRunFailure, type SnoozePreset } from "@xcode/client-runtime/st
 import type { EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import {
   resolveThreadConnectionStatus,
-  resolveThreadProviderStack,
+  resolveThreadHarnessStack,
 } from "@xcode/client-runtime/state/models";
 import {
   threadSearchMatchKey,
@@ -52,16 +52,16 @@ import {
 
 export const threadListInboxReturns = createInboxReturnTracker();
 
-export function resolveThreadListV2ProviderStack(
-  thread: Pick<EnvironmentThreadShell, "providerInstanceHistory" | "modelSelection" | "runtime">,
-  providers: ReadonlyArray<ThreadListProvider> | undefined,
+export function resolveThreadListV2HarnessStack(
+  thread: Pick<EnvironmentThreadShell, "harnessInstanceHistory" | "modelSelection" | "runtime">,
+  harnesses: ReadonlyArray<ThreadListProvider> | undefined,
 ): ReadonlyArray<ThreadListProvider> {
-  if (providers === undefined) return [];
-  const stack = resolveThreadProviderStack(thread).flatMap((instanceId) => {
-    const provider = providers.find((candidate) => candidate.instanceId === instanceId);
-    return provider === undefined ? [] : [provider];
+  if (harnesses === undefined) return [];
+  const stack = resolveThreadHarnessStack(thread).flatMap((instanceId) => {
+    const harness = harnesses.find((candidate) => candidate.instanceId === instanceId);
+    return harness === undefined ? [] : [harness];
   });
-  const currentInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const currentInstanceId = thread.runtime?.harnessInstanceId ?? thread.modelSelection.instanceId;
   return stack.at(-1)?.instanceId === currentInstanceId ? stack : [];
 }
 
@@ -360,7 +360,7 @@ export function threadListV2RowAccessibilityLabel(
     readonly statusLabel: string | undefined;
     readonly timeLabel: string;
     readonly snoozeWakeLabel: string | undefined;
-    readonly providerNameLabel: string | null;
+    readonly harnessNameLabel: string | null;
     readonly hasQueuedMessages: boolean;
     readonly regeneratingTitle: boolean;
   },
@@ -376,7 +376,7 @@ export function threadListV2RowAccessibilityLabel(
   return [
     input.title,
     meta,
-    input.providerNameLabel,
+    input.harnessNameLabel,
     input.hasQueuedMessages ? resolve(msg("messages queued to send")) : null,
     input.regeneratingTitle ? resolve(msg("regenerating title")) : null,
   ]

@@ -2,37 +2,37 @@ import {
   freezeInstructionSnapshot,
   instructionSnapshotText,
   sameInstructionSnapshot,
-} from "@xcode/provider-core/server/instructionSnapshot";
+} from "@xcode/harness-core/server/instructionSnapshot";
 import { pipe } from "effect/Function";
-import * as DocumentText from "../../provider/DocumentText.ts";
-import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
+import * as DocumentText from "../../harness/DocumentText.ts";
+import { brokenRuntimeError } from "../../harness/harnessCompatibility.ts";
 import {
   revertCodexThread,
   revertCodexThreadAfterTurn,
   revertCodexThreadFromKnownTurns,
-} from "../../provider/CodexThreadRevert.ts";
-import { historyResponseItems } from "@xcode/provider-core/server/handoffBudget";
-import { makeProviderTextDeltaCoalescer } from "./ProviderTextDeltaCoalescer.ts";
+} from "../../harness/CodexThreadRevert.ts";
+import { historyResponseItems } from "@xcode/harness-core/server/handoffBudget";
+import { makeHarnessTextDeltaCoalescer } from "./HarnessTextDeltaCoalescer.ts";
 import {
   mcpToolPresentation,
   type McpToolPresentation,
-} from "../../provider/CodexToolPresentation.ts";
+} from "../../harness/CodexToolPresentation.ts";
 import {
   makeCodexTurnTokenUsageState,
   getCodexTurnAccumulator,
   accumulateCodexTurnTokenUsage,
   completeCodexTurnTokenUsage,
   type CodexTurnTokenUsageState,
-} from "../../provider/CodexTurnTokenUsage.ts";
-import type { ManagedServerProvider } from "@xcode/provider-core/server/snapshot";
-import type { CodexEffectiveRuntime } from "../../provider/CodexManagedRuntime.ts";
-import { classifyCodexManagedError } from "../../provider/CodexManagedErrors.ts";
+} from "../../harness/CodexTurnTokenUsage.ts";
+import type { ManagedServerHarness } from "@xcode/harness-core/server/snapshot";
+import type { CodexEffectiveRuntime } from "../../harness/CodexManagedRuntime.ts";
+import { classifyCodexManagedError } from "../../harness/CodexManagedErrors.ts";
 import {
   buildCodexInitializeParams,
   codexAppServerEnvironment,
   codexDefaultReasoningEffortOverride,
   resolveCodexAppServerArgs,
-} from "../../provider/CodexProvider.ts";
+} from "../../harness/CodexHarness.ts";
 import {
   codexRateLimitsToUpdate,
   mergeCodexRateLimits,
@@ -40,7 +40,7 @@ import {
   codexTimeZone,
   codexUsageLimitResetAt,
   type CodexRateLimitSnapshot,
-} from "../../provider/codexUsageLimits.ts";
+} from "../../harness/codexUsageLimits.ts";
 import {
   type AgentFeedbackMode,
   CodexSettings,
@@ -48,13 +48,13 @@ import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2GoalCommand,
   mcpServerVariableRecord,
-  OrchestrationV2ProviderGoal,
+  OrchestrationV2HarnessGoal,
   parseGoalCommand,
-  ProviderDriverKind,
-  ProviderMcpSignInError,
-  ProviderSetupError,
-  type ServerProviderCompatibilityAdvisory,
-  type ServerProviderModel,
+  HarnessDriverKind,
+  HarnessMcpSignInError,
+  HarnessSetupError,
+  type ServerHarnessCompatibilityAdvisory,
+  type ServerHarnessModel,
   isDelegatedAppThread,
   ThreadId,
   type TurnItemId,
@@ -82,24 +82,24 @@ import type {
   OrchestrationV2ExecutionNode,
   ModelSelection,
   OrchestrationV2PlanArtifact,
-  OrchestrationV2ProviderCapabilities,
-  OrchestrationV2ProviderFailure,
-  OrchestrationV2ProviderRetry,
-  OrchestrationV2ProviderSession,
-  OrchestrationV2ProviderThread,
-  OrchestrationV2ProviderTurn,
+  OrchestrationV2HarnessCapabilities,
+  OrchestrationV2HarnessFailure,
+  OrchestrationV2HarnessRetry,
+  OrchestrationV2HarnessSession,
+  OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessTurn,
   OrchestrationV2PlanStep,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
   OrchestrationV2TurnItem,
-  ProviderUserInputAnswers,
-  ProviderApprovalDecision,
-  ProviderApprovalOption,
-  ProviderApprovalPushHooks,
-  ProviderRequestKind,
-  ProviderThreadId,
-  ProviderTurnId,
-  ProviderInstanceId,
+  HarnessUserInputAnswers,
+  HarnessApprovalDecision,
+  HarnessApprovalOption,
+  HarnessApprovalPushHooks,
+  HarnessRequestKind,
+  HarnessThreadId,
+  HarnessTurnId,
+  HarnessInstanceId,
   ResolvedMcpServer,
   RuntimeMode,
 } from "@xcode/contracts";
@@ -132,26 +132,26 @@ import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachme
 import * as PortScanner from "../../preview/PortScanner.ts";
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
-import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
+import { buildCodexAdditionalContext } from "../../harness/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
   toMcpElicitationResponse,
-} from "../../provider/CodexMcpElicitation.ts";
+} from "../../harness/CodexMcpElicitation.ts";
 import {
   codexHomeLaunchArgs,
   materializeCodexShadowHome,
   resolveCodexHomeLayout,
-} from "../../provider/Drivers/CodexHomeLayout.ts";
+} from "../../harness/Drivers/CodexHomeLayout.ts";
 import {
-  boundProviderEventForLogging,
-  shouldPersistProviderEvent,
-} from "../../provider/EventNdjsonLogger.ts";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
-import { resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts";
-import { mergeProviderInstanceEnvironment } from "@xcode/provider-core/server/instanceEnvironment";
-import * as McpProviderSession from "@xcode/provider-core/server/mcpSession";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+  boundHarnessEventForLogging,
+  shouldPersistHarnessEvent,
+} from "../../harness/EventNdjsonLogger.ts";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
+import { resolveCodexLaunchArgs } from "../../harness/codexLaunchArgs.ts";
+import { mergeHarnessInstanceEnvironment } from "@xcode/harness-core/server/instanceEnvironment";
+import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import {
   MCP_APP_EXTENSION_ID,
   MCP_APP_MIME_TYPE,
@@ -160,36 +160,36 @@ import {
 } from "@xcode/shared/mcpApp";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
 import {
-  ProviderAdapterDriverCreateError,
-  type ProviderAdapterDriverCreateInput,
-} from "@xcode/provider-core/server/adapterDriver";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import { backgroundWorkNotification } from "@xcode/provider-core/server/notification";
+  HarnessAdapterDriverCreateError,
+  type HarnessAdapterDriverCreateInput,
+} from "@xcode/harness-core/server/adapterDriver";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import { backgroundWorkNotification } from "@xcode/harness-core/server/notification";
 import {
-  makeProviderFailure,
-  makeProviderFailureTurnItem,
-  makeProviderRetryTurnItem,
-  PROVIDER_RETRY_BUDGET_MS,
-} from "@xcode/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@xcode/provider-core/server/selectionTransition";
+  makeHarnessFailure,
+  makeHarnessFailureTurnItem,
+  makeHarnessRetryTurnItem,
+  HARNESS_RETRY_BUDGET_MS,
+} from "@xcode/harness-core/server/failure";
+import { turnScopedSelectionTransition } from "@xcode/harness-core/server/selectionTransition";
 import {
-  isProviderNativeImageAttachment,
-  providerMessageTextWithAttachmentPaths,
-} from "@xcode/provider-core/server/attachmentPrompt";
+  isHarnessNativeImageAttachment,
+  harnessMessageTextWithAttachmentPaths,
+} from "@xcode/harness-core/server/attachmentPrompt";
 import {
   makeSubagentChildThread,
   makeSubagentConversationArtifacts,
   subagentThreadTitle,
-} from "@xcode/provider-core/server/subagentProjection";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { buildWorkspaceInstructions } from "@xcode/provider-core/server/runtimeInstructions";
+} from "@xcode/harness-core/server/subagentProjection";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { buildWorkspaceInstructions } from "@xcode/harness-core/server/runtimeInstructions";
 
-const CODEX_PROVIDER = ProviderDriverKind.make("codex");
+const CODEX_HARNESS = HarnessDriverKind.make("codex");
 const CODEX_CAPACITY_MAX_RETRIES = 5;
 // How long Stop waits for Codex to end the turn before the user is offered Force stop.
 const CODEX_STOP_CONFIRM_TIMEOUT_MS = 10_000;
-export const CODEX_DRIVER_KIND = CODEX_PROVIDER;
+export const CODEX_DRIVER_KIND = CODEX_HARNESS;
 export const CODEX_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CODEX_DRIVER_KIND);
 
 type CodexFileChangeKinds = Readonly<
@@ -319,7 +319,7 @@ export function canReuseCodexContextUsage(previous: ModelSelection, next: ModelS
   );
 }
 
-export function codexProviderTurnTokenUsage(
+export function codexHarnessTurnTokenUsage(
   tokenUsage: CodexSchema.V2ThreadTokenUsageUpdatedNotification["tokenUsage"],
   updatedAt: string,
 ) {
@@ -366,12 +366,12 @@ const CODEX_CLIENT_CAPABILITIES = {
   extensions: { [MCP_APP_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
 } as const;
 
-export const CodexProviderCapabilitiesV2 = {
+export const CodexHarnessCapabilitiesV2 = {
   instructionDelivery: { mode: "session", supportsSessionReplacement: true },
   sessions: {
-    supportsMultipleProviderThreadsPerSession: true,
+    supportsMultipleHarnessThreadsPerSession: true,
     supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
+    supportsHarnessSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: true,
     pendingRequestsSurviveRestart: false,
   },
@@ -449,9 +449,9 @@ export const CodexProviderCapabilitiesV2 = {
   checkpointing: {
     appCanCheckpointFilesystem: true,
     supportsNestedCheckpointScopes: true,
-    providerCanRollbackConversation: true,
-    providerRollbackReturnsSnapshot: true,
-    providerCanReadConversationSnapshot: true,
+    harnessCanRollbackConversation: true,
+    harnessRollbackReturnsSnapshot: true,
+    harnessCanReadConversationSnapshot: true,
   },
   identity: {
     nativeThreadIds: "strong",
@@ -462,14 +462,14 @@ export const CodexProviderCapabilitiesV2 = {
   runtimePolicy: {
     enforcement: "native",
   },
-} satisfies OrchestrationV2ProviderCapabilities;
+} satisfies OrchestrationV2HarnessCapabilities;
 
 function toProtocolError(
   detail: string,
   payload?: unknown,
-): ProviderAdapter.ProviderAdapterProtocolError {
-  return new ProviderAdapter.ProviderAdapterProtocolError({
-    driver: CODEX_PROVIDER,
+): HarnessAdapter.HarnessAdapterProtocolError {
+  return new HarnessAdapter.HarnessAdapterProtocolError({
+    driver: CODEX_HARNESS,
     detail,
     ...(payload === undefined ? {} : { payload }),
   });
@@ -515,7 +515,7 @@ function codexUserMessageText(
 
 function mapCodexTurnStatus(
   status: CodexSchema.V2TurnCompletedNotification__TurnStatus,
-): OrchestrationV2ProviderTurn["status"] {
+): OrchestrationV2HarnessTurn["status"] {
   switch (status) {
     case "completed":
       return "completed";
@@ -528,9 +528,9 @@ function mapCodexTurnStatus(
   }
 }
 
-function providerTurnStatusToTerminal(
-  status: OrchestrationV2ProviderTurn["status"],
-): Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>["status"] {
+function harnessTurnStatusToTerminal(
+  status: OrchestrationV2HarnessTurn["status"],
+): Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }>["status"] {
   switch (status) {
     case "completed":
       return "completed";
@@ -720,7 +720,7 @@ const projectCodexDynamicToolItem = Effect.fn("CodexAdapterV2.projectDynamicTool
 
 function codexNativeItemRef(nativeItemId: string) {
   return {
-    driver: CODEX_PROVIDER,
+    driver: CODEX_HARNESS,
     nativeId: nativeItemId,
     strength: "strong" as const,
   };
@@ -749,7 +749,7 @@ function codexPlanStepStatus(
 }
 
 function approvalDecisionToLegacyReviewDecision(
-  decision: ProviderApprovalDecision,
+  decision: HarnessApprovalDecision,
 ): CodexSchema.ExecCommandApprovalResponse__ReviewDecision {
   switch (decision) {
     case "accept":
@@ -764,9 +764,9 @@ function approvalDecisionToLegacyReviewDecision(
   }
 }
 
-function providerRequestKindFromPermissions(
+function harnessRequestKindFromPermissions(
   permissions: CodexSchema.PermissionsRequestApprovalParams["permissions"],
-): ProviderRequestKind {
+): HarnessRequestKind {
   // Codex leaves the legacy `read`/`write` lists out when a path is a glob or
   // special path, and is replacing them with `entries`.
   const requests = (access: "read" | "write") =>
@@ -782,7 +782,7 @@ function providerRequestKindFromPermissions(
 }
 
 function permissionsResponseFromDecision(input: {
-  readonly decision: ProviderApprovalDecision;
+  readonly decision: HarnessApprovalDecision;
   readonly permissions: CodexSchema.PermissionsRequestApprovalParams["permissions"];
 }): CodexSchema.PermissionsRequestApprovalResponse {
   if (input.decision !== "accept" && input.decision !== "acceptForSession") {
@@ -812,7 +812,7 @@ function answerValueToStrings(value: unknown): ReadonlyArray<string> {
 }
 
 function toCodexUserInputAnswers(
-  answers: ProviderUserInputAnswers,
+  answers: HarnessUserInputAnswers,
   nativeQuestionIds: ReadonlyMap<string, string>,
 ): CodexSchema.ToolRequestUserInputResponse["answers"] {
   return Object.fromEntries(
@@ -866,9 +866,9 @@ const decodeTurnReasoningEffort = Schema.decodeUnknownEffect(
 
 type CodexTurnStartParams = typeof CodexClient.V2TurnStartParams.Type;
 const decodeCodexTurnStartParams = Schema.decodeUnknownEffect(CodexClient.V2TurnStartParams);
-const isProviderMcpSignInError = Schema.is(ProviderMcpSignInError);
-const isProviderAdapterRuntimeRequestResponseError = Schema.is(
-  ProviderAdapter.ProviderAdapterRuntimeRequestResponseError,
+const isHarnessMcpSignInError = Schema.is(HarnessMcpSignInError);
+const isHarnessAdapterRuntimeRequestResponseError = Schema.is(
+  HarnessAdapter.HarnessAdapterRuntimeRequestResponseError,
 );
 
 function codexRuntimeModeTurnDefaults(runtimeMode: RuntimeMode): {
@@ -924,7 +924,7 @@ function codexRuntimeModeTurnDefaults(runtimeMode: RuntimeMode): {
 const isCodexCyberAccessProgram = Schema.is(CodexSchema.V2TurnStartParams__CyberAccessProgram);
 
 function codexCyberAccess(
-  models: ReadonlyArray<ServerProviderModel>,
+  models: ReadonlyArray<ServerHarnessModel>,
   model: string,
 ): { readonly defaultProgram: string | undefined } | undefined {
   const descriptor = models
@@ -935,7 +935,7 @@ function codexCyberAccess(
 
 // Without an explicit effort Codex falls back to config.toml, which may name one the model rejects.
 function codexReasoningEffort(
-  models: ReadonlyArray<ServerProviderModel>,
+  models: ReadonlyArray<ServerHarnessModel>,
   modelSelection: ModelSelection,
 ): string | undefined {
   const descriptor = models
@@ -952,16 +952,16 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
   function* (input: {
     readonly nativeThreadId: string;
     readonly codexInput: ReadonlyArray<CodexSchema.V2TurnStartParams__UserInput>;
-    readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+    readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
     readonly modelSelection: ModelSelection;
-    readonly models?: ReadonlyArray<ServerProviderModel>;
+    readonly models?: ReadonlyArray<ServerHarnessModel>;
     readonly hasXcodeMcp?: boolean;
     readonly agentFeedback?: AgentFeedbackMode;
     readonly browserToolsAvailable?: boolean;
     readonly deviceToolsAvailable?: boolean;
     readonly subscriptionSharing?: boolean;
-    readonly appContext?: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
-    readonly instructionSnapshot?: ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"];
+    readonly appContext?: HarnessAdapter.HarnessAdapterV2TurnInput["appContext"];
+    readonly instructionSnapshot?: HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"];
     /** Set only for a model that offers Cyber Access; custom models never do. */
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
     /** The user's `model_reasoning_summary` from the Codex config, when set. */
@@ -1072,21 +1072,21 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
   },
 );
 
-function providerSession(input: {
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
-  readonly providerInstanceId: ProviderInstanceId;
+function harnessSession(input: {
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly cwd: string | null;
   readonly model: string;
   readonly now: DateTime.Utc;
-}): OrchestrationV2ProviderSession {
+}): OrchestrationV2HarnessSession {
   return {
-    id: input.providerSessionId,
-    driver: CODEX_PROVIDER,
-    providerInstanceId: input.providerInstanceId,
+    id: input.harnessSessionId,
+    driver: CODEX_HARNESS,
+    harnessInstanceId: input.harnessInstanceId,
     status: "ready",
     cwd: input.cwd ?? process.cwd(),
     model: input.model,
-    capabilities: CodexProviderCapabilitiesV2,
+    capabilities: CodexHarnessCapabilitiesV2,
     createdAt: input.now,
     updatedAt: input.now,
     lastError: null,
@@ -1116,43 +1116,43 @@ interface CodexMcpSignIn {
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 const getNativeThreadId = Effect.fn("CodexAdapterV2.getNativeThreadId")(function* (
-  providerThread: OrchestrationV2ProviderThread,
+  harnessThread: OrchestrationV2HarnessThread,
 ) {
-  const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+  const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
   if (nativeThreadId === undefined || nativeThreadId === null) {
     return yield* toProtocolError(
-      `Provider thread ${providerThread.id} is missing a native Codex thread id.`,
+      `Provider thread ${harnessThread.id} is missing a native Codex thread id.`,
     );
   }
   return nativeThreadId;
 });
 
-function providerThreadFromCodexThread(input: {
+function harnessThreadFromCodexThread(input: {
   readonly appThreadId: ThreadId | null;
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
-  readonly ownerNodeId: OrchestrationV2ProviderThread["ownerNodeId"];
-  readonly providerSessionId: OrchestrationV2ProviderThread["providerSessionId"];
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly ownerNodeId: OrchestrationV2HarnessThread["ownerNodeId"];
+  readonly harnessSessionId: OrchestrationV2HarnessThread["harnessSessionId"];
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly thread: {
     readonly createdAt: number;
     readonly forkedFromId?: string | null;
     readonly id: string;
     readonly updatedAt: number;
   };
-  readonly forkedFrom?: OrchestrationV2ProviderThread["forkedFrom"];
-}): OrchestrationV2ProviderThread {
+  readonly forkedFrom?: OrchestrationV2HarnessThread["forkedFrom"];
+}): OrchestrationV2HarnessThread {
   return {
-    id: input.idAllocator.derive.providerThread({
-      driver: CODEX_PROVIDER,
+    id: input.idAllocator.derive.harnessThread({
+      driver: CODEX_HARNESS,
       nativeThreadId: input.thread.id,
     }),
-    driver: CODEX_PROVIDER,
-    providerInstanceId: input.providerInstanceId,
-    providerSessionId: input.providerSessionId,
+    driver: CODEX_HARNESS,
+    harnessInstanceId: input.harnessInstanceId,
+    harnessSessionId: input.harnessSessionId,
     appThreadId: input.appThreadId,
     ownerNodeId: input.ownerNodeId,
     nativeThreadRef: {
-      driver: CODEX_PROVIDER,
+      driver: CODEX_HARNESS,
       nativeId: input.thread.id,
       strength: "strong" as const,
     },
@@ -1168,7 +1168,7 @@ function providerThreadFromCodexThread(input: {
 }
 
 // /goal control turns never reach Codex and must not count toward native rollback.
-const isTerminalProviderTurn = (turn: OrchestrationV2ProviderTurn): boolean =>
+const isTerminalHarnessTurn = (turn: OrchestrationV2HarnessTurn): boolean =>
   turn.nativeTurnRef !== null &&
   (turn.status === "completed" ||
     turn.status === "interrupted" ||
@@ -1206,9 +1206,9 @@ const CODEX_GOAL_STATUSES = {
   usageLimited: "usage_limited",
   budgetLimited: "budget_limited",
   complete: "complete",
-} as const satisfies Record<CodexThreadGoal["status"], OrchestrationV2ProviderGoal["status"]>;
+} as const satisfies Record<CodexThreadGoal["status"], OrchestrationV2HarnessGoal["status"]>;
 
-function providerGoalFromCodex(goal: CodexThreadGoal): OrchestrationV2ProviderGoal | null {
+function harnessGoalFromCodex(goal: CodexThreadGoal): OrchestrationV2HarnessGoal | null {
   const objective = goal.objective.trim();
   if (objective.length === 0) return null;
   return {
@@ -1220,50 +1220,50 @@ function providerGoalFromCodex(goal: CodexThreadGoal): OrchestrationV2ProviderGo
   };
 }
 
-const providerGoalsEqual = Schema.toEquivalence(Schema.NullOr(OrchestrationV2ProviderGoal));
+const harnessGoalsEqual = Schema.toEquivalence(Schema.NullOr(OrchestrationV2HarnessGoal));
 
-function describeCodexGoal(goal: OrchestrationV2ProviderGoal): string {
+function describeCodexGoal(goal: OrchestrationV2HarnessGoal): string {
   return `Goal ${goal.status.replace("_", " ")}: ${goal.objective}`;
 }
 
 // Codex starts the next goal turn milliseconds after the last one completes.
 const CODEX_GOAL_CONTINUATION_GRACE = "5 seconds";
 
-const providerTurnsForThread = (
-  providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>,
-  providerThread: OrchestrationV2ProviderThread,
-): ReadonlyArray<OrchestrationV2ProviderTurn> =>
-  providerTurns.filter((turn) => turn.providerThreadId === providerThread.id);
+const harnessTurnsForThread = (
+  harnessTurns: ReadonlyArray<OrchestrationV2HarnessTurn>,
+  harnessThread: OrchestrationV2HarnessThread,
+): ReadonlyArray<OrchestrationV2HarnessTurn> =>
+  harnessTurns.filter((turn) => turn.harnessThreadId === harnessThread.id);
 
 const terminalTurnsAfterBoundary = (
-  providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>,
-  providerTurnId: ProviderTurnId,
-): ReadonlyArray<OrchestrationV2ProviderTurn> | null => {
-  const boundaryTurn = providerTurns.find((turn) => turn.id === providerTurnId);
+  harnessTurns: ReadonlyArray<OrchestrationV2HarnessTurn>,
+  harnessTurnId: HarnessTurnId,
+): ReadonlyArray<OrchestrationV2HarnessTurn> | null => {
+  const boundaryTurn = harnessTurns.find((turn) => turn.id === harnessTurnId);
   if (boundaryTurn === undefined) {
     return null;
   }
 
-  return providerTurns.filter(
-    (turn) => turn.ordinal > boundaryTurn.ordinal && isTerminalProviderTurn(turn),
+  return harnessTurns.filter(
+    (turn) => turn.ordinal > boundaryTurn.ordinal && isTerminalHarnessTurn(turn),
   );
 };
 
 const resolveCodexForkRollbackTurnCount = Effect.fn("CodexAdapterV2.resolveForkRollbackTurnCount")(
-  function* (input: ProviderAdapter.ProviderAdapterV2ForkThreadInput) {
-    if (input.providerTurnId === undefined || input.sourceProviderTurns === undefined) {
+  function* (input: HarnessAdapter.HarnessAdapterV2ForkThreadInput) {
+    if (input.harnessTurnId === undefined || input.sourceHarnessTurns === undefined) {
       return 0;
     }
 
     const rollbackTurns = terminalTurnsAfterBoundary(
-      providerTurnsForThread(input.sourceProviderTurns, input.sourceProviderThread),
-      input.providerTurnId,
+      harnessTurnsForThread(input.sourceHarnessTurns, input.sourceHarnessThread),
+      input.harnessTurnId,
     );
     if (rollbackTurns === null) {
-      return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-        driver: CODEX_PROVIDER,
-        providerThreadId: input.sourceProviderThread.id,
-        cause: `Cannot fork Codex thread from provider turn ${input.providerTurnId}: source turn was not found in provider thread ${input.sourceProviderThread.id}.`,
+      return yield* new HarnessAdapter.HarnessAdapterForkThreadError({
+        driver: CODEX_HARNESS,
+        harnessThreadId: input.sourceHarnessThread.id,
+        cause: `Cannot fork Codex thread from provider turn ${input.harnessTurnId}: source turn was not found in provider thread ${input.sourceHarnessThread.id}.`,
       });
     }
 
@@ -1273,17 +1273,17 @@ const resolveCodexForkRollbackTurnCount = Effect.fn("CodexAdapterV2.resolveForkR
 
 /** Codex lastTurnId is inclusive, atomically omitting later turns even in paginated threads. */
 export const resolveCodexForkBoundary = Effect.fn("CodexAdapterV2.resolveForkBoundary")(function* (
-  input: ProviderAdapter.ProviderAdapterV2ForkThreadInput,
+  input: HarnessAdapter.HarnessAdapterV2ForkThreadInput,
 ) {
   const rollbackTurnCount = yield* resolveCodexForkRollbackTurnCount(input);
-  if (input.providerTurnId === undefined || input.sourceProviderTurns === undefined) {
+  if (input.harnessTurnId === undefined || input.sourceHarnessTurns === undefined) {
     return { lastTurnId: undefined, rollbackTurnCount };
   }
 
-  const boundaryTurn = providerTurnsForThread(
-    input.sourceProviderTurns,
-    input.sourceProviderThread,
-  ).find((turn) => turn.id === input.providerTurnId);
+  const boundaryTurn = harnessTurnsForThread(
+    input.sourceHarnessTurns,
+    input.sourceHarnessThread,
+  ).find((turn) => turn.id === input.harnessTurnId);
   const nativeTurnId = boundaryTurn?.nativeTurnRef?.nativeId;
   if (nativeTurnId === null || nativeTurnId === undefined) {
     return { lastTurnId: undefined, rollbackTurnCount };
@@ -1324,27 +1324,27 @@ const readCodexThreadHistoryMetadata = Effect.fn("CodexAdapterV2.readThreadHisto
 );
 
 const resolveCodexRollbackTurns = Effect.fn("CodexAdapterV2.resolveRollbackTurns")(function* (
-  input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput,
+  input: HarnessAdapter.HarnessAdapterV2RollbackThreadInput,
 ) {
-  const providerTurns = input.providerThreadTurns;
+  const harnessTurns = input.harnessThreadTurns;
   switch (input.target.type) {
     case "thread_start":
-      return providerTurns.filter(isTerminalProviderTurn);
-    case "provider_turn": {
-      if (input.target.providerTurn.providerThreadId !== input.providerThread.id) {
-        return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-          driver: CODEX_PROVIDER,
-          providerThreadId: input.providerThread.id,
-          cause: `Cannot roll back Codex thread ${input.providerThread.id} to provider turn ${input.target.providerTurn.id}: target turn belongs to provider thread ${input.target.providerTurn.providerThreadId}.`,
+      return harnessTurns.filter(isTerminalHarnessTurn);
+    case "harness_turn": {
+      if (input.target.harnessTurn.harnessThreadId !== input.harnessThread.id) {
+        return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+          driver: CODEX_HARNESS,
+          harnessThreadId: input.harnessThread.id,
+          cause: `Cannot roll back Codex thread ${input.harnessThread.id} to provider turn ${input.target.harnessTurn.id}: target turn belongs to provider thread ${input.target.harnessTurn.harnessThreadId}.`,
         });
       }
 
-      const rollbackTurns = terminalTurnsAfterBoundary(providerTurns, input.target.providerTurn.id);
+      const rollbackTurns = terminalTurnsAfterBoundary(harnessTurns, input.target.harnessTurn.id);
       if (rollbackTurns === null) {
-        return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-          driver: CODEX_PROVIDER,
-          providerThreadId: input.providerThread.id,
-          cause: `Cannot roll back Codex thread ${input.providerThread.id} to provider turn ${input.target.providerTurn.id}: target turn was not found in durable provider turn history.`,
+        return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+          driver: CODEX_HARNESS,
+          harnessThreadId: input.harnessThread.id,
+          cause: `Cannot roll back Codex thread ${input.harnessThread.id} to provider turn ${input.target.harnessTurn.id}: target turn was not found in durable provider turn history.`,
         });
       }
 
@@ -1354,13 +1354,13 @@ const resolveCodexRollbackTurns = Effect.fn("CodexAdapterV2.resolveRollbackTurns
 });
 
 export const resolveCodexRollbackTurnCount = Effect.fn("CodexAdapterV2.resolveRollbackTurnCount")(
-  (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
+  (input: HarnessAdapter.HarnessAdapterV2RollbackThreadInput) =>
     resolveCodexRollbackTurns(input).pipe(Effect.map((turns) => turns.length)),
 );
 
 function parseCodexRetryProgress(
   message: string,
-): Pick<OrchestrationV2ProviderRetry, "attempt" | "maxAttempts"> | null {
+): Pick<OrchestrationV2HarnessRetry, "attempt" | "maxAttempts"> | null {
   const match = /\b(\d+)\s*\/\s*(\d+)\b/u.exec(message);
   if (match?.[1] === undefined || match[2] === undefined) {
     return null;
@@ -1436,7 +1436,7 @@ function codexTerminalFailureClass(
             : undefined;
     if (transport !== undefined && transport.httpStatusCode == null) return "transport_error";
   }
-  return "provider_error";
+  return "harness_error";
 }
 
 function codexTerminalErrorNeedsEvidence(
@@ -1454,9 +1454,9 @@ function codexTerminalErrorNeedsEvidence(
  * inner code and safe message; sharing allowance limits also change the class.
  */
 function withCodexManagedFailure(
-  failure: OrchestrationV2ProviderFailure,
+  failure: OrchestrationV2HarnessFailure,
   nativeError: unknown,
-): OrchestrationV2ProviderFailure {
+): OrchestrationV2HarnessFailure {
   const managed = classifyCodexManagedError(nativeError);
   return managed === undefined
     ? failure
@@ -1469,7 +1469,7 @@ function withCodexManagedFailure(
 }
 
 function failureResetAt(
-  failure: OrchestrationV2ProviderFailure,
+  failure: OrchestrationV2HarnessFailure,
   snapshot: CodexRateLimitSnapshot | undefined,
   /** Read the failure text against when Codex reported it; omit to use the snapshot only. */
   text?: { readonly failedAt: DateTime.Utc; readonly zone: DateTime.TimeZone },
@@ -1491,24 +1491,24 @@ interface ActiveCodexTurnContext {
   closedCommandItemIds?: ReadonlySet<string>;
   /** Auto-review rationale by the command it denied; the declined item arrives after it. */
   autoReviewDenials?: Map<string, string>;
-  recoveredProviderRetries?: number;
-  latestProviderFailure?: {
+  recoveredHarnessRetries?: number;
+  latestHarnessFailure?: {
     readonly nativeMessage: string;
     readonly nativeCode: string | null;
     readonly errorInfo?: CodexErrorInfo | null;
-    readonly failure: OrchestrationV2ProviderFailure;
+    readonly failure: OrchestrationV2HarnessFailure;
   };
   readonly nativeStartReady?: Deferred.Deferred<void>;
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  readonly input: HarnessAdapter.HarnessAdapterV2TurnInput;
   readonly projectionAppThread: OrchestrationV2AppThread;
   readonly projectionThreadId: ThreadId;
-  readonly projectionRunId: ProviderAdapter.ProviderAdapterV2TurnInput["runId"] | null;
+  readonly projectionRunId: HarnessAdapter.HarnessAdapterV2TurnInput["runId"] | null;
   readonly nativeTurnId: string;
-  readonly providerThread: OrchestrationV2ProviderThread;
-  readonly providerTurnId: ProviderTurnId;
-  readonly providerTurnOrdinal: number;
-  readonly providerNodeId: OrchestrationV2ExecutionNode["id"];
-  readonly providerNodeStartedAt: DateTime.Utc | null;
+  readonly harnessThread: OrchestrationV2HarnessThread;
+  readonly harnessTurnId: HarnessTurnId;
+  readonly harnessTurnOrdinal: number;
+  readonly harnessNodeId: OrchestrationV2ExecutionNode["id"];
+  readonly harnessNodeStartedAt: DateTime.Utc | null;
   readonly itemParentNodeId: OrchestrationV2ExecutionNode["id"];
   readonly rootNodeId: OrchestrationV2ExecutionNode["id"];
   readonly subagent: CodexSubagentThreadContext | null;
@@ -1525,14 +1525,14 @@ interface ActiveCodexTurnContext {
   >;
 }
 
-interface ActiveCodexProviderRetry {
+interface ActiveCodexHarnessRetry {
   readonly context?: ActiveCodexTurnContext;
   readonly nativeMessage: string;
   readonly nativeCode: string | null;
   readonly nativeDetails?: string;
   readonly errorInfo?: CodexErrorInfo | null;
-  readonly retry: OrchestrationV2ProviderRetry;
-  readonly failure: OrchestrationV2ProviderFailure;
+  readonly retry: OrchestrationV2HarnessRetry;
+  readonly failure: OrchestrationV2HarnessFailure;
   readonly startedAt: DateTime.Utc;
   readonly itemOrdinal: number;
   readonly id: TurnItemId | undefined;
@@ -1540,37 +1540,37 @@ interface ActiveCodexProviderRetry {
 
 // Each retry episode after a recovery gets its own row, placed after the turn's progress so far.
 function codexFailureItemKey(context: ActiveCodexTurnContext): string {
-  const key = `terminal-failure:${context.providerTurnId}`;
-  return context.recoveredProviderRetries === undefined
+  const key = `terminal-failure:${context.harnessTurnId}`;
+  return context.recoveredHarnessRetries === undefined
     ? key
-    : `${key}:${context.recoveredProviderRetries}`;
+    : `${key}:${context.recoveredHarnessRetries}`;
 }
 
 function codexFailureItemId(context: ActiveCodexTurnContext): TurnItemId | undefined {
-  return context.recoveredProviderRetries === undefined
+  return context.recoveredHarnessRetries === undefined
     ? undefined
-    : IdAllocator.derive.turnItemFromProviderItem({
-        driver: CODEX_PROVIDER,
+    : IdAllocator.derive.turnItemFromHarnessItem({
+        driver: CODEX_HARNESS,
         nativeItemId: codexFailureItemKey(context),
       });
 }
 
 function codexRetryTurnItem(
   activeContext: ActiveCodexTurnContext,
-  state: ActiveCodexProviderRetry,
-  status: Parameters<typeof makeProviderRetryTurnItem>[0]["status"],
+  state: ActiveCodexHarnessRetry,
+  status: Parameters<typeof makeHarnessRetryTurnItem>[0]["status"],
   updatedAt: DateTime.Utc,
 ) {
   // A continuation keeps the retry row attached to the native turn that failed.
   const context = state.context ?? activeContext;
-  return makeProviderRetryTurnItem({
+  return makeHarnessRetryTurnItem({
     ...(state.id === undefined ? {} : { id: state.id }),
-    driver: CODEX_PROVIDER,
+    driver: CODEX_HARNESS,
     threadId: context.projectionThreadId,
     runId: context.projectionRunId,
-    nodeId: context.providerNodeId,
-    providerThreadId: context.providerThread.id,
-    providerTurnId: context.providerTurnId,
+    nodeId: context.harnessNodeId,
+    harnessThreadId: context.harnessThread.id,
+    harnessTurnId: context.harnessTurnId,
     itemOrdinal: state.itemOrdinal,
     failure: state.failure,
     retry: state.retry,
@@ -1596,14 +1596,14 @@ function isPersistentCodexDynamicTool(item: CodexDynamicToolItem): boolean {
 }
 
 type CodexRootTerminalEvent = Extract<
-  ProviderAdapter.ProviderAdapterV2Event,
+  HarnessAdapter.HarnessAdapterV2Event,
   { readonly type: "turn.terminal" }
 >;
 
 interface CodexGoalHold {
   readonly context: ActiveCodexTurnContext;
   readonly event: Extract<CodexRootTerminalEvent, { readonly failure: null }>;
-  readonly completedTurn: OrchestrationV2ProviderTurn;
+  readonly completedTurn: OrchestrationV2HarnessTurn;
   readonly next: Deferred.Deferred<ActiveCodexTurnContext | undefined>;
 }
 
@@ -1614,7 +1614,7 @@ interface DeferredCodexRootTerminal {
 
 interface CodexSubagentThreadContext {
   parentContext: ActiveCodexTurnContext;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly childThread: OrchestrationV2AppThread;
   readonly subagentNodeId: OrchestrationV2ExecutionNode["id"];
   readonly childRootNodeId: OrchestrationV2ExecutionNode["id"];
@@ -1663,12 +1663,12 @@ interface PendingCodexSubagentTurnStarted {
 type PendingCodexRuntimeRequest =
   | {
       readonly type: "approval";
-      readonly requestKind: ProviderRequestKind;
-      readonly decision: Deferred.Deferred<ProviderApprovalDecision, never>;
+      readonly requestKind: HarnessRequestKind;
+      readonly decision: Deferred.Deferred<HarnessApprovalDecision, never>;
     }
   | {
       readonly type: "user_input";
-      readonly answers: Deferred.Deferred<ProviderUserInputAnswers, never>;
+      readonly answers: Deferred.Deferred<HarnessUserInputAnswers, never>;
     };
 
 type CodexWebSearchItem = {
@@ -1700,15 +1700,15 @@ type CodexSubAgentActivityItem = Extract<
 
 export interface CodexAppServerClientFactoryShape {
   readonly open: (input: {
-    readonly instanceId: ProviderInstanceId;
+    readonly instanceId: HarnessInstanceId;
     readonly threadId: ThreadId;
-    readonly providerSessionId: OrchestrationV2ProviderSession["id"];
-    readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+    readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
+    readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
     readonly settings: CodexSettings;
     readonly environment: NodeJS.ProcessEnv;
   }) => Effect.Effect<
     CodexClient.CodexAppServerClient["Service"],
-    ProviderAdapter.ProviderAdapterOpenSessionError,
+    HarnessAdapter.HarnessAdapterOpenSessionError,
     Scope.Scope
   >;
 }
@@ -1757,10 +1757,10 @@ function codexStdioMcpServerNames(mcpServers: unknown): ReadonlyArray<string> {
 
 function codexThreadRuntimeParams(input: {
   readonly threadId: ThreadId | null;
-  readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
+  readonly mcpSession: McpHarnessSession.McpHarnessSessionConfig | undefined;
   readonly stdioMcpServers?: ReadonlyArray<string>;
   readonly modelSelection?: { readonly model: string };
-  readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy?: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
   readonly reasoningEffort?: string | undefined;
 }): {
   readonly cwd?: string;
@@ -1776,7 +1776,7 @@ function codexThreadRuntimeParams(input: {
           tool_timeout_sec: CODEX_XCODEAPP_MCP_TOOL_TIMEOUT_SEC,
           http_headers: { Authorization: mcpSession.authorizationHeader },
         };
-  const tools = mcpSession?.tools ?? McpProviderSession.EMPTY_MCP_PROVIDER_SESSION_TOOLS;
+  const tools = mcpSession?.tools ?? McpHarnessSession.EMPTY_MCP_HARNESS_SESSION_TOOLS;
   return {
     ...(input.runtimePolicy?.cwd == null ? {} : { cwd: input.runtimePolicy.cwd }),
     ...(input.modelSelection === undefined ? {} : { model: input.modelSelection.model }),
@@ -1997,8 +1997,8 @@ function makeCodexProtocolThreadRouter() {
 }
 
 export function makeCodexAppServerProtocolLogger(input: {
-  readonly nativeEventLogger: ProviderEventLoggers.EventNdjsonLogger | undefined;
-  readonly providerSessionId: OrchestrationV2ProviderSession["id"];
+  readonly nativeEventLogger: HarnessEventLoggers.EventNdjsonLogger | undefined;
+  readonly harnessSessionId: OrchestrationV2HarnessSession["id"];
 }): CodexClient.CodexAppServerClientOptions["logger"] | undefined {
   const { nativeEventLogger } = input;
   if (nativeEventLogger === undefined) {
@@ -2007,16 +2007,16 @@ export function makeCodexAppServerProtocolLogger(input: {
 
   const routeThread = makeCodexProtocolThreadRouter();
   return (event) => {
-    if (!shouldPersistProviderEvent("native", event)) return Effect.void;
+    if (!shouldPersistHarnessEvent("native", event)) return Effect.void;
     const threadId = event.stage === "decoded" ? routeThread(event.direction, event.payload) : null;
     return nativeEventLogger
       .write(
         {
-          provider: CODEX_PROVIDER,
+          harness: CODEX_HARNESS,
           protocol: "codex.app-server",
           kind: "protocol",
-          providerSessionId: input.providerSessionId,
-          event: redactCodexProtocolValue(boundProviderEventForLogging(event)),
+          harnessSessionId: input.harnessSessionId,
+          event: redactCodexProtocolValue(boundHarnessEventForLogging(event)),
         },
         threadId,
       )
@@ -2047,7 +2047,7 @@ function redactCodexProtocolValue(value: unknown): unknown {
     try {
       return pipe(
         JSON.parse(trimmed) as unknown,
-        boundProviderEventForLogging,
+        boundHarnessEventForLogging,
         redactCodexProtocolValue,
         JSON.stringify,
       );
@@ -2093,12 +2093,12 @@ export const layerAppServerClientFactory: Layer.Layer<
   never,
   | ChildProcessSpawner.ChildProcessSpawner
   | PortScanner.PortDiscovery
-  | ProviderEventLoggers.ProviderEventLoggers
+  | HarnessEventLoggers.HarnessEventLoggers
 > = Layer.effect(
   CodexAppServerClientFactory,
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const { native: nativeEventLogger } = yield* ProviderEventLoggers.ProviderEventLoggers;
+    const { native: nativeEventLogger } = yield* HarnessEventLoggers.HarnessEventLoggers;
     const agentScope = yield* AgentScope;
     const portDiscovery = yield* PortScanner.PortDiscovery;
 
@@ -2126,9 +2126,9 @@ export const layerAppServerClientFactory: Layer.Layer<
           Effect.provideService(Scope.Scope, scope),
           Effect.mapError(
             (cause) =>
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
-                driver: CODEX_PROVIDER,
-                providerSessionId: input.providerSessionId,
+              new HarnessAdapter.HarnessAdapterOpenSessionError({
+                driver: CODEX_HARNESS,
+                harnessSessionId: input.harnessSessionId,
                 cause,
               }),
           ),
@@ -2139,7 +2139,7 @@ export const layerAppServerClientFactory: Layer.Layer<
         );
         const protocolLogger = makeCodexAppServerProtocolLogger({
           nativeEventLogger,
-          providerSessionId: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
         });
         const clientOptions: CodexClient.CodexAppServerClientOptions =
           protocolLogger === undefined
@@ -2163,20 +2163,20 @@ export type CodexAdapterV2DriverEnv =
   | Digest.Digest
   | FileSystem.FileSystem
   | IdAllocator.IdAllocatorV2
-  | McpProviderSessions.McpProviderSessions
+  | McpHarnessSessions.McpHarnessSessions
   | Path.Path
   | PortScanner.PortDiscovery
   | ServerConfig;
 
 export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapterV2")(function* (
-  { instanceId, environment, enabled, config }: ProviderAdapterDriverCreateInput<CodexSettings>,
+  { instanceId, environment, enabled, config }: HarnessAdapterDriverCreateInput<CodexSettings>,
   hooks: Pick<
     CodexAdapterV2Options,
     "onUsageLimits" | "resolveRuntime" | "compatibility" | "models"
   > = {},
 ) {
   const clientFactory = yield* CodexAppServerClientFactory;
-  const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
+  const continuationRequests = yield* HarnessContinuationRequests.HarnessContinuationRequests;
   const digest = yield* Digest.Digest;
   const fileSystem = yield* FileSystem.FileSystem;
   const hostEnvironment = yield* HostProcess.Environment;
@@ -2188,7 +2188,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
   yield* materializeCodexShadowHome(homeLayout).pipe(
     Effect.mapError(
       (cause) =>
-        new ProviderAdapterDriverCreateError({
+        new HarnessAdapterDriverCreateError({
           driver: CODEX_DRIVER_KIND,
           instanceId,
           detail: "Failed to materialize the Codex shadow home.",
@@ -2208,7 +2208,7 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
   return yield* makeCodexAdapterV2({
     instanceId,
     settings,
-    environment: yield* mergeProviderInstanceEnvironment(environment, hostEnvironment),
+    environment: yield* mergeHarnessInstanceEnvironment(environment, hostEnvironment),
     clientFactory,
     digest,
     fileSystem,
@@ -2221,17 +2221,17 @@ export const createCodexAdapterV2 = Effect.fn("CodexAdapterV2.createCodexAdapter
 });
 
 export interface CodexAdapterV2Options {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly settings: CodexSettings;
   readonly environment: NodeJS.ProcessEnv;
   readonly clientFactory: CodexAppServerClientFactoryShape;
-  readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
+  readonly onUsageLimits?: ManagedServerHarness["applyUsageLimits"];
   /** The provider's published models, read per turn for catalog defaults. */
-  readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
-  readonly resolveRuntime?: Effect.Effect<CodexEffectiveRuntime, ProviderSetupError, Scope.Scope>;
+  readonly models?: Effect.Effect<ReadonlyArray<ServerHarnessModel>>;
+  readonly resolveRuntime?: Effect.Effect<CodexEffectiveRuntime, HarnessSetupError, Scope.Scope>;
   readonly compatibility?: (
     version: string,
-  ) => Effect.Effect<ServerProviderCompatibilityAdvisory | undefined>;
+  ) => Effect.Effect<ServerHarnessCompatibilityAdvisory | undefined>;
   readonly digest: Digest.Digest["Service"];
   readonly fileSystem: FileSystem.FileSystem;
   readonly idAllocator: IdAllocator.IdAllocatorV2["Service"];
@@ -2239,7 +2239,7 @@ export interface CodexAdapterV2Options {
   /** Omitting this leaves late completions projection-only. */
   readonly continuationRequests?: {
     readonly offer: (
-      request: ProviderContinuationRequests.ProviderContinuationRequest,
+      request: HarnessContinuationRequests.HarnessContinuationRequest,
     ) => Effect.Effect<void>;
   };
   /** Omitting this reports a command the user stopped as one that finished by itself. */
@@ -2249,7 +2249,7 @@ export interface CodexAdapterV2Options {
 export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   adapterOptions: CodexAdapterV2Options,
 ) {
-  const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
   // The elicitation handler shows X Code's own requests and passes on the person's answer to each.
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const readMcpSession = (threadId: ThreadId | null) =>
@@ -2260,12 +2260,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
   // is released after minutes, so a server that keeps failing would repeat its notice.
   const shownMcpStartupFailures = new Map<string, Map<string, string>>();
 
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return HarnessAdapter.HarnessAdapterV2.of({
     instanceId: adapterOptions.instanceId,
-    driver: CODEX_PROVIDER,
+    driver: CODEX_HARNESS,
     checksVersionAtHandshake: adapterOptions.compatibility !== undefined,
     getCapabilities: Effect.fn("CodexAdapterV2.getCapabilities")(function () {
-      return Effect.succeed(CodexProviderCapabilitiesV2);
+      return Effect.succeed(CodexHarnessCapabilitiesV2);
     }),
     planSelectionTransition: Effect.fn("CodexAdapterV2.planSelectionTransition")(function () {
       return Effect.succeed(turnScopedSelectionTransition());
@@ -2284,9 +2284,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             : yield* adapterOptions.resolveRuntime.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterOpenSessionError({
-                      driver: CODEX_PROVIDER,
-                      providerSessionId: input.providerSessionId,
+                    new HarnessAdapter.HarnessAdapterOpenSessionError({
+                      driver: CODEX_HARNESS,
+                      harnessSessionId: input.harnessSessionId,
                       cause,
                     }),
                 ),
@@ -2294,7 +2294,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
-          providerSessionId: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
           runtimePolicy: input.runtimePolicy,
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
           environment: resolvedRuntime?.environment ?? adapterOptions.environment,
@@ -2342,13 +2342,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
         );
         const events = yield* Queue.unbounded<
-          ProviderAdapter.ProviderAdapterV2Event,
-          ProviderAdapter.ProviderAdapterEventStreamError
+          HarnessAdapter.HarnessAdapterV2Event,
+          HarnessAdapter.HarnessAdapterEventStreamError
         >();
         const initialized = yield* Ref.make(false);
         // After a timeout the session is retiring; waiters must not re-send to the hung app-server.
         const initializeTimeout = yield* Ref.make<
-          ProviderAdapter.ProviderAdapterEventStreamError | undefined
+          HarnessAdapter.HarnessAdapterEventStreamError | undefined
         >(undefined);
         // Codex rejects a second initialize on the shared app-server.
         const initializePermit = yield* Semaphore.make(1);
@@ -2381,9 +2381,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 Effect.timeoutOrElse({
                   duration: CODEX_INITIALIZE_TIMEOUT,
                   orElse: () => {
-                    const error = new ProviderAdapter.ProviderAdapterEventStreamError({
-                      driver: CODEX_PROVIDER,
-                      providerSessionId: input.providerSessionId,
+                    const error = new HarnessAdapter.HarnessAdapterEventStreamError({
+                      driver: CODEX_HARNESS,
+                      harnessSessionId: input.harnessSessionId,
                       cause: `Codex app-server did not answer initialize within ${CODEX_INITIALIZE_TIMEOUT}.`,
                     });
                     return Ref.set(initializeTimeout, error).pipe(
@@ -2426,9 +2426,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             retired = true;
             return Queue.fail(
               events,
-              new ProviderAdapter.ProviderAdapterEventStreamError({
-                driver: CODEX_PROVIDER,
-                providerSessionId: input.providerSessionId,
+              new HarnessAdapter.HarnessAdapterEventStreamError({
+                driver: CODEX_HARNESS,
+                harnessSessionId: input.harnessSessionId,
                 cause,
               }),
             );
@@ -2468,16 +2468,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             withAppServerDeadline("config/read"),
           );
         const now = yield* DateTime.now;
-        const session = providerSession({
-          providerSessionId: input.providerSessionId,
-          providerInstanceId: adapterOptions.instanceId,
+        const session = harnessSession({
+          harnessSessionId: input.harnessSessionId,
+          harnessInstanceId: adapterOptions.instanceId,
           cwd: input.runtimePolicy.cwd,
           model: input.modelSelection.model,
           now,
         });
         const rateLimitSnapshot = yield* Ref.make<CodexRateLimitSnapshot | undefined>(undefined);
         const limitedTurnItems = yield* Ref.make(
-          new Map<ProviderThreadId, Extract<OrchestrationV2TurnItem, { type: "error" }>>(),
+          new Map<HarnessThreadId, Extract<OrchestrationV2TurnItem, { type: "error" }>>(),
         );
         const activeTurns = yield* Ref.make(new Map<string, ActiveCodexTurnContext>());
         // Codex reports MCP startup on thread start, usually before the turn context exists.
@@ -2494,7 +2494,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           return state;
         };
         const beginTurnTokenUsage = (context: ActiveCodexTurnContext) => {
-          const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = context.harnessThread.nativeThreadRef?.nativeId;
           if (!nativeThreadId) return;
           const state = usageStateForThread(nativeThreadId);
           if (state.activeTurnId !== context.nativeTurnId) {
@@ -2504,7 +2504,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
         };
         const markSubagentUsage = (context: ActiveCodexTurnContext) => {
-          const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = context.harnessThread.nativeThreadRef?.nativeId;
           if (!nativeThreadId) return;
           getCodexTurnAccumulator(
             usageStateForThread(nativeThreadId),
@@ -2515,7 +2515,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           new Map<
             string,
             {
-              readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+              readonly turnInput: HarnessAdapter.HarnessAdapterV2TurnInput;
               readonly hasPrompt?: boolean;
             }
           >(),
@@ -2537,10 +2537,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const pendingSubagentTurns = yield* Ref.make(
           new Map<string, ReadonlyArray<PendingCodexSubagentTurnStarted>>(),
         );
-        const nextProviderTurnOrdinals = yield* Ref.make(new Map<string, number>());
-        const providerRetries = yield* Ref.make(
-          new Map<ProviderTurnId, ActiveCodexProviderRetry>(),
-        );
+        const nextHarnessTurnOrdinals = yield* Ref.make(new Map<string, number>());
+        const harnessRetries = yield* Ref.make(new Map<HarnessTurnId, ActiveCodexHarnessRetry>());
         const planIds = yield* Ref.make(new Map<string, OrchestrationV2PlanArtifact["id"]>());
         const pendingRuntimeRequests = yield* Ref.make(
           new Map<string, PendingCodexRuntimeRequest>(),
@@ -2559,7 +2557,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         /** Codex acceptForSession covers only the exact command or patch, not future commands. */
         const sessionApprovals = new Map<
           string,
-          { readonly runtimeMode: RuntimeMode; readonly kinds: Set<ProviderRequestKind> }
+          { readonly runtimeMode: RuntimeMode; readonly kinds: Set<HarnessRequestKind> }
         >();
         // `codex resume` and the Codex app list the native name. A failed rename, including on a
         // Codex without thread/name/set, is forgotten so the next turn sends it again.
@@ -2577,7 +2575,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         });
         /** Bind answers to the request's approval set so mode changes invalidate late answers. */
         const endSessionApprovalsOnModeChange = (context: ActiveCodexTurnContext) => {
-          const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = context.harnessThread.nativeThreadRef?.nativeId;
           if (
             nativeThreadId != null &&
             sessionApprovals.get(nativeThreadId)?.runtimeMode !==
@@ -2589,12 +2587,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const sessionAllowance = (
           nativeThreadId: string,
           context: ActiveCodexTurnContext,
-        ): Set<ProviderRequestKind> => {
+        ): Set<HarnessRequestKind> => {
           const runtimeMode = context.input.runtimePolicy.runtimeMode;
           const allowed = sessionApprovals.get(nativeThreadId);
           if (allowed?.runtimeMode === runtimeMode) return allowed.kinds;
           if (allowed !== undefined) return new Set();
-          const kinds = new Set<ProviderRequestKind>();
+          const kinds = new Set<HarnessRequestKind>();
           sessionApprovals.set(nativeThreadId, { runtimeMode, kinds });
           return kinds;
         };
@@ -2660,13 +2658,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         };
         // Serialize native completion and interrupt timeout so only one publishes terminal events.
         const turnTerminalizationPermit = yield* Semaphore.make(1);
-        const goalsByNativeThread = new Map<string, OrchestrationV2ProviderGoal | null>();
-        const rootProviderThreads = new Map<string, OrchestrationV2ProviderThread>();
+        const goalsByNativeThread = new Map<string, OrchestrationV2HarnessGoal | null>();
+        const rootHarnessThreads = new Map<string, OrchestrationV2HarnessThread>();
         const goalHolds = new Map<string, CodexGoalHold>();
-        const continuedRuns = new Map<ProviderTurnId, Array<ActiveCodexTurnContext>>();
+        const continuedRuns = new Map<HarnessTurnId, Array<ActiveCodexTurnContext>>();
         const capacityContinuations = new Map<
           string,
-          { readonly context: ActiveCodexTurnContext; readonly retry: ActiveCodexProviderRetry }
+          { readonly context: ActiveCodexTurnContext; readonly retry: ActiveCodexHarnessRetry }
         >();
         const goalActivations = new Map<
           string,
@@ -2678,8 +2676,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const goalsPausedForWake = new Set<string>();
         const recordNativeGoal = (
           nativeThreadId: string,
-          goal: OrchestrationV2ProviderGoal | null,
-          previous = rootProviderThreads.get(nativeThreadId)?.goal,
+          goal: OrchestrationV2HarnessGoal | null,
+          previous = rootHarnessThreads.get(nativeThreadId)?.goal,
         ) => {
           const activation = goalActivations.get(nativeThreadId);
           if (
@@ -2703,17 +2701,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
           goalsByNativeThread.set(nativeThreadId, goal);
         };
-        const latestRunTurnId = (providerTurnId: ProviderTurnId) =>
-          continuedRuns.get(providerTurnId)?.at(-1)?.providerTurnId ?? providerTurnId;
+        const latestRunTurnId = (harnessTurnId: HarnessTurnId) =>
+          continuedRuns.get(harnessTurnId)?.at(-1)?.harnessTurnId ?? harnessTurnId;
         const isContinuedRunDescendant = (
           candidate: ActiveCodexTurnContext,
           context: ActiveCodexTurnContext,
         ) =>
-          (continuedRuns.get(context.providerTurnId) ?? [context]).some((ancestor) =>
+          (continuedRuns.get(context.harnessTurnId) ?? [context]).some((ancestor) =>
             isDescendantCodexTurn(candidate, ancestor),
           );
 
-        const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        const emitHarnessEvent = (event: HarnessAdapter.HarnessAdapterV2Event) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
 
         // Every Codex thread shares this session, so a phase names the one thread it describes.
@@ -2734,7 +2732,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
           return undefined;
         };
-        const withStartupPhase = (record: OrchestrationV2ProviderSession) =>
+        const withStartupPhase = (record: OrchestrationV2HarnessSession) =>
           reportedStartupPhase === undefined
             ? record
             : {
@@ -2751,10 +2749,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             return;
           }
           reportedStartupPhase = next;
-          yield* emitProviderEvent({
-            type: "provider_session.updated",
-            driver: CODEX_PROVIDER,
-            providerSession: withStartupPhase({ ...session, updatedAt: yield* DateTime.now }),
+          yield* emitHarnessEvent({
+            type: "harness_session.updated",
+            driver: CODEX_HARNESS,
+            harnessSession: withStartupPhase({ ...session, updatedAt: yield* DateTime.now }),
           });
         });
         const reportingResume = <A, E, R>(threadId: ThreadId, resume: Effect.Effect<A, E, R>) =>
@@ -2796,9 +2794,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               (yield* decodeCodexThreadSampleResponse(response)).text?.trim() ?? "";
             // Delegated completion wakes arrive as user input, so samples can imitate one.
             if (suggestion.length === 0 || suggestion.startsWith("Delegated task")) return;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "prompt_suggestion.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: context.projectionThreadId,
               runId: context.input.runId,
               text: suggestion,
@@ -2815,10 +2813,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const state = imageTurns.get(context.nativeTurnId);
             if (state === undefined || state.pending === pending) return;
             state.pending = pending;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "background_work.updated",
-              driver: CODEX_PROVIDER,
-              providerTurnId: context.providerTurnId,
+              driver: CODEX_HARNESS,
+              harnessTurnId: context.harnessTurnId,
               pending,
             });
           });
@@ -2846,9 +2844,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // Setting a goal passes through cleared and paused states; publish only the result.
         const goalUpdatesHeld = new Set<string>();
         const emitGoalUpdate = Effect.fnUntraced(function* (nativeThreadId: string) {
-          const providerThread = rootProviderThreads.get(nativeThreadId);
+          const harnessThread = rootHarnessThreads.get(nativeThreadId);
           if (
-            providerThread === undefined ||
+            harnessThread === undefined ||
             !goalsByNativeThread.has(nativeThreadId) ||
             goalUpdatesHeld.has(nativeThreadId)
           ) {
@@ -2859,28 +2857,28 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             nativeGoal?.status === "paused" && goalsPausedForWake.has(nativeThreadId)
               ? { ...nativeGoal, resumeOnWake: true as const }
               : nativeGoal;
-          if (providerGoalsEqual(providerThread.goal ?? null, goal)) return;
-          const updated = { ...providerThread, goal, updatedAt: yield* DateTime.now };
-          rootProviderThreads.set(nativeThreadId, updated);
-          yield* emitProviderEvent({
-            type: "provider_thread.updated",
-            driver: CODEX_PROVIDER,
-            providerThread: updated,
+          if (harnessGoalsEqual(harnessThread.goal ?? null, goal)) return;
+          const updated = { ...harnessThread, goal, updatedAt: yield* DateTime.now };
+          rootHarnessThreads.set(nativeThreadId, updated);
+          yield* emitHarnessEvent({
+            type: "harness_thread.updated",
+            driver: CODEX_HARNESS,
+            harnessThread: updated,
           });
         });
 
-        const rememberRootProviderThread = Effect.fnUntraced(function* (
-          providerThread: OrchestrationV2ProviderThread,
+        const rememberRootHarnessThread = Effect.fnUntraced(function* (
+          harnessThread: OrchestrationV2HarnessThread,
         ) {
-          const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
           if (nativeThreadId == null) return;
-          rootProviderThreads.set(nativeThreadId, providerThread);
+          rootHarnessThreads.set(nativeThreadId, harnessThread);
           yield* emitGoalUpdate(nativeThreadId);
         });
 
         const emitMcpStartupFailures = Effect.fn("CodexAdapterV2.emitMcpStartupFailures")(
           function* (context: ActiveCodexTurnContext) {
-            const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = context.harnessThread.nativeThreadRef?.nativeId;
             if (nativeThreadId == null) return;
             const failures = mcpStartupFailures.get(nativeThreadId);
             if (failures === undefined) return;
@@ -2890,21 +2888,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             for (const [name, failure] of failures) {
               if (shown.get(name) === failure.message) continue;
               shown.set(name, failure.message);
-              const nativeItemId = `mcp-startup-failed:${context.providerTurnId}:${name}`;
+              const nativeItemId = `mcp-startup-failed:${context.harnessTurnId}:${name}`;
               const { ordinal, startedAt } = yield* resolveItemPosition(context, nativeItemId);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: {
-                  id: idAllocator.derive.turnItemFromProviderItem({
-                    driver: CODEX_PROVIDER,
+                  id: idAllocator.derive.turnItemFromHarnessItem({
+                    driver: CODEX_HARNESS,
                     nativeItemId,
                   }),
                   threadId: context.projectionThreadId,
                   runId: context.projectionRunId,
-                  nodeId: context.providerNodeId,
-                  providerThreadId: context.providerThread.id,
-                  providerTurnId: context.providerTurnId,
+                  nodeId: context.harnessNodeId,
+                  harnessThreadId: context.harnessThread.id,
+                  harnessTurnId: context.harnessTurnId,
                   nativeItemRef: { ...codexNativeItemRef(nativeItemId), strength: "weak" },
                   parentItemId: null,
                   ordinal,
@@ -2930,32 +2928,32 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         // Only new model output proves recovery; local item/completed can arrive during upstream retries.
         // Runs on every model output frame and is almost always a no-op; only a pending retry gets a span.
-        const completeProviderRetry = Effect.fnUntraced(function* (
+        const completeHarnessRetry = Effect.fnUntraced(function* (
           context: ActiveCodexTurnContext,
           updatedAt: DateTime.Utc,
         ) {
-          const providerRetry = yield* Ref.modify(providerRetries, (current) => {
-            const retry = current.get(context.providerTurnId);
+          const harnessRetry = yield* Ref.modify(harnessRetries, (current) => {
+            const retry = current.get(context.harnessTurnId);
             if (retry === undefined) {
               return [undefined, current] as const;
             }
             const updated = new Map(current);
-            updated.delete(context.providerTurnId);
+            updated.delete(context.harnessTurnId);
             return [retry, updated] as const;
           });
-          if (providerRetry === undefined) {
+          if (harnessRetry === undefined) {
             return;
           }
-          context.recoveredProviderRetries = (context.recoveredProviderRetries ?? 0) + 1;
-          yield* emitProviderEvent({
+          context.recoveredHarnessRetries = (context.recoveredHarnessRetries ?? 0) + 1;
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CODEX_PROVIDER,
-            turnItem: codexRetryTurnItem(context, providerRetry, "completed", updatedAt),
-          }).pipe(Effect.withSpan("CodexAdapterV2.completeProviderRetry"));
+            driver: CODEX_HARNESS,
+            turnItem: codexRetryTurnItem(context, harnessRetry, "completed", updatedAt),
+          }).pipe(Effect.withSpan("CodexAdapterV2.completeHarnessRetry"));
         });
 
         const registerRootTurn = Effect.fn("CodexAdapterV2.registerRootTurn")(function* (input: {
-          readonly turnInput: ProviderAdapter.ProviderAdapterV2TurnInput;
+          readonly turnInput: HarnessAdapter.HarnessAdapterV2TurnInput;
           readonly hasPrompt?: boolean;
           readonly nativeTurnId: string;
           readonly startedAt: DateTime.Utc;
@@ -2965,12 +2963,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           if (existing !== undefined) {
             return existing;
           }
-          const openingNativeThreadId = input.turnInput.providerThread.nativeThreadRef?.nativeId;
+          const openingNativeThreadId = input.turnInput.harnessThread.nativeThreadRef?.nativeId;
           if (openingNativeThreadId != null && startingMcpServers.delete(openingNativeThreadId)) {
             yield* reportStartupPhase();
           }
-          const providerTurnId = idAllocator.derive.providerTurn({
-            driver: CODEX_PROVIDER,
+          const harnessTurnId = idAllocator.derive.harnessTurn({
+            driver: CODEX_HARNESS,
             nativeTurnId: input.nativeTurnId,
           });
           const context: ActiveCodexTurnContext = {
@@ -2981,11 +2979,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             projectionThreadId: input.turnInput.threadId,
             projectionRunId: input.turnInput.runId,
             nativeTurnId: input.nativeTurnId,
-            providerThread: input.turnInput.providerThread,
-            providerTurnId,
-            providerTurnOrdinal: input.turnInput.providerTurnOrdinal,
-            providerNodeId: input.turnInput.rootNodeId,
-            providerNodeStartedAt: input.startedAt,
+            harnessThread: input.turnInput.harnessThread,
+            harnessTurnId,
+            harnessTurnOrdinal: input.turnInput.harnessTurnOrdinal,
+            harnessNodeId: input.turnInput.rootNodeId,
+            harnessNodeStartedAt: input.startedAt,
             itemParentNodeId: input.turnInput.rootNodeId,
             rootNodeId: input.turnInput.rootNodeId,
             subagent: null,
@@ -2997,27 +2995,27 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             runningCompactionItemIds: new Set(),
             runningWebSearchItems: new Map(),
           };
-          const nativeThreadId = input.turnInput.providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = input.turnInput.harnessThread.nativeThreadRef?.nativeId;
           const continuation =
             nativeThreadId == null ? undefined : capacityContinuations.get(nativeThreadId);
           if (continuation !== undefined) {
             context.capacityRetryAttempt = continuation.context.capacityRetryAttempt ?? 0;
-            yield* Ref.update(providerRetries, (current) =>
-              new Map(current).set(providerTurnId, continuation.retry),
+            yield* Ref.update(harnessRetries, (current) =>
+              new Map(current).set(harnessTurnId, continuation.retry),
             );
-            const turns = continuedRuns.get(continuation.context.providerTurnId) ?? [
+            const turns = continuedRuns.get(continuation.context.harnessTurnId) ?? [
               continuation.context,
             ];
             turns.push(context);
-            continuedRuns.set(continuation.context.providerTurnId, turns);
-            continuedRuns.set(providerTurnId, turns);
+            continuedRuns.set(continuation.context.harnessTurnId, turns);
+            continuedRuns.set(harnessTurnId, turns);
             if (continuation.context.capacityRetryPending !== undefined) {
               yield* Deferred.succeed(continuation.context.capacityRetryPending, context);
             }
           }
           yield* Ref.update(limitedTurnItems, (current) => {
             const next = new Map(current);
-            next.delete(context.providerThread.id);
+            next.delete(context.harnessThread.id);
             return next;
           });
           beginTurnTokenUsage(context);
@@ -3030,27 +3028,27 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           if (continuation !== undefined && nativeThreadId != null) {
             capacityContinuations.delete(nativeThreadId);
           }
-          yield* emitProviderEvent({
-            type: "provider_turn.updated",
-            driver: CODEX_PROVIDER,
+          yield* emitHarnessEvent({
+            type: "harness_turn.updated",
+            driver: CODEX_HARNESS,
             threadId: input.turnInput.threadId,
-            providerTurn: {
-              id: providerTurnId,
-              providerThreadId: input.turnInput.providerThread.id,
+            harnessTurn: {
+              id: harnessTurnId,
+              harnessThreadId: input.turnInput.harnessThread.id,
               nodeId: input.turnInput.rootNodeId,
               runAttemptId: input.turnInput.attemptId,
               nativeTurnRef: {
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 nativeId: input.nativeTurnId,
                 strength: "strong",
               },
-              ordinal: input.turnInput.providerTurnOrdinal,
+              ordinal: input.turnInput.harnessTurnOrdinal,
               status: "running",
               startedAt: input.startedAt,
               completedAt: null,
             },
           });
-          yield* rememberRootProviderThread(input.turnInput.providerThread);
+          yield* rememberRootHarnessThread(input.turnInput.harnessThread);
           yield* emitMcpStartupFailures(context);
           return context;
         });
@@ -3060,7 +3058,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.fnUntraced(function* (nativeThreadId: string) {
             const turns = Array.from((yield* Ref.get(activeTurns)).values());
             return turns.find(
-              (context) => context.providerThread.nativeThreadRef?.nativeId === nativeThreadId,
+              (context) => context.harnessThread.nativeThreadRef?.nativeId === nativeThreadId,
             );
           });
 
@@ -3256,12 +3254,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
           for (const tracked of items.values()) {
             if (only !== undefined && !only.has(tracked.id)) continue;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: tracked.id,
             });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: tracked.id,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(context, tracked.id);
@@ -3274,8 +3272,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               kind: "tool_call",
               status,
               countsForRun: false,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(tracked.id),
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -3287,8 +3285,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
               nodeId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(tracked.id),
               parentItemId: null,
               ordinal,
@@ -3303,14 +3301,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ? {}
                 : { output: tracked.aggregatedOutput }),
             };
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem,
             });
           }
@@ -3455,18 +3453,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               continue;
             }
             const artifacts = yield* buildDynamicToolArtifacts(context, tracked);
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: {
                 ...artifacts.node,
                 status,
                 completedAt,
               },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: {
                 ...artifacts.turnItem,
                 status,
@@ -3509,7 +3507,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return existing;
             }
             const position = {
-              ordinal: context.providerTurnOrdinal * 100 + context.itemPositions.size + 1,
+              ordinal: context.harnessTurnOrdinal * 100 + context.itemPositions.size + 1,
               startedAt: now,
             };
             context.itemPositions.set(nativeItemId, position);
@@ -3521,15 +3519,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             Effect.map((position) => position.ordinal),
           );
 
-        const nextProviderTurnOrdinal = (
-          providerThreadId: OrchestrationV2ProviderThread["id"],
+        const nextHarnessTurnOrdinal = (
+          harnessThreadId: OrchestrationV2HarnessThread["id"],
           minimum: number,
         ) =>
-          Ref.modify(nextProviderTurnOrdinals, (current) => {
-            const previous = current.get(String(providerThreadId));
+          Ref.modify(nextHarnessTurnOrdinals, (current) => {
+            const previous = current.get(String(harnessThreadId));
             const next = previous === undefined ? minimum : Math.max(previous + 1, minimum);
             const updated = new Map(current);
-            updated.set(String(providerThreadId), next);
+            updated.set(String(harnessThreadId), next);
             return [next, updated];
           });
 
@@ -3573,21 +3571,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             input.subagent.task = task;
             if (input.startedAt !== undefined) input.subagent.startedAt = input.startedAt;
 
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "subagent.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               subagent: task,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: {
                 id: input.subagent.turnItemId,
                 threadId: task.threadId,
                 runId: task.runId,
                 nodeId: task.id,
-                providerThreadId: task.providerThreadId,
-                providerTurnId: input.subagent.parentContext.providerTurnId,
+                harnessThreadId: task.harnessThreadId,
+                harnessTurnId: input.subagent.parentContext.harnessTurnId,
                 nativeItemRef: task.nativeTaskRef,
                 parentItemId: null,
                 ordinal: input.subagent.turnItemOrdinal,
@@ -3600,7 +3598,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 subagentId: task.id,
                 origin: task.origin,
                 driver: task.driver,
-                providerInstanceId: task.providerInstanceId,
+                harnessInstanceId: task.harnessInstanceId,
                 childThreadId: task.childThreadId,
                 prompt: task.prompt,
                 ...(task.progress === undefined ? {} : { progress: task.progress }),
@@ -3625,7 +3623,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             });
           });
 
-        const emitSubagentProviderTurnStarted =
+        const emitSubagentHarnessTurnStarted =
           /* Provider events include streaming deltas; avoid a span for each update. */
           Effect.fnUntraced(function* (
             subagent: CodexSubagentThreadContext,
@@ -3634,7 +3632,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (subagent.nativeTurnIds.has(turn.nativeTurnId)) return;
             subagent.nativeTurnIds.add(turn.nativeTurnId);
             const parentNativeThreadId = yield* getNativeThreadId(
-              subagent.parentContext.providerThread,
+              subagent.parentContext.harnessThread,
             );
             const currentParent = yield* findActiveTurnByNativeThreadId(parentNativeThreadId);
             if (currentParent !== undefined) subagent.parentContext = currentParent;
@@ -3642,7 +3640,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             let ancestor: ActiveCodexTurnContext | undefined = subagent.parentContext;
             while (ancestor !== undefined) {
               if (terminalizedNativeTurns.has(ancestor.nativeTurnId)) {
-                const nativeThreadId = yield* getNativeThreadId(subagent.providerThread);
+                const nativeThreadId = yield* getNativeThreadId(subagent.harnessThread);
                 // Fork requests off the notification reader so it can read their responses.
                 yield* client
                   .request("turn/interrupt", {
@@ -3674,19 +3672,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }
               ancestor = ancestor.subagent?.parentContext;
             }
-            const providerTurnId = idAllocator.derive.providerTurn({
-              driver: CODEX_PROVIDER,
+            const harnessTurnId = idAllocator.derive.harnessTurn({
+              driver: CODEX_HARNESS,
               nativeTurnId: turn.nativeTurnId,
             });
-            const providerTurnOrdinal = yield* nextProviderTurnOrdinal(
-              subagent.providerThread.id,
-              1,
-            );
-            const providerNodeId =
-              providerTurnOrdinal === 1
+            const harnessTurnOrdinal = yield* nextHarnessTurnOrdinal(subagent.harnessThread.id, 1);
+            const harnessNodeId =
+              harnessTurnOrdinal === 1
                 ? subagent.childRootNodeId
-                : idAllocator.derive.nodeFromProviderItem({
-                    driver: CODEX_PROVIDER,
+                : idAllocator.derive.nodeFromHarnessItem({
+                    driver: CODEX_HARNESS,
                     nativeItemId: `${turn.nativeTurnId}:thread-root`,
                   });
             const activeContext: ActiveCodexTurnContext = {
@@ -3695,13 +3690,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               projectionThreadId: subagent.childThreadId,
               projectionRunId: null,
               nativeTurnId: turn.nativeTurnId,
-              providerThread: subagent.providerThread,
-              providerTurnId,
-              providerTurnOrdinal,
-              providerNodeId,
-              providerNodeStartedAt: turn.startedAt,
-              itemParentNodeId: providerNodeId,
-              rootNodeId: providerNodeId,
+              harnessThread: subagent.harnessThread,
+              harnessTurnId,
+              harnessTurnOrdinal,
+              harnessNodeId,
+              harnessNodeStartedAt: turn.startedAt,
+              itemParentNodeId: harnessNodeId,
+              rootNodeId: harnessNodeId,
               subagent,
               startedAt: turn.startedAt,
               itemPositions: new Map(),
@@ -3722,52 +3717,52 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               subagent,
               status: "running",
               startedAt: turn.startedAt,
-              ...(providerTurnOrdinal > 1 ? { reopen: true, result: null } : {}),
+              ...(harnessTurnOrdinal > 1 ? { reopen: true, result: null } : {}),
             });
             const now = yield* DateTime.now;
-            yield* emitProviderEvent({
-              type: "provider_thread.updated",
-              driver: CODEX_PROVIDER,
-              providerThread: {
-                ...subagent.providerThread,
+            yield* emitHarnessEvent({
+              type: "harness_thread.updated",
+              driver: CODEX_HARNESS,
+              harnessThread: {
+                ...subagent.harnessThread,
                 status: "active",
                 updatedAt: now,
               },
             });
-            yield* emitProviderEvent({
-              type: "provider_turn.updated",
-              driver: CODEX_PROVIDER,
+            yield* emitHarnessEvent({
+              type: "harness_turn.updated",
+              driver: CODEX_HARNESS,
               threadId: subagent.childThreadId,
-              providerTurn: {
-                id: providerTurnId,
-                providerThreadId: subagent.providerThread.id,
-                nodeId: providerNodeId,
+              harnessTurn: {
+                id: harnessTurnId,
+                harnessThreadId: subagent.harnessThread.id,
+                nodeId: harnessNodeId,
                 runAttemptId: null,
                 nativeTurnRef: {
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   nativeId: turn.nativeTurnId,
                   strength: "strong",
                 },
-                ordinal: activeContext.providerTurnOrdinal,
+                ordinal: activeContext.harnessTurnOrdinal,
                 status: "running",
                 startedAt: turn.startedAt,
                 completedAt: null,
               },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: {
-                id: providerNodeId,
+                id: harnessNodeId,
                 threadId: subagent.childThreadId,
                 runId: null,
                 parentNodeId: null,
-                rootNodeId: providerNodeId,
+                rootNodeId: harnessNodeId,
                 kind: "root_turn",
                 status: "running",
                 countsForRun: false,
-                providerThreadId: subagent.providerThread.id,
-                providerTurnId,
+                harnessThreadId: subagent.harnessThread.id,
+                harnessTurnId,
                 nativeItemRef: subagent.task.nativeTaskRef,
                 runtimeRequestId: null,
                 checkpointScopeId: null,
@@ -3786,7 +3781,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }) {
             const subagent = (yield* Ref.get(subagentThreads)).get(input.nativeThreadId);
             if (subagent !== undefined) {
-              yield* emitSubagentProviderTurnStarted(subagent, input);
+              yield* emitSubagentHarnessTurnStarted(subagent, input);
               return;
             }
             yield* Ref.update(pendingSubagentTurns, (current) => {
@@ -3832,7 +3827,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           subagentSelections.set(nativeThreadId, selection);
           const subagent = (yield* Ref.get(subagentThreads)).get(nativeThreadId);
           if (subagent === undefined) return;
-          const modelSelection = { instanceId: subagent.task.providerInstanceId, ...selection };
+          const modelSelection = { instanceId: subagent.task.harnessInstanceId, ...selection };
           if (
             subagent.task.modelSelection &&
             modelSelectionsEqual(subagent.task.modelSelection, modelSelection)
@@ -3844,9 +3839,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             modelSelection,
             updatedAt: yield* DateTime.now,
           };
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "subagent.updated",
-            driver: CODEX_PROVIDER,
+            driver: CODEX_HARNESS,
             subagent: subagent.task,
           });
         });
@@ -3878,31 +3873,31 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }
 
             const now = yield* DateTime.now;
-            const subagentNodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const subagentNodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.nativeItemId,
             });
-            const childRootNodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const childRootNodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: `${input.nativeItemId}:thread-root`,
             });
             const childThreadId = idAllocator.derive.subagentThread({
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               nativeThreadId: input.nativeThreadId,
             });
             const turnItemOrdinal = yield* resolveItemOrdinal(input.context, input.nativeItemId);
-            const providerThread = {
-              id: idAllocator.derive.providerThread({
-                driver: CODEX_PROVIDER,
+            const harnessThread = {
+              id: idAllocator.derive.harnessThread({
+                driver: CODEX_HARNESS,
                 nativeThreadId: input.nativeThreadId,
               }),
-              driver: CODEX_PROVIDER,
-              providerInstanceId: input.context.input.modelSelection.instanceId,
-              providerSessionId: input.context.providerThread.providerSessionId,
+              driver: CODEX_HARNESS,
+              harnessInstanceId: input.context.input.modelSelection.instanceId,
+              harnessSessionId: input.context.harnessThread.harnessSessionId,
               appThreadId: childThreadId,
               ownerNodeId: null,
               nativeThreadRef: {
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 nativeId: input.nativeThreadId,
                 strength: "strong" as const,
               },
@@ -3912,23 +3907,23 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               lastRunOrdinal: null,
               handoffIds: [],
               forkedFrom: {
-                providerThreadId: input.context.providerThread.id,
-                providerTurnId: input.context.providerTurnId,
+                harnessThreadId: input.context.harnessThread.id,
+                harnessTurnId: input.context.harnessTurnId,
               },
               createdAt: now,
               updatedAt: now,
-            } satisfies OrchestrationV2ProviderThread;
+            } satisfies OrchestrationV2HarnessThread;
             const reportedSelection = subagentSelections.get(input.nativeThreadId);
             const task = {
               id: subagentNodeId,
               threadId: input.context.projectionThreadId,
               runId: input.context.projectionRunId,
               parentNodeId: input.context.itemParentNodeId,
-              origin: "provider_native",
+              origin: "harness_native",
               createdBy: "agent",
-              driver: CODEX_PROVIDER,
-              providerInstanceId: input.context.input.modelSelection.instanceId,
-              providerThreadId: providerThread.id,
+              driver: CODEX_HARNESS,
+              harnessInstanceId: input.context.input.modelSelection.instanceId,
+              harnessThreadId: harnessThread.id,
               childThreadId,
               nativeTaskRef: codexNativeItemRef(input.nativeItemId),
               prompt: input.prompt,
@@ -3950,8 +3945,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               parentThread: input.context.projectionAppThread,
               childThreadId,
               parentNodeId: subagentNodeId,
-              activeProviderThreadId: providerThread.id,
-              providerInstanceId: input.context.input.modelSelection.instanceId,
+              activeHarnessThreadId: harnessThread.id,
+              harnessInstanceId: input.context.input.modelSelection.instanceId,
               // A child's effort can differ from the parent's. Until Codex reports it, show none.
               modelSelection: task.modelSelection ?? {
                 ...input.context.input.modelSelection,
@@ -3968,19 +3963,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }),
               now,
               createdBy: "agent",
-              creationSource: "provider",
+              creationSource: "harness",
             });
             const subagent = {
               parentContext: input.context,
-              providerThread,
+              harnessThread,
               childThread,
               subagentNodeId,
               childRootNodeId,
               childThreadId,
               nativeTurnIds: new Set<string>(),
               startedAt: now,
-              turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
+              turnItemId: idAllocator.derive.turnItemFromHarnessItem({
+                driver: CODEX_HARNESS,
                 nativeItemId: input.nativeItemId,
               }),
               turnItemOrdinal,
@@ -3992,14 +3987,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               updated.set(input.nativeThreadId, subagent);
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "app_thread.created",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               appThread: childThread,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: {
                 id: subagentNodeId,
                 threadId: input.context.projectionThreadId,
@@ -4009,8 +4004,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 kind: "subagent",
                 status: "running",
                 countsForRun: false,
-                providerThreadId: providerThread.id,
-                providerTurnId: input.context.providerTurnId,
+                harnessThreadId: harnessThread.id,
+                harnessTurnId: input.context.harnessTurnId,
                 nativeItemRef: codexNativeItemRef(input.nativeToolCallId),
                 runtimeRequestId: null,
                 checkpointScopeId: null,
@@ -4018,9 +4013,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 completedAt: null,
               },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: {
                 id: childRootNodeId,
                 threadId: childThreadId,
@@ -4030,8 +4025,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 kind: "root_turn",
                 status: "running",
                 countsForRun: false,
-                providerThreadId: providerThread.id,
-                providerTurnId: null,
+                harnessThreadId: harnessThread.id,
+                harnessTurnId: null,
                 nativeItemRef: codexNativeItemRef(input.nativeItemId),
                 runtimeRequestId: null,
                 checkpointScopeId: null,
@@ -4039,41 +4034,41 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 completedAt: null,
               },
             });
-            yield* emitProviderEvent({
-              type: "provider_thread.updated",
-              driver: CODEX_PROVIDER,
-              providerThread,
+            yield* emitHarnessEvent({
+              type: "harness_thread.updated",
+              driver: CODEX_HARNESS,
+              harnessThread,
             });
             if (input.emitInitialPrompt && input.prompt.length > 0) {
               const promptNativeItemId = `${input.nativeItemId}:prompt`;
               const promptArtifacts = makeSubagentConversationArtifacts({
                 senderThreadId: input.context.projectionThreadId,
-                messageId: idAllocator.derive.messageFromProviderItem({
-                  driver: CODEX_PROVIDER,
+                messageId: idAllocator.derive.messageFromHarnessItem({
+                  driver: CODEX_HARNESS,
                   nativeItemId: promptNativeItemId,
                 }),
-                turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                  driver: CODEX_PROVIDER,
+                turnItemId: idAllocator.derive.turnItemFromHarnessItem({
+                  driver: CODEX_HARNESS,
                   nativeItemId: promptNativeItemId,
                 }),
                 threadId: childThreadId,
                 rootNodeId: childRootNodeId,
-                providerThreadId: providerThread.id,
-                providerTurnId: null,
+                harnessThreadId: harnessThread.id,
+                harnessTurnId: null,
                 nativeItemRef: codexNativeItemRef(promptNativeItemId),
                 role: "user",
                 text: input.prompt,
                 ordinal: 100,
                 now,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "message.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 message: promptArtifacts.message,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: promptArtifacts.turnItem,
               });
             }
@@ -4089,7 +4084,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return [pending, updated];
             });
             for (const pendingTurn of pendingTurns) {
-              yield* emitSubagentProviderTurnStarted(subagent, pendingTurn);
+              yield* emitSubagentHarnessTurnStarted(subagent, pendingTurn);
             }
             if (task.model === null) {
               yield* client.raw
@@ -4245,7 +4240,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const planId = yield* idAllocator.allocate.plan({
               threadId: context.projectionThreadId,
               ...(context.projectionRunId === null ? {} : { runId: context.projectionRunId }),
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
             });
             yield* Ref.update(planIds, (current) => {
               const updated = new Map(current);
@@ -4267,8 +4262,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const bytes = yield* fileSystem.readFile(attachmentPath).pipe(
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterProtocolError({
-                    driver: CODEX_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterProtocolError({
+                    driver: CODEX_HARNESS,
                     detail: `Failed to read attachment '${attachment.id}'.`,
                     reason: "attachment_unreadable",
                     payload: cause,
@@ -4284,13 +4279,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         const toCodexInput = Effect.fn("CodexAdapterV2.toCodexInput")(function* (
           turnInput: Pick<
-            | ProviderAdapter.ProviderAdapterV2TurnInput
-            | ProviderAdapter.ProviderAdapterV2SteerInput,
+            HarnessAdapter.HarnessAdapterV2TurnInput | HarnessAdapter.HarnessAdapterV2SteerInput,
             "message"
           >,
         ) {
           const inputItems: Array<CodexSchema.V2TurnStartParams__UserInput> = [];
-          const text = yield* providerMessageTextWithAttachmentPaths({
+          const text = yield* harnessMessageTextWithAttachmentPaths({
             text: codexSkillMentionText(turnInput.message.text),
             attachments: turnInput.message.attachments,
             resolveExtractedTextPath: (path) =>
@@ -4307,7 +4301,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             });
           }
           const attachmentItems = yield* Effect.forEach(
-            turnInput.message.attachments.filter(isProviderNativeImageAttachment),
+            turnInput.message.attachments.filter(isHarnessNativeImageAttachment),
             resolveCodexAttachment,
             { concurrency: 1 },
           );
@@ -4326,17 +4320,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         ) {
           const updatedAt = yield* DateTime.now;
           const completedAt = completed ? updatedAt : null;
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: item.id,
           });
           const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
-          const messageId = idAllocator.derive.messageFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const messageId = idAllocator.derive.messageFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: item.id,
           });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: item.id,
           });
           const node: OrchestrationV2ExecutionNode = {
@@ -4348,8 +4342,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             kind: "assistant_message",
             status: item.interrupted ? "interrupted" : completed ? "completed" : "running",
             countsForRun: false,
-            providerThreadId: context.providerThread.id,
-            providerTurnId: context.providerTurnId,
+            harnessThreadId: context.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(item.id),
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -4358,7 +4352,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           };
           const message: OrchestrationV2ConversationMessage = {
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
             id: messageId,
             threadId: context.projectionThreadId,
             runId: context.projectionRunId,
@@ -4375,8 +4369,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             threadId: context.projectionThreadId,
             runId: context.projectionRunId,
             nodeId,
-            providerThreadId: context.providerThread.id,
-            providerTurnId: context.providerTurnId,
+            harnessThreadId: context.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(item.id),
             parentItemId: null,
             ordinal,
@@ -4402,7 +4396,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           string,
           { turnId: string; nativeItemId: string; stream: "summary" | "content"; index: number }
         >();
-        const reasoningDeltas = yield* makeProviderTextDeltaCoalescer({
+        const reasoningDeltas = yield* makeHarnessTextDeltaCoalescer({
           flushIntervalMs: CODEX_ASSISTANT_DELTA_FLUSH_INTERVAL_MS,
           emit:
             /* Provider events include streaming deltas; avoid a span for each update. */
@@ -4421,9 +4415,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
               const { messageId: _messageId, ...item } = artifacts.turnItem;
               const nativeItemRef = codexNativeItemRef(part.nativeItemId);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: {
                   ...artifacts.node,
                   kind: "reasoning",
@@ -4431,9 +4425,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   ...(interrupted ? { status: "interrupted" as const } : {}),
                 },
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: {
                   ...item,
                   type: "reasoning",
@@ -4460,7 +4454,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         ) {
           const context = yield* awaitActiveTurn(payload.turnId);
           if (context === undefined || payload.delta.length === 0) return;
-          yield* completeProviderRetry(context, yield* DateTime.now);
+          yield* completeHarnessRetry(context, yield* DateTime.now);
           const itemId = reasoningPartKey(payload.turnId, payload.itemId, stream, index);
           // Reserve positions before delayed flushes so later tools stay after them.
           yield* resolveItemOrdinal(context, itemId);
@@ -4488,7 +4482,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }
         });
 
-        const agentMessageDeltas = yield* makeProviderTextDeltaCoalescer({
+        const agentMessageDeltas = yield* makeHarnessTextDeltaCoalescer({
           flushIntervalMs: CODEX_ASSISTANT_DELTA_FLUSH_INTERVAL_MS,
           emit:
             /* Provider events include streaming deltas; avoid a span for each update. */
@@ -4531,21 +4525,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 message,
                 update.completed,
               );
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
               if (update.completed) {
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "message.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   message: artifacts.message,
                 });
               }
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               if (finalAnswerItem && update.completed) {
@@ -4572,7 +4566,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             >,
             nativeStartedAt?: DateTime.Utc,
           ) {
-            if (context.subagent === null || context.providerTurnOrdinal === 1) {
+            if (context.subagent === null || context.harnessTurnOrdinal === 1) {
               return false;
             }
             const text = codexUserMessageText(item.content);
@@ -4586,32 +4580,32 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             );
             const artifacts = makeSubagentConversationArtifacts({
               senderThreadId: context.subagent.parentContext.projectionThreadId,
-              messageId: idAllocator.derive.messageFromProviderItem({
-                driver: CODEX_PROVIDER,
+              messageId: idAllocator.derive.messageFromHarnessItem({
+                driver: CODEX_HARNESS,
                 nativeItemId: item.id,
               }),
-              turnItemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
+              turnItemId: idAllocator.derive.turnItemFromHarnessItem({
+                driver: CODEX_HARNESS,
                 nativeItemId: item.id,
               }),
               threadId: context.projectionThreadId,
               rootNodeId: context.rootNodeId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(item.id),
               role: "user",
               text,
               ordinal,
               now: startedAt,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "message.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               message: artifacts.message,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
             return true;
@@ -4630,12 +4624,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           const updatedAt = yield* DateTime.now;
           const status = codexItemStatus(item.status);
           const completedAt = status.completed ? updatedAt : null;
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: item.id,
           });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: item.id,
           });
           const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
@@ -4648,8 +4642,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             kind: "tool_call",
             status: status.node,
             countsForRun: false,
-            providerThreadId: context.providerThread.id,
-            providerTurnId: context.providerTurnId,
+            harnessThreadId: context.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(item.id),
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -4668,8 +4662,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             threadId: context.projectionThreadId,
             runId: context.projectionRunId,
             nodeId,
-            providerThreadId: context.providerThread.id,
-            providerTurnId: context.providerTurnId,
+            harnessThreadId: context.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(item.id),
             parentItemId: null,
             ordinal,
@@ -4709,12 +4703,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const updatedAt = yield* DateTime.now;
             const status = codexItemStatus(item.status);
             const completedAt = status.completed ? updatedAt : null;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: item.id,
             });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: item.id,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
@@ -4727,8 +4721,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               kind: "tool_call",
               status: status.node,
               countsForRun: false,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(item.id),
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -4740,8 +4734,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
               nodeId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(item.id),
               parentItemId: null,
               ordinal,
@@ -4775,12 +4769,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           }) {
             const updatedAt = input.updatedAt ?? (yield* DateTime.now);
             const completedAt = input.status === "running" ? null : updatedAt;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.item.id,
             });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.item.id,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(input.context, input.item.id);
@@ -4795,8 +4789,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               kind: "tool_call",
               status,
               countsForRun: false,
-              providerThreadId: input.context.providerThread.id,
-              providerTurnId: input.context.providerTurnId,
+              harnessThreadId: input.context.harnessThread.id,
+              harnessTurnId: input.context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(input.item.id),
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -4808,8 +4802,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId: input.context.projectionThreadId,
               runId: input.context.projectionRunId,
               nodeId,
-              providerThreadId: input.context.providerThread.id,
-              providerTurnId: input.context.providerTurnId,
+              harnessThreadId: input.context.harnessThread.id,
+              harnessTurnId: input.context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(input.item.id),
               parentItemId: null,
               ordinal,
@@ -4830,12 +4824,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const updatedAt = yield* DateTime.now;
             const status = codexItemStatus(item.status);
             const completedAt = status.completed ? updatedAt : null;
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: item.id,
             });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: item.id,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(context, item.id);
@@ -4851,8 +4845,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               kind: "tool_call",
               status: status.node,
               countsForRun: false,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(item.id),
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -4864,8 +4858,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
               nodeId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(item.id),
               parentItemId: null,
               ordinal,
@@ -4904,14 +4898,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   : { transparent_background: item.transparentBackground }),
               },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: { ...artifacts.node, ...(cancelled ? { status: "cancelled" } : {}) },
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: {
                 ...artifacts.turnItem,
                 title: "Generate image",
@@ -4970,7 +4964,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const reference =
                 item.result != null && item.error == null
                   ? yield* restore(
-                      getNativeThreadId(context.providerThread).pipe(
+                      getNativeThreadId(context.harnessThread).pipe(
                         Effect.flatMap((threadId) =>
                           client.request("mcpServer/resource/read", {
                             threadId,
@@ -5030,14 +5024,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                             : item.result,
                       },
                     };
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem,
               });
               if ((yield* Ref.get(settledTurns)).has(nativeTurnId)) {
@@ -5054,14 +5048,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (!(yield* takePendingMcpAppCapture(nativeTurnId, item.id))) continue;
               yield* Fiber.interrupt(fiber);
               const artifacts = yield* buildDynamicToolArtifacts(context, item);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
             }
@@ -5083,12 +5077,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             input.interrupted === true ? "interrupted" : ended ? "completed" : "running";
           const completedAt = ended ? updatedAt : null;
           const planId = yield* resolvePlanId(input.context, input.nativeItemId);
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: input.nativeItemId,
           });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: input.nativeItemId,
           });
           const { ordinal, startedAt } = yield* resolveItemPosition(
@@ -5113,8 +5107,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             kind: "plan",
             status: lifecycle,
             countsForRun: false,
-            providerThreadId: input.context.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             runtimeRequestId: null,
             checkpointScopeId: null,
@@ -5126,8 +5120,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             threadId: input.context.projectionThreadId,
             runId: input.context.projectionRunId,
             nodeId,
-            providerThreadId: input.context.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             parentItemId: null,
             ordinal,
@@ -5144,7 +5138,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           return { node, plan, turnItem };
         });
 
-        const planDeltas = yield* makeProviderTextDeltaCoalescer({
+        const planDeltas = yield* makeHarnessTextDeltaCoalescer({
           flushIntervalMs: CODEX_PLAN_DELTA_FLUSH_INTERVAL_MS,
           emit:
             /* Provider events include streaming deltas; avoid a span for each update. */
@@ -5163,19 +5157,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 completed: update.completed && !interrupted,
                 interrupted: update.completed && interrupted,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "plan.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 plan: artifacts.plan,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
             }, Effect.orDie),
@@ -5193,12 +5187,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const updatedAt = yield* DateTime.now;
             const completedAt = input.completed === true ? updatedAt : null;
             const planId = yield* resolvePlanId(input.context, input.nativeItemId);
-            const nodeId = idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const nodeId = idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.nativeItemId,
             });
-            const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-              driver: CODEX_PROVIDER,
+            const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.nativeItemId,
             });
             const { ordinal, startedAt } = yield* resolveItemPosition(
@@ -5224,8 +5218,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               kind: "todo_list",
               status: input.completed === true ? "completed" : "running",
               countsForRun: false,
-              providerThreadId: input.context.providerThread.id,
-              providerTurnId: input.context.providerTurnId,
+              harnessThreadId: input.context.harnessThread.id,
+              harnessTurnId: input.context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(input.nativeItemId),
               runtimeRequestId: null,
               checkpointScopeId: null,
@@ -5237,8 +5231,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId: input.context.projectionThreadId,
               runId: input.context.projectionRunId,
               nodeId,
-              providerThreadId: input.context.providerThread.id,
-              providerTurnId: input.context.providerTurnId,
+              harnessThreadId: input.context.harnessThread.id,
+              harnessTurnId: input.context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(input.nativeItemId),
               parentItemId: null,
               ordinal,
@@ -5262,20 +5256,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           readonly context: ActiveCodexTurnContext;
           readonly nativeItemId: string;
           readonly nativeRequestId: string;
-          readonly requestKind: ProviderRequestKind;
+          readonly requestKind: HarnessRequestKind;
           readonly prompt?: string | null;
           readonly reason?: string | null | undefined;
           readonly appName?: string;
-          readonly pushHooks?: ProviderApprovalPushHooks | undefined;
-          readonly options?: ReadonlyArray<ProviderApprovalOption>;
+          readonly pushHooks?: HarnessApprovalPushHooks | undefined;
+          readonly options?: ReadonlyArray<HarnessApprovalOption>;
         }) {
           const createdAt = yield* DateTime.now;
           const reason = trimText(input.reason);
           const { owner, subagent } = approvalOwnerCodexTurn(input.context);
           const parentNodeId =
             subagent?.subagentNodeId ??
-            idAllocator.derive.nodeFromProviderItem({
-              driver: CODEX_PROVIDER,
+            idAllocator.derive.nodeFromHarnessItem({
+              driver: CODEX_HARNESS,
               nativeItemId: input.nativeItemId,
             });
           const ordinal = yield* resolveItemOrdinal(
@@ -5283,15 +5277,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             `${input.nativeItemId}:approval:${input.nativeRequestId}`,
           );
           const requestId = yield* idAllocator.allocate.runtimeRequest({
-            driver: CODEX_PROVIDER,
-            providerTurnId: owner.providerTurnId,
+            driver: CODEX_HARNESS,
+            harnessTurnId: owner.harnessTurnId,
             nativeRequestId: input.nativeRequestId,
           });
           const nodeId = idAllocator.derive.approvalNode({ requestId });
-          const providerSessionId = owner.input.providerThread.providerSessionId;
-          if (providerSessionId === null) {
+          const harnessSessionId = owner.input.harnessThread.harnessSessionId;
+          if (harnessSessionId === null) {
             return yield* toProtocolError(
-              `Provider thread ${owner.providerThread.id} is missing a provider session id.`,
+              `Provider thread ${owner.harnessThread.id} is missing a provider session id.`,
             );
           }
           const node: OrchestrationV2ExecutionNode = {
@@ -5303,8 +5297,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             kind: "approval_request",
             status: "waiting",
             countsForRun: false,
-            providerThreadId: owner.providerThread.id,
-            providerTurnId: owner.providerTurnId,
+            harnessThreadId: owner.harnessThread.id,
+            harnessTurnId: owner.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             runtimeRequestId: requestId,
             checkpointScopeId: null,
@@ -5314,9 +5308,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           const request: OrchestrationV2RuntimeRequest = {
             id: requestId,
             nodeId,
-            providerTurnId: owner.providerTurnId,
+            harnessTurnId: owner.harnessTurnId,
             nativeRequestRef: {
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               nativeId: input.nativeRequestId,
               strength: "strong",
             },
@@ -5324,7 +5318,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             status: "pending",
             responseCapability: {
               type: "live",
-              providerSessionId,
+              harnessSessionId,
             },
             createdAt,
             resolvedAt: null,
@@ -5334,8 +5328,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             threadId: owner.projectionThreadId,
             runId: owner.projectionRunId,
             nodeId,
-            providerThreadId: owner.providerThread.id,
-            providerTurnId: owner.providerTurnId,
+            harnessThreadId: owner.harnessThread.id,
+            harnessTurnId: owner.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             parentItemId: null,
             ordinal,
@@ -5369,14 +5363,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         }) {
           const createdAt = yield* DateTime.now;
           const requestId = yield* idAllocator.allocate.runtimeRequest({
-            driver: CODEX_PROVIDER,
-            providerTurnId: input.context.providerTurnId,
+            driver: CODEX_HARNESS,
+            harnessTurnId: input.context.harnessTurnId,
             nativeRequestId: input.nativeRequestId,
           });
-          const providerSessionId = input.context.input.providerThread.providerSessionId;
-          if (providerSessionId === null) {
+          const harnessSessionId = input.context.input.harnessThread.harnessSessionId;
+          if (harnessSessionId === null) {
             return yield* toProtocolError(
-              `Provider thread ${input.context.providerThread.id} is missing a provider session id.`,
+              `Provider thread ${input.context.harnessThread.id} is missing a provider session id.`,
             );
           }
           const nativeQuestionIds = new Map(
@@ -5395,12 +5389,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 description: nonEmptyText(option.description, option.label),
               })) ?? [],
           }));
-          const nodeId = idAllocator.derive.nodeFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const nodeId = idAllocator.derive.nodeFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: input.nativeItemId,
           });
-          const turnItemId = idAllocator.derive.turnItemFromProviderItem({
-            driver: CODEX_PROVIDER,
+          const turnItemId = idAllocator.derive.turnItemFromHarnessItem({
+            driver: CODEX_HARNESS,
             nativeItemId: input.nativeItemId,
           });
           const ordinal = yield* resolveItemOrdinal(input.context, input.nativeItemId);
@@ -5413,8 +5407,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             kind: "user_input_request",
             status: "waiting",
             countsForRun: false,
-            providerThreadId: input.context.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             runtimeRequestId: requestId,
             checkpointScopeId: null,
@@ -5424,9 +5418,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           const request: OrchestrationV2RuntimeRequest = {
             id: requestId,
             nodeId,
-            providerTurnId: input.context.providerTurnId,
+            harnessTurnId: input.context.harnessTurnId,
             nativeRequestRef: {
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               nativeId: input.nativeRequestId,
               strength: "strong",
             },
@@ -5435,7 +5429,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             responseCapability:
               input.responseMode === "message"
                 ? { type: "message" }
-                : { type: "live", providerSessionId },
+                : { type: "live", harnessSessionId },
             createdAt,
             resolvedAt: null,
           };
@@ -5444,8 +5438,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             threadId: input.context.projectionThreadId,
             runId: input.context.projectionRunId,
             nodeId,
-            providerThreadId: input.context.providerThread.id,
-            providerTurnId: input.context.providerTurnId,
+            harnessThreadId: input.context.harnessThread.id,
+            harnessTurnId: input.context.harnessTurnId,
             nativeItemRef: codexNativeItemRef(input.nativeItemId),
             parentItemId: null,
             ordinal,
@@ -5466,7 +5460,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.gen(function* () {
             const context = (yield* Ref.get(activeTurns)).get(payload.turnId);
             if (context !== undefined) {
-              yield* completeProviderRetry(context, yield* DateTime.now);
+              yield* completeHarnessRetry(context, yield* DateTime.now);
             }
             yield* agentMessageDeltas.append({
               turnId: payload.turnId,
@@ -5483,12 +5477,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               (yield* Ref.get(activeTurns)).get(payload.turnId) ??
               (yield* Ref.get(settledTurns)).get(payload.turnId);
             if (context === undefined) return;
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "command_output.delta",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: context.projectionThreadId,
-              itemId: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
+              itemId: idAllocator.derive.turnItemFromHarnessItem({
+                driver: CODEX_HARNESS,
                 nativeItemId: payload.itemId,
               }),
               chunk: payload.delta,
@@ -5509,7 +5503,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (context === undefined) {
               return;
             }
-            yield* completeProviderRetry(context, yield* DateTime.now);
+            yield* completeHarnessRetry(context, yield* DateTime.now);
             yield* planDeltas.append({
               turnId: payload.turnId,
               itemId: payload.itemId,
@@ -5524,7 +5518,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (context === undefined) {
               return;
             }
-            yield* completeProviderRetry(context, yield* DateTime.now);
+            yield* completeHarnessRetry(context, yield* DateTime.now);
             const steps = payload.plan.map((step, index) => ({
               id: `step-${index + 1}`,
               text: nonEmptyText(step.step, `Step ${index + 1}`),
@@ -5540,19 +5534,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(explanation === undefined ? {} : { explanation }),
               steps,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "plan.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               plan: artifacts.plan,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
           }).pipe(Effect.orDie),
@@ -5573,11 +5567,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 failure: { ...item.failure, resetAt },
               };
               yield* Ref.update(limitedTurnItems, (current) =>
-                new Map(current).set(item.providerThreadId!, updated),
+                new Map(current).set(item.harnessThreadId!, updated),
               );
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: updated,
               });
             }
@@ -5621,28 +5615,25 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const now = yield* DateTime.now;
-            yield* emitProviderEvent({
-              type: "provider_turn.updated",
-              driver: CODEX_PROVIDER,
+            yield* emitHarnessEvent({
+              type: "harness_turn.updated",
+              driver: CODEX_HARNESS,
               threadId: context.projectionThreadId,
-              providerTurn: {
-                id: context.providerTurnId,
-                providerThreadId: context.providerThread.id,
-                nodeId: context.providerNodeId,
+              harnessTurn: {
+                id: context.harnessTurnId,
+                harnessThreadId: context.harnessThread.id,
+                nodeId: context.harnessNodeId,
                 runAttemptId: context.subagent === null ? context.input.attemptId : null,
                 nativeTurnRef: {
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   nativeId: payload.turnId,
                   strength: "strong",
                 },
-                ordinal: context.providerTurnOrdinal,
+                ordinal: context.harnessTurnOrdinal,
                 status: "running",
                 startedAt: context.startedAt,
                 completedAt: null,
-                tokenUsage: codexProviderTurnTokenUsage(
-                  payload.tokenUsage,
-                  DateTime.formatIso(now),
-                ),
+                tokenUsage: codexHarnessTurnTokenUsage(payload.tokenUsage, DateTime.formatIso(now)),
               },
             });
           }).pipe(Effect.orDie),
@@ -5712,7 +5703,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           Effect.gen(function* () {
             if (payload.turnId == null || payload.run.status !== "stopped") return;
             const context = (yield* Ref.get(activeTurns)).get(payload.turnId);
-            if (context?.providerThread.nativeThreadRef?.nativeId !== payload.threadId) return;
+            if (context?.harnessThread.nativeThreadRef?.nativeId !== payload.threadId) return;
             const reason = payload.run.entries
               .filter((entry) => entry.kind === "stop")
               .map((entry) => entry.text.trim())
@@ -5750,32 +5741,32 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const goalHold = goalHolds.get(payload.threadId);
             if (goalHold !== undefined) {
               goalHolds.delete(payload.threadId);
-              yield* emitProviderEvent({
-                type: "provider_turn.updated",
-                driver: CODEX_PROVIDER,
+              yield* emitHarnessEvent({
+                type: "harness_turn.updated",
+                driver: CODEX_HARNESS,
                 threadId: goalHold.context.projectionThreadId,
-                providerTurn: goalHold.completedTurn,
+                harnessTurn: goalHold.completedTurn,
               });
               const next = yield* registerRootTurn({
                 turnInput: {
                   ...goalHold.context.input,
-                  providerTurnOrdinal: goalHold.context.providerTurnOrdinal + 1,
+                  harnessTurnOrdinal: goalHold.context.harnessTurnOrdinal + 1,
                 },
                 nativeTurnId: payload.turn.id,
                 startedAt: codexTimestamp(payload.turn.startedAt),
               });
-              const goalRun = continuedRuns.get(goalHold.context.providerTurnId) ?? [
+              const goalRun = continuedRuns.get(goalHold.context.harnessTurnId) ?? [
                 goalHold.context,
               ];
               goalRun.push(next);
-              continuedRuns.set(goalHold.context.providerTurnId, goalRun);
-              continuedRuns.set(next.providerTurnId, goalRun);
+              continuedRuns.set(goalHold.context.harnessTurnId, goalRun);
+              continuedRuns.set(next.harnessTurnId, goalRun);
               yield* Deferred.succeed(goalHold.next, next);
               return;
             }
             // Pause orphan goal turns so they cannot work without an owning run.
             if (
-              rootProviderThreads.has(payload.threadId) &&
+              rootHarnessThreads.has(payload.threadId) &&
               (goalsByNativeThread.get(payload.threadId)?.status === "active" ||
                 goalStops.has(payload.threadId))
             ) {
@@ -5812,7 +5803,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerNotification("thread/goal/updated", (payload) =>
           Effect.gen(function* () {
-            recordNativeGoal(payload.threadId, providerGoalFromCodex(payload.goal));
+            recordNativeGoal(payload.threadId, harnessGoalFromCodex(payload.goal));
             yield* emitGoalUpdate(payload.threadId);
             if (payload.goal.status !== "active") yield* releaseGoalHold(payload.threadId);
           }).pipe(turnTerminalizationPermit.withPermits(1)),
@@ -5833,14 +5824,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }
             const notificationCode = codexErrorInfoCode(payload.error.codexErrorInfo);
             if (!payload.willRetry) {
-              context.latestProviderFailure = {
+              context.latestHarnessFailure = {
                 nativeMessage: payload.error.message,
                 nativeCode: notificationCode,
                 ...(payload.error.codexErrorInfo === undefined
                   ? {}
                   : { errorInfo: payload.error.codexErrorInfo }),
                 failure: withCodexManagedFailure(
-                  makeProviderFailure({
+                  makeHarnessFailure({
                     message: payload.error.additionalDetails?.trim() || payload.error.message,
                     code: notificationCode,
                     class: codexTerminalFailureClass(
@@ -5854,9 +5845,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
             const updatedAt = yield* DateTime.now;
-            const previous = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
+            const previous = (yield* Ref.get(harnessRetries)).get(context.harnessTurnId);
             const progress = parseCodexRetryProgress(payload.error.message);
-            const retry: OrchestrationV2ProviderRetry = {
+            const retry: OrchestrationV2HarnessRetry = {
               attempt: progress?.attempt ?? (previous?.retry.attempt ?? 0) + 1,
               // Codex drops the count once it starts waiting for the network, which has no limit.
               maxAttempts: progress?.maxAttempts ?? null,
@@ -5865,7 +5856,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const code = codexErrorInfoCode(payload.error.codexErrorInfo);
             const additionalDetails = payload.error.additionalDetails?.trim();
             const failure = withCodexManagedFailure(
-              makeProviderFailure({
+              makeHarnessFailure({
                 message:
                   additionalDetails === undefined || additionalDetails.length === 0
                     ? payload.error.message
@@ -5875,7 +5866,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   ? "usage_limit"
                   : code?.startsWith("http") === true || code?.startsWith("responseStream") === true
                     ? "transport_error"
-                    : "provider_error",
+                    : "harness_error",
                 retryable: true,
               }),
               payload.error,
@@ -5883,7 +5874,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             const itemOrdinal =
               previous?.itemOrdinal ??
               (yield* resolveItemOrdinal(context, codexFailureItemKey(context)));
-            const state: ActiveCodexProviderRetry = {
+            const state: ActiveCodexHarnessRetry = {
               id: previous === undefined ? codexFailureItemId(context) : previous.id,
               ...(previous?.context === undefined ? {} : { context: previous.context }),
               nativeMessage: payload.error.message,
@@ -5899,25 +5890,25 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               startedAt: previous?.startedAt ?? updatedAt,
               itemOrdinal,
             };
-            yield* Ref.update(providerRetries, (current) => {
+            yield* Ref.update(harnessRetries, (current) => {
               const updated = new Map(current);
-              updated.set(context.providerTurnId, state);
+              updated.set(context.harnessTurnId, state);
               return updated;
             });
-            yield* failStalledProviderRetry(context, state, payload.error.codexErrorInfo).pipe(
+            yield* failStalledHarnessRetry(context, state, payload.error.codexErrorInfo).pipe(
               // Every notice aims at the same deadline, so repeated notices cannot extend it.
               Effect.delay(
                 Math.max(
                   0,
-                  PROVIDER_RETRY_BUDGET_MS -
+                  HARNESS_RETRY_BUDGET_MS -
                     (DateTime.toEpochMillis(updatedAt) - DateTime.toEpochMillis(state.startedAt)),
                 ),
               ),
               Effect.forkIn(scope, { startImmediately: true }),
             );
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: codexRetryTurnItem(context, state, "running", updatedAt),
             });
           }).pipe(Effect.orDie),
@@ -5936,24 +5927,24 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           );
           if (status === "running") context.runningCompactionItemIds.add(nativeItemId);
           else context.runningCompactionItemIds.delete(nativeItemId);
-          yield* emitProviderEvent({
+          yield* emitHarnessEvent({
             type: "turn_item.updated",
-            driver: CODEX_PROVIDER,
+            driver: CODEX_HARNESS,
             turnItem: {
-              id: idAllocator.derive.turnItemFromProviderItem({
-                driver: CODEX_PROVIDER,
+              id: idAllocator.derive.turnItemFromHarnessItem({
+                driver: CODEX_HARNESS,
                 nativeItemId,
               }),
               threadId: context.projectionThreadId,
               runId: context.projectionRunId,
-              nodeId: context.providerNodeId,
-              providerThreadId: context.providerThread.id,
-              providerTurnId: context.providerTurnId,
+              nodeId: context.harnessNodeId,
+              harnessThreadId: context.harnessThread.id,
+              harnessTurnId: context.harnessTurnId,
               nativeItemRef: codexNativeItemRef(nativeItemId),
               parentItemId: null,
               ordinal,
               type: "compaction",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               status,
               title:
                 status === "running"
@@ -5983,7 +5974,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               Effect.gen(function* () {
                 const completedAt = yield* DateTime.now;
                 for (const context of (yield* Ref.get(settledTurns)).values()) {
-                  if (context.providerThread.nativeThreadRef?.nativeId !== payload.threadId)
+                  if (context.harnessThread.nativeThreadRef?.nativeId !== payload.threadId)
                     continue;
                   const commands = (yield* Ref.get(runningCommandItemsByTurn)).get(
                     context.nativeTurnId,
@@ -6058,7 +6049,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               return;
             }
 
-            yield* completeProviderRetry(context, yield* DateTime.now);
+            yield* completeHarnessRetry(context, yield* DateTime.now);
             if (payload.item.type !== "reasoning") {
               yield* resolveItemPosition(
                 context,
@@ -6118,14 +6109,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 });
               }
               const artifacts = yield* buildCommandExecutionArtifacts(context, payload.item);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               yield* reportSubagentProgress(context, payload.item.command);
@@ -6137,14 +6128,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 yield* trackRunningDynamicTool(payload.turnId, payload.item);
               }
               const artifacts = yield* buildDynamicToolArtifacts(context, payload.item);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               if (artifacts.turnItem.type === "dynamic_tool") {
@@ -6166,14 +6157,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               item: payload.item,
               status: "running",
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
           }).pipe(Effect.orDie, turnTerminalizationPermit.withPermits(1)),
@@ -6253,14 +6244,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 },
               );
               const artifacts = yield* buildCommandExecutionArtifacts(context, payload.item);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
                 ...(settledUnknown ? { sessionScoped: true } : {}),
               });
@@ -6288,8 +6279,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   if (!alreadyOffered) {
                     yield* continuationRequests.offer({
                       threadId: context.projectionThreadId,
-                      providerThreadId: context.providerThread.id,
-                      driver: CODEX_PROVIDER,
+                      harnessThreadId: context.harnessThread.id,
+                      driver: CODEX_HARNESS,
                       // Codex starts a new turn from this text, so nothing is buffered.
                       delivery: "message_text",
                       detail: codexBackgroundCommandDetail(payload.item),
@@ -6327,14 +6318,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return;
               }
               const artifacts = yield* buildDynamicToolArtifacts(context, payload.item);
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               if (settled) {
@@ -6349,14 +6340,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (artifacts === null) {
                 return;
               }
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               return;
@@ -6369,14 +6360,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 item: payload.item,
                 status: "completed",
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
               return;
@@ -6440,14 +6431,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 arguments: { path: payload.item.path },
                 status: "completed",
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: { ...artifacts.turnItem, viewedImagePath: payload.item.path },
               });
               return;
@@ -6470,19 +6461,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   options: (question.options ?? []).map((label) => ({ label, description: "" })),
                 })),
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "node.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 node: artifacts.node,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: artifacts.turnItem,
               });
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "runtime_request.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 threadId: artifacts.node.threadId,
                 runtimeRequest: artifacts.request,
               });
@@ -6587,7 +6578,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               prompt: codexCommandApprovalPrompt(payload) ?? null,
               reason: payload.reason,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6597,19 +6588,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -6660,7 +6651,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }) ?? null,
               reason: payload.reason,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6670,19 +6661,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -6715,7 +6706,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
             }
 
-            const requestKind = providerRequestKindFromPermissions(payload.permissions);
+            const requestKind = harnessRequestKindFromPermissions(payload.permissions);
             const artifacts = yield* buildApprovalRequestArtifacts({
               context,
               nativeItemId: payload.itemId,
@@ -6724,7 +6715,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               prompt: codexPermissionsApprovalPrompt(payload.permissions) ?? null,
               reason: payload.reason,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6734,19 +6725,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -6824,7 +6815,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 : { pushHooks: ownRequest.pushHooks }),
               options: described.options,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6834,19 +6825,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -6903,7 +6894,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }) ?? null,
               reason: payload.reason,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6913,19 +6904,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -6972,7 +6963,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               prompt: codexFileChangeApprovalPrompt(payload) ?? null,
               reason: payload.reason,
             });
-            const decision = yield* Deferred.make<ProviderApprovalDecision, never>();
+            const decision = yield* Deferred.make<HarnessApprovalDecision, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -6982,19 +6973,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -7033,7 +7024,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               nativeRequestId: payload.itemId,
               questions: payload.questions,
             });
-            const answers = yield* Deferred.make<ProviderUserInputAnswers, never>();
+            const answers = yield* Deferred.make<HarnessUserInputAnswers, never>();
             yield* Ref.update(pendingRuntimeRequests, (current) => {
               const updated = new Map(current);
               updated.set(String(artifacts.request.id), {
@@ -7042,19 +7033,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return updated;
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "runtime_request.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: artifacts.node.threadId,
               runtimeRequest: artifacts.request,
             });
@@ -7077,16 +7068,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const makeRootTerminalEvent = Effect.fn("CodexAdapterV2.makeRootTerminalEvent")(
           function* (input: {
             readonly context: ActiveCodexTurnContext;
-            readonly status: OrchestrationV2ProviderTurn["status"];
+            readonly status: OrchestrationV2HarnessTurn["status"];
             readonly completedAt: DateTime.Utc;
             readonly promptDropped?: true;
             readonly failureMessage?: string;
             readonly failureErrorInfo?: CodexErrorInfo;
-            readonly providerRetry?: ActiveCodexProviderRetry;
+            readonly harnessRetry?: ActiveCodexHarnessRetry;
           }): Effect.fn.Return<CodexRootTerminalEvent> {
-            const terminalStatus = providerTurnStatusToTerminal(input.status);
+            const terminalStatus = harnessTurnStatusToTerminal(input.status);
             if (terminalStatus === "failed") {
-              const previousFailure = input.context.latestProviderFailure ?? input.providerRetry;
+              const previousFailure = input.context.latestHarnessFailure ?? input.harnessRetry;
               const failureCode =
                 input.failureErrorInfo === undefined
                   ? undefined
@@ -7107,19 +7098,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 (!completionHasClass || previousFailure.failure.class === failureClass)
                   ? previousFailure.failure
                   : withCodexManagedFailure(
-                      makeProviderFailure({
+                      makeHarnessFailure({
                         message: input.failureMessage,
                         code: failureCode,
                         class: failureClass,
                       }),
                       input.failureMessage,
                     );
-              const retry = input.providerRetry;
-              const notification = input.context.latestProviderFailure;
+              const retry = input.harnessRetry;
+              const notification = input.context.latestHarnessFailure;
               // Codex 0.164 reports an exhausted stream error as `other` with the same details.
               if (
                 codexTerminalErrorNeedsEvidence(input.failureErrorInfo, failure.code) &&
-                failure.class === "provider_error" &&
+                failure.class === "harness_error" &&
                 (notification === undefined ||
                   notification.failure.class === "transport_error" ||
                   codexTerminalErrorNeedsEvidence(
@@ -7139,9 +7130,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const failureItemId = codexFailureItemId(input.context);
               return {
                 type: "turn.terminal",
-                driver: CODEX_PROVIDER,
-                providerThreadId: input.context.providerThread.id,
-                providerTurnId: input.context.providerTurnId,
+                driver: CODEX_HARNESS,
+                harnessThreadId: input.context.harnessThread.id,
+                harnessTurnId: input.context.harnessTurnId,
                 runOrdinal: input.context.input.runOrdinal,
                 failureItemOrdinal: yield* resolveItemOrdinal(
                   input.context,
@@ -7159,20 +7150,20 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                         }),
                       }
                     : failure,
-                ...(input.providerRetry === undefined
+                ...(input.harnessRetry === undefined
                   ? {}
                   : {
-                      retry: input.providerRetry.retry,
-                      retryStartedAt: input.providerRetry.startedAt,
+                      retry: input.harnessRetry.retry,
+                      retryStartedAt: input.harnessRetry.startedAt,
                     }),
                 threadDisposition: "reusable",
               };
             }
             return {
               type: "turn.terminal",
-              driver: CODEX_PROVIDER,
-              providerThreadId: input.context.providerThread.id,
-              providerTurnId: input.context.providerTurnId,
+              driver: CODEX_HARNESS,
+              harnessThreadId: input.context.harnessThread.id,
+              harnessTurnId: input.context.harnessTurnId,
               runOrdinal: input.context.input.runOrdinal,
               status: terminalStatus,
               failure: null,
@@ -7201,22 +7192,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   },
                 }
               : event;
-          yield* emitProviderEvent(current);
+          yield* emitHarnessEvent(current);
           if (current.status === "failed" && current.failure.class === "usage_limit") {
-            const item = makeProviderFailureTurnItem({
+            const item = makeHarnessFailureTurnItem({
               ...(current.failureItemId === undefined ? {} : { id: current.failureItemId }),
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               threadId: context.input.threadId,
               runId: context.input.runId,
               nodeId: context.input.rootNodeId,
-              providerThreadId: current.providerThreadId,
-              providerTurnId: current.providerTurnId,
+              harnessThreadId: current.harnessThreadId,
+              harnessTurnId: current.harnessTurnId,
               itemOrdinal: current.failureItemOrdinal,
               failure: current.failure,
               occurredAt: yield* DateTime.now,
             });
             yield* Ref.update(limitedTurnItems, (items) =>
-              new Map(items).set(context.providerThread.id, item),
+              new Map(items).set(context.harnessThread.id, item),
             );
           }
         });
@@ -7233,7 +7224,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             !classifyCodexManagedError(event.failure.code)?.usageLimit &&
             codexUsageLimitResetAt(yield* Ref.get(rateLimitSnapshot)) === null;
           if (!awaitsReset) yield* publishRootTerminal(context, event);
-          const continued = continuedRuns.get(context.providerTurnId) ?? [context];
+          const continued = continuedRuns.get(context.harnessTurnId) ?? [context];
           if (event.status !== "completed") {
             yield* Ref.update(
               terminalizedNonCompletedNativeTurns,
@@ -7242,13 +7233,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             );
           }
           for (const turn of continued) {
-            continuedRuns.delete(turn.providerTurnId);
+            continuedRuns.delete(turn.harnessTurnId);
           }
-          const nativeThreadId = context.providerThread.nativeThreadRef?.nativeId;
-          const rootProviderThread =
-            nativeThreadId == null ? undefined : rootProviderThreads.get(nativeThreadId);
-          if (nativeThreadId != null && rootProviderThread !== undefined) {
-            rootProviderThreads.set(nativeThreadId, { ...rootProviderThread, status: "idle" });
+          const nativeThreadId = context.harnessThread.nativeThreadRef?.nativeId;
+          const rootHarnessThread =
+            nativeThreadId == null ? undefined : rootHarnessThreads.get(nativeThreadId);
+          if (nativeThreadId != null && rootHarnessThread !== undefined) {
+            rootHarnessThreads.set(nativeThreadId, { ...rootHarnessThread, status: "idle" });
           }
           // Notification handlers block response routing, so the read and terminal get a fiber.
           if (awaitsReset) {
@@ -7265,13 +7256,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           function* (input: {
             readonly context: ActiveCodexTurnContext;
             readonly nativeTurnId: string;
-            readonly status: OrchestrationV2ProviderTurn["status"];
+            readonly status: OrchestrationV2HarnessTurn["status"];
             readonly completedAt: DateTime.Utc;
             readonly promptDropped?: true;
             readonly failureMessage?: string;
             readonly failureErrorInfo?: CodexErrorInfo;
-            readonly providerRetry?: ActiveCodexProviderRetry;
-            readonly goalHoldTurn?: OrchestrationV2ProviderTurn;
+            readonly harnessRetry?: ActiveCodexHarnessRetry;
+            readonly goalHoldTurn?: OrchestrationV2HarnessTurn;
           }) {
             const event = yield* makeRootTerminalEvent(input);
             const hasActiveDescendants = Array.from((yield* Ref.get(activeTurns)).values()).some(
@@ -7291,7 +7282,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               });
               return;
             }
-            const nativeThreadId = input.context.providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = input.context.harnessThread.nativeThreadRef?.nativeId;
             if (
               input.goalHoldTurn !== undefined &&
               event.status === "completed" &&
@@ -7367,7 +7358,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // The hold is already claimed, so an unanswered pause must not keep the run open.
               Effect.timeout("10 seconds"),
               Effect.flatMap(({ goal }) => {
-                goalsByNativeThread.set(nativeThreadId, providerGoalFromCodex(goal));
+                goalsByNativeThread.set(nativeThreadId, harnessGoalFromCodex(goal));
                 if (waitsForWake && goal.status === "paused")
                   goalsPausedForWake.add(nativeThreadId);
                 return emitGoalUpdate(nativeThreadId);
@@ -7393,15 +7384,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           hold: CodexGoalHold,
           status: "completed" | "interrupted",
         ) {
-          yield* emitProviderEvent({
-            type: "provider_turn.updated",
-            driver: CODEX_PROVIDER,
+          yield* emitHarnessEvent({
+            type: "harness_turn.updated",
+            driver: CODEX_HARNESS,
             threadId: hold.context.projectionThreadId,
-            providerTurn: hold.completedTurn,
+            harnessTurn: hold.completedTurn,
           });
           yield* emitRootTerminal(hold.context, { ...hold.event, status });
           yield* Deferred.succeed(hold.next, undefined);
-          const nativeThreadId = hold.context.providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = hold.context.harnessThread.nativeThreadRef?.nativeId;
           if (status === "completed" && nativeThreadId != null) {
             yield* samplePromptSuggestion(
               hold.context,
@@ -7467,19 +7458,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             };
             state.answer = message;
             const artifacts = yield* buildAgentMessageArtifacts(context, message, true);
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "message.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               message: artifacts.message,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
             state.saved.clear();
@@ -7489,15 +7480,15 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const finalizeCodexTurn = (input: {
           readonly context: ActiveCodexTurnContext;
           readonly nativeTurnId: string;
-          readonly status: OrchestrationV2ProviderTurn["status"];
+          readonly status: OrchestrationV2HarnessTurn["status"];
           readonly completedAt: DateTime.Utc;
           readonly promptDropped?: true;
           readonly failureMessage?: string;
           readonly failureErrorInfo?: CodexErrorInfo;
           readonly continueRun?: boolean;
           readonly stalledRetry?: {
-            readonly state: ActiveCodexProviderRetry;
-            readonly failure: NonNullable<ActiveCodexTurnContext["latestProviderFailure"]>;
+            readonly state: ActiveCodexHarnessRetry;
+            readonly failure: NonNullable<ActiveCodexTurnContext["latestHarnessFailure"]>;
           };
         }) =>
           // Capacity continuation already holds the permit across finalization and restart.
@@ -7509,42 +7500,42 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }
               if (input.stalledRetry !== undefined) {
                 // Checked under the permit so item/started cannot clear the retry mid-finalize.
-                const retries = yield* Ref.get(providerRetries);
+                const retries = yield* Ref.get(harnessRetries);
                 if (
-                  retries.get(input.context.providerTurnId) !== input.stalledRetry.state ||
+                  retries.get(input.context.harnessTurnId) !== input.stalledRetry.state ||
                   (yield* Ref.get(interruptingNativeTurns)).has(input.nativeTurnId)
                 )
                   return false;
-                input.context.latestProviderFailure ??= input.stalledRetry.failure;
+                input.context.latestHarnessFailure ??= input.stalledRetry.failure;
               }
               input.context.fileChangeKindsByItem.clear();
-              const providerRetry = yield* Ref.modify(providerRetries, (current) => {
-                const retry = current.get(input.context.providerTurnId);
+              const harnessRetry = yield* Ref.modify(harnessRetries, (current) => {
+                const retry = current.get(input.context.harnessTurnId);
                 if (retry === undefined) {
                   return [undefined, current] as const;
                 }
                 const updated = new Map(current);
-                updated.delete(input.context.providerTurnId);
+                updated.delete(input.context.harnessTurnId);
                 return [retry, updated] as const;
               });
               if (
-                providerRetry !== undefined &&
+                harnessRetry !== undefined &&
                 !input.continueRun &&
-                (providerRetry.context !== undefined ||
+                (harnessRetry.context !== undefined ||
                   input.status !== "failed" ||
                   input.context.subagent !== null)
               ) {
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   turnItem: codexRetryTurnItem(
                     input.context,
-                    providerRetry,
+                    harnessRetry,
                     input.status === "failed" &&
-                      providerRetry.context !== input.context &&
-                      providerRetry.context !== undefined
+                      harnessRetry.context !== input.context &&
+                      harnessRetry.context !== undefined
                       ? "interrupted"
-                      : providerTurnStatusToTerminal(input.status),
+                      : harnessTurnStatusToTerminal(input.status),
                     input.completedAt,
                   ),
                 });
@@ -7552,7 +7543,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (input.status !== "completed" && !input.continueRun) {
                 yield* Ref.update(terminalizedNonCompletedNativeTurns, (current) => {
                   const updated = new Set(current);
-                  for (const turn of continuedRuns.get(input.context.providerTurnId) ?? [
+                  for (const turn of continuedRuns.get(input.context.harnessTurnId) ?? [
                     input.context,
                   ])
                     updated.add(turn.nativeTurnId);
@@ -7570,7 +7561,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 yield* emitCompactionItem(
                   input.context,
                   nativeItemId,
-                  providerTurnStatusToTerminal(input.status),
+                  harnessTurnStatusToTerminal(input.status),
                   input.completedAt,
                 );
               }
@@ -7583,7 +7574,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   yield* emitImageWorkState(input.context, images.running.size > 0);
                 }
               }
-              const nativeThreadId = input.context.providerThread.nativeThreadRef?.nativeId;
+              const nativeThreadId = input.context.harnessThread.nativeThreadRef?.nativeId;
               const activation =
                 nativeThreadId == null ? undefined : goalActivations.get(nativeThreadId);
               const holdsForGoal =
@@ -7593,26 +7584,26 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 (goalsByNativeThread.get(nativeThreadId)?.status === "active" ||
                   (activation !== undefined && !activation.stopped));
               const executedModel = reportedTurnModel(nativeThreadId ?? "", input.nativeTurnId);
-              const completedTurn: OrchestrationV2ProviderTurn = {
-                id: input.context.providerTurnId,
-                providerThreadId: input.context.providerThread.id,
-                nodeId: input.context.providerNodeId,
+              const completedTurn: OrchestrationV2HarnessTurn = {
+                id: input.context.harnessTurnId,
+                harnessThreadId: input.context.harnessThread.id,
+                nodeId: input.context.harnessNodeId,
                 runAttemptId:
                   input.context.subagent === null ? input.context.input.attemptId : null,
                 nativeTurnRef: {
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   nativeId: input.nativeTurnId,
                   strength: "strong",
                 },
-                ordinal: input.context.providerTurnOrdinal,
+                ordinal: input.context.harnessTurnOrdinal,
                 status: input.status,
                 startedAt: input.context.startedAt,
                 completedAt: input.completedAt,
                 ...(input.promptDropped === true ? { promptDropped: true } : {}),
                 turnTokenUsage: completeCodexTurnTokenUsage(
                   usageStateForThread(
-                    input.context.providerThread.nativeThreadRef?.nativeId ??
-                      String(input.context.providerThread.id),
+                    input.context.harnessThread.nativeThreadRef?.nativeId ??
+                      String(input.context.harnessThread.id),
                   ),
                   input.nativeTurnId,
                   input.status === "completed",
@@ -7621,19 +7612,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ...(executedModel === undefined ? {} : { model: executedModel }),
               };
               if (!holdsForGoal) {
-                yield* emitProviderEvent({
-                  type: "provider_turn.updated",
-                  driver: CODEX_PROVIDER,
+                yield* emitHarnessEvent({
+                  type: "harness_turn.updated",
+                  driver: CODEX_HARNESS,
                   threadId: input.context.projectionThreadId,
-                  providerTurn: completedTurn,
+                  harnessTurn: completedTurn,
                 });
               }
               if (input.context.subagent !== null) {
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "node.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   node: {
-                    id: input.context.providerNodeId,
+                    id: input.context.harnessNodeId,
                     threadId: input.context.projectionThreadId,
                     runId: null,
                     parentNodeId: null,
@@ -7641,27 +7632,27 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     kind: "root_turn",
                     status: input.status,
                     countsForRun: false,
-                    providerThreadId: input.context.providerThread.id,
-                    providerTurnId: input.context.providerTurnId,
+                    harnessThreadId: input.context.harnessThread.id,
+                    harnessTurnId: input.context.harnessTurnId,
                     nativeItemRef: input.context.subagent.task.nativeTaskRef,
                     runtimeRequestId: null,
                     checkpointScopeId: null,
-                    startedAt: input.context.providerNodeStartedAt,
+                    startedAt: input.context.harnessNodeStartedAt,
                     completedAt: input.completedAt,
                   },
                 });
-                yield* emitProviderEvent({
-                  type: "provider_thread.updated",
-                  driver: CODEX_PROVIDER,
-                  providerThread: {
-                    ...input.context.providerThread,
+                yield* emitHarnessEvent({
+                  type: "harness_thread.updated",
+                  driver: CODEX_HARNESS,
+                  harnessThread: {
+                    ...input.context.harnessThread,
                     status: "idle",
                     updatedAt: input.completedAt,
                   },
                 });
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "node.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   node: {
                     id: input.context.subagent.subagentNodeId,
                     threadId: input.context.subagent.parentContext.projectionThreadId,
@@ -7671,8 +7662,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     kind: "subagent",
                     status: input.status,
                     countsForRun: false,
-                    providerThreadId: input.context.providerThread.id,
-                    providerTurnId: input.context.subagent.parentContext.providerTurnId,
+                    harnessThreadId: input.context.harnessThread.id,
+                    harnessTurnId: input.context.subagent.parentContext.harnessTurnId,
                     nativeItemRef: input.context.subagent.task.nativeTaskRef,
                     runtimeRequestId: null,
                     checkpointScopeId: null,
@@ -7689,7 +7680,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 // Only direct children wake an idle root turn; grandchildren report to their
                 // own parent, and running root turns receive results natively.
                 const parent = input.context.subagent.parentContext;
-                const parentNativeThreadId = parent.providerThread.nativeThreadRef?.nativeId;
+                const parentNativeThreadId = parent.harnessThread.nativeThreadRef?.nativeId;
                 if (
                   continuationRequests !== undefined &&
                   parent.subagent === null &&
@@ -7700,14 +7691,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   ![...(yield* Ref.get(activeTurns)).values()].some(
                     (active) =>
                       active.subagent === null &&
-                      active.providerThread.id === parent.providerThread.id,
+                      active.harnessThread.id === parent.harnessThread.id,
                   )
                 ) {
                   const task = input.context.subagent.task;
                   yield* continuationRequests.offer({
                     threadId: parent.projectionThreadId,
-                    providerThreadId: parent.providerThread.id,
-                    driver: CODEX_PROVIDER,
+                    harnessThreadId: parent.harnessThread.id,
+                    driver: CODEX_HARNESS,
                     detail: codexNativeSubagentDetail(task),
                     // The detail is the whole wake; Codex buffers no output for it.
                     delivery: "message_text",
@@ -7743,14 +7734,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   status: unfinishedToolStatus,
                   updatedAt: input.completedAt,
                 });
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "node.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   node: artifacts.node,
                 });
-                yield* emitProviderEvent({
+                yield* emitHarnessEvent({
                   type: "turn_item.updated",
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   turnItem: artifacts.turnItem,
                 });
               }
@@ -7765,7 +7756,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               if (input.context.subagent === null && !input.continueRun) {
                 yield* emitOrDeferRootTerminal({
                   ...input,
-                  ...(providerRetry === undefined ? {} : { providerRetry }),
+                  ...(harnessRetry === undefined ? {} : { harnessRetry }),
                   ...(holdsForGoal ? { goalHoldTurn: completedTurn } : {}),
                 });
               }
@@ -7865,10 +7856,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           );
 
         // A retry that ends on 429 is the same exhaustion responseTooManyFailedAttempts reports.
-        const failStalledProviderRetry = Effect.fn("CodexAdapterV2.failStalledProviderRetry")(
+        const failStalledHarnessRetry = Effect.fn("CodexAdapterV2.failStalledHarnessRetry")(
           function* (
             context: ActiveCodexTurnContext,
-            state: ActiveCodexProviderRetry,
+            state: ActiveCodexHarnessRetry,
             errorInfo: CodexErrorInfo | null | undefined,
           ) {
             const finalized = yield* finalizeCodexTurn({
@@ -7890,7 +7881,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               },
             });
             if (!finalized) return;
-            const nativeThreadId = yield* getNativeThreadId(context.providerThread);
+            const nativeThreadId = yield* getNativeThreadId(context.harnessThread);
             yield* client
               .request("turn/interrupt", { threadId: nativeThreadId, turnId: context.nativeTurnId })
               .pipe(
@@ -7914,7 +7905,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           const context = terminal.context;
           const code =
             terminal.failureErrorInfo == null
-              ? context.latestProviderFailure?.nativeCode
+              ? context.latestHarnessFailure?.nativeCode
               : codexErrorInfoCode(terminal.failureErrorInfo);
           if (
             terminal.status !== "failed" ||
@@ -7941,19 +7932,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               context.capacityRetryPending = pending;
               const retryDelayMs = Math.min(2_000 * 2 ** (attempt - 1), 30_000);
               const now = yield* DateTime.now;
-              const previous = (yield* Ref.get(providerRetries)).get(context.providerTurnId);
-              const state: ActiveCodexProviderRetry = {
+              const previous = (yield* Ref.get(harnessRetries)).get(context.harnessTurnId);
+              const state: ActiveCodexHarnessRetry = {
                 context: previous?.context ?? context,
                 nativeMessage:
                   terminal.failureMessage ??
-                  context.latestProviderFailure?.nativeMessage ??
+                  context.latestHarnessFailure?.nativeMessage ??
                   "Selected model is at capacity.",
                 nativeCode: code,
-                failure: makeProviderFailure({
-                  message:
-                    context.latestProviderFailure?.failure.message ?? terminal.failureMessage,
+                failure: makeHarnessFailure({
+                  message: context.latestHarnessFailure?.failure.message ?? terminal.failureMessage,
                   code,
-                  class: "provider_error",
+                  class: "harness_error",
                   retryable: true,
                 }),
                 retry: { attempt, maxAttempts: CODEX_CAPACITY_MAX_RETRIES, retryDelayMs },
@@ -7963,18 +7953,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 id: previous === undefined ? codexFailureItemId(context) : previous.id,
                 startedAt: previous?.startedAt ?? now,
               };
-              yield* Ref.update(providerRetries, (current) =>
-                new Map(current).set(context.providerTurnId, state),
+              yield* Ref.update(harnessRetries, (current) =>
+                new Map(current).set(context.harnessTurnId, state),
               );
-              yield* emitProviderEvent({
+              yield* emitHarnessEvent({
                 type: "turn_item.updated",
-                driver: CODEX_PROVIDER,
+                driver: CODEX_HARNESS,
                 turnItem: codexRetryTurnItem(context, state, "running", now),
               });
               yield* Effect.sleep(retryDelayMs).pipe(
                 Effect.andThen(
                   Effect.gen(function* () {
-                    const nativeThreadId = yield* getNativeThreadId(context.providerThread);
+                    const nativeThreadId = yield* getNativeThreadId(context.harnessThread);
                     const claimed = yield* turnTerminalizationPermit.withPermits(1)(
                       Effect.gen(function* () {
                         if (
@@ -8008,7 +7998,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                                 ],
                               },
                             }),
-                        providerTurnOrdinal: context.providerTurnOrdinal + 1,
+                        harnessTurnOrdinal: context.harnessTurnOrdinal + 1,
                       },
                       [],
                     ).pipe(
@@ -8018,13 +8008,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                           yield* Effect.logWarning(
                             "orchestration-v2.codex-capacity-retry-start-failed",
                             {
-                              providerTurnId: context.providerTurnId,
+                              harnessTurnId: context.harnessTurnId,
                               cause,
                             },
                           );
-                          yield* emitProviderEvent({
+                          yield* emitHarnessEvent({
                             type: "turn_item.updated",
-                            driver: CODEX_PROVIDER,
+                            driver: CODEX_HARNESS,
                             turnItem: codexRetryTurnItem(
                               context,
                               state,
@@ -8034,7 +8024,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                           });
                           yield* Deferred.succeed(pending, undefined);
                           yield* turnTerminalizationPermit.withPermits(1)(
-                            emitOrDeferRootTerminal({ ...terminal, providerRetry: state }),
+                            emitOrDeferRootTerminal({ ...terminal, harnessRetry: state }),
                           );
                         }),
                       ),
@@ -8103,7 +8093,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         /** Settles a /goal turn that never reaches Codex. State changes reply through the goal row. */
         const completeGoalCommandTurn = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
           reply: string | null,
         ) {
           const now = yield* DateTime.now;
@@ -8114,14 +8104,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             projectionThreadId: turnInput.threadId,
             projectionRunId: turnInput.runId,
             nativeTurnId: nativeId,
-            providerThread: turnInput.providerThread,
-            providerTurnId: idAllocator.derive.providerTurn({
-              driver: CODEX_PROVIDER,
+            harnessThread: turnInput.harnessThread,
+            harnessTurnId: idAllocator.derive.harnessTurn({
+              driver: CODEX_HARNESS,
               nativeTurnId: nativeId,
             }),
-            providerTurnOrdinal: turnInput.providerTurnOrdinal,
-            providerNodeId: turnInput.rootNodeId,
-            providerNodeStartedAt: now,
+            harnessTurnOrdinal: turnInput.harnessTurnOrdinal,
+            harnessNodeId: turnInput.rootNodeId,
+            harnessNodeStartedAt: now,
             itemParentNodeId: turnInput.rootNodeId,
             rootNodeId: turnInput.rootNodeId,
             subagent: null,
@@ -8133,57 +8123,57 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             runningCompactionItemIds: new Set(),
             runningWebSearchItems: new Map(),
           };
-          const providerTurn = {
-            id: context.providerTurnId,
-            providerThreadId: turnInput.providerThread.id,
+          const harnessTurn = {
+            id: context.harnessTurnId,
+            harnessThreadId: turnInput.harnessThread.id,
             nodeId: turnInput.rootNodeId,
             runAttemptId: turnInput.attemptId,
             nativeTurnRef: null,
-            ordinal: turnInput.providerTurnOrdinal,
+            ordinal: turnInput.harnessTurnOrdinal,
             status: "running",
             startedAt: now,
             completedAt: null,
-          } satisfies OrchestrationV2ProviderTurn;
-          yield* emitProviderEvent({
-            type: "provider_turn.updated",
-            driver: CODEX_PROVIDER,
+          } satisfies OrchestrationV2HarnessTurn;
+          yield* emitHarnessEvent({
+            type: "harness_turn.updated",
+            driver: CODEX_HARNESS,
             threadId: turnInput.threadId,
-            providerTurn,
+            harnessTurn,
           });
-          yield* rememberRootProviderThread(turnInput.providerThread);
+          yield* rememberRootHarnessThread(turnInput.harnessThread);
           if (reply !== null) {
             const artifacts = yield* buildAgentMessageArtifacts(
               context,
               { id: nativeId, text: reply },
               true,
             );
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "node.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               node: artifacts.node,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "message.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               message: artifacts.message,
             });
-            yield* emitProviderEvent({
+            yield* emitHarnessEvent({
               type: "turn_item.updated",
-              driver: CODEX_PROVIDER,
+              driver: CODEX_HARNESS,
               turnItem: artifacts.turnItem,
             });
           }
-          yield* emitProviderEvent({
-            type: "provider_turn.updated",
-            driver: CODEX_PROVIDER,
+          yield* emitHarnessEvent({
+            type: "harness_turn.updated",
+            driver: CODEX_HARNESS,
             threadId: turnInput.threadId,
-            providerTurn: { ...providerTurn, status: "completed", completedAt: now },
+            harnessTurn: { ...harnessTurn, status: "completed", completedAt: now },
           });
           yield* emitRootTerminal(context, {
             type: "turn.terminal",
-            driver: CODEX_PROVIDER,
-            providerThreadId: turnInput.providerThread.id,
-            providerTurnId: context.providerTurnId,
+            driver: CODEX_HARNESS,
+            harnessThreadId: turnInput.harnessThread.id,
+            harnessTurnId: context.harnessTurnId,
             runOrdinal: turnInput.runOrdinal,
             status: "completed",
             failure: null,
@@ -8192,35 +8182,35 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         });
 
         const heldGoalTurn = (
-          providerThread: OrchestrationV2ProviderThread,
-          providerTurnId: ProviderTurnId,
+          harnessThread: OrchestrationV2HarnessThread,
+          harnessTurnId: HarnessTurnId,
         ) => {
-          const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+          const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
           const hold = nativeThreadId == null ? undefined : goalHolds.get(nativeThreadId);
-          return hold?.context.providerTurnId === providerTurnId && nativeThreadId != null
+          return hold?.context.harnessTurnId === harnessTurnId && nativeThreadId != null
             ? { nativeThreadId, hold }
             : undefined;
         };
 
         /** Resolve Stop after pausing; Codex can settle or continue to a newer turn while pause is in flight. */
         const resolveGoalStopTarget = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2InterruptInput,
+          turnInput: HarnessAdapter.HarnessAdapterV2InterruptInput,
         ) {
-          const goalThreadId = turnInput.providerThread.nativeThreadRef?.nativeId;
+          const goalThreadId = turnInput.harnessThread.nativeThreadRef?.nativeId;
           if (goalThreadId == null) {
             return { turnInput, goalTurns: [] as ReadonlyArray<ActiveCodexTurnContext> };
           }
           goalStops.set(goalThreadId, (goalStops.get(goalThreadId) ?? 0) + 1);
           return yield* Effect.gen(function* () {
             // The run can settle while the pause is in flight, which drops its record.
-            const requestedTurnId = latestRunTurnId(turnInput.providerTurnId);
+            const requestedTurnId = latestRunTurnId(turnInput.harnessTurnId);
             const heldBefore = goalHolds.get(goalThreadId)?.context;
             const turnsBefore = [
               ...(continuedRuns.get(requestedTurnId) ?? []),
               ...Array.from((yield* Ref.get(activeTurns)).values()).filter(
-                (context) => context.providerTurnId === requestedTurnId,
+                (context) => context.harnessTurnId === requestedTurnId,
               ),
-              ...(heldBefore?.providerTurnId === requestedTurnId ? [heldBefore] : []),
+              ...(heldBefore?.harnessTurnId === requestedTurnId ? [heldBefore] : []),
             ];
             const activation = goalActivations.get(goalThreadId);
             if (activation !== undefined) activation.stopped = true;
@@ -8230,7 +8220,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 .pipe(
                   Effect.tap(({ goal }) =>
                     Effect.sync(() =>
-                      goalsByNativeThread.set(goalThreadId, providerGoalFromCodex(goal)),
+                      goalsByNativeThread.set(goalThreadId, harnessGoalFromCodex(goal)),
                     ),
                   ),
                   Effect.catch((cause) =>
@@ -8240,21 +8230,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }
             return yield* turnTerminalizationPermit.withPermits(1)(
               Effect.gen(function* () {
-                const providerTurnId = latestRunTurnId(turnInput.providerTurnId);
+                const harnessTurnId = latestRunTurnId(turnInput.harnessTurnId);
                 const hold = goalHolds.get(goalThreadId);
-                const held = hold !== undefined && hold.context.providerTurnId === providerTurnId;
+                const held = hold !== undefined && hold.context.harnessTurnId === harnessTurnId;
                 const goalTurns: ReadonlyArray<ActiveCodexTurnContext> = Array.from(
                   new Set([
                     ...turnsBefore,
-                    ...(continuedRuns.get(providerTurnId) ?? []),
+                    ...(continuedRuns.get(harnessTurnId) ?? []),
                     ...(held ? [hold.context] : []),
                   ]),
                 );
-                if (!held) return { turnInput: { ...turnInput, providerTurnId }, goalTurns };
+                if (!held) return { turnInput: { ...turnInput, harnessTurnId }, goalTurns };
                 goalHolds.delete(goalThreadId);
                 yield* settleGoalHold(hold, "interrupted");
                 return {
-                  turnInput: { ...turnInput, providerTurnId, requestRuntimeRestart: true },
+                  turnInput: { ...turnInput, harnessTurnId, requestRuntimeRestart: true },
                   goalTurns,
                 };
               }),
@@ -8324,10 +8314,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         const startNativeTurn = Effect.fn("CodexAdapterV2.startNativeTurn")(
           function* (
-            turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+            turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
             codexInput: ReadonlyArray<CodexSchema.V2TurnStartParams__UserInput>,
           ) {
-            const threadId = yield* getNativeThreadId(turnInput.providerThread);
+            const threadId = yield* getNativeThreadId(turnInput.harnessThread);
             // A thread can reach its first turn without ensureThread or resumeThread, like a fork.
             if (!appThreadByNativeThread.has(threadId)) {
               appThreadByNativeThread.set(threadId, turnInput.threadId);
@@ -8410,14 +8400,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               previousTurn !== undefined &&
               previousTurn.input.attemptId !== turnInput.attemptId
             ) {
-              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-                driver: CODEX_PROVIDER,
+              return yield* new HarnessAdapter.HarnessAdapterProtocolError({
+                driver: CODEX_HARNESS,
                 detail:
                   "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
               });
             }
             if (instructionSnapshot !== undefined) {
-              appliedInstructions.set(turnInput.providerThread.id, instructionSnapshot);
+              appliedInstructions.set(turnInput.harnessThread.id, instructionSnapshot);
               yield* turnInput.onInstructionsApplied?.(instructionSnapshot) ?? Effect.void;
             }
             // A turn/started notification may have registered and completed this turn already.
@@ -8432,7 +8422,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           (effect, turnInput) =>
             effect.pipe(
               Effect.ensuring(
-                Effect.flatMap(getNativeThreadId(turnInput.providerThread), (threadId) =>
+                Effect.flatMap(getNativeThreadId(turnInput.harnessThread), (threadId) =>
                   Ref.update(pendingRootTurns, (current) => {
                     if (current.get(threadId)?.turnInput !== turnInput) return current;
                     const updated = new Map(current);
@@ -8446,7 +8436,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         /** Starts a turn and then activates its paused goal; Stop cancels activation. */
         const activateGoal = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
           threadId: string,
           codexInput: ReturnType<typeof toCodexInput>,
         ) {
@@ -8468,13 +8458,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               threadId,
               status: "active",
             });
-            goalsByNativeThread.set(threadId, providerGoalFromCodex(goal));
+            goalsByNativeThread.set(threadId, harnessGoalFromCodex(goal));
             if (activation.stopped) {
               const paused = yield* client.request("thread/goal/set", {
                 threadId,
                 status: "paused",
               });
-              goalsByNativeThread.set(threadId, providerGoalFromCodex(paused.goal));
+              goalsByNativeThread.set(threadId, harnessGoalFromCodex(paused.goal));
             }
           }).pipe(
             Effect.onError(() =>
@@ -8513,18 +8503,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
          */
         const runGoalCommand = Effect.fn("CodexAdapterV2.runGoalCommand")(
           function* (
-            turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+            turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
             command: OrchestrationV2GoalCommand,
           ) {
             yield* rejectIfRetired;
             if (command.type === "set") yield* validateCodexGoalObjective(command.objective);
-            const threadId = yield* getNativeThreadId(turnInput.providerThread);
-            rootProviderThreads.set(threadId, turnInput.providerThread);
+            const threadId = yield* getNativeThreadId(turnInput.harnessThread);
+            rootHarnessThreads.set(threadId, turnInput.harnessThread);
             const readGoal = client
               .request("thread/goal/get", { threadId })
               .pipe(
                 Effect.map((response) =>
-                  response.goal == null ? null : providerGoalFromCodex(response.goal),
+                  response.goal == null ? null : harnessGoalFromCodex(response.goal),
                 ),
               );
             const current = yield* readGoal;
@@ -8549,7 +8539,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 threadId,
                 status: "paused",
               });
-              goalsByNativeThread.set(threadId, providerGoalFromCodex(goal));
+              goalsByNativeThread.set(threadId, harnessGoalFromCodex(goal));
               return yield* completeGoalCommandTurn(turnInput, null);
             }
             if (command.type === "set") {
@@ -8561,7 +8551,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 objective: command.objective,
                 status: "paused",
               });
-              goalsByNativeThread.set(threadId, providerGoalFromCodex(goal));
+              goalsByNativeThread.set(threadId, harnessGoalFromCodex(goal));
             }
             // A bare objective gets echoed back, and "start this goal" gets a
             // create_goal call that Codex rejects because the goal already exists.
@@ -8583,7 +8573,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             effect.pipe(
               Effect.ensuring(
                 Effect.suspend(() => {
-                  const threadId = turnInput.providerThread.nativeThreadRef?.nativeId;
+                  const threadId = turnInput.harnessThread.nativeThreadRef?.nativeId;
                   return threadId == null || !goalUpdatesHeld.has(threadId)
                     ? Effect.void
                     : releaseGoalUpdates(threadId);
@@ -8591,10 +8581,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                    driver: CODEX_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterTurnStartError({
+                    driver: CODEX_HARNESS,
                     threadId: turnInput.threadId,
-                    providerThreadId: turnInput.providerThread.id,
+                    harnessThreadId: turnInput.harnessThread.id,
                     runId: turnInput.runId,
                     cause,
                   }),
@@ -8603,8 +8593,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         );
 
         const mcpAppsError = (detail: string) => (cause: unknown) =>
-          new ProviderAdapter.ProviderAdapterProtocolError({
-            driver: CODEX_PROVIDER,
+          new HarnessAdapter.HarnessAdapterProtocolError({
+            driver: CODEX_HARNESS,
             detail,
             payload: cause,
           });
@@ -8613,21 +8603,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         // app-server, so leave them out: Codex resumes with the thread's saved settings
         // and loads that workspace's project MCP servers.
         const withLoadedThread = <A, E, R>(
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
           threadId: string,
           request: Effect.Effect<A, E, R>,
         ) =>
           request.pipe(
             Effect.catchIf(isCodexThreadNotFoundError, () =>
               Effect.all([
-                readMcpSession(providerThread.appThreadId),
+                readMcpSession(harnessThread.appThreadId),
                 readStdioMcpServers(undefined),
               ]).pipe(
                 Effect.flatMap(([mcpSession, stdioMcpServers]) =>
                   resumeNativeThread(threadId, stdioMcpServers, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
-                      threadId: providerThread.appThreadId,
+                      threadId: harnessThread.appThreadId,
                       mcpSession,
                       stdioMcpServers,
                     }),
@@ -8637,12 +8627,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ),
             ),
           );
-        const mcpApps: ProviderAdapter.ProviderAdapterV2McpApps = {
+        const mcpApps: HarnessAdapter.HarnessAdapterV2McpApps = {
           listTools: Effect.fn("CodexAdapterV2.listTools")(
             function* (toolsInput) {
-              const threadId = yield* getNativeThreadId(toolsInput.providerThread);
+              const threadId = yield* getNativeThreadId(toolsInput.harnessThread);
               const response = yield* withLoadedThread(
-                toolsInput.providerThread,
+                toolsInput.harnessThread,
                 threadId,
                 ensureInitialized.pipe(
                   Effect.andThen(
@@ -8661,9 +8651,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           callTool: Effect.fn("CodexAdapterV2.callTool")(
             function* (callInput) {
-              const threadId = yield* getNativeThreadId(callInput.providerThread);
+              const threadId = yield* getNativeThreadId(callInput.harnessThread);
               const response = yield* withLoadedThread(
-                callInput.providerThread,
+                callInput.harnessThread,
                 threadId,
                 ensureInitialized.pipe(
                   Effect.andThen(
@@ -8689,9 +8679,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           readResource: Effect.fn("CodexAdapterV2.readResource")(
             function* (readInput) {
-              const threadId = yield* getNativeThreadId(readInput.providerThread);
+              const threadId = yield* getNativeThreadId(readInput.harnessThread);
               const response = yield* withLoadedThread(
-                readInput.providerThread,
+                readInput.harnessThread,
                 threadId,
                 ensureInitialized.pipe(
                   Effect.andThen(
@@ -8731,18 +8721,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             );
           if (!applied) return;
           for (const turn of (yield* Ref.get(activeTurns)).values()) {
-            if (turn.providerThread.nativeThreadRef?.nativeId === threadId) {
+            if (turn.harnessThread.nativeThreadRef?.nativeId === threadId) {
               turn.appliedServiceTier = serviceTier;
             }
           }
         });
 
-        const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        const runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime = {
           instanceId: adapterOptions.instanceId,
-          driver: CODEX_PROVIDER,
-          providerSessionId: input.providerSessionId,
+          driver: CODEX_HARNESS,
+          harnessSessionId: input.harnessSessionId,
           // Turn start republishes this record, so it carries the step MCP startup is still on.
-          get providerSession() {
+          get harnessSession() {
             return withStartupPhase(session);
           },
           events: Stream.fromEffectRepeat(Queue.take(events)),
@@ -8776,13 +8766,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             return false;
           }),
           // Untraced: the run's event stream calls this once per provider event.
-          hasPendingBackgroundWorkForThread: Effect.fnUntraced(function* (providerThread) {
+          hasPendingBackgroundWorkForThread: Effect.fnUntraced(function* (harnessThread) {
             const contexts = [
               ...(yield* Ref.get(activeTurns)).values(),
               ...(yield* Ref.get(settledTurns)).values(),
             ];
             const roots = contexts.filter(
-              (context) => context.providerThread.id === providerThread.id,
+              (context) => context.harnessThread.id === harnessThread.id,
             );
             for (const context of contexts) {
               if (!roots.some((root) => context === root || isDescendantCodexTurn(context, root)))
@@ -8797,7 +8787,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             return false;
           }),
           stopBackgroundTask: Effect.fn("CodexAdapterV2.stopBackgroundTask")(function* ({
-            providerThread,
+            harnessThread,
             taskId,
           }) {
             const contexts = [
@@ -8805,7 +8795,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               ...(yield* Ref.get(settledTurns)).values(),
             ];
             const roots = contexts.filter(
-              (context) => context.providerThread.id === providerThread.id,
+              (context) => context.harnessThread.id === harnessThread.id,
             );
             const commands = yield* Ref.get(runningCommandItemsByTurn);
             for (const context of contexts) {
@@ -8814,13 +8804,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const processId = commands.get(context.nativeTurnId)?.get(taskId)?.processId;
               if (processId === undefined) continue;
               yield* terminateBackgroundTerminal(
-                yield* getNativeThreadId(context.providerThread),
+                yield* getNativeThreadId(context.harnessThread),
                 processId,
               ).pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterProtocolError({
-                      driver: CODEX_PROVIDER,
+                    new HarnessAdapter.HarnessAdapterProtocolError({
+                      driver: CODEX_HARNESS,
                       detail: "Background terminal stop request failed",
                       cause,
                     }),
@@ -8870,21 +8860,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 appThreadByNativeThread.set(response.thread.id, threadInput.threadId);
                 return reportStartupPhase();
               }),
-              Effect.map((response): OrchestrationV2ProviderThread =>
-                providerThreadFromCodexThread({
+              Effect.map((response): OrchestrationV2HarnessThread =>
+                harnessThreadFromCodexThread({
                   appThreadId: threadInput.threadId,
                   idAllocator,
                   ownerNodeId: null,
-                  providerSessionId: input.providerSessionId,
-                  providerInstanceId: adapterOptions.instanceId,
+                  harnessSessionId: input.harnessSessionId,
+                  harnessInstanceId: adapterOptions.instanceId,
                   thread: response.thread,
                 }),
               ),
               withAppServerDeadline("thread/start"),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterEnsureThreadError({
-                    driver: CODEX_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterEnsureThreadError({
+                    driver: CODEX_HARNESS,
                     threadId: threadInput.threadId,
                     cause,
                   }),
@@ -8893,9 +8883,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           resumeThread: Effect.fn("CodexAdapterV2.resumeThread")(
             function* (threadInput) {
               yield* rejectIfRetired;
-              const nativeThreadId = yield* getNativeThreadId(threadInput.providerThread);
+              const nativeThreadId = yield* getNativeThreadId(threadInput.harnessThread);
               // excludeTurns is not in the generated request schema yet.
-              const appThreadId = threadInput.threadId ?? threadInput.providerThread.appThreadId;
+              const appThreadId = threadInput.threadId ?? threadInput.harnessThread.appThreadId;
               const mcpSession = yield* readMcpSession(appThreadId);
               if (appThreadId != null) appThreadByNativeThread.set(nativeThreadId, appThreadId);
               const stdioMcpServers = yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd);
@@ -8914,8 +8904,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               });
               // Codex resumes an active goal's turns right after the response; own them before it.
-              const previousRoot = rootProviderThreads.get(nativeThreadId);
-              rootProviderThreads.set(nativeThreadId, threadInput.providerThread);
+              const previousRoot = rootHarnessThreads.get(nativeThreadId);
+              rootHarnessThreads.set(nativeThreadId, threadInput.harnessThread);
               goalUpdatesHeld.add(nativeThreadId);
               const response = yield* ensureInitialized.pipe(
                 Effect.andThen(appThreadId == null ? resume : reportingResume(appThreadId, resume)),
@@ -8930,43 +8920,43 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 Effect.onError(() =>
                   Effect.suspend(() => {
                     if (previousRoot !== undefined) {
-                      rootProviderThreads.set(nativeThreadId, previousRoot);
+                      rootHarnessThreads.set(nativeThreadId, previousRoot);
                     }
                     return releaseGoalUpdates(nativeThreadId);
                   }),
                 ),
               );
               const resumed = {
-                ...threadInput.providerThread,
-                providerSessionId: input.providerSessionId,
-                providerInstanceId: adapterOptions.instanceId,
+                ...threadInput.harnessThread,
+                harnessSessionId: input.harnessSessionId,
+                harnessInstanceId: adapterOptions.instanceId,
                 status: "idle",
                 nativeThreadRef: {
-                  driver: CODEX_PROVIDER,
+                  driver: CODEX_HARNESS,
                   nativeId: response.thread.id,
                   strength: "strong",
                 },
-                nativeConversationHeadRef: threadInput.providerThread.nativeConversationHeadRef,
+                nativeConversationHeadRef: threadInput.harnessThread.nativeConversationHeadRef,
                 updatedAt: codexTimestamp(response.thread.updatedAt),
-              } satisfies OrchestrationV2ProviderThread;
-              rootProviderThreads.set(nativeThreadId, resumed);
+              } satisfies OrchestrationV2HarnessThread;
+              rootHarnessThreads.set(nativeThreadId, resumed);
               yield* releaseGoalUpdates(nativeThreadId);
-              return rootProviderThreads.get(nativeThreadId) ?? resumed;
+              return rootHarnessThreads.get(nativeThreadId) ?? resumed;
             },
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
                   isCodexActiveWriterError(cause)
-                    ? new ProviderAdapter.ProviderAdapterThreadInUseError({
-                        driver: CODEX_PROVIDER,
-                        providerThreadId: threadInput.providerThread.id,
+                    ? new HarnessAdapter.HarnessAdapterThreadInUseError({
+                        driver: CODEX_HARNESS,
+                        harnessThreadId: threadInput.harnessThread.id,
                         detail: CODEX_THREAD_IN_USE_MESSAGE,
                         cause,
                       })
-                    : new ProviderAdapter.ProviderAdapterResumeThreadError({
-                        driver: CODEX_PROVIDER,
-                        providerSessionId: input.providerSessionId,
-                        providerThreadId: threadInput.providerThread.id,
+                    : new HarnessAdapter.HarnessAdapterResumeThreadError({
+                        driver: CODEX_HARNESS,
+                        harnessSessionId: input.harnessSessionId,
+                        harnessThreadId: threadInput.harnessThread.id,
                         cause,
                       }),
                 ),
@@ -8974,7 +8964,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           compactThread: Effect.fn("CodexAdapterV2.compactThread")(
             function* (turnInput) {
-              const threadId = yield* getNativeThreadId(turnInput.providerThread);
+              const threadId = yield* getNativeThreadId(turnInput.harnessThread);
               yield* Ref.update(pendingRootTurns, (current) =>
                 new Map(current).set(threadId, { turnInput }),
               );
@@ -8993,10 +8983,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterTurnStartError({
-                      driver: CODEX_PROVIDER,
+                    new HarnessAdapter.HarnessAdapterTurnStartError({
+                      driver: CODEX_HARNESS,
                       threadId: turnInput.threadId,
-                      providerThreadId: turnInput.providerThread.id,
+                      harnessThreadId: turnInput.harnessThread.id,
                       runId: turnInput.runId,
                       cause,
                     }),
@@ -9005,7 +8995,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           injectHistory: Effect.fn("CodexAdapterV2.injectHistory")(
             function* (input) {
-              const threadId = yield* getNativeThreadId(input.providerThread);
+              const threadId = yield* getNativeThreadId(input.harnessThread);
               return yield* client
                 .request("thread/inject_items", {
                   threadId,
@@ -9022,16 +9012,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             },
             Effect.mapError(
               (cause) =>
-                new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CODEX_PROVIDER,
+                new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CODEX_HARNESS,
                   detail: "Failed to inject historical context",
                   cause,
                 }),
             ),
           ),
-          getAppliedInstructions: ({ providerThread }) =>
-            Effect.sync(() => appliedInstructions.get(providerThread.id)),
-          resumeTurn: (input) => runtime.startTurn(ProviderAdapter.resumeTurnInput(input)),
+          getAppliedInstructions: ({ harnessThread }) =>
+            Effect.sync(() => appliedInstructions.get(harnessThread.id)),
+          resumeTurn: (input) => runtime.startTurn(HarnessAdapter.resumeTurnInput(input)),
           startTurn: (turnInput) => {
             if (!sameInstructionSnapshot(instructionSnapshot, turnInput.instructionSnapshot)) {
               return toProtocolError(
@@ -9042,10 +9032,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               turnInput.restartContinuationOfRunId !== undefined || turnInput.resume === true;
             const goalCommand = !continuation ? parseGoalCommand(turnInput.message) : null;
             if (goalCommand !== null) return runGoalCommand(turnInput, goalCommand);
-            const nativeThreadId = turnInput.providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = turnInput.harnessThread.nativeThreadRef?.nativeId;
             return Effect.gen(function* () {
               yield* rejectIfRetired;
-              const projectedGoal = turnInput.providerThread.goal;
+              const projectedGoal = turnInput.harnessThread.goal;
               if (
                 !continuation &&
                 nativeThreadId != null &&
@@ -9058,7 +9048,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   .pipe(withAppServerDeadline("thread/goal/get"));
                 recordNativeGoal(
                   nativeThreadId,
-                  goal == null ? null : providerGoalFromCodex(goal),
+                  goal == null ? null : harnessGoalFromCodex(goal),
                   projectedGoal,
                 );
               }
@@ -9081,10 +9071,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             }).pipe(
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
-                    driver: CODEX_PROVIDER,
+                  new HarnessAdapter.HarnessAdapterTurnStartError({
+                    driver: CODEX_HARNESS,
                     threadId: turnInput.threadId,
-                    providerThreadId: turnInput.providerThread.id,
+                    harnessThreadId: turnInput.harnessThread.id,
                     runId: turnInput.runId,
                     cause,
                   }),
@@ -9093,18 +9083,18 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           },
           steerTurn: Effect.fn("CodexAdapterV2.steerTurn")(
             function* (turnInput) {
-              const threadId = yield* getNativeThreadId(turnInput.providerThread);
-              const latestTurnId = latestRunTurnId(turnInput.providerTurnId);
-              const held = heldGoalTurn(turnInput.providerThread, latestTurnId);
-              const providerTurnId =
+              const threadId = yield* getNativeThreadId(turnInput.harnessThread);
+              const latestTurnId = latestRunTurnId(turnInput.harnessTurnId);
+              const held = heldGoalTurn(turnInput.harnessThread, latestTurnId);
+              const harnessTurnId =
                 held === undefined
                   ? latestTurnId
-                  : ((yield* Deferred.await(held.hold.next))?.providerTurnId ?? latestTurnId);
+                  : ((yield* Deferred.await(held.hold.next))?.harnessTurnId ?? latestTurnId);
               let activeTurn = Array.from((yield* Ref.get(activeTurns)).values()).find(
-                (candidate) => candidate.providerTurnId === providerTurnId,
+                (candidate) => candidate.harnessTurnId === harnessTurnId,
               );
               const startingRetry = capacityContinuations.get(threadId)?.context;
-              if (activeTurn === undefined && startingRetry?.providerTurnId === providerTurnId) {
+              if (activeTurn === undefined && startingRetry?.harnessTurnId === harnessTurnId) {
                 activeTurn = startingRetry;
               }
               while (activeTurn?.capacityRetryPending !== undefined) {
@@ -9112,7 +9102,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }
               if (activeTurn === undefined) {
                 return yield* toProtocolError(
-                  `Provider turn ${turnInput.providerTurnId} is not active and cannot be steered.`,
+                  `Provider turn ${turnInput.harnessTurnId} is not active and cannot be steered.`,
                 );
               }
 
@@ -9155,34 +9145,34 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterSteerRunError({
-                      driver: CODEX_PROVIDER,
-                      providerThreadId: turnInput.providerThread.id,
-                      providerTurnId: turnInput.providerTurnId,
+                    new HarnessAdapter.HarnessAdapterSteerRunError({
+                      driver: CODEX_HARNESS,
+                      harnessThreadId: turnInput.harnessThread.id,
+                      harnessTurnId: turnInput.harnessTurnId,
                       cause,
                     }),
                 ),
               ),
           ),
           applyThreadTitle: Effect.fn("CodexAdapterV2.applyThreadTitle")(function* ({
-            providerThread,
+            harnessThread,
             title,
           }) {
-            const nativeThreadId = providerThread.nativeThreadRef?.nativeId;
+            const nativeThreadId = harnessThread.nativeThreadRef?.nativeId;
             if (nativeThreadId != null) yield* applyThreadName(nativeThreadId, title);
           }),
           applyModelSelection: Effect.fn("CodexAdapterV2.applyModelSelection")(function* ({
-            providerThread,
+            harnessThread,
             modelSelection,
           }) {
-            const threadId = providerThread.nativeThreadRef?.nativeId;
+            const threadId = harnessThread.nativeThreadRef?.nativeId;
             if (threadId != null) yield* applyServiceTier(threadId, modelSelection);
           }),
           // Dropping this connection's subscription lets the shared app-server
           // shut the native thread (and its MCP servers) down once it is idle.
           unloadThread: Effect.fn("CodexAdapterV2.unloadThread")(
             function* (unloadInput) {
-              const nativeThreadId = yield* getNativeThreadId(unloadInput.providerThread);
+              const nativeThreadId = yield* getNativeThreadId(unloadInput.harnessThread);
               sessionApprovals.delete(nativeThreadId);
               // Archive also unloads, inline and without thread/closed; resumeNativeThread
               // unarchives it on the next turn.
@@ -9199,7 +9189,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               const completedAt = yield* DateTime.now;
               for (const context of (yield* Ref.get(activeTurns)).values()) {
                 if (
-                  context.providerThread.id !== unloadInput.providerThread.id ||
+                  context.harnessThread.id !== unloadInput.harnessThread.id ||
                   !interrupting.has(context.nativeTurnId)
                 )
                   continue;
@@ -9214,11 +9204,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             (effect, unloadInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  cause._tag === "ProviderAdapterProtocolError"
+                  cause._tag === "HarnessAdapterProtocolError"
                     ? cause
-                    : new ProviderAdapter.ProviderAdapterProtocolError({
-                        driver: CODEX_PROVIDER,
-                        detail: `Failed to unload Codex thread for provider thread ${unloadInput.providerThread.id}`,
+                    : new HarnessAdapter.HarnessAdapterProtocolError({
+                        driver: CODEX_HARNESS,
+                        detail: `Failed to unload Codex thread for provider thread ${unloadInput.harnessThread.id}`,
                         cause,
                       }),
                 ),
@@ -9226,13 +9216,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           interruptTurn: Effect.fn("CodexAdapterV2.interruptTurn")(
             function* (requestedInput) {
-              const nativeThreadId = requestedInput.providerThread.nativeThreadRef?.nativeId;
+              const nativeThreadId = requestedInput.harnessThread.nativeThreadRef?.nativeId;
               const capacityRetry =
                 nativeThreadId == null
                   ? undefined
                   : capacityContinuations.get(nativeThreadId)?.context;
               const startingRetry =
-                capacityRetry?.providerTurnId === latestRunTurnId(requestedInput.providerTurnId)
+                capacityRetry?.harnessTurnId === latestRunTurnId(requestedInput.harnessTurnId)
                   ? capacityRetry
                   : undefined;
               if (startingRetry?.capacityRetryPending !== undefined) {
@@ -9256,11 +9246,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 );
               const activeTurn =
                 activeTurnContexts.find(
-                  (candidate) => candidate.providerTurnId === turnInput.providerTurnId,
+                  (candidate) => candidate.harnessTurnId === turnInput.harnessTurnId,
                 ) ??
                 (turnInput.requestRuntimeRestart === true
                   ? settledTurnContexts.find(
-                      (candidate) => candidate.providerThread.id === turnInput.providerThread.id,
+                      (candidate) => candidate.harnessThread.id === turnInput.harnessThread.id,
                     )
                   : undefined);
               const lineageRoots = Array.from(
@@ -9283,14 +9273,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   (candidate) =>
                     candidate !== activeTurn &&
                     ((turnInput.requestRuntimeRestart === true &&
-                      candidate.providerThread.id === turnInput.providerThread.id) ||
+                      candidate.harnessThread.id === turnInput.harnessThread.id) ||
                       inLineage(candidate)),
                 ),
               ];
               if (interruptTargetContexts.length === 0) {
                 if (turnInput.requestRuntimeRestart === true) return;
                 return yield* toProtocolError(
-                  `Provider turn ${turnInput.providerTurnId} is not active and cannot be interrupted.`,
+                  `Provider turn ${turnInput.harnessTurnId} is not active and cannot be interrupted.`,
                 );
               }
               const interruptTargets: Array<{
@@ -9378,7 +9368,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     const completed = yield* Effect.forEach(
                       newlyDiscovered,
                       (context) =>
-                        Effect.flatMap(getNativeThreadId(context.providerThread), (threadId) =>
+                        Effect.flatMap(getNativeThreadId(context.harnessThread), (threadId) =>
                           client.request("turn/interrupt", {
                             threadId,
                             turnId: context.nativeTurnId,
@@ -9389,7 +9379,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                               "orchestration-v2.codex-remaining-lineage-interrupt-failed",
                               {
                                 nativeTurnId: context.nativeTurnId,
-                                providerSessionId: input.providerSessionId,
+                                harnessSessionId: input.harnessSessionId,
                                 cause,
                               },
                             ),
@@ -9402,7 +9392,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                         "orchestration-v2.codex-remaining-lineage-interrupt-timeout",
                         {
                           nativeTurnIds: newlyDiscovered.map((context) => context.nativeTurnId),
-                          providerSessionId: input.providerSessionId,
+                          harnessSessionId: input.harnessSessionId,
                         },
                       );
                     }
@@ -9437,7 +9427,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const completed = yield* Effect.forEach(
                   activeLineage,
                   (context) =>
-                    Effect.flatMap(getNativeThreadId(context.providerThread), (threadId) =>
+                    Effect.flatMap(getNativeThreadId(context.harnessThread), (threadId) =>
                       client.request("turn/interrupt", {
                         threadId,
                         turnId: context.nativeTurnId,
@@ -9450,7 +9440,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     "orchestration-v2.codex-late-descendant-interrupt-timeout",
                     {
                       nativeTurnIds: activeLineage.map((context) => context.nativeTurnId),
-                      providerSessionId: input.providerSessionId,
+                      harnessSessionId: input.harnessSessionId,
                     },
                   );
                 }
@@ -9466,7 +9456,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   >();
                   const runningItems = yield* Ref.get(runningCommandItemsByTurn);
                   for (const target of targets) {
-                    const nativeThreadId = yield* getNativeThreadId(target.context.providerThread);
+                    const nativeThreadId = yield* getNativeThreadId(target.context.harnessThread);
                     const items = runningItems.get(target.context.nativeTurnId);
                     for (const item of items?.values() ?? []) {
                       if (item.processId !== undefined) {
@@ -9557,9 +9547,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 if (roots.length === 0) return false;
                 for (const { context } of roots) {
                   yield* Effect.logWarning("orchestration-v2.codex-interrupt-timeout", {
-                    providerSessionId: input.providerSessionId,
-                    providerThreadId: context.providerThread.id,
-                    providerTurnId: context.providerTurnId,
+                    harnessSessionId: input.harnessSessionId,
+                    harnessThreadId: context.harnessThread.id,
+                    harnessTurnId: context.harnessTurnId,
                     nativeTurnId: context.nativeTurnId,
                   });
                 }
@@ -9572,7 +9562,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     Cause.hasInterruptsOnly(cause)
                       ? Effect.void
                       : Effect.logWarning("orchestration-v2.codex-late-stop-settle-failed", {
-                          providerSessionId: input.providerSessionId,
+                          harnessSessionId: input.harnessSessionId,
                           cause,
                         }),
                   ),
@@ -9609,7 +9599,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     continue;
                   }
                   yield* client.request("turn/interrupt", {
-                    threadId: yield* getNativeThreadId(context.providerThread),
+                    threadId: yield* getNativeThreadId(context.harnessThread),
                     turnId: context.nativeTurnId,
                   });
                 }
@@ -9645,10 +9635,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 }),
               );
               if (unconfirmed) {
-                return yield* new ProviderAdapter.ProviderAdapterInterruptTimeoutError({
-                  driver: CODEX_PROVIDER,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId: turnInput.providerTurnId,
+                return yield* new HarnessAdapter.HarnessAdapterInterruptTimeoutError({
+                  driver: CODEX_HARNESS,
+                  harnessThreadId: turnInput.harnessThread.id,
+                  harnessTurnId: turnInput.harnessTurnId,
                   timeoutMs: CODEX_STOP_CONFIRM_TIMEOUT_MS,
                 });
               }
@@ -9656,7 +9646,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             (effect, requestedInput) =>
               Effect.acquireUseRelease(
                 Effect.sync(() => {
-                  const nativeThreadId = requestedInput.providerThread.nativeThreadRef?.nativeId;
+                  const nativeThreadId = requestedInput.harnessThread.nativeThreadRef?.nativeId;
                   if (nativeThreadId != null)
                     goalStops.set(nativeThreadId, (goalStops.get(nativeThreadId) ?? 0) + 1);
                   return nativeThreadId;
@@ -9671,12 +9661,12 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   }),
               ).pipe(
                 Effect.mapError((cause) =>
-                  cause._tag === "ProviderAdapterInterruptTimeoutError"
+                  cause._tag === "HarnessAdapterInterruptTimeoutError"
                     ? cause
-                    : new ProviderAdapter.ProviderAdapterInterruptError({
-                        driver: CODEX_PROVIDER,
-                        providerThreadId: requestedInput.providerThread.id,
-                        providerTurnId: requestedInput.providerTurnId,
+                    : new HarnessAdapter.HarnessAdapterInterruptError({
+                        driver: CODEX_HARNESS,
+                        harnessThreadId: requestedInput.harnessThread.id,
+                        harnessTurnId: requestedInput.harnessTurnId,
                         cause,
                       }),
                 ),
@@ -9688,8 +9678,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 String(requestInput.requestId),
               );
               if (pending === undefined) {
-                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                  driver: CODEX_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                  driver: CODEX_HARNESS,
                   requestId: requestInput.requestId,
                   cause: toProtocolError(
                     `No pending Codex runtime request ${requestInput.requestId}.`,
@@ -9698,8 +9688,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               }
               if (pending.type === "user_input") {
                 if (requestInput.answers === undefined) {
-                  return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                    driver: CODEX_PROVIDER,
+                  return yield* new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                    driver: CODEX_HARNESS,
                     requestId: requestInput.requestId,
                     cause: toProtocolError(
                       `Codex user input request ${requestInput.requestId} requires answers.`,
@@ -9710,8 +9700,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return;
               }
               if (requestInput.decision === undefined) {
-                return yield* new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                  driver: CODEX_PROVIDER,
+                return yield* new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                  driver: CODEX_HARNESS,
                   requestId: requestInput.requestId,
                   cause: toProtocolError(
                     `Codex ${pending.requestKind} request ${requestInput.requestId} requires an approval decision.`,
@@ -9723,10 +9713,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             (effect, requestInput) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  isProviderAdapterRuntimeRequestResponseError(cause)
+                  isHarnessAdapterRuntimeRequestResponseError(cause)
                     ? cause
-                    : new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
-                        driver: CODEX_PROVIDER,
+                    : new HarnessAdapter.HarnessAdapterRuntimeRequestResponseError({
+                        driver: CODEX_HARNESS,
                         requestId: requestInput.requestId,
                         cause,
                       }),
@@ -9735,7 +9725,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           uploadFeedback: Effect.fn("CodexAdapterV2.uploadFeedback")(
             function* (feedbackInput) {
-              const threadId = yield* getNativeThreadId(feedbackInput.providerThread);
+              const threadId = yield* getNativeThreadId(feedbackInput.harnessThread);
               const response = yield* ensureInitialized.pipe(
                 Effect.andThen(
                   client.request("feedback/upload", {
@@ -9750,8 +9740,8 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             },
             Effect.mapError(
               (cause) =>
-                new ProviderAdapter.ProviderAdapterProtocolError({
-                  driver: CODEX_PROVIDER,
+                new HarnessAdapter.HarnessAdapterProtocolError({
+                  driver: CODEX_HARNESS,
                   detail: "Failed to upload Codex thread feedback.",
                   payload: cause,
                 }),
@@ -9760,13 +9750,13 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           mcpApps,
           mcpSignIn: {
             start: Effect.fn("CodexAdapterV2.mcpSignIn.start")(
-              function* ({ providerThread, server }) {
-                const threadId = yield* getNativeThreadId(providerThread);
+              function* ({ harnessThread, server }) {
+                const threadId = yield* getNativeThreadId(harnessThread);
                 // A notice can outlive its problem, as when another client signed the server in.
                 const status = yield* ensureInitialized.pipe(
                   Effect.andThen(
                     withLoadedThread(
-                      providerThread,
+                      harnessThread,
                       threadId,
                       client.request("mcpServerStatus/list", {
                         serverName: server,
@@ -9784,7 +9774,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const { authorizationUrl } = yield* ensureInitialized.pipe(
                   Effect.andThen(
                     withLoadedThread(
-                      providerThread,
+                      harnessThread,
                       threadId,
                       client.request("mcpServer/oauth/login", { name: server, threadId }),
                     ),
@@ -9793,7 +9783,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const params = yield* Effect.try({
                   try: () => new URL(authorizationUrl).searchParams,
                   catch: () =>
-                    new ProviderMcpSignInError({
+                    new HarnessMcpSignInError({
                       server,
                       detail: `Codex returned a sign-in page for ${server} that X Code can't open.`,
                     }),
@@ -9810,10 +9800,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 return { authorizationUrl };
               },
               Effect.mapError((cause) =>
-                isProviderMcpSignInError(cause)
+                isHarnessMcpSignInError(cause)
                   ? cause
-                  : new ProviderAdapter.ProviderAdapterProtocolError({
-                      driver: CODEX_PROVIDER,
+                  : new HarnessAdapter.HarnessAdapterProtocolError({
+                      driver: CODEX_HARNESS,
                       detail: "Failed to start a Codex MCP sign-in.",
                       payload: cause,
                     }),
@@ -9823,7 +9813,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               server,
               callbackUrl,
             }) {
-              const fail = (detail: string) => new ProviderMcpSignInError({ server, detail });
+              const fail = (detail: string) => new HarnessMcpSignInError({ server, detail });
               const signIn = mcpSignIns.get(server);
               if (signIn === undefined) return yield* fail(`Start the sign-in to ${server} again.`);
               // A browser on this machine may already have opened Codex's callback page.
@@ -9874,33 +9864,33 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           },
           readThreadSnapshot: Effect.fn("CodexAdapterV2.readThreadSnapshot")(
             function* (threadInput) {
-              const threadId = yield* getNativeThreadId(threadInput.providerThread);
+              const threadId = yield* getNativeThreadId(threadInput.harnessThread);
               const response = yield* ensureInitialized.pipe(
                 Effect.andThen(client.request("thread/read", { threadId, includeTurns: true })),
               );
               return {
-                providerThread: {
-                  ...threadInput.providerThread,
+                harnessThread: {
+                  ...threadInput.harnessThread,
                   nativeThreadRef: {
-                    driver: CODEX_PROVIDER,
+                    driver: CODEX_HARNESS,
                     nativeId: response.thread.id,
                     strength: "strong" as const,
                   },
-                  nativeConversationHeadRef: threadInput.providerThread.nativeConversationHeadRef,
+                  nativeConversationHeadRef: threadInput.harnessThread.nativeConversationHeadRef,
                   updatedAt: codexTimestamp(response.thread.updatedAt),
                 },
                 messages: [],
                 runtimeRequests: [],
-                providerPayload: response.thread,
+                harnessPayload: response.thread,
               };
             },
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterReadThreadSnapshotError({
-                      driver: CODEX_PROVIDER,
-                      providerThreadId: threadInput.providerThread.id,
+                    new HarnessAdapter.HarnessAdapterReadThreadSnapshotError({
+                      driver: CODEX_HARNESS,
+                      harnessThreadId: threadInput.harnessThread.id,
                       cause,
                     }),
                 ),
@@ -9908,17 +9898,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           rollbackThread: Effect.fn("CodexAdapterV2.rollbackThread")(
             function* (threadInput) {
-              const threadId = yield* getNativeThreadId(threadInput.providerThread);
+              const threadId = yield* getNativeThreadId(threadInput.harnessThread);
               const rollbackTurns = yield* resolveCodexRollbackTurns(threadInput);
               const numTurns = rollbackTurns.length;
               const nativeConversationHeadRef =
-                threadInput.target.type === "provider_turn"
-                  ? threadInput.target.providerTurn.nativeTurnRef
+                threadInput.target.type === "harness_turn"
+                  ? threadInput.target.harnessTurn.nativeTurnRef
                   : null;
               if (numTurns === 0) {
                 return {
-                  providerThread: {
-                    ...threadInput.providerThread,
+                  harnessThread: {
+                    ...threadInput.harnessThread,
                     nativeConversationHeadRef,
                     status: "idle" as const,
                   },
@@ -9931,9 +9921,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 (turn) => turn.nativeTurnRef?.nativeId ?? [],
               );
               if (keptNativeTurnId === null && nativeTurnIds.length === 0) {
-                return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-                  driver: CODEX_PROVIDER,
-                  providerThreadId: threadInput.providerThread.id,
+                return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+                  driver: CODEX_HARNESS,
+                  harnessThreadId: threadInput.harnessThread.id,
                   cause: `Cannot roll back Codex thread ${threadId}: no recorded native turn IDs are available for the turns being removed.`,
                 });
               }
@@ -9941,21 +9931,21 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 Effect.andThen(readCodexThreadHistoryMetadata(client.raw, threadId)),
               );
               if (historyMode !== "paginated") {
-                return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
-                  driver: CODEX_PROVIDER,
-                  providerThreadId: threadInput.providerThread.id,
+                return yield* new HarnessAdapter.HarnessAdapterRollbackThreadError({
+                  driver: CODEX_HARNESS,
+                  harnessThreadId: threadInput.harnessThread.id,
                   cause: `Cannot roll back Codex thread ${threadId}: the thread uses legacy history, which Codex 0.156 cannot revert.`,
                 });
               }
               // thread/revert requires the thread loaded in this app-server; resume after restart or idle release.
               // Like withLoadedThread, resume with the thread's saved model and cwd, not the session's.
               if (!loaded) {
-                const mcpSession = yield* readMcpSession(threadInput.providerThread.appThreadId);
+                const mcpSession = yield* readMcpSession(threadInput.harnessThread.appThreadId);
                 const stdioMcpServers = yield* readStdioMcpServers(undefined);
                 yield* resumeNativeThread(threadId, stdioMcpServers, {
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
-                    threadId: threadInput.providerThread.appThreadId,
+                    threadId: threadInput.harnessThread.appThreadId,
                     mcpSession,
                     stdioMcpServers,
                   }),
@@ -9973,10 +9963,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
               turnTokenUsageByThread.delete(threadId);
               return {
-                providerThread: {
-                  ...threadInput.providerThread,
+                harnessThread: {
+                  ...threadInput.harnessThread,
                   nativeThreadRef: {
-                    driver: CODEX_PROVIDER,
+                    driver: CODEX_HARNESS,
                     nativeId: response.thread.id,
                     strength: "strong" as const,
                   },
@@ -9986,16 +9976,16 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 },
                 messages: [],
                 runtimeRequests: [],
-                providerPayload: response.thread,
+                harnessPayload: response.thread,
               };
             },
             (effect, threadInput) =>
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterRollbackThreadError({
-                      driver: CODEX_PROVIDER,
-                      providerThreadId: threadInput.providerThread.id,
+                    new HarnessAdapter.HarnessAdapterRollbackThreadError({
+                      driver: CODEX_HARNESS,
+                      harnessThreadId: threadInput.harnessThread.id,
                       cause,
                     }),
                 ),
@@ -10003,7 +9993,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
           ),
           forkThread: Effect.fn("CodexAdapterV2.forkThread")(
             function* (threadInput) {
-              const threadId = yield* getNativeThreadId(threadInput.sourceProviderThread);
+              const threadId = yield* getNativeThreadId(threadInput.sourceHarnessThread);
               const boundary = yield* resolveCodexForkBoundary(threadInput);
               const stdioMcpServers = yield* readStdioMcpServers(threadInput.runtimePolicy?.cwd);
               const fork = client.request("thread/fork", {
@@ -10037,9 +10027,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ),
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterForkThreadError({
-                      driver: CODEX_PROVIDER,
-                      providerThreadId: threadInput.sourceProviderThread.id,
+                    new HarnessAdapter.HarnessAdapterForkThreadError({
+                      driver: CODEX_HARNESS,
+                      harnessThreadId: threadInput.sourceHarnessThread.id,
                       cause,
                     }),
                 ),
@@ -10051,10 +10041,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   Effect.andThen(readCodexThreadHistoryMetadata(client.raw, response.thread.id)),
                 );
                 if (historyMode !== "paginated") {
-                  return yield* new ProviderAdapter.ProviderAdapterForkThreadError({
-                    driver: CODEX_PROVIDER,
-                    providerThreadId: threadInput.sourceProviderThread.id,
-                    cause: `Cannot fork Codex thread ${threadId} at provider turn ${threadInput.providerTurnId}: the source turn has no native Codex turn reference, and the forked thread uses legacy history which Codex 0.156 cannot revert.`,
+                  return yield* new HarnessAdapter.HarnessAdapterForkThreadError({
+                    driver: CODEX_HARNESS,
+                    harnessThreadId: threadInput.sourceHarnessThread.id,
+                    cause: `Cannot fork Codex thread ${threadId} at provider turn ${threadInput.harnessTurnId}: the source turn has no native Codex turn reference, and the forked thread uses legacy history which Codex 0.156 cannot revert.`,
                   });
                 }
                 forkedThread = (yield* ensureInitialized.pipe(
@@ -10063,26 +10053,26 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   ),
                   Effect.mapError(
                     (cause) =>
-                      new ProviderAdapter.ProviderAdapterForkThreadError({
-                        driver: CODEX_PROVIDER,
-                        providerThreadId: threadInput.sourceProviderThread.id,
+                      new HarnessAdapter.HarnessAdapterForkThreadError({
+                        driver: CODEX_HARNESS,
+                        harnessThreadId: threadInput.sourceHarnessThread.id,
                         cause,
                       }),
                   ),
                 )).thread;
               }
-              return providerThreadFromCodexThread({
+              return harnessThreadFromCodexThread({
                 appThreadId: threadInput.targetThreadId,
                 idAllocator,
                 ownerNodeId: threadInput.ownerNodeId ?? null,
-                providerSessionId: input.providerSessionId,
-                providerInstanceId: adapterOptions.instanceId,
+                harnessSessionId: input.harnessSessionId,
+                harnessInstanceId: adapterOptions.instanceId,
                 thread: forkedThread,
                 forkedFrom: {
-                  providerThreadId: threadInput.sourceProviderThread.id,
-                  ...(threadInput.providerTurnId === undefined
+                  harnessThreadId: threadInput.sourceHarnessThread.id,
+                  ...(threadInput.harnessTurnId === undefined
                     ? {}
-                    : { providerTurnId: threadInput.providerTurnId }),
+                    : { harnessTurnId: threadInput.harnessTurnId }),
                 },
               });
             },
@@ -10090,9 +10080,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               effect.pipe(
                 Effect.mapError(
                   (cause) =>
-                    new ProviderAdapter.ProviderAdapterForkThreadError({
-                      driver: CODEX_PROVIDER,
-                      providerThreadId: threadInput.sourceProviderThread.id,
+                    new HarnessAdapter.HarnessAdapterForkThreadError({
+                      driver: CODEX_HARNESS,
+                      harnessThreadId: threadInput.sourceHarnessThread.id,
                       cause,
                     }),
                 ),
@@ -10105,9 +10095,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         effect.pipe(
           Effect.mapError(
             (cause) =>
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
-                driver: CODEX_PROVIDER,
-                providerSessionId: input.providerSessionId,
+              new HarnessAdapter.HarnessAdapterOpenSessionError({
+                driver: CODEX_HARNESS,
+                harnessSessionId: input.harnessSessionId,
                 cause,
               }),
           ),

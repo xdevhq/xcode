@@ -1,14 +1,14 @@
 import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 export const AgentSessionSource = Schema.Literals(["claudeAgent", "codex", "pi"]);
 export type AgentSessionSource = typeof AgentSessionSource.Type;
 
 export const AgentSessionImportSource = Schema.Struct({
-  provider: AgentSessionSource,
-  providerInstanceId: ProviderInstanceId,
-  providerSessionId: TrimmedNonEmptyString,
+  harness: AgentSessionSource,
+  harnessInstanceId: HarnessInstanceId,
+  harnessSessionId: TrimmedNonEmptyString,
   filePath: TrimmedNonEmptyString,
   size: NonNegativeInt,
   mtimeMs: Schema.NullOr(Schema.Number),

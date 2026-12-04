@@ -41,7 +41,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { cn } from "../../lib/utils";
 import { useQuietThreadShell } from "../../state/entities";
-import { useEnvironmentProviders } from "../../state/environments";
+import { useEnvironmentHarnesses } from "../../state/environments";
 import { type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -49,7 +49,7 @@ import { useEnvironmentSessionId } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -1230,7 +1230,7 @@ function WorkflowBeatRow({
       ? null
       : scopeThreadRef(threadEnvironmentId, ThreadId.make(beat.thread.threadId)),
   );
-  const provider = useEnvironmentProviders()
+  const harness = useEnvironmentHarnesses()
     .get(threadEnvironmentId)
     ?.find((candidate) => candidate.instanceId === shell?.modelSelection.instanceId);
   const under = beat.status === "running";
@@ -1327,11 +1327,11 @@ function WorkflowBeatRow({
       enters={beat.startMs > openedAtMs}
       draw={!under && beat.endMs > openedAtMs}
       lead={
-        beat.kind === "agent" && provider !== undefined ? (
-          <ProviderInstanceIcon
-            driverKind={provider.driver}
-            displayName={provider.displayName ?? provider.instanceId}
-            accentColor={provider.accentColor}
+        beat.kind === "agent" && harness !== undefined ? (
+          <HarnessInstanceIcon
+            driverKind={harness.driver}
+            displayName={harness.displayName ?? harness.instanceId}
+            accentColor={harness.accentColor}
             size="compact"
           />
         ) : beat.kind === "run" ? (
@@ -1715,7 +1715,7 @@ function WorkflowAgentCard({
       ? null
       : scopeThreadRef(threadEnvironmentId, ThreadId.make(beat.thread.threadId)),
   );
-  const provider = useEnvironmentProviders()
+  const harness = useEnvironmentHarnesses()
     .get(threadEnvironmentId)
     ?.find((candidate) => candidate.instanceId === shell?.modelSelection.instanceId);
   const under = beat.status === "running";
@@ -1746,16 +1746,16 @@ function WorkflowAgentCard({
     <FeedCard label={beat.name}>
       <CardHead
         mark={
-          provider === undefined ? (
+          harness === undefined ? (
             <BotIcon
               aria-hidden
               className={cn("size-4", under ? "text-info-foreground" : "text-muted-foreground")}
             />
           ) : (
-            <ProviderInstanceIcon
-              driverKind={provider.driver}
-              displayName={provider.displayName ?? provider.instanceId}
-              accentColor={provider.accentColor}
+            <HarnessInstanceIcon
+              driverKind={harness.driver}
+              displayName={harness.displayName ?? harness.instanceId}
+              accentColor={harness.accentColor}
               size="compact"
             />
           )

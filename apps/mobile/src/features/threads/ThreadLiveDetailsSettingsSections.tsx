@@ -4,9 +4,9 @@ import { resolveMergeBackTargetThreadId } from "@xcode/client-runtime/state/thre
 import { resolveLatestMergeBackRun } from "@xcode/client-runtime/state/thread-workflows";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { formatDiffCount } from "@xcode/client-runtime/diff-count";
-import { providerClients } from "@xcode/client-runtime/provider-clients";
+import { harnessClients } from "@xcode/client-runtime/harness-clients";
 import { resolveChangesTotals } from "@xcode/client-runtime/state/changes-totals";
-import { normalizeProviderAccentColor } from "@xcode/client-runtime/state/provider-instance-display";
+import { normalizeHarnessAccentColor } from "@xcode/client-runtime/state/harness-instance-display";
 import { shortPlanLabel, usageSummaryWindows } from "@xcode/client-runtime/state/thread-details";
 import type { ScheduledTask } from "@xcode/contracts";
 import {
@@ -21,7 +21,7 @@ import type { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
 
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import * as Dialog from "../../components/ui/Dialog";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListToggleRow } from "../../components/ui/ListToggleRow";
@@ -92,7 +92,7 @@ export function ThreadUsageSection(props: {
                 {
                   entry: { target: { label: "" } },
                   serverConfig: {
-                    providers: serverConfig.providers,
+                    harnesses: serverConfig.harnesses,
                     usageLimitSources: serverConfig.usageLimitSources,
                   },
                 },
@@ -108,7 +108,7 @@ export function ThreadUsageSection(props: {
     return (
       <LiveSection id="usage" title="Usage" onLayout={props.onLayout}>
         <Text textRole="footnote" className="px-4 py-3 text-foreground-muted">
-          No provider here reports plan limits.
+          No harness here reports plan limits.
         </Text>
       </LiveSection>
     );
@@ -118,7 +118,7 @@ export function ThreadUsageSection(props: {
     environmentId,
     instanceId,
     driver: resolveUsageLimitDriver({
-      provider: serverConfig.providers.find((provider) => provider.instanceId === instanceId),
+      harness: serverConfig.harnesses.find((harness) => harness.instanceId === instanceId),
       mapping:
         instanceId === null ? undefined : serverConfig.settings.usageLimitMappings[instanceId],
     }),
@@ -133,7 +133,7 @@ export function ThreadUsageSection(props: {
       summary={threadAccount ? <UsageSummary account={threadAccount} now={now} /> : undefined}
     >
       {shown.map((account, index) => {
-        const driverLabel = providerClients.get(account.driver)?.label ?? String(account.driver);
+        const driverLabel = harnessClients.get(account.driver)?.label ?? String(account.driver);
         return (
           <AccountLimits
             key={account.key}
@@ -170,14 +170,14 @@ export function ThreadUsageSection(props: {
 /** The two windows closest to running out, each with when it resets. */
 function UsageSummary(props: { readonly account: LimitAccount; readonly now: number }) {
   const { account } = props;
-  const providerColor = useBarColor(account.driver);
-  const color = normalizeProviderAccentColor(account.accentColor) ?? providerColor;
+  const harnessColor = useBarColor(account.driver);
+  const color = normalizeHarnessAccentColor(account.accentColor) ?? harnessColor;
   const windows = usageSummaryWindows(account.limits.windows);
   if (windows.length === 0) return null;
-  const driverLabel = providerClients.get(account.driver)?.label ?? String(account.driver);
+  const driverLabel = harnessClients.get(account.driver)?.label ?? String(account.driver);
   return (
     <View className="flex-row items-center gap-2">
-      <ProviderIcon provider={account.driver} size={14} />
+      <HarnessIcon harness={account.driver} size={14} />
       {windows.map((window) => {
         const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
         const remaining = remainingPercent(window);

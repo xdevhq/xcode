@@ -1,7 +1,7 @@
 import { IssueService } from "../issue/IssueService.ts";
 import { IssueTrackerConnections } from "../issue/IssueTrackerConnections.ts";
 import * as Layer from "effect/Layer";
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as Effect from "effect/Effect";
 import * as SkillDeployment from "../skills/SkillDeploymentService.ts";
@@ -10,22 +10,22 @@ import * as TextCatalog from "../managedTextResources/ManagedTextResourceCatalog
 import * as ResourceAuthority from "../ResourceMutationAuthority.ts";
 import * as IssueSearch from "../sourceControl/IssueSearchService.ts";
 import * as McpCatalogClientService from "../mcp/McpCatalogClientService.ts";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../project/AgentSessionScanner.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
-import * as AntigravityInstallation from "../provider/AntigravityInstallation.ts";
+import * as AntigravityInstallation from "../harness/AntigravityInstallation.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as CheckpointDiffQuery from "../checkpointing/CheckpointDiffQuery.ts";
 import * as CommandOutputHub from "../orchestration-v2/CommandOutputHub.ts";
-import * as CodexInstallation from "../provider/CodexInstallation.ts";
+import * as CodexInstallation from "../harness/CodexInstallation.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as EnvironmentTheme from "../environmentTheme.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as HostResources from "../resourceTelemetry/HostResources.ts";
 import * as McpAppRequests from "../mcpApps/McpAppRequests.ts";
-import * as ModelManifest from "../provider/ModelManifest.ts";
+import * as ModelManifest from "../harness/ModelManifest.ts";
 import * as OtlpEndpointCheck from "../observability/OtlpEndpointCheck.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as PreviewManager from "../preview/Manager.ts";
@@ -33,8 +33,8 @@ import * as ProcessDiagnostics from "../diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "../diagnostics/ProcessResourceMonitor.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
-import * as ProviderMaintenanceRunner from "../provider/providerMaintenanceRunner.ts";
+import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
+import * as HarnessMaintenanceRunner from "../harness/harnessMaintenanceRunner.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as PullRequestSyncReactor from "../orchestration-v2/PullRequestSyncReactor.ts";
@@ -128,8 +128,8 @@ export const layerControlledFixtureBoundaries = Layer.mergeAll(
   Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
   Layer.mock(ProjectService.ProjectService)({}),
   Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
-  Layer.mock(ProviderLatestVersions.ProviderLatestVersions)({}),
-  Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
+  Layer.mock(HarnessLatestVersions.HarnessLatestVersions)({}),
+  Layer.mock(HarnessMaintenanceRunner.HarnessMaintenanceRunner)({}),
   Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
   Layer.mock(PullRequestService.PullRequestService)({}),
   Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),

@@ -855,42 +855,42 @@ importers:
       '@muse-code/sdk':
         specifier: 1.4.6
         version: 1.4.6(patch_hash=7b495b607fc5d76b444c7c4d58821e839726a30e6f3c53564f0d59f2d5b42101)(@types/node@24.12.4)
+      '@xcode/harness-acp':
+        specifier: workspace:*
+        version: link:../../packages/harness-acp
+      '@xcode/harness-acp-registry':
+        specifier: workspace:*
+        version: link:../../packages/harness-acp-registry
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../../packages/harness-core
+      '@xcode/harness-cursor':
+        specifier: workspace:*
+        version: link:../../packages/harness-cursor
+      '@xcode/harness-fx':
+        specifier: workspace:*
+        version: link:../../packages/harness-fx
+      '@xcode/harness-kiro':
+        specifier: workspace:*
+        version: link:../../packages/harness-kiro
+      '@xcode/harness-muse':
+        specifier: workspace:*
+        version: link:../../packages/harness-muse
+      '@xcode/harness-omp':
+        specifier: workspace:*
+        version: link:../../packages/harness-omp
+      '@xcode/harness-opencode':
+        specifier: workspace:*
+        version: link:../../packages/harness-opencode
+      '@xcode/harness-pi':
+        specifier: workspace:*
+        version: link:../../packages/harness-pi
       '@xcode/issue-tracker-jira':
         specifier: workspace:*
         version: link:../../packages/issue-tracker-jira
       '@xcode/issue-tracker-linear':
         specifier: workspace:*
         version: link:../../packages/issue-tracker-linear
-      '@xcode/provider-acp':
-        specifier: workspace:*
-        version: link:../../packages/provider-acp
-      '@xcode/provider-acp-registry':
-        specifier: workspace:*
-        version: link:../../packages/provider-acp-registry
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../../packages/provider-core
-      '@xcode/provider-cursor':
-        specifier: workspace:*
-        version: link:../../packages/provider-cursor
-      '@xcode/provider-fx':
-        specifier: workspace:*
-        version: link:../../packages/provider-fx
-      '@xcode/provider-kiro':
-        specifier: workspace:*
-        version: link:../../packages/provider-kiro
-      '@xcode/provider-muse':
-        specifier: workspace:*
-        version: link:../../packages/provider-muse
-      '@xcode/provider-omp':
-        specifier: workspace:*
-        version: link:../../packages/provider-omp
-      '@xcode/provider-opencode':
-        specifier: workspace:*
-        version: link:../../packages/provider-opencode
-      '@xcode/provider-pi':
-        specifier: workspace:*
-        version: link:../../packages/provider-pi
       '@xcode/source-control-azure-devops':
         specifier: workspace:*
         version: link:../../packages/source-control-azure-devops
@@ -1000,12 +1000,12 @@ importers:
       '@xcode/external-notifications':
         specifier: workspace:*
         version: link:../../packages/external-notifications
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../../packages/harness-testing
       '@xcode/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../../packages/provider-testing
       '@xcode/relay-core':
         specifier: workspace:*
         version: link:../../packages/relay-core
@@ -1165,9 +1165,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../../packages/provider-core
+        version: link:../../packages/harness-core
       '@xcode/secret-provider-definitions':
         specifier: workspace:*
         version: link:../../packages/secret-provider-definitions
@@ -1331,9 +1331,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../packages/provider-core
+        version: link:../packages/harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../packages/shared
@@ -1409,36 +1409,36 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@xcode/harness-acp-registry':
+        specifier: workspace:*
+        version: link:../harness-acp-registry
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/harness-cursor':
+        specifier: workspace:*
+        version: link:../harness-cursor
+      '@xcode/harness-fx':
+        specifier: workspace:*
+        version: link:../harness-fx
+      '@xcode/harness-kiro':
+        specifier: workspace:*
+        version: link:../harness-kiro
+      '@xcode/harness-muse':
+        specifier: workspace:*
+        version: link:../harness-muse
+      '@xcode/harness-omp':
+        specifier: workspace:*
+        version: link:../harness-omp
+      '@xcode/harness-opencode':
+        specifier: workspace:*
+        version: link:../harness-opencode
+      '@xcode/harness-pi':
+        specifier: workspace:*
+        version: link:../harness-pi
       '@xcode/issue-tracker-linear':
         specifier: workspace:*
         version: link:../issue-tracker-linear
-      '@xcode/provider-acp-registry':
-        specifier: workspace:*
-        version: link:../provider-acp-registry
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/provider-cursor':
-        specifier: workspace:*
-        version: link:../provider-cursor
-      '@xcode/provider-fx':
-        specifier: workspace:*
-        version: link:../provider-fx
-      '@xcode/provider-kiro':
-        specifier: workspace:*
-        version: link:../provider-kiro
-      '@xcode/provider-muse':
-        specifier: workspace:*
-        version: link:../provider-muse
-      '@xcode/provider-omp':
-        specifier: workspace:*
-        version: link:../provider-omp
-      '@xcode/provider-opencode':
-        specifier: workspace:*
-        version: link:../provider-opencode
-      '@xcode/provider-pi':
-        specifier: workspace:*
-        version: link:../provider-pi
       '@xcode/secret-provider-definitions':
         specifier: workspace:*
         version: link:../secret-provider-definitions
@@ -1565,6 +1565,389 @@ importers:
         specifier: 1.8.0
         version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
 
+  packages/harness-acp:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      diff:
+        specifier: 8.0.3
+        version: 8.0.3
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      effect-acp:
+        specifier: workspace:*
+        version: link:../effect-acp
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-acp-registry:
+    dependencies:
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 1.8.0
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-acp':
+        specifier: workspace:*
+        version: link:../harness-acp
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      effect-acp:
+        specifier: workspace:*
+        version: link:../effect-acp
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-core:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-cursor:
+    dependencies:
+      '@cursor/sdk':
+        specifier: 1.5.3
+        version: 1.5.3(patch_hash=a2e0c58e6f430e73ec0599bd7e283d39d8b1518afa3e81a70d60a32d6dae2a9d)(zod@4.6.7)
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
+      yaml:
+        specifier: ^2.9.0
+        version: 2.9.0
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-fx:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-acp':
+        specifier: workspace:*
+        version: link:../harness-acp
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      effect-acp:
+        specifier: workspace:*
+        version: link:../effect-acp
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-kiro:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-acp':
+        specifier: workspace:*
+        version: link:../harness-acp
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      effect-acp:
+        specifier: workspace:*
+        version: link:../effect-acp
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-muse:
+    dependencies:
+      '@muse-code/sdk':
+        specifier: 1.4.6
+        version: 1.4.6(patch_hash=7b495b607fc5d76b444c7c4d58821e839726a30e6f3c53564f0d59f2d5b42101)(@types/node@24.12.4)
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-omp:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@oh-my-pi/pi-coding-agent':
+        specifier: 18.16.0
+        version: 18.16.0(@types/node@24.12.4)(@types/react@19.3.0)(bufferutil@4.1.0)(utf-8-validate@6.0.6)(yauzl@3.4.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-opencode:
+    dependencies:
+      '@opencode-ai/sdk':
+        specifier: 1.15.13
+        version: 1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)
+      '@opencode/client':
+        specifier: 2.0.28
+        version: 2.0.28(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))
+      '@opencode/protocol':
+        specifier: 2.0.28
+        version: 2.0.28
+      '@opencode/schema':
+        specifier: 2.0.28
+        version: 2.0.28
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-pi:
+    dependencies:
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      '@xcode/harness-testing':
+        specifier: workspace:*
+        version: link:../harness-testing
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
+  packages/harness-testing:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.1.6
+        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
+      '@xcode/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@xcode/harness-core':
+        specifier: workspace:*
+        version: link:../harness-core
+      '@xcode/shared':
+        specifier: workspace:*
+        version: link:../shared
+      effect:
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.1.6
+        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+      vite-plus:
+        specifier: 1.8.0
+        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
+
   packages/issue-tracker-jira:
     dependencies:
       '@xcode/contracts':
@@ -1673,389 +2056,6 @@ importers:
         specifier: 1.8.0
         version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
 
-  packages/provider-acp:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      diff:
-        specifier: 8.0.3
-        version: 8.0.3
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      effect-acp:
-        specifier: workspace:*
-        version: link:../effect-acp
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-acp-registry:
-    dependencies:
-      '@noble/hashes':
-        specifier: 'catalog:'
-        version: 1.8.0
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-acp':
-        specifier: workspace:*
-        version: link:../provider-acp
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      effect-acp:
-        specifier: workspace:*
-        version: link:../effect-acp
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-core:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-cursor:
-    dependencies:
-      '@cursor/sdk':
-        specifier: 1.5.3
-        version: 1.5.3(patch_hash=a2e0c58e6f430e73ec0599bd7e283d39d8b1518afa3e81a70d60a32d6dae2a9d)(zod@4.6.7)
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-      jsonc-parser:
-        specifier: 3.3.1
-        version: 3.3.1
-      yaml:
-        specifier: ^2.9.0
-        version: 2.9.0
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-fx:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-acp':
-        specifier: workspace:*
-        version: link:../provider-acp
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      effect-acp:
-        specifier: workspace:*
-        version: link:../effect-acp
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-kiro:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-acp':
-        specifier: workspace:*
-        version: link:../provider-acp
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      effect-acp:
-        specifier: workspace:*
-        version: link:../effect-acp
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-muse:
-    dependencies:
-      '@muse-code/sdk':
-        specifier: 1.4.6
-        version: 1.4.6(patch_hash=7b495b607fc5d76b444c7c4d58821e839726a30e6f3c53564f0d59f2d5b42101)(@types/node@24.12.4)
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-omp:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@oh-my-pi/pi-coding-agent':
-        specifier: 18.16.0
-        version: 18.16.0(@types/node@24.12.4)(@types/react@19.3.0)(bufferutil@4.1.0)(utf-8-validate@6.0.6)(yauzl@3.4.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-opencode:
-    dependencies:
-      '@opencode-ai/sdk':
-        specifier: 1.15.13
-        version: 1.15.13(patch_hash=8baa895f1aa22188d41ec6b96e3cbce8d43af74e7e8f57ea497341df40bc1fe4)
-      '@opencode/client':
-        specifier: 2.0.28
-        version: 2.0.28(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))
-      '@opencode/protocol':
-        specifier: 2.0.28
-        version: 2.0.28
-      '@opencode/schema':
-        specifier: 2.0.28
-        version: 2.0.28
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-pi:
-    dependencies:
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      '@xcode/provider-testing':
-        specifier: workspace:*
-        version: link:../provider-testing
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
-  packages/provider-testing:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 4.1.6
-        version: 4.1.6(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(redis@6.2.1(@opentelemetry/api@1.10.0))(utf-8-validate@6.0.6)
-      '@xcode/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-      '@xcode/provider-core':
-        specifier: workspace:*
-        version: link:../provider-core
-      '@xcode/shared':
-        specifier: workspace:*
-        version: link:../shared
-      effect:
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1)
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.1.6
-        version: 4.1.6(patch_hash=f87ba071dd4f5cfa3b1ba14d5d59363e64372cd49af4d8282c322939e6bf3af2)(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(effect@4.1.6(patch_hash=c13237f64561426c002130285a9832acc5bb6ab42fd81e020b306429757ddda1))(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-      '@types/node':
-        specifier: 24.12.4
-        version: 24.12.4
-      vite-plus:
-        specifier: 1.8.0
-        version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@opentelemetry/api@1.10.0)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
-
   packages/relay-core:
     dependencies:
       '@xcode/contracts':
@@ -2117,9 +2117,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/secret-provider-core':
         specifier: workspace:*
         version: link:../secret-provider-core
@@ -2285,9 +2285,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../shared
@@ -2344,9 +2344,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../shared
@@ -2402,9 +2402,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../shared
@@ -2436,9 +2436,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../shared
@@ -2470,9 +2470,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@xcode/provider-core':
+      '@xcode/harness-core':
         specifier: workspace:*
-        version: link:../provider-core
+        version: link:../harness-core
       '@xcode/shared':
         specifier: workspace:*
         version: link:../shared
@@ -2650,9 +2650,9 @@ importers:
       '@xcode/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
-      '@xcode/provider-testing':
+      '@xcode/harness-testing':
         specifier: workspace:*
-        version: link:../packages/provider-testing
+        version: link:../packages/harness-testing
       '@xcode/shared':
         specifier: workspace:*
         version: link:../packages/shared

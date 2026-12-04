@@ -4,8 +4,8 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
@@ -13,30 +13,30 @@ import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const adapter = {
   instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for metadata commands"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 const layerTest = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest), Layer.provide(layerDatabase)),
-  ProviderReplayHarness.layerWithRegistry(
+  HarnessReplayHarness.layerWithRegistry(
     { name: "dispatch-mode-limit" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     { databaseLayer: layerDatabase, runEffectWorker: false },
   ),
 );
@@ -149,9 +149,9 @@ const layerWithCeiling = Layer.mergeAll(
     Layer.provide(NodeCrypto.layerDigest),
     Layer.provide(layerPolicyDatabase),
   ),
-  ProviderReplayHarness.layerWithRegistry(
+  HarnessReplayHarness.layerWithRegistry(
     { name: "runtime-mode-ceiling" },
-    ProviderAdapterRegistry.layerFromAdapters([adapter]),
+    HarnessAdapterRegistry.layerFromAdapters([adapter]),
     {
       databaseLayer: layerPolicyDatabase,
       runEffectWorker: false,
@@ -341,7 +341,7 @@ it.layer(layerWithCeiling)("runtime mode ceiling", (it) => {
             type: "run.updated",
             threadId,
             runId: running!.id,
-            providerInstanceId: running!.providerInstanceId,
+            harnessInstanceId: running!.harnessInstanceId,
             occurredAt,
             payload: { ...running!, status: "completed" },
           },

@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type OrchestrationV2ThreadShell,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -107,8 +107,8 @@ it.effect("tells a caller with linked environments that the thread may be on one
         client: undefined,
         thread: {
           threadId: fencedThread,
-          providerSessionId: "provider-session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
       },
     );

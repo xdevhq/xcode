@@ -2,13 +2,13 @@ import {
   CommandId,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
   DEFAULT_MODEL,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   DEFAULT_SERVER_SETTINGS,
   isListedThreadLineage,
   type ModelSelection,
   type Project,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
@@ -37,8 +37,8 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as EffectWorker from "./orchestration-v2/EffectWorker.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
-import * as ProviderRuntimeRecovery from "./orchestration-v2/ProviderRuntimeRecoveryService.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessRuntimeRecovery from "./orchestration-v2/HarnessRuntimeRecoveryService.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
@@ -179,7 +179,7 @@ const recordStartupHeartbeat = Effect.gen(function* () {
 });
 
 const getAutoBootstrapThreadModelSelection = (): ModelSelection => ({
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: DEFAULT_MODEL,
 });
 
@@ -296,7 +296,7 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
           modelSelection:
             resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
             threadModelSelection,
-          interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+          interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
           runtimeMode: resolveProjectSettings(settings, project.id, project).settings
             .defaultRuntimeMode,
           workspaceStrategy: { type: "root" },
@@ -306,7 +306,7 @@ const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
         .pipe(
           // The bootstrap thread is optional; its launch must not prevent opening the app.
           Effect.catchTags({
-            ThreadManagementProviderInstanceDisabledError: (error) =>
+            ThreadManagementHarnessInstanceDisabledError: (error) =>
               Effect.logInfo("Skipped bootstrap thread because its provider instance is disabled", {
                 projectId: project.id,
                 instanceId: error.instanceId,
@@ -442,9 +442,9 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   const serverConfig = yield* ServerConfig.ServerConfig;
   const keybindings = yield* Keybindings.Keybindings;
   const legacyV1ThreadImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
-  const providerRuntimeRecovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+  const harnessRuntimeRecovery = yield* HarnessRuntimeRecovery.HarnessRuntimeRecoveryService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const harnessSessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
   const agentAwarenessRelay = yield* AgentAwarenessRelay.AgentAwarenessRelay;
   const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -470,10 +470,10 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       if (workerFiber !== null) {
         yield* Fiber.interrupt(workerFiber).pipe(Effect.ignore);
       }
-      yield* providerRuntimeRecovery.prepareForShutdown.pipe(
-        Effect.ensuring(providerSessions.shutdown),
+      yield* harnessRuntimeRecovery.prepareForShutdown.pipe(
+        Effect.ensuring(harnessSessions.shutdown),
       );
-      const reconciliation = yield* providerRuntimeRecovery.reconcile("shutdown");
+      const reconciliation = yield* harnessRuntimeRecovery.reconcile("shutdown");
       yield* Effect.logInfo("V2 orchestration shutdown reconciliation completed", reconciliation);
     }).pipe(
       Effect.withSpan("server.shutdown"),
@@ -508,7 +508,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           Effect.logWarning("failed to start server settings runtime", {
             path: error.settingsPath,
             operation: error.operation,
-            providerInstanceId: error.providerInstanceId,
+            harnessInstanceId: error.harnessInstanceId,
             environmentVariable: error.environmentVariable,
             cause: error.cause,
           }),
@@ -540,7 +540,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           ),
         ),
       ),
-      recover: runStartupPhase("orchestration-v2.recovery", providerRuntimeRecovery.recover),
+      recover: runStartupPhase("orchestration-v2.recovery", harnessRuntimeRecovery.recover),
       recoverDelegatedTasks: runStartupPhase(
         "orchestration-v2.delegated-tasks.recover",
         orchestrator.recoverDelegatedTasks,

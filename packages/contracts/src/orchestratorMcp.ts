@@ -26,7 +26,7 @@ import {
   ScheduledTaskSchedule,
   ScheduledTaskUpsertSchedule,
 } from "./scheduledTask.ts";
-import { ProviderInteractionMode, ProviderRequestKind, RuntimeMode } from "./providerPolicy.ts";
+import { HarnessInteractionMode, HarnessRequestKind, RuntimeMode } from "./harnessPolicy.ts";
 import { PullRequestState } from "./pullRequest.ts";
 import {
   ThreadLinkedPullRequest,
@@ -43,9 +43,9 @@ import {
   OrchestrationV2RunStatus,
   OrchestrationV2TurnItemStatus,
 } from "./orchestrationV2.ts";
-import { ProviderOptionSelection, ProviderOptionSelectionValue } from "./model.ts";
+import { HarnessOptionSelection, HarnessOptionSelectionValue } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
-import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessDriverKind, HarnessInstanceId } from "./harnessInstance.ts";
 
 const OrchestratorMcpPrompt = TrimmedNonEmptyString.check(Schema.isMaxLength(120_000));
 const OrchestratorMcpTitle = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
@@ -76,14 +76,14 @@ const OrchestratorMcpSchedule = Schema.Union([
 
 const OrchestratorMcpTargetOptionsFromRecord = Schema.Record(
   Schema.String,
-  ProviderOptionSelectionValue,
+  HarnessOptionSelectionValue,
 ).pipe(
   Schema.decodeTo(
-    Schema.Array(ProviderOptionSelection),
+    Schema.Array(HarnessOptionSelection),
     SchemaTransformation.transformEffect({
       decode: (record) =>
         Effect.succeed(Object.entries(record).map(([id, value]) => ({ id, value }))),
-      encode: (selections: ReadonlyArray<ProviderOptionSelection>) =>
+      encode: (selections: ReadonlyArray<HarnessOptionSelection>) =>
         Effect.succeed(
           Object.fromEntries(selections.map((selection) => [selection.id, selection.value])),
         ),
@@ -92,20 +92,20 @@ const OrchestratorMcpTargetOptionsFromRecord = Schema.Record(
 );
 
 export const OrchestratorMcpTargetOptions = Schema.Union([
-  Schema.Array(ProviderOptionSelection),
+  Schema.Array(HarnessOptionSelection),
   OrchestratorMcpTargetOptionsFromRecord,
 ]);
 export type OrchestratorMcpTargetOptions = typeof OrchestratorMcpTargetOptions.Type;
 
 export const OrchestratorMcpTarget = Schema.Struct({
-  providerInstanceId: Schema.optional(
-    ProviderInstanceId.annotate({
+  harnessInstanceId: Schema.optional(
+    HarnessInstanceId.annotate({
       description: "Provider instance id from `orchestrator_capabilities`.",
     }),
   ),
   driverKind: Schema.optional(
-    ProviderDriverKind.annotate({
-      description: "Prefer `providerInstanceId`.",
+    HarnessDriverKind.annotate({
+      description: "Prefer `harnessInstanceId`.",
     }),
   ),
   model: Schema.optional(TrimmedNonEmptyString),
@@ -135,7 +135,7 @@ export type OrchestratorMcpRuntimeMode = typeof OrchestratorMcpRuntimeMode.Type;
 
 export const OrchestratorMcpInteractionMode = Schema.Union([
   Schema.Literal("inherit"),
-  ProviderInteractionMode,
+  HarnessInteractionMode,
 ]);
 export type OrchestratorMcpInteractionMode = typeof OrchestratorMcpInteractionMode.Type;
 
@@ -237,10 +237,10 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   latestTerminalStatus: Schema.NullOr(OrchestratorMcpTerminalDelegatedTaskStatus),
   latestTerminalSummary: Schema.NullOr(Schema.String),
   latestTerminalResultContextTransferId: Schema.NullOr(ContextTransferId),
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   model: Schema.NullOr(Schema.String),
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
-  options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+  options: Schema.optional(Schema.Array(HarnessOptionSelection)),
   summary: Schema.NullOr(Schema.String),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({
@@ -248,7 +248,7 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
       "A question blocks the child and ends a wait. Answer via `xcode_pending_request` on `childThreadId`, or the user does.",
   }),
   pendingApproval: Schema.NullOr(
-    Schema.Struct({ requestId: RuntimeRequestId, kind: ProviderRequestKind, runId: RunId }),
+    Schema.Struct({ requestId: RuntimeRequestId, kind: HarnessRequestKind, runId: RunId }),
   ).annotate({
     description: "Oldest pending approval, or null. Ends a wait. Grants no approval rights.",
   }),
@@ -311,7 +311,7 @@ export const OrchestratorMcpCreatedThread = Schema.Struct({
   title: Schema.String,
   createdBy: OrchestrationV2Actor,
   creationSource: OrchestrationV2CreationSource,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   model: Schema.String,
 });
 export type OrchestratorMcpCreatedThread = typeof OrchestratorMcpCreatedThread.Type;
@@ -406,10 +406,10 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   creationSource: OrchestrationV2CreationSource,
   status: OrchestratorMcpThreadStatus,
   latestRunId: Schema.NullOr(RunId),
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   model: Schema.String,
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
+  interactionMode: HarnessInteractionMode,
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Up to 5 open linked pull requests, watched first; list_thread_pull_requests pages all of them. */
   pullRequests: Schema.optional(Schema.Array(OrchestratorMcpThreadPullRequest)),
@@ -471,10 +471,10 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   status: OrchestratorMcpThreadStatus,
   latestRunId: Schema.NullOr(RunId),
   activeRunId: Schema.NullOr(RunId),
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   model: Schema.String,
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
+  interactionMode: HarnessInteractionMode,
   linkedPullRequest: Schema.NullOr(ThreadLinkedPullRequest),
   /** Up to 5 open linked pull requests, watched first, on the first page only; list_thread_pull_requests pages all of them. */
   pullRequests: Schema.optional(Schema.Array(OrchestratorMcpThreadPullRequest)),
@@ -511,7 +511,7 @@ export const OrchestratorMcpThreadRun = Schema.Struct({
   runId: RunId,
   ordinal: PositiveInt,
   status: OrchestrationV2RunStatus,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   model: Schema.String,
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   requestedAt: IsoDateTime,
@@ -655,14 +655,14 @@ export type OrchestratorMcpCapabilitiesInput = typeof OrchestratorMcpCapabilitie
 
 export const OrchestratorMcpModelOption = Schema.Struct({
   id: Schema.String,
-  values: Schema.Array(ProviderOptionSelectionValue),
-  default: Schema.optional(ProviderOptionSelectionValue),
+  values: Schema.Array(HarnessOptionSelectionValue),
+  default: Schema.optional(HarnessOptionSelectionValue),
 });
 export type OrchestratorMcpModelOption = typeof OrchestratorMcpModelOption.Type;
 
-export const OrchestratorMcpProviderCapability = Schema.Struct({
-  providerInstanceId: ProviderInstanceId,
-  driverKind: ProviderDriverKind,
+export const OrchestratorMcpHarnessCapability = Schema.Struct({
+  harnessInstanceId: HarnessInstanceId,
+  driverKind: HarnessDriverKind,
   displayName: Schema.NullOr(Schema.String),
   models: Schema.Array(
     Schema.Struct({
@@ -678,10 +678,10 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   omittedModels: Schema.optional(NonNegativeInt),
   runtimeModes: Schema.optional(Schema.Array(RuntimeMode)),
   canRunChildTask: Schema.Boolean,
-  canRunCrossProviderChildTask: Schema.Boolean,
+  canRunCrossHarnessChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),
 });
-export type OrchestratorMcpProviderCapability = typeof OrchestratorMcpProviderCapability.Type;
+export type OrchestratorMcpHarnessCapability = typeof OrchestratorMcpHarnessCapability.Type;
 
 /** One message of a conversation moved here from another environment. */
 export const OrchestratorMcpImportedMessage = Schema.Struct({
@@ -702,7 +702,7 @@ export const OrchestratorMcpThreadImportInput = Schema.Struct({
   title: TrimmedNonEmptyString.check(Schema.isMaxLength(512)),
   modelSelection: ModelSelection,
   runtimeMode: Schema.optional(RuntimeMode),
-  interactionMode: Schema.optional(ProviderInteractionMode),
+  interactionMode: Schema.optional(HarnessInteractionMode),
   /** The checkout the thread works in here, already prepared. Omit for the project root. */
   worktreePath: Schema.optional(TrimmedNonEmptyString),
   branch: Schema.optional(TrimmedNonEmptyString),
@@ -799,12 +799,12 @@ export type OrchestratorMcpEnvironmentLinksResult =
 
 export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
-  inheritedProviderInstanceId: Schema.NullOr(ProviderInstanceId),
+  inheritedHarnessInstanceId: Schema.NullOr(HarnessInstanceId),
   inheritedModel: Schema.NullOr(Schema.String),
-  inheritedOptions: Schema.optional(Schema.Array(ProviderOptionSelection)),
+  inheritedOptions: Schema.optional(Schema.Array(HarnessOptionSelection)),
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
-  providers: Schema.Array(OrchestratorMcpProviderCapability),
+  interactionMode: HarnessInteractionMode,
+  harnesses: Schema.Array(OrchestratorMcpHarnessCapability),
   features: Schema.Struct({
     appOwnedSubagents: Schema.Boolean,
     asyncPolling: Schema.Boolean,
@@ -1087,7 +1087,7 @@ export class OrchestratorMcpFailure extends Schema.TaggedError<OrchestratorMcpFa
     code: Schema.Literals([
       "capability_denied",
       "parent_not_active",
-      "provider_unavailable",
+      "harness_unavailable",
       "model_unavailable",
       "runtime_mode_escalation_denied",
       "interaction_mode_escalation_denied",

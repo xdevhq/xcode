@@ -6,8 +6,8 @@ import {
   type OrchestrationV2TurnItem,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -25,8 +25,8 @@ import {
   historicalMessage,
   renderHistory,
   selectHistory,
-} from "@xcode/provider-core/server/handoffBudget";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+} from "@xcode/harness-core/server/handoffBudget";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { createOrchestrationV2TurnItemVisibility } from "@xcode/shared/orchestrationV2Timeline";
 import { turnItemsSinceContextBoundary } from "./contextBoundary.ts";
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
@@ -36,8 +36,8 @@ export class ContextHandoffPrepareError extends Schema.TaggedError<ContextHandof
   {
     threadId: ThreadId,
     targetRunId: RunId,
-    fromProviderThreadIds: Schema.Array(ProviderThreadId),
-    toProviderThreadId: ProviderThreadId,
+    fromHarnessThreadIds: Schema.Array(HarnessThreadId),
+    toHarnessThreadId: HarnessThreadId,
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -53,40 +53,40 @@ export interface ContextHandoffServiceV2Shape {
   readonly prepareLegacyImport: (input: {
     readonly threadId: ThreadId;
     readonly targetRunId: RunId;
-    readonly toProviderThreadId: ProviderThreadId;
-    readonly toProviderInstanceId: ProviderInstanceId;
+    readonly toHarnessThreadId: HarnessThreadId;
+    readonly toHarnessInstanceId: HarnessInstanceId;
     readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
   readonly prepare: (input: {
     readonly threadId: ThreadId;
     readonly targetRunId: RunId;
-    readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-    readonly toProviderThreadId: ProviderThreadId;
+    readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+    readonly toHarnessThreadId: HarnessThreadId;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
   readonly prepareForkDelta: (input: {
     readonly sourceThreadId: ThreadId;
     readonly targetThreadId: ThreadId;
     readonly targetRunId: RunId;
     readonly transferId: OrchestrationV2ContextHandoff["transferId"];
-    readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-    readonly toProviderThreadId: ProviderThreadId;
-    readonly fromProviderInstanceId: ProviderInstanceId;
-    readonly toProviderInstanceId: ProviderInstanceId;
+    readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+    readonly toHarnessThreadId: HarnessThreadId;
+    readonly fromHarnessInstanceId: HarnessInstanceId;
+    readonly toHarnessInstanceId: HarnessInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
     readonly deltaItems: ReadonlyArray<OrchestrationV2TurnItem>;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
-  readonly prepareProviderHandoff: (input: {
+  readonly prepareHarnessHandoff: (input: {
     readonly threadId: ThreadId;
     /** Thread the items came from, when it is not `threadId` (a fork's source). */
     readonly sourceThreadId?: ThreadId;
     readonly targetRunId: RunId;
     readonly transferId: OrchestrationV2ContextHandoff["transferId"];
-    readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-    readonly toProviderThreadId: ProviderThreadId;
-    readonly fromProviderInstanceId: ProviderInstanceId;
-    readonly toProviderInstanceId: ProviderInstanceId;
+    readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+    readonly toHarnessThreadId: HarnessThreadId;
+    readonly fromHarnessInstanceId: HarnessInstanceId;
+    readonly toHarnessInstanceId: HarnessInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
     readonly runs?: ReadonlyArray<OrchestrationV2Run>;
     readonly strategy: Extract<
@@ -102,9 +102,9 @@ export interface ContextHandoffServiceV2Shape {
     readonly parentThreadId: ThreadId;
     readonly targetRunId: RunId;
     readonly transferId: NonNullable<OrchestrationV2ContextHandoff["transferId"]>;
-    readonly toProviderThreadId: ProviderThreadId;
-    readonly fromProviderInstanceId: ProviderInstanceId;
-    readonly toProviderInstanceId: ProviderInstanceId;
+    readonly toHarnessThreadId: HarnessThreadId;
+    readonly fromHarnessInstanceId: HarnessInstanceId;
+    readonly toHarnessInstanceId: HarnessInstanceId;
     readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
     readonly parentItems: ReadonlyArray<OrchestrationV2TurnItem>;
     readonly createdAt: DateTime.Utc;
@@ -388,8 +388,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
       function* (input: {
         threadId: ThreadId;
         targetRunId: RunId;
-        toProviderThreadId: ProviderThreadId;
-        fromProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
+        toHarnessThreadId: HarnessThreadId;
+        fromHarnessThreadIds?: ReadonlyArray<HarnessThreadId>;
       }) {
         const value = Option.isSome(epoch) ? yield* epoch.value.current(input.threadId) : undefined;
         return value ?? {};
@@ -400,7 +400,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             (cause) =>
               new ContextHandoffPrepareError({
                 ...input,
-                fromProviderThreadIds: Array.from(input.fromProviderThreadIds ?? []),
+                fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds ?? []),
                 cause,
               }),
           ),
@@ -411,8 +411,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         input: {
           threadId: ThreadId;
           targetRunId: RunId;
-          toProviderThreadId: ProviderThreadId;
-          fromProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
+          toHarnessThreadId: HarnessThreadId;
+          fromHarnessThreadIds?: ReadonlyArray<HarnessThreadId>;
         },
         items: ReadonlyArray<OrchestrationV2TurnItem>,
       ) {
@@ -438,7 +438,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             (cause) =>
               new ContextHandoffPrepareError({
                 ...input,
-                fromProviderThreadIds: Array.from(input.fromProviderThreadIds ?? []),
+                fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds ?? []),
                 cause,
               }),
           ),
@@ -463,8 +463,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
       function* (input: {
         readonly threadId: ThreadId;
         readonly targetRunId: RunId;
-        readonly toProviderThreadId: ProviderThreadId;
-        readonly toProviderInstanceId: ProviderInstanceId;
+        readonly toHarnessThreadId: HarnessThreadId;
+        readonly toHarnessInstanceId: HarnessInstanceId;
         readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly createdAt: DateTime.Utc;
       }) {
@@ -472,8 +472,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         const handoffId = yield* idAllocator.allocate
           .contextHandoff({
             threadId: input.threadId,
-            fromProviderInstanceId: ProviderInstanceId.make("legacy"),
-            toProviderInstanceId: input.toProviderInstanceId,
+            fromHarnessInstanceId: HarnessInstanceId.make("legacy"),
+            toHarnessInstanceId: input.toHarnessInstanceId,
           })
           .pipe(
             Effect.mapError(
@@ -481,8 +481,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
                 new ContextHandoffPrepareError({
                   threadId: input.threadId,
                   targetRunId: input.targetRunId,
-                  fromProviderThreadIds: [],
-                  toProviderThreadId: input.toProviderThreadId,
+                  fromHarnessThreadIds: [],
+                  toHarnessThreadId: input.toHarnessThreadId,
                   cause,
                 }),
             ),
@@ -504,8 +504,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           transferId: null,
           threadId: input.threadId,
           targetRunId: input.targetRunId,
-          fromProviderThreadIds: [],
-          toProviderThreadId: input.toProviderThreadId,
+          fromHarnessThreadIds: [],
+          toHarnessThreadId: input.toHarnessThreadId,
           coveredRunOrdinals: { from: 1, to: 1 },
           strategy: "manual_context",
           status: "ready",
@@ -518,7 +518,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             omittedItems: selected.omittedItems + safe.omittedItems,
             omittedItemIds: selected.omittedItemIds,
           },
-          createdByProviderInstanceId: null,
+          createdByHarnessInstanceId: null,
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
         } satisfies OrchestrationV2ContextHandoff;
@@ -528,15 +528,15 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
     const prepare = Effect.fn("orchestrationV2.contextHandoff.prepare")(function* (input: {
       readonly threadId: ThreadId;
       readonly targetRunId: RunId;
-      readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-      readonly toProviderThreadId: ProviderThreadId;
+      readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+      readonly toHarnessThreadId: HarnessThreadId;
     }) {
       const now = yield* DateTime.now;
       const handoffId = yield* idAllocator.allocate
         .contextHandoff({
           threadId: input.threadId,
-          fromProviderInstanceId: ProviderInstanceId.make("manual"),
-          toProviderInstanceId: ProviderInstanceId.make("manual"),
+          fromHarnessInstanceId: HarnessInstanceId.make("manual"),
+          toHarnessInstanceId: HarnessInstanceId.make("manual"),
         })
         .pipe(
           Effect.mapError(
@@ -544,8 +544,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
               new ContextHandoffPrepareError({
                 threadId: input.threadId,
                 targetRunId: input.targetRunId,
-                fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-                toProviderThreadId: input.toProviderThreadId,
+                fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+                toHarnessThreadId: input.toHarnessThreadId,
                 cause,
               }),
           ),
@@ -555,15 +555,15 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         transferId: null,
         threadId: input.threadId,
         targetRunId: input.targetRunId,
-        fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-        toProviderThreadId: input.toProviderThreadId,
+        fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+        toHarnessThreadId: input.toHarnessThreadId,
         coveredRunOrdinals: { from: 1, to: 1 },
         strategy: "manual_context",
         status: "ready",
         summaryMessageId: null,
         summaryText: "Manual context handoff.",
         ...(yield* epochFields(input)),
-        createdByProviderInstanceId: null,
+        createdByHarnessInstanceId: null,
         createdAt: now,
         updatedAt: now,
       } satisfies OrchestrationV2ContextHandoff;
@@ -575,10 +575,10 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         readonly targetThreadId: ThreadId;
         readonly targetRunId: RunId;
         readonly transferId: OrchestrationV2ContextHandoff["transferId"];
-        readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-        readonly toProviderThreadId: ProviderThreadId;
-        readonly fromProviderInstanceId: ProviderInstanceId;
-        readonly toProviderInstanceId: ProviderInstanceId;
+        readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+        readonly toHarnessThreadId: HarnessThreadId;
+        readonly fromHarnessInstanceId: HarnessInstanceId;
+        readonly toHarnessInstanceId: HarnessInstanceId;
         readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
         readonly deltaItems: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly createdAt: DateTime.Utc;
@@ -590,8 +590,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         const handoffId = yield* idAllocator.allocate
           .contextHandoff({
             threadId: input.targetThreadId,
-            fromProviderInstanceId: input.fromProviderInstanceId,
-            toProviderInstanceId: input.toProviderInstanceId,
+            fromHarnessInstanceId: input.fromHarnessInstanceId,
+            toHarnessInstanceId: input.toHarnessInstanceId,
           })
           .pipe(
             Effect.mapError(
@@ -599,8 +599,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
                 new ContextHandoffPrepareError({
                   threadId: input.targetThreadId,
                   targetRunId: input.targetRunId,
-                  fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-                  toProviderThreadId: input.toProviderThreadId,
+                  fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+                  toHarnessThreadId: input.toHarnessThreadId,
                   cause,
                 }),
             ),
@@ -626,8 +626,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           transferId: input.transferId,
           threadId: input.targetThreadId,
           targetRunId: input.targetRunId,
-          fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-          toProviderThreadId: input.toProviderThreadId,
+          fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+          toHarnessThreadId: input.toHarnessThreadId,
           coveredRunOrdinals: input.coveredRunOrdinals,
           strategy: "fork_delta_summary",
           status: "ready",
@@ -640,100 +640,100 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             omittedItems: selected.omittedItems + safe.omittedItems,
             omittedItemIds: selected.omittedItemIds,
           },
-          createdByProviderInstanceId: null,
+          createdByHarnessInstanceId: null,
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
         } satisfies OrchestrationV2ContextHandoff;
       },
     );
 
-    const prepareProviderHandoff = Effect.fn(
-      "orchestrationV2.contextHandoff.prepareProviderHandoff",
-    )(function* (input: {
-      readonly threadId: ThreadId;
-      readonly sourceThreadId?: ThreadId;
-      readonly targetRunId: RunId;
-      readonly transferId: OrchestrationV2ContextHandoff["transferId"];
-      readonly fromProviderThreadIds: ReadonlyArray<ProviderThreadId>;
-      readonly toProviderThreadId: ProviderThreadId;
-      readonly fromProviderInstanceId: ProviderInstanceId;
-      readonly toProviderInstanceId: ProviderInstanceId;
-      readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
-      readonly runs?: ReadonlyArray<OrchestrationV2Run>;
-      readonly strategy: Extract<
-        OrchestrationV2ContextHandoff["strategy"],
-        "delta_since_target_last_seen" | "full_thread_summary"
-      >;
-      readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
-      readonly createdAt: DateTime.Utc;
-    }) {
-      const safe = yield* captureHistory(input, input.items);
-      const handoffId = yield* idAllocator.allocate
-        .contextHandoff({
-          threadId: input.threadId,
-          fromProviderInstanceId: input.fromProviderInstanceId,
-          toProviderInstanceId: input.toProviderInstanceId,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new ContextHandoffPrepareError({
-                threadId: input.threadId,
-                targetRunId: input.targetRunId,
-                fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-                toProviderThreadId: input.toProviderThreadId,
-                cause,
-              }),
-          ),
+    const prepareHarnessHandoff = Effect.fn("orchestrationV2.contextHandoff.prepareHarnessHandoff")(
+      function* (input: {
+        readonly threadId: ThreadId;
+        readonly sourceThreadId?: ThreadId;
+        readonly targetRunId: RunId;
+        readonly transferId: OrchestrationV2ContextHandoff["transferId"];
+        readonly fromHarnessThreadIds: ReadonlyArray<HarnessThreadId>;
+        readonly toHarnessThreadId: HarnessThreadId;
+        readonly fromHarnessInstanceId: HarnessInstanceId;
+        readonly toHarnessInstanceId: HarnessInstanceId;
+        readonly coveredRunOrdinals: OrchestrationV2ContextHandoff["coveredRunOrdinals"];
+        readonly runs?: ReadonlyArray<OrchestrationV2Run>;
+        readonly strategy: Extract<
+          OrchestrationV2ContextHandoff["strategy"],
+          "delta_since_target_last_seen" | "full_thread_summary"
+        >;
+        readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+        readonly createdAt: DateTime.Utc;
+      }) {
+        const safe = yield* captureHistory(input, input.items);
+        const handoffId = yield* idAllocator.allocate
+          .contextHandoff({
+            threadId: input.threadId,
+            fromHarnessInstanceId: input.fromHarnessInstanceId,
+            toHarnessInstanceId: input.toHarnessInstanceId,
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new ContextHandoffPrepareError({
+                  threadId: input.threadId,
+                  targetRunId: input.targetRunId,
+                  fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+                  toHarnessThreadId: input.toHarnessThreadId,
+                  cause,
+                }),
+            ),
+          );
+        const runStatuses = new Map(input.runs?.map((run) => [run.id, run.status]));
+        const coverage = policyCoverage(
+          handoffCoverage({
+            ...input,
+            threadId: input.sourceThreadId ?? input.threadId,
+            items: safe.items,
+          }),
+          safe.omittedItems,
         );
-      const runStatuses = new Map(input.runs?.map((run) => [run.id, run.status]));
-      const coverage = policyCoverage(
-        handoffCoverage({
-          ...input,
-          threadId: input.sourceThreadId ?? input.threadId,
-          items: safe.items,
-        }),
-        safe.omittedItems,
-      );
-      const selected = selectHistory({
-        messages: safe.items.flatMap((item) => {
-          const message = historicalMessage(item);
-          return message === null
-            ? []
-            : [
-                {
-                  ...message,
-                  ...(item.runId === null ? {} : { runStatus: runStatuses.get(item.runId) }),
-                },
-              ];
-        }),
-        coverage,
-        budget: historyBudget,
-      });
-      return {
-        id: handoffId,
-        transferId: input.transferId,
-        threadId: input.threadId,
-        targetRunId: input.targetRunId,
-        fromProviderThreadIds: Array.from(input.fromProviderThreadIds),
-        toProviderThreadId: input.toProviderThreadId,
-        coveredRunOrdinals: input.coveredRunOrdinals,
-        strategy: input.strategy,
-        status: "ready",
-        summaryMessageId: null,
-        summaryText: renderHistory(selected.messages, selected.context),
-        ...safe.stamp,
-        history: {
-          messages: selected.messages,
+        const selected = selectHistory({
+          messages: safe.items.flatMap((item) => {
+            const message = historicalMessage(item);
+            return message === null
+              ? []
+              : [
+                  {
+                    ...message,
+                    ...(item.runId === null ? {} : { runStatus: runStatuses.get(item.runId) }),
+                  },
+                ];
+          }),
           coverage,
-          omittedItems: selected.omittedItems + safe.omittedItems,
-          omittedItemIds: selected.omittedItemIds,
-        },
-        createdByProviderInstanceId: null,
-        createdAt: input.createdAt,
-        updatedAt: input.createdAt,
-      } satisfies OrchestrationV2ContextHandoff;
-    });
+          budget: historyBudget,
+        });
+        return {
+          id: handoffId,
+          transferId: input.transferId,
+          threadId: input.threadId,
+          targetRunId: input.targetRunId,
+          fromHarnessThreadIds: Array.from(input.fromHarnessThreadIds),
+          toHarnessThreadId: input.toHarnessThreadId,
+          coveredRunOrdinals: input.coveredRunOrdinals,
+          strategy: input.strategy,
+          status: "ready",
+          summaryMessageId: null,
+          summaryText: renderHistory(selected.messages, selected.context),
+          ...safe.stamp,
+          history: {
+            messages: selected.messages,
+            coverage,
+            omittedItems: selected.omittedItems + safe.omittedItems,
+            omittedItemIds: selected.omittedItemIds,
+          },
+          createdByHarnessInstanceId: null,
+          createdAt: input.createdAt,
+          updatedAt: input.createdAt,
+        } satisfies OrchestrationV2ContextHandoff;
+      },
+    );
 
     const prepareSideChatContext = Effect.fn(
       "orchestrationV2.contextHandoff.prepareSideChatContext",
@@ -741,8 +741,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
       const handoffId = yield* idAllocator.allocate
         .contextHandoff({
           threadId: input.threadId,
-          fromProviderInstanceId: input.fromProviderInstanceId,
-          toProviderInstanceId: input.toProviderInstanceId,
+          fromHarnessInstanceId: input.fromHarnessInstanceId,
+          toHarnessInstanceId: input.toHarnessInstanceId,
         })
         .pipe(
           Effect.mapError(
@@ -750,8 +750,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
               new ContextHandoffPrepareError({
                 threadId: input.threadId,
                 targetRunId: input.targetRunId,
-                fromProviderThreadIds: [],
-                toProviderThreadId: input.toProviderThreadId,
+                fromHarnessThreadIds: [],
+                toHarnessThreadId: input.toHarnessThreadId,
                 cause,
               }),
           ),
@@ -761,8 +761,8 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         transferId: input.transferId,
         threadId: input.threadId,
         targetRunId: input.targetRunId,
-        fromProviderThreadIds: [],
-        toProviderThreadId: input.toProviderThreadId,
+        fromHarnessThreadIds: [],
+        toHarnessThreadId: input.toHarnessThreadId,
         coveredRunOrdinals: input.coveredRunOrdinals,
         strategy: "manual_context",
         status: "ready",
@@ -771,7 +771,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           parentThreadId: input.parentThreadId,
           digest: input.parentItems,
         }),
-        createdByProviderInstanceId: null,
+        createdByHarnessInstanceId: null,
         createdAt: input.createdAt,
         updatedAt: input.createdAt,
       } satisfies OrchestrationV2ContextHandoff;
@@ -781,7 +781,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
       prepareLegacyImport,
       prepare,
       prepareForkDelta,
-      prepareProviderHandoff,
+      prepareHarnessHandoff,
       prepareSideChatContext,
     });
   },

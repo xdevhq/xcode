@@ -34,7 +34,7 @@ export const CodexAppServerReplayEntry = Schema.Union([
 export type CodexAppServerReplayEntry = typeof CodexAppServerReplayEntry.Type;
 
 export const CodexAppServerReplayTranscript = Schema.Struct({
-  provider: Schema.Literal("codex"),
+  harness: Schema.Literal("codex"),
   protocol: Schema.Literal("codex.app-server"),
   version: Schema.String,
   scenario: Schema.String,

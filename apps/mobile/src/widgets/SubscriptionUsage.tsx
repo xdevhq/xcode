@@ -68,25 +68,25 @@ function SubscriptionUsage(
     noLimits: "No subscription limits available.",
     asOf: "As of {time}",
     tapToConnect: "Tap to connect in X Code",
-    providerAccessibility: "{provider}. {detail}.",
+    harnessAccessibility: "{provider}. {detail}.",
     windowAccessibility: "{provider}, {window}, {remaining} percent remaining. {reset}. {detail}.",
     moreInApp: {} as Record<string, string>,
   };
-  const providers = props.providers ?? [
+  const harnesses = props.harnesses ?? [
     // oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text
     { name: "Codex", detail: "Open X Code to connect", windows: [], expiresAt: 0 },
     // oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text
     { name: "Claude", detail: "Open X Code to connect", windows: [], expiresAt: 0 },
   ];
-  const columns = providers.map((provider) => {
-    const stale = provider.windows.length > 0 && now >= provider.expiresAt;
+  const columns = harnesses.map((harness) => {
+    const stale = harness.windows.length > 0 && now >= harness.expiresAt;
     const period =
       widgetEnvironment.configuration?.[
-        provider.name === "Claude" ? "claudePeriod" : "codexPeriod"
+        harness.name === "Claude" ? "claudePeriod" : "codexPeriod"
       ] ?? "auto";
     const windows = stale
       ? []
-      : provider.windows.filter((window) => period === "auto" || window.kind === period);
+      : harness.windows.filter((window) => period === "auto" || window.kind === period);
     const tightest = windows.reduce<(typeof windows)[number] | undefined>(
       (result, window) => (!result || window.remaining < result.remaining ? window : result),
       undefined,
@@ -110,22 +110,22 @@ function SubscriptionUsage(
             : windows.slice(0, limit);
     const detail = stale
       ? text.refresh
-      : period !== "auto" && windows.length === 0 && provider.windows.length > 0
+      : period !== "auto" && windows.length === 0 && harness.windows.length > 0
         ? period === "session"
           ? text.noSessionLimit
           : text.noWeeklyLimit
-        : provider.detail;
+        : harness.detail;
     const hiddenCount =
-      (period === "auto" ? (provider.totalWindows ?? windows.length) : windows.length) - limit;
+      (period === "auto" ? (harness.totalWindows ?? windows.length) : windows.length) - limit;
     const barModifiers = [
       progressViewStyle("linear"),
       frame({ height: 4 }),
-      ...(monochrome ? [] : [tint(provider.name === "Claude" ? "#d97757" : "#8e8e93")]),
+      ...(monochrome ? [] : [tint(harness.name === "Claude" ? "#d97757" : "#8e8e93")]),
     ];
     if (accessory) {
       return (
         <VStack
-          key={provider.name}
+          key={harness.name}
           alignment="leading"
           spacing={2}
           modifiers={[
@@ -133,13 +133,13 @@ function SubscriptionUsage(
             accessibilityLabel(
               tightest
                 ? text.windowAccessibility
-                    .replace("{provider}", provider.name)
+                    .replace("{provider}", harness.name)
                     .replace("{window}", tightest.label)
                     .replace("{remaining}", String(tightest.remaining))
                     .replace("{reset}", tightest.reset)
-                    .replace("{detail}", provider.detail)
-                : text.providerAccessibility
-                    .replace("{provider}", provider.name)
+                    .replace("{detail}", harness.detail)
+                : text.harnessAccessibility
+                    .replace("{provider}", harness.name)
                     .replace("{detail}", detail),
             ),
           ]}
@@ -152,7 +152,7 @@ function SubscriptionUsage(
                 foregroundStyle(primary),
               ]}
             >
-              {provider.name}
+              {harness.name}
               {tightest ? ` · ${tightest.label}` : ""}
             </Text>
             <Spacer />
@@ -166,7 +166,7 @@ function SubscriptionUsage(
             >
               {tightest
                 ? text.percentLeft.replace("{remaining}", String(tightest.remaining))
-                : period !== "auto" && !stale && provider.windows.length > 0
+                : period !== "auto" && !stale && harness.windows.length > 0
                   ? text.notApplicable
                   : text.openApp}
             </Text>
@@ -179,7 +179,7 @@ function SubscriptionUsage(
     }
     return (
       <VStack
-        key={provider.name}
+        key={harness.name}
         alignment="leading"
         spacing={dense ? 1 : compact ? 2 : 4}
         modifiers={[
@@ -194,7 +194,7 @@ function SubscriptionUsage(
             foregroundStyle(primary),
           ]}
         >
-          {provider.name}
+          {harness.name}
         </Text>
         {!compact || shown.length === 0 ? (
           <Text
@@ -212,11 +212,11 @@ function SubscriptionUsage(
               accessibilityElement("ignore"),
               accessibilityLabel(
                 text.windowAccessibility
-                  .replace("{provider}", provider.name)
+                  .replace("{provider}", harness.name)
                   .replace("{window}", window.label)
                   .replace("{remaining}", String(window.remaining))
                   .replace("{reset}", window.reset)
-                  .replace("{detail}", provider.detail),
+                  .replace("{detail}", harness.detail),
               ),
             ]}
           >
@@ -283,7 +283,7 @@ function SubscriptionUsage(
           : []),
       ]}
     >
-      {providers.length === 0 ? (
+      {harnesses.length === 0 ? (
         <Text modifiers={[font({ textStyle: "caption" }), foregroundStyle(secondary)]}>
           {text.noLimits}
         </Text>

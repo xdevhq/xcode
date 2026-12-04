@@ -12,8 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SelectionRow } from "../../components/ui/SelectionRow";
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
-import { buildModelOptions, groupByProvider } from "../../lib/modelOptions";
-import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
+import { buildModelOptions, groupByHarness } from "../../lib/modelOptions";
+import { resolveHarnessOptionDescriptors } from "../../lib/harnessOptions";
 import {
   useEnvironmentServerConfig,
   useProjects,
@@ -51,7 +51,7 @@ export function ScheduledTaskModelPickerRouteScreen() {
     () => buildModelOptions(config, selectedModel, undefined, projectId),
     [config, selectedModel, projectId],
   );
-  const providerGroups = useMemo(() => groupByProvider(models), [models]);
+  const harnessGroups = useMemo(() => groupByHarness(models), [models]);
   const selectedOption = models.find(
     (option) =>
       option.selection.instanceId === selectedModel?.instanceId &&
@@ -59,7 +59,7 @@ export function ScheduledTaskModelPickerRouteScreen() {
   );
   const optionDescriptors = useMemo(
     () =>
-      resolveProviderOptionDescriptors({
+      resolveHarnessOptionDescriptors({
         capabilities: selectedOption?.capabilities,
         selections: selectedModel?.options,
       }),
@@ -73,7 +73,7 @@ export function ScheduledTaskModelPickerRouteScreen() {
       environmentId={editor.environmentId}
       projectId={projectId}
       cwd={null}
-      providerGroups={providerGroups}
+      harnessGroups={harnessGroups}
       selectedModel={selectedModel}
       prompt={editor.draft.prompt}
       onPromptChange={(prompt) =>

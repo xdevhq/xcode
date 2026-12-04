@@ -335,7 +335,7 @@ function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["to
   }
 }
 
-export function providerErrorPresentation(
+export function harnessErrorPresentation(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
   resolve: MessageResolver = m,
 ): { readonly label: string; readonly detail: string } {
@@ -492,7 +492,7 @@ function projectedWorkEntry(
         ...(item.level === "info" ? {} : { sourceActivityKind: "runtime.warning" }),
       };
     case "error": {
-      const presentation = providerErrorPresentation(item, resolve);
+      const presentation = harnessErrorPresentation(item, resolve);
       return {
         ...common,
         ...presentation,

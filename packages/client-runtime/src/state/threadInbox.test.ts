@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, RunId, ThreadId } from "@xcode/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -25,8 +25,8 @@ function thread(id: string, working: boolean) {
       ? {
           status: "running" as const,
           activeRunId: null,
-          providerInstanceId: ProviderInstanceId.make("codex"),
-          providerName: "Codex",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
+          harnessName: "Codex",
           lastError: null,
           updatedAt: "2026-06-01T00:00:00.000Z",
         }

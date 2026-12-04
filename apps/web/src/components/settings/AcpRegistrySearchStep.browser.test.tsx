@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderDriverKind, type AcpRegistrySearchAgent } from "@xcode/contracts";
+import { EnvironmentId, HarnessDriverKind, type AcpRegistrySearchAgent } from "@xcode/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -76,11 +76,11 @@ function Step({
     <AcpRegistrySearchStep
       environmentId={environmentId}
       registry={registry}
-      providerInstances={
+      harnessInstances={
         configured
           ? {
               acpRegistry_gemini: {
-                driver: ProviderDriverKind.make("acpRegistry"),
+                driver: HarnessDriverKind.make("acpRegistry"),
                 config: { agentId: "gemini" },
               },
             }

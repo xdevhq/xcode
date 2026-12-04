@@ -24,7 +24,7 @@ layer("096_RepairStaleTitleRegeneration", (it) => {
           id,
           projectId: "project-1",
           title: id,
-          providerInstanceId: "codex",
+          harnessInstanceId: "codex",
           modelSelection: { instanceId: "codex", model: "gpt-5.4" },
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -32,7 +32,7 @@ layer("096_RepairStaleTitleRegeneration", (it) => {
           creationSource: "web",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: parentThreadId ?? null,
             relationshipToParent: parentThreadId === undefined ? null : "subagent",
@@ -47,7 +47,7 @@ layer("096_RepairStaleTitleRegeneration", (it) => {
         };
         return sql`
           INSERT INTO orchestration_v2_projection_threads (
-            thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+            thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
             created_at, updated_at, payload_json
           ) VALUES (
             ${id}, 'project-1', ${id}, 'codex', 'full-access', 'default',

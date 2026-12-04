@@ -4,8 +4,8 @@ import {
   CloudSpeechCredentials,
   CodexSettings,
   EasDeviceHostConfig,
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
+  type HarnessInstanceConfig,
+  type HarnessInstanceId,
   type ServerSettings,
   type SettingsSecretValue,
   SimlockDeviceHostConfig,
@@ -17,13 +17,13 @@ import {
   secretSettingsFields,
 } from "@xcode/contracts";
 import * as Predicate from "effect/Predicate";
-import { acpRegistryClient } from "@xcode/provider-acp-registry/client";
-import { cursorClient } from "@xcode/provider-cursor/client";
-import { kiroClient } from "@xcode/provider-kiro/client";
-import { museClient } from "@xcode/provider-muse/client";
-import { openCodeClient } from "@xcode/provider-opencode/client";
-import { ompClient } from "@xcode/provider-omp/client";
-import { piClient } from "@xcode/provider-pi/client";
+import { acpRegistryClient } from "@xcode/harness-acp-registry/client";
+import { cursorClient } from "@xcode/harness-cursor/client";
+import { kiroClient } from "@xcode/harness-kiro/client";
+import { museClient } from "@xcode/harness-muse/client";
+import { openCodeClient } from "@xcode/harness-opencode/client";
+import { ompClient } from "@xcode/harness-omp/client";
+import { piClient } from "@xcode/harness-pi/client";
 import {
   readSecretFieldValues,
   SOURCE_CONTROL_HOST_SECRET_FIELDS,
@@ -34,7 +34,7 @@ import {
 export { SECRET_REDACTED };
 export const NOTIFICATION_SIGNING_KEY_PREFIX = "notification-signing-key-";
 
-const providerSecretFields = new Map([
+const harnessSecretFields = new Map([
   ["codex", secretSettingsFields(CodexSettings)],
   ["claudeAgent", secretSettingsFields(ClaudeSettings)],
   ["antigravity", secretSettingsFields(AntigravitySettings)],
@@ -64,7 +64,7 @@ export interface SettingsSecret {
   readonly value: string;
   readonly redacted: boolean;
   readonly sensitive: boolean;
-  readonly providerInstanceId?: string;
+  readonly harnessInstanceId?: string;
   readonly environmentVariable?: string;
 }
 
@@ -75,7 +75,7 @@ type SecretFieldsMapper = (
   secretFields: ReadonlyArray<string>,
   name: SecretSlotName,
 ) => Record<string, unknown>;
-type ProviderEnvironment = NonNullable<ProviderInstanceConfig["environment"]>;
+type HarnessEnvironment = NonNullable<HarnessInstanceConfig["environment"]>;
 
 export function mapSettingsSecrets(
   settings: ServerSettings,
@@ -108,12 +108,12 @@ export function mapSettingsSecrets(
       // A secret reference is not itself secret; storage sees the value cleared.
       const reference = typeof variable.value === "string" ? undefined : variable.value;
       const result = map({
-        secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
+        secretName: `harness-env-${encode(instanceId)}-${encode(variable.name)}`,
         kind: "environment",
         value: typeof variable.value === "string" ? variable.value : "",
         redacted: reference === undefined && variable.valueRedacted === true,
         sensitive: variable.sensitive,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         environmentVariable: variable.name,
       });
       if (reference !== undefined) return { ...rest, value: reference };
@@ -161,13 +161,13 @@ export function mapSettingsSecretValues(
 function mapSecretFieldGroups(
   settings: ServerSettings,
   mapFields: SecretFieldsMapper,
-  mapEnvironment: (instanceId: string, environment: ProviderEnvironment) => ProviderEnvironment = (
+  mapEnvironment: (instanceId: string, environment: HarnessEnvironment) => HarnessEnvironment = (
     _instanceId,
     environment,
   ) => environment,
 ): ServerSettings {
-  const providerInstances = Object.fromEntries(
-    Object.entries(settings.providerInstances).map(([instanceId, instance]) => {
+  const harnessInstances = Object.fromEntries(
+    Object.entries(settings.harnessInstances).map(([instanceId, instance]) => {
       const config = instance.config;
       return [
         instanceId,
@@ -177,9 +177,9 @@ function mapSecretFieldGroups(
             ? {
                 config: mapFields(
                   config as Record<string, unknown>,
-                  providerSecretFields.get(instance.driver) ?? [],
+                  harnessSecretFields.get(instance.driver) ?? [],
                   (field, serverHost) =>
-                    `provider-config-${encode(instanceId)}-${encode(instance.driver)}-${encode(field)}` +
+                    `harness-config-${encode(instanceId)}-${encode(instance.driver)}-${encode(field)}` +
                     (serverHost === null ? "" : `-${encode(serverHost)}`),
                 ),
               }
@@ -269,7 +269,7 @@ function mapSecretFieldGroups(
       voiceSecretFields,
       (provider) => `voice-cloud-${provider}`,
     ) as ServerSettings["cloudSpeechCredentials"],
-    providerInstances,
+    harnessInstances,
     sourceControlHosts,
     usageLimitSources,
     textGenerators,
@@ -295,8 +295,8 @@ export function withoutRemovedSecretProviderReferences(
   const fields = mapSettingsSecretValues(next, (value) => (isRemoved(value) ? "" : value));
   return {
     ...fields,
-    providerInstances: Object.fromEntries(
-      Object.entries(fields.providerInstances).map(([instanceId, instance]) => [
+    harnessInstances: Object.fromEntries(
+      Object.entries(fields.harnessInstances).map(([instanceId, instance]) => [
         instanceId,
         instance.environment?.some((variable) => isRemoved(variable.value))
           ? {
@@ -318,7 +318,7 @@ const destination = (url: unknown) => {
 };
 
 /** Per provider driver, the config field holding a secret and the one naming where it is sent. */
-const providerSecretDestinations = new Map<string, readonly [secret: string, url: string]>([
+const harnessSecretDestinations = new Map<string, readonly [secret: string, url: string]>([
   [openCodeClient.driverKind, ["serverPassword", "serverUrl"]],
 ]);
 
@@ -353,10 +353,10 @@ export function withoutRedirectedSecrets(
   const simlockHosts = new Map(current.simlockDeviceHosts.map((host) => [host.id, host]));
   return {
     ...next,
-    providerInstances: Object.fromEntries(
-      Object.entries(next.providerInstances).map(([instanceId, instance]) => {
-        const fields = providerSecretDestinations.get(instance.driver);
-        const previous = current.providerInstances[instanceId as ProviderInstanceId];
+    harnessInstances: Object.fromEntries(
+      Object.entries(next.harnessInstances).map(([instanceId, instance]) => {
+        const fields = harnessSecretDestinations.get(instance.driver);
+        const previous = current.harnessInstances[instanceId as HarnessInstanceId];
         return [
           instanceId,
           fields !== undefined &&
@@ -367,7 +367,7 @@ export function withoutRedirectedSecrets(
             : instance,
         ];
       }),
-    ) as ServerSettings["providerInstances"],
+    ) as ServerSettings["harnessInstances"],
     usageLimitSources: Object.fromEntries(
       Object.entries(next.usageLimitSources).map(([id, source]) => [
         id,
@@ -382,7 +382,7 @@ export function withoutRedirectedSecrets(
     textGenerators: Object.fromEntries(
       Object.entries(next.textGenerators).map(([id, generator]) => [
         id,
-        rebound(generator, current.textGenerators[id as ProviderInstanceId], "apiKey", "baseUrl"),
+        rebound(generator, current.textGenerators[id as HarnessInstanceId], "apiKey", "baseUrl"),
       ]),
     ) as ServerSettings["textGenerators"],
     simlockDeviceHosts: next.simlockDeviceHosts.map((host) =>

@@ -12,7 +12,7 @@ describe("promptLinkSearchFromParams", () => {
     const search = promptLinkSearchFromParams({
       prompt: "Fix the bug & add tests = done?",
       repo: ["northwind/xcode", "ignored/second"],
-      provider: "codex",
+      harness: "codex",
       screen: "NewTask",
     });
 
@@ -22,7 +22,7 @@ describe("promptLinkSearchFromParams", () => {
         kind: "new",
         prompt: { text: "Fix the bug & add tests = done?", hiddenCharacters: 0 },
         repository: { owner: "northwind", name: "xcode" },
-        provider: "codex",
+        harness: "codex",
         model: null,
       },
     });

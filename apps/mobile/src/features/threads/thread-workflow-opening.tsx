@@ -70,9 +70,9 @@ function memberRowSubagent(
     threadId: coordinatorThreadId,
     childThreadId: member.childThreadId as ThreadId | null,
     model: member.model,
-    modelSelection: workflowMemberModelSelection(member, opening.providerInstanceId!),
+    modelSelection: workflowMemberModelSelection(member, opening.harnessInstanceId!),
     driver: opening.driver!,
-    providerInstanceId: opening.providerInstanceId!,
+    harnessInstanceId: opening.harnessInstanceId!,
     title: member.title,
     prompt: member.progress ?? member.title,
     status: member.status,
@@ -93,7 +93,7 @@ export function ThreadWorkflowOpening(props: {
   const openLinkedThread = useOpenLinkedThread();
   const { opening } = props;
   const headline = workflowOpeningHeadline(opening, messages);
-  const canListMembers = opening.driver !== null && opening.providerInstanceId !== null;
+  const canListMembers = opening.driver !== null && opening.harnessInstanceId !== null;
   const phases = (opening.group?.phases ?? []).filter((phase) => phase.members.length > 0);
   const unphased = opening.group?.unphasedMembers ?? [];
   const renderMember = (member: RuntimeSubagent) => {

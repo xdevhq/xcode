@@ -8,7 +8,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2TurnItem,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
@@ -26,19 +26,19 @@ export type ThreadFixtureOverrides = Partial<Thread> & {
 export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
   const now = DateTime.makeUnsafe(DEFAULT_TIMESTAMP);
   const id = ThreadId.make("thread-test");
-  const providerInstanceId = ProviderInstanceId.make("codex");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
   return {
     thread: {
       id,
       projectId: ProjectId.make("project-test"),
       title: "Thread",
-      providerInstanceId,
-      modelSelection: { instanceId: providerInstanceId, model: "gpt-5.4" },
+      harnessInstanceId,
+      modelSelection: { instanceId: harnessInstanceId, model: "gpt-5.4" },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
       forkedFrom: null,
       createdBy: "user",
@@ -55,9 +55,9 @@ export function makeThreadProjectionFixture(): OrchestrationV2ThreadProjection {
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],
@@ -75,12 +75,12 @@ export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Threa
   const environmentId = overrides.environmentId ?? EnvironmentId.make("environment-test");
   const id = overrides.id ?? ThreadId.make("thread-test");
   const projectId = overrides.projectId ?? ProjectId.make("project-test");
-  const providerInstanceId =
-    overrides.providerInstanceId ??
+  const harnessInstanceId =
+    overrides.harnessInstanceId ??
     overrides.modelSelection?.instanceId ??
-    ProviderInstanceId.make("codex");
+    HarnessInstanceId.make("codex");
   const modelSelection = overrides.modelSelection ?? {
-    instanceId: providerInstanceId,
+    instanceId: harnessInstanceId,
     model: "gpt-5.4",
   };
   const createdAt = DateTime.makeUnsafe(DEFAULT_TIMESTAMP);
@@ -97,13 +97,13 @@ export function makeThreadFixture(overrides: ThreadFixtureOverrides = {}): Threa
     id,
     projectId,
     title: overrides.title ?? "Thread",
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: overrides.runtimeMode ?? "full-access",
     interactionMode: overrides.interactionMode ?? "default",
     branch: overrides.branch ?? null,
     worktreePath: overrides.worktreePath ?? null,
-    activeProviderThreadId: overrides.activeProviderThreadId ?? null,
+    activeHarnessThreadId: overrides.activeHarnessThreadId ?? null,
     lineage: overrides.lineage ?? {
       rootThreadId: id,
       parentThreadId: null,
@@ -148,8 +148,8 @@ export function makeStreamingTimelineFixture(text = "") {
     threadId,
     runId: run,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: second,

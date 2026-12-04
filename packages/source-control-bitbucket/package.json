@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@xcode/contracts": "workspace:*",
-    "@xcode/provider-core": "workspace:*",
+    "@xcode/harness-core": "workspace:*",
     "@xcode/shared": "workspace:*",
     "@xcode/source-control-core": "workspace:*",
     "effect": "catalog:"

@@ -1,4 +1,4 @@
-import { buildOmpInstructions } from "../../packages/provider-omp/src/server/instructions.ts";
+import { buildOmpInstructions } from "../../packages/harness-omp/src/server/instructions.ts";
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -14,7 +14,7 @@ import {
   PreviewAutomationUnavailableError,
   ThreadId,
 } from "@xcode/contracts";
-import { projectComposerContextForProvider } from "@xcode/shared/composerContextReferences";
+import { projectComposerContextForHarness } from "@xcode/shared/composerContextReferences";
 
 import {
   answerToolCall,
@@ -860,7 +860,7 @@ it("lists link, view image and web search tools only while a case turns them on,
   const prompt = buildMessages(makeSample(testCase, on)).at(-1)?.content.at(-1);
   assert.equal(
     prompt?.text,
-    projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext! }),
+    projectComposerContextForHarness({ text: testCase.prompt, ...testCase.promptContext! }),
   );
   assert.include(prompt?.text, "environmentId: environment-vps");
 });
@@ -891,7 +891,7 @@ it("refuses mutating plugin tools outside full access, fails plugin error mocks 
 it("replays earlier capability results with the model under test as the caller", () => {
   const base = buildBase(template, { model: "claude-opus-5-5", keepUserInstructions: false });
   const capabilities = {
-    inheritedProviderInstanceId: "claudeAgent",
+    inheritedHarnessInstanceId: "claudeAgent",
     inheritedModel: "claude-sonnet-5-5",
   };
   const testCase: McpToolUseCase = {
@@ -1075,13 +1075,13 @@ it("gives each launched thread its own id, and reading it back shows that thread
   const batch = xcodeDefault(sample, "create_threads", {
     threads: [
       { title: "CSV", prompt: "Fix CSV dates" },
-      { prompt: "Fix admin expiry", target: { providerInstanceId: "muse", model: "muse-wonder" } },
+      { prompt: "Fix admin expiry", target: { harnessInstanceId: "muse", model: "muse-wonder" } },
     ],
   });
-  const created = (batch as { threads: Array<{ providerInstanceId: string; model: string }> })
+  const created = (batch as { threads: Array<{ harnessInstanceId: string; model: string }> })
     .threads;
   assert.deepEqual(
-    created.map((thread) => [thread.providerInstanceId, thread.model]),
+    created.map((thread) => [thread.harnessInstanceId, thread.model]),
     [
       ["claudeAgent", "claude-sonnet-5-5"],
       ["muse", "muse-wonder"],

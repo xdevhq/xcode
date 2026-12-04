@@ -381,7 +381,7 @@ const make = Effect.gen(function* () {
         bindingId: b.recordId,
         generation: b.generation,
         memberId: b.memberId,
-        providerInstanceId: b.providerInstanceId,
+        harnessInstanceId: b.harnessInstanceId,
         threadId: b.threadId,
         sessionId: b.sessionId,
         runId: b.runId,

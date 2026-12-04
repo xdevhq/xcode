@@ -1,0 +1,337 @@
+import { assert, describe, it } from "@effect/vitest";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@xcode/shared/HostProcess";
+import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as ServerConfig from "../config.ts";
+import * as ModelManifest from "./ModelManifest.ts";
+import * as HarnessRegistry from "./HarnessRegistry.ts";
+import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
+import * as HarnessInstanceRegistry from "./HarnessInstanceRegistry.ts";
+import * as HarnessInstanceRegistryMutator from "./HarnessInstanceRegistryMutator.ts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
+import { makeManualOnlyHarnessMaintenanceCapabilities } from "@xcode/harness-core/server/maintenanceResolver";
+import * as Schema from "effect/Schema";
+import {
+  applyHarnessCompatibility,
+  HarnessCompatibilityPolicy,
+  resolveHarnessCompatibility,
+} from "./harnessCompatibility.ts";
+import bundledManifest from "./model-manifest.json" with { type: "json" };
+
+const decodeCompatibilityPolicies = Schema.decodeUnknownSync(
+  Schema.Array(HarnessCompatibilityPolicy),
+);
+const driver = HarnessDriverKind.make("codex");
+const policy: HarnessCompatibilityPolicy = {
+  driver,
+  xcodeCodeRange: ">=0.0.0",
+  recommendedVersion: "2.0.0",
+  recommendedRange: ">=2.0.0 <3.0.0",
+  ranges: [
+    { range: "<1.0.0", status: "broken" },
+    { range: ">=1.0.0 <1.5.0", status: "unsupported" },
+    { range: ">=1.5.0 <2.0.0", status: "graceful" },
+    { range: ">=2.0.0 <3.0.0", status: "supported" },
+  ],
+};
+const harness: ServerHarness = {
+  driver,
+  instanceId: HarnessInstanceId.make("codex-work"),
+  enabled: true,
+  installed: true,
+  version: "0.9.0",
+  status: "error",
+  message: "Authentication failed",
+  checkedAt: "2026-09-22T00:00:00Z",
+  auth: { status: "unauthenticated" },
+  models: [],
+  skills: [],
+  slashCommands: [],
+};
+
+describe("provider compatibility", () => {
+  it("keeps releases before V2 on the OpenCode 1 policy they shipped with", () => {
+    // Older builds fetch main's manifest; their V1 orchestrator cannot drive OpenCode 2.
+    const opencode = HarnessDriverKind.make("opencode");
+    for (const [version, expected] of [
+      ["1.14.19", "supported"],
+      ["2.0.18", "broken"],
+      ["1.14.18", "broken"],
+    ] as const) {
+      const advisory = resolveHarnessCompatibility(
+        ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
+        opencode,
+        version,
+        "0.0.45",
+      );
+      assert.strictEqual(advisory?.status, expected, `OpenCode ${version} on 0.0.45`);
+      assert.strictEqual(advisory?.recommendedVersion, "1.14.19");
+    }
+    // The current policy rates a prerelease or build by its base version.
+    for (const [version, expected] of [
+      ["1.13.0-beta.1", "broken"],
+      ["1.13.0+abc123", "broken"],
+      ["2.1.0-rc.1", "supported"],
+    ] as const) {
+      assert.strictEqual(
+        resolveHarnessCompatibility(
+          ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
+          opencode,
+          version,
+        )?.status,
+        expected,
+        `OpenCode ${version}`,
+      );
+    }
+    assert.isUndefined(
+      resolveHarnessCompatibility(
+        ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
+        HarnessDriverKind.make("pi"),
+        "1.0.0",
+        "0.0.45",
+      ),
+    );
+  });
+
+  it("compares Cursor build dates without treating semver prereleases as stable", () => {
+    const cursor = HarnessDriverKind.make("cursor");
+    const cursorPolicy: HarnessCompatibilityPolicy = {
+      driver: cursor,
+      xcodeCodeRange: policy.xcodeCodeRange,
+      versionPattern: "^(\\d{4}\\.\\d{2}\\.\\d{2})-[a-f0-9]+$",
+      ranges: [
+        { range: "<2026.05.09", status: "unsupported" },
+        { range: ">=2026.05.09", status: "supported" },
+      ],
+    };
+    for (const [version, expected] of [
+      ["2026.05.08-a1b2c3d", "unsupported"],
+      ["2026.05.09-a1b2c3d", "supported"],
+      ["2026.09.22-f2b0fcd", "supported"],
+      ["2026.05.09", "supported"],
+      ["2026.05.09-beta.1", "unknown"],
+    ] as const) {
+      assert.strictEqual(
+        resolveHarnessCompatibility([cursorPolicy], cursor, version)?.status,
+        expected,
+      );
+    }
+    assert.strictEqual(
+      resolveHarnessCompatibility([policy], driver, "2.0.0-a1b2c3d")?.status,
+      "unknown",
+    );
+  });
+
+  it("marks Antigravity below 1.5 broken and recommends 1.5.12 in the bundled manifest", () => {
+    const policies = decodeCompatibilityPolicies(bundledManifest.compatibility);
+    const antigravity = HarnessDriverKind.make("antigravity");
+    for (const version of [
+      "1.1.1",
+      "1.3.0",
+      "1.4.1",
+      "1.4.5",
+      "1.4.9",
+      "agy_acp_server_1.4.5",
+      "1.4.5-beta",
+    ]) {
+      const advisory = resolveHarnessCompatibility(policies, antigravity, version);
+      assert.strictEqual(advisory?.status, "broken", version);
+    }
+    const supported = resolveHarnessCompatibility(policies, antigravity, "1.5.11");
+    assert.strictEqual(supported?.status, "supported");
+    assert.strictEqual(supported?.recommendedRange, ">=1.5.12 <2");
+    // Stable releases before 0.1.10 cannot install the CLI, so they keep the policy they shipped with.
+    assert.strictEqual(
+      resolveHarnessCompatibility(policies, antigravity, "1.4.5", "0.1.9")?.status,
+      "supported",
+    );
+  });
+
+  it("classifies boundaries and treats unlisted versions and release tags as unknown", () => {
+    for (const [version, expected] of [
+      ["0.9.9", "broken"],
+      ["1.0.0", "unsupported"],
+      ["1.5.0", "graceful"],
+      ["2.0.0", "supported"],
+      ["v2.0.0", "supported"],
+      ["3.0.0", "unknown"],
+      ["2.0.0-beta.1", "unknown"],
+      [null, "unknown"],
+    ] as const) {
+      assert.strictEqual(resolveHarnessCompatibility([policy], driver, version)?.status, expected);
+    }
+  });
+
+  it("applies policies only within their X Code version range", () => {
+    const scopedPolicy = { ...policy, xcodeCodeRange: ">=0.0.42 <0.1.0" };
+    for (const version of ["0.0.42", "0.0.45"]) {
+      assert.strictEqual(
+        resolveHarnessCompatibility([scopedPolicy], driver, "0.9.0", version)?.status,
+        "broken",
+      );
+    }
+    for (const version of ["0.0.41", "0.1.0"]) {
+      assert.isUndefined(resolveHarnessCompatibility([scopedPolicy], driver, "0.9.0", version));
+    }
+  });
+
+  it("relaxes remote policy without losing probe errors, and falls back when a policy is omitted", () => {
+    const broken = applyHarnessCompatibility(harness, [], [policy]);
+    assert.strictEqual(broken.compatibilityAdvisory?.status, "broken");
+    const relaxed = { ...policy, ranges: [{ range: ">=0.0.0", status: "supported" as const }] };
+    const supported = applyHarnessCompatibility(broken, [relaxed], [policy]);
+    assert.strictEqual(supported.compatibilityAdvisory?.status, "supported");
+    assert.strictEqual(supported.status, "error");
+    assert.strictEqual(supported.message, "Authentication failed");
+    assert.strictEqual(
+      applyHarnessCompatibility(supported, [{ ...policy, xcodeCodeRange: "<0.0.0" }], [policy])
+        .compatibilityAdvisory?.status,
+      "broken",
+    );
+    const removed = applyHarnessCompatibility(supported, [], []);
+    assert.isUndefined(removed.compatibilityAdvisory);
+    assert.strictEqual(removed.status, "error");
+    assert.strictEqual(removed.message, "Authentication failed");
+    assert.isUndefined(
+      applyHarnessCompatibility({ ...broken, enabled: false }, [], [policy]).compatibilityAdvisory,
+    );
+    assert.isUndefined(
+      applyHarnessCompatibility({ ...broken, installed: false }, [], [policy])
+        .compatibilityAdvisory,
+    );
+  });
+
+  it("rejects invalid ranges and recommendations outside the first supported match", () => {
+    const decode = Schema.decodeUnknownSync(HarnessCompatibilityPolicy);
+    assert.doesNotThrow(() => decode(policy));
+    const prefixed = decode({
+      ...policy,
+      xcodeCodeRange: ">=v0.0.42 <v0.1",
+      recommendedRange: "^v2",
+      ranges: [{ range: ">=v2.0 <v3", status: "supported" }],
+    });
+    assert.strictEqual(
+      resolveHarnessCompatibility([prefixed], driver, "2.0.0", "0.0.45")?.status,
+      "supported",
+    );
+    assert.strictEqual(
+      resolveHarnessCompatibility([prefixed], driver, "3.0.0", "0.0.45")?.status,
+      "unknown",
+    );
+    for (const invalid of [
+      { ...policy, xcodeCodeRange: "*" },
+      { ...policy, recommendedVersion: "3.0.0" },
+      { ...policy, ranges: [{ range: ">=2.0.0 garbage", status: "supported" }] },
+      { ...policy, recommendedVersion: "2.0.0; echo unsafe" },
+      { ...policy, ranges: [{ range: ">=0.0.0", status: "broken" }, ...policy.ranges] },
+    ])
+      assert.throws(() => decode(invalid));
+  });
+});
+
+it.effect("a remote policy refresh preserves a newer health result on the registry stream", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const health = yield* Ref.make<ServerHarness>({
+      ...harness,
+      status: "ready" as ServerHarness["status"],
+      message: "Healthy",
+    });
+    const manifest = yield* Ref.make<ModelManifest.ModelManifestData>({
+      version: 1,
+      currentModels: {},
+      compatibility: [policy],
+    });
+    const instance: HarnessInstance = {
+      instanceId: harness.instanceId,
+      driverKind: driver,
+      enabled: true,
+      displayName: undefined,
+      continuationIdentity: { driverKind: driver, continuationKey: "test-codex" },
+      snapshot: {
+        getSnapshot: Ref.get(health),
+        refresh: Ref.get(health),
+        streamChanges: Stream.empty,
+        applyUsageLimits: () => Effect.void,
+        resolveMaintenance: () =>
+          Effect.succeed(
+            makeManualOnlyHarnessMaintenanceCapabilities({ harness: driver, packageName: null }),
+          ),
+      },
+      orchestrationAdapter: {} as HarnessInstance["orchestrationAdapter"],
+      textGeneration: {} as HarnessInstance["textGeneration"],
+    };
+    const refresh = Deferred.succeed(started, undefined).pipe(
+      Effect.andThen(Deferred.await(release)),
+      Effect.andThen(
+        Ref.updateAndGet(manifest, (current) => ({
+          ...current,
+          compatibility: [
+            { ...policy, ranges: [{ range: ">=0.0.0", status: "supported" as const }] },
+          ],
+        })),
+      ),
+    );
+    const layerDependencies = Layer.mergeAll(
+      HarnessLatestVersions.layer,
+      Layer.succeed(ModelManifest.ModelManifest, {
+        current: Ref.get(manifest),
+        refresh,
+        forceRefresh: refresh,
+        refreshOnDemand: refresh,
+        refreshInBackground: Effect.void,
+      }),
+      Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
+        getInstance: (id) => Effect.succeed(id === instance.instanceId ? instance : undefined),
+        listInstances: Effect.succeed([instance]),
+        listUnavailable: Effect.succeed([]),
+        streamChanges: Stream.empty,
+        subscribeChanges: Effect.flatMap(PubSub.unbounded<void>(), PubSub.subscribe),
+      }),
+      ServerConfig.layerTest(process.cwd(), { prefix: "compatibility-registry-test" }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const registry = yield* HarnessRegistry.HarnessRegistry;
+      yield* Deferred.await(started);
+      assert.strictEqual(
+        (yield* registry.getHarnesses)[0]?.compatibilityAdvisory?.status,
+        "broken",
+      );
+      yield* Ref.set(health, harness);
+      const latestHealth = yield* registry.refreshInstance(harness.instanceId);
+      assert.strictEqual(latestHealth[0]?.message, "Authentication failed");
+      const supported = yield* Stream.toPull(
+        registry.streamChanges.pipe(
+          Stream.filter((snapshots) => snapshots[0]?.compatibilityAdvisory?.status === "supported"),
+        ),
+      );
+      const subscribed = yield* supported.pipe(Effect.forkScoped({ startImmediately: true }));
+      yield* Deferred.succeed(release, undefined);
+      const updated = (yield* Fiber.join(subscribed))[0]?.[0];
+      assert.strictEqual(updated?.compatibilityAdvisory?.status, "supported");
+      assert.strictEqual(updated?.status, "error");
+      assert.strictEqual(updated?.message, "Authentication failed");
+    }).pipe(
+      Effect.provide(
+        HarnessRegistry.layer.pipe(
+          Layer.provide(layerDependencies),
+          Layer.provide(
+            Layer.mock(HarnessInstanceRegistryMutator.HarnessInstanceRegistryMutator)({}),
+          ),
+        ),
+      ),
+      // A login shell that prints nothing, so the refresh never takes PATH from the developer's profile.
+      Effect.provideService(HostProcess.Environment, { ...process.env, SHELL: "/usr/bin/true" }),
+    );
+  }),
+);

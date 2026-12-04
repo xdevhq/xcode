@@ -85,7 +85,7 @@ const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
   event.type === "run.created" ||
   event.type === "run.updated" ||
   event.type === "runtime-request.updated" ||
-  event.type.startsWith("provider-session.") ||
+  event.type.startsWith("harness-session.") ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
 
 const makeSweep = Effect.gen(function* () {

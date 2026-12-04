@@ -255,7 +255,7 @@ const make = Effect.gen(function* () {
       if (
         run === undefined ||
         run.rootNodeId === null ||
-        run.providerInstanceId !== threadScope.thread.providerInstanceId
+        run.harnessInstanceId !== threadScope.thread.harnessInstanceId
       ) {
         return yield* new OrchestratorMcpFailure({
           code: "parent_not_active",

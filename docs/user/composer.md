@@ -21,9 +21,9 @@ The composer renders Markdown live as you type and reveals raw markers when your
 Attach up to **100 files** per message:
 
 - **Images**: Up to 10 MiB each, 80 MiB total per message. HEIC/HEIF photos are converted to JPEG, and oversized photos are resized automatically.
-- **Other files (including videos)**: Up to 50 MiB each (subject to environment limits). Video attachments pass a file path; only [Antigravity](./providers-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
+- **Other files (including videos)**: Up to 50 MiB each (subject to environment limits). Video attachments pass a file path; only [Antigravity](./harnesses-antigravity.md#skills-and-attachments) sends supported videos natively to Gemini models.
 
-Files upload to the environment's machine as soon as you attach them, and all uploads must finish before sending. Provider and model limits still apply.
+Files upload to the environment's machine as soon as you attach them, and all uploads must finish before sending. Harness and model limits still apply.
 
 - **Web and desktop**: Drag, paste, or pick files. Reloading before an upload finishes requires re-attaching.
 - **Mobile**: Pick files, share into X Code via the system share sheet, or drag images in Android split screen.
@@ -65,13 +65,13 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Custom models and defaults
 
-- **Remembered defaults**: X Code remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
-- **Custom models**: Add unlisted models in **Settings → Providers → Models** (web and desktop; not supported for Antigravity, which uses its account catalog).
+- **Remembered defaults**: X Code remembers your last harness, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the harness's default.
+- **Custom models**: Add unlisted models in **Settings → Harnesses → Models** (web and desktop; not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
 ```json
 {
-  "providerInstances": {
+  "harnessInstances": {
     "codex": {
       "driver": "codex",
       "config": { "customModels": [{ "slug": "gpt-5.5", "name": "Team GPT" }] }
@@ -97,7 +97,7 @@ Enable **Settings → Labs → Suggest next prompt** (web and desktop) to show a
 
 - Press `Tab` to accept or `Escape` to dismiss.
 - Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.
-- Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
+- Codex requires CLI version 0.165+ (update in **Settings → Harnesses**). Open Claude threads pick up the setting after restarting.
 
 ## Edit an earlier prompt
 
@@ -106,7 +106,7 @@ On web and desktop, select **Edit from here** under a sent message to rewind the
 - **Revert and keep changes**: Rewinds the conversation only.
 - **Revert files too**: Restores workspace files to the checkpoint before that message (including your own edits). Only available for worktree threads when no other thread or active session shares that directory.
 
-Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory.
+Rewinding removes later messages from the active thread and harness history (requires harness rewind support), but cannot undo external actions or separate harness memory.
 
 ## Prompt stash
 
@@ -127,19 +127,19 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Edit**: Opens the message and its attachments in the composer without losing your existing draft.
 - **Remove**: Cancels the queued message.
 
-If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
+If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the harness supports native continuation, **Resume** continues without sending a new prompt.
 
 ## Commands and skills
 
-Type `/` for commands or `$` for skills from the selected environment and provider.
+Type `/` for commands or `$` for skills from the selected environment and harness.
 
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Your commands and snippets from [Settings → Resources](./agent-resources.md) appear in the slash menu. Managed skills appear after `$` and add their instructions to the message as text.
-- Provider commands must start the message; X Code commands (like `/model`) and `$` skills work on any line.
-- `/compact` reduces context usage when supported by the provider.
-- `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
+- Harness commands must start the message; X Code commands (like `/model`) and `$` skills work on any line.
+- `/compact` reduces context usage when supported by the harness.
+- `/clear` starts a fresh harness session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
-- Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
+- Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./harnesses-claude.md#compact-long-conversations).
 
 ## Goals
 
@@ -181,7 +181,7 @@ saved text context at the time of the drop; later messages and the contents of a
 are not copied. The agent can read the saved transcript after the source disconnects. Normal
 file attachment limits apply.
 
-Type `@` and part of a model or provider name, such as `@opus`, to name that model for the
+Type `@` and part of a model or harness name, such as `@opus`, to name that model for the
 agent, for example when delegating. It does not change the thread's model. Join words with
 `:`, `/` or `-`, as in `@opus:opencode`.
 

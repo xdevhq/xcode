@@ -9,7 +9,7 @@ import {
   PreviewAutomationStatus,
   PreviewAutomationUploadInput,
 } from "./previewAutomation.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const decodeAutomationHost = Schema.decodeUnknownSync(PreviewAutomationHost);
 const decodeAutomationStatus = Schema.decodeUnknownSync(PreviewAutomationStatus);
@@ -67,8 +67,8 @@ describe("PreviewAutomationInvalidSelectorError", () => {
       operation: "click",
       environmentId: EnvironmentId.make("environment-1"),
       threadId: ThreadId.make("thread-1"),
-      providerSessionId: "session-1",
-      providerInstanceId: ProviderInstanceId.make("claude"),
+      harnessSessionId: "session-1",
+      harnessInstanceId: HarnessInstanceId.make("claude"),
       clientId: "desktop",
       connectionId: "connection-1",
       requestId: "request-1",

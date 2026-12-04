@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -13,7 +13,7 @@ import {
 /** fx 0.0.15 fails a sub-agent that Stop cut off; X Code shows it, and its child thread, as interrupted. */
 export function assertFxSubagentStopOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["interrupted"] });
 
@@ -35,6 +35,6 @@ export function assertFxSubagentStopOutput(
     result.projections.get(subagent.childThreadId)?.thread.lineage.parentThreadId,
     projection.thread.id,
   );
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
-  assert.equal(projection.providerThreads[0]?.status, "idle");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
 }

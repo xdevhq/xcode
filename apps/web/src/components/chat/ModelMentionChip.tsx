@@ -1,21 +1,21 @@
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, ProviderDriverKind } from "@xcode/contracts";
+import type { EnvironmentId, HarnessDriverKind } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
-import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
+import { brandHarnessInstanceEntries, deriveHarnessInstanceEntries } from "~/harnessInstances";
 import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
 import { ContextChipPopover } from "../contextChipParts";
-import { ProviderInstanceIcon, providerLogoColor } from "./ProviderInstanceIcon";
-import { getDisplayModelName } from "./providerIconUtils";
+import { HarnessInstanceIcon, harnessLogoColor } from "./HarnessInstanceIcon";
+import { getDisplayModelName } from "./harnessIconUtils";
 
 interface ModelMentionPresentation {
   readonly label: string;
-  readonly providerLabel: string;
-  readonly driverKind: ProviderDriverKind;
-  readonly providerDisplayName: string;
+  readonly harnessLabel: string;
+  readonly driverKind: HarnessDriverKind;
+  readonly harnessDisplayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
 }
@@ -23,9 +23,9 @@ interface ModelMentionPresentation {
 function presentationsEqual(left: ModelMentionPresentation, right: ModelMentionPresentation) {
   return (
     left.label === right.label &&
-    left.providerLabel === right.providerLabel &&
+    left.harnessLabel === right.harnessLabel &&
     left.driverKind === right.driverKind &&
-    left.providerDisplayName === right.providerDisplayName &&
+    left.harnessDisplayName === right.harnessDisplayName &&
     left.acpRegistryAgentId === right.acpRegistryAgentId &&
     left.acpRegistryIconUrl === right.acpRegistryIconUrl
   );
@@ -37,19 +37,19 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     const [environmentId, instanceId, model] = key.split("\u0000") as [string, string, string];
     if (!environmentId) return null;
     const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
-    const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
-    const option = provider?.models.find((candidate) => candidate.slug === model);
-    if (!config || !provider || !option) return null;
-    const [entry] = brandProviderInstanceEntries(
-      deriveProviderInstanceEntries([provider]),
+    const harness = config?.harnesses.find((candidate) => candidate.instanceId === instanceId);
+    const option = harness?.models.find((candidate) => candidate.slug === model);
+    if (!config || !harness || !option) return null;
+    const [entry] = brandHarnessInstanceEntries(
+      deriveHarnessInstanceEntries([harness]),
       config.settings,
     );
     if (!entry) return null;
     const next: ModelMentionPresentation = {
       label: getDisplayModelName(option),
-      providerLabel: option.subProvider ?? entry.displayName,
+      harnessLabel: option.provider ?? entry.displayName,
       driverKind: entry.driverKind,
-      providerDisplayName: entry.displayName,
+      harnessDisplayName: entry.displayName,
       acpRegistryAgentId: entry.acpRegistryAgentId,
       acpRegistryIconUrl: entry.acpRegistryIconUrl,
     };
@@ -69,8 +69,8 @@ export const modelMentionKeysAtom = Atom.family((environmentId: string) =>
       ? get(serverEnvironment.configValueAtom(environmentId as EnvironmentId))
       : null;
     const next = new Set(
-      config?.providers.flatMap((provider) =>
-        provider.models.map((option) => modelMentionKey(provider.instanceId, option.slug)),
+      config?.harnesses.flatMap((harness) =>
+        harness.models.map((option) => modelMentionKey(harness.instanceId, option.slug)),
       ),
     );
     const previous = Option.getOrNull(get.self<ReadonlySet<string>>());
@@ -80,8 +80,8 @@ export const modelMentionKeysAtom = Atom.family((environmentId: string) =>
   }).pipe(Atom.withLabel("model-mention-keys")),
 );
 
-function logoAccent(driverKind: ProviderDriverKind): string | undefined {
-  const color = providerLogoColor(driverKind);
+function logoAccent(driverKind: HarnessDriverKind): string | undefined {
+  const color = harnessLogoColor(driverKind);
   return (color && contextChipAccentWithHueOf("model", color)) || undefined;
 }
 
@@ -104,9 +104,9 @@ export function ModelMentionChip(props: {
       kind="neutral"
       accent={accent}
       icon={
-        <ProviderInstanceIcon
+        <HarnessInstanceIcon
           driverKind={presentation.driverKind}
-          displayName={presentation.providerDisplayName}
+          displayName={presentation.harnessDisplayName}
           acpRegistryAgentId={presentation.acpRegistryAgentId}
           acpRegistryIconUrl={presentation.acpRegistryIconUrl}
           className="z-auto"
@@ -119,7 +119,7 @@ export function ModelMentionChip(props: {
     >
       <div className="space-y-1 p-2 text-sm">
         <p className="font-medium">{presentation.label}</p>
-        <p className="text-muted-foreground">{presentation.providerLabel}</p>
+        <p className="text-muted-foreground">{presentation.harnessLabel}</p>
         <p className="font-mono text-xs text-muted-foreground">{props.source}</p>
       </div>
     </ContextChipPopover>

@@ -1,4 +1,4 @@
-import { spawnAndCollect } from "@xcode/provider-core/server/snapshotProbe";
+import { spawnAndCollect } from "@xcode/harness-core/server/snapshotProbe";
 import { defineSecretProviderDriver } from "@xcode/secret-provider-core/server/driver";
 import { resolveSpawnCommand } from "@xcode/shared/shell";
 import * as SecureRandom from "effect/crypto/SecureRandom";

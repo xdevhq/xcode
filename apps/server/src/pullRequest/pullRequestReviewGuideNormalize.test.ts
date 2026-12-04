@@ -1,11 +1,11 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  ProviderInstanceId,
+  HarnessInstanceId,
   PullRequestReviewGuide,
   type PullRequestReviewGuideStop,
 } from "@xcode/contracts";
-import type { ReviewGuideGenerationResult } from "@xcode/provider-core/server/textGeneration";
+import type { ReviewGuideGenerationResult } from "@xcode/harness-core/server/textGeneration";
 
 import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts";
 
@@ -304,7 +304,7 @@ describe("normalizeReviewGuide", () => {
         ...normalized,
         headSha: "abc123",
         generatedAt: "2026-01-01T00:00:00.000Z",
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
       }),
     );
 

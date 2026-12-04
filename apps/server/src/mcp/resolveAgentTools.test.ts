@@ -1,8 +1,8 @@
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessInstanceId,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -10,14 +10,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { listAgentTools, resolveAgentTools } from "./resolveAgentTools.ts";
 
 const projectId = ProjectId.make("project-a");
-const claude = ProviderInstanceId.make("claudeAgent");
-const codex = ProviderInstanceId.make("codex");
+const claude = HarnessInstanceId.make("claudeAgent");
+const codex = HarnessInstanceId.make("codex");
 
 const skill = (name: string, enabled = true) => ({ name, path: `/skills/${name}`, enabled });
-const provider = (
-  instanceId: ProviderInstanceId,
+const harness = (
+  instanceId: HarnessInstanceId,
   skills: ReturnType<typeof skill>[],
-): ServerProvider => ({ instanceId, skills }) as unknown as ServerProvider;
+): ServerHarness => ({ instanceId, skills }) as unknown as ServerHarness;
 
 const settings = {
   ...DEFAULT_SERVER_SETTINGS,
@@ -51,9 +51,9 @@ describe("listAgentTools", () => {
       settings,
       projectId,
       overrides,
-      providers: [
-        provider(claude, [skill("grill-me"), skill("Review"), skill("off-in-provider", false)]),
-        provider(codex, [skill("review")]),
+      harnesses: [
+        harness(claude, [skill("grill-me"), skill("Review"), skill("off-in-harness", false)]),
+        harness(codex, [skill("review")]),
       ],
     });
 
@@ -82,8 +82,8 @@ describe("listAgentTools", () => {
     ]);
     // Skills are one row per name across providers; one a provider turned off is not offered.
     expect(listed.skills).toEqual([
-      { name: "grill-me", providers: [claude], settingsEnabled: false, enabled: true },
-      { name: "Review", providers: [claude, codex], settingsEnabled: true, enabled: true },
+      { name: "grill-me", harnesses: [claude], settingsEnabled: false, enabled: true },
+      { name: "Review", harnesses: [claude, codex], settingsEnabled: true, enabled: true },
     ]);
     // Sessions get the same answer the list shows.
     expect(
@@ -93,15 +93,15 @@ describe("listAgentTools", () => {
 
   it("lists a provider's skills for the thread's folder when it scanned one, as the composer does", () => {
     const claudeInFolder = {
-      ...provider(claude, [skill("machine-only")]),
+      ...harness(claude, [skill("machine-only")]),
       workspaceSnapshots: [{ cwd: "/work", skills: [skill("lint")] }],
-    } as unknown as ServerProvider;
+    } as unknown as ServerHarness;
     const listed = (cwd: string | undefined) =>
       listAgentTools({
         settings,
         projectId: null,
         overrides: undefined,
-        providers: [claudeInFolder],
+        harnesses: [claudeInFolder],
         cwd,
       }).skills.map((row) => row.name);
     expect(listed("/work")).toEqual(["lint"]);

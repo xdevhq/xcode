@@ -1,14 +1,14 @@
 import { runAtomCommand } from "@xcode/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import { providerClients } from "@xcode/client-runtime/provider-clients";
+import { harnessClients } from "@xcode/client-runtime/harness-clients";
 import {
   type EnvironmentId,
   type ModelSelection,
   type ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
+  type ServerHarnessModel,
   type ServerSettings,
   type TextGeneratorConfig,
   type TextGeneratorKind,
@@ -20,10 +20,10 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
-  deriveProviderInstanceEntries,
-  type ProviderInstanceEntry,
-  providerInstanceEntriesFor,
-} from "./providerInstances";
+  deriveHarnessInstanceEntries,
+  type HarnessInstanceEntry,
+  harnessInstanceEntriesFor,
+} from "./harnessInstances";
 import { m, type MessageResolver } from "./i18n/messages";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { formatEnvironmentQueryError } from "./state/query";
@@ -80,18 +80,18 @@ export function textGeneratorDisplayName(
  * kind in picker entries only, so generators of one service share an icon and get instance badges.
  */
 export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "baseUrl">) {
-  if (config.kind === "anthropic") return ProviderDriverKind.make("anthropic");
+  if (config.kind === "anthropic") return HarnessDriverKind.make("anthropic");
   let url: URL | null = null;
   try {
     url = new URL(config.baseUrl);
   } catch {}
   const host = url?.hostname ?? "";
   if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) {
-    return ProviderDriverKind.make("openrouter");
+    return HarnessDriverKind.make("openrouter");
   }
-  if (host === "api.openai.com") return ProviderDriverKind.make("openai");
-  if (url?.port === "11434" || host.includes("ollama")) return ProviderDriverKind.make("ollama");
-  return ProviderDriverKind.make("openaiCompatible");
+  if (host === "api.openai.com") return HarnessDriverKind.make("openai");
+  if (url?.port === "11434" || host.includes("ollama")) return HarnessDriverKind.make("ollama");
+  return HarnessDriverKind.make("openaiCompatible");
 }
 
 /**
@@ -101,25 +101,25 @@ export function textGeneratorBrand(config: Pick<TextGeneratorConfig, "kind" | "b
  */
 export function nextTextGeneratorId(
   base: string,
-  settings: Pick<ServerSettings, "providerInstances" | "textGenerators">,
-  providers: ReadonlyArray<Pick<ServerProvider, "instanceId">>,
-): ProviderInstanceId {
+  settings: Pick<ServerSettings, "harnessInstances" | "textGenerators">,
+  harnesses: ReadonlyArray<Pick<ServerHarness, "instanceId">>,
+): HarnessInstanceId {
   const taken = new Set<string>([
-    ...Object.keys(settings.providerInstances),
+    ...Object.keys(settings.harnessInstances),
     ...Object.keys(settings.textGenerators),
-    ...providers.map((provider) => provider.instanceId),
-    ...providerClients.definitions.map((definition) => definition.driverKind),
+    ...harnesses.map((harness) => harness.instanceId),
+    ...harnessClients.definitions.map((definition) => definition.driverKind),
   ]);
   let id = base;
   for (let suffix = 2; taken.has(id); suffix += 1) {
     id = `${base}-${suffix}`;
   }
-  return ProviderInstanceId.make(id);
+  return HarnessInstanceId.make(id);
 }
 
 type ModelsKey = readonly [
   environmentId: EnvironmentId,
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   // The connection settings, so editing them asks again instead of reusing a stale list.
   kind: TextGeneratorKind,
   baseUrl: string,
@@ -154,7 +154,7 @@ const textGeneratorCatalogAtom = Atom.family((keys: string) =>
  * Has open pickers ask the server again. Needed after a saved key changes: clients only see the
  * redaction marker, so the cache key does not change with it.
  */
-export function rereadTextGeneratorModels(environmentId: EnvironmentId, id: ProviderInstanceId) {
+export function rereadTextGeneratorModels(environmentId: EnvironmentId, id: HarnessInstanceId) {
   const atom = refreshCountAtom(`${environmentId}:${id}`);
   appAtomRegistry.set(atom, appAtomRegistry.get(atom) + 1);
 }
@@ -165,7 +165,7 @@ export function rereadTextGeneratorModels(environmentId: EnvironmentId, id: Prov
  */
 export async function refreshTextGeneratorModels(
   environmentId: EnvironmentId,
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
 ): Promise<{ readonly count: number } | { readonly error: string }> {
   const result = await runAtomCommand(
     appAtomRegistry,
@@ -182,7 +182,7 @@ export async function refreshTextGeneratorModels(
 /** Lists the models unsaved settings reach, to check them before saving. */
 export async function checkTextGeneratorConfig(
   environmentId: EnvironmentId,
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   config: TextGeneratorConfig,
 ): Promise<{ readonly models: ReadonlyArray<TextGeneratorModel> } | { readonly error: string }> {
   const result = await runAtomCommand(
@@ -202,7 +202,7 @@ export async function checkTextGeneratorConfig(
  */
 export async function testTextGeneratorModel(
   environmentId: EnvironmentId,
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   model: string,
 ): Promise<string | null> {
   const result = await runAtomCommand(
@@ -217,7 +217,7 @@ export async function testTextGeneratorModel(
 /** A saved text generator's model list, shared with the pickers. */
 export function useTextGeneratorModels(
   environmentId: EnvironmentId,
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   config: TextGeneratorConfig,
 ): AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string> {
   return useAtomValue(
@@ -233,24 +233,28 @@ export function useTextGeneratorModels(
   );
 }
 
-function toProviderModel(model: TextGeneratorModel): ServerProviderModel {
-  return { slug: model.id, name: model.name, isCustom: false, capabilities: null };
+function toHarnessModel(model: TextGeneratorModel, provider: string): ServerHarnessModel {
+  return { slug: model.id, name: model.name, provider, isCustom: false, capabilities: null };
 }
 
 /** Picker stand-in for a text generator. It never leaves the settings pickers. */
 function textGeneratorSnapshot(
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   config: TextGeneratorConfig,
   result: AsyncResult.AsyncResult<ReadonlyArray<TextGeneratorModel>, string>,
   selectedModels: ReadonlyArray<string>,
   resolve: MessageResolver,
-): ServerProvider {
-  const discovered = AsyncResult.isSuccess(result) ? result.value.map(toProviderModel) : [];
+): ServerHarness {
+  const provider = textGeneratorBrand(config);
+  const discovered = AsyncResult.isSuccess(result)
+    ? result.value.map((model) => toHarnessModel(model, provider))
+    : [];
   const missing = [...new Set(selectedModels)]
     .filter((slug) => !discovered.some((model) => model.slug === slug))
-    .map((slug): ServerProviderModel => ({
+    .map((slug): ServerHarnessModel => ({
       slug,
       name: slug,
+      provider,
       isCustom: false,
       capabilities: null,
     }));
@@ -282,25 +286,21 @@ export function useTextGenerationTargets(input: {
   readonly environmentId: EnvironmentId | null;
   readonly settings: Pick<
     ServerSettings,
-    "providerInstances" | "projectSettingsOverrides" | "textGenerators"
+    "harnessInstances" | "projectSettingsOverrides" | "textGenerators"
   >;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly projectId: ProjectId | null;
   readonly selections: ReadonlyArray<ModelSelection | null | undefined>;
 }): {
-  readonly providers: ReadonlyArray<ServerProvider>;
-  readonly entries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
+  readonly entries: ReadonlyArray<HarnessInstanceEntry>;
 } {
   const { environmentId, settings } = input;
   const resolve = useMessages();
   const generators =
     environmentId === null
       ? []
-      : (
-          Object.entries(settings.textGenerators) as Array<
-            [ProviderInstanceId, TextGeneratorConfig]
-          >
-        )
+      : (Object.entries(settings.textGenerators) as Array<[HarnessInstanceId, TextGeneratorConfig]>)
           .filter(([, config]) => config.enabled)
           .map(([id, config]) => ({
             id,
@@ -316,7 +316,7 @@ export function useTextGenerationTargets(input: {
   const results = useAtomValue(
     textGeneratorCatalogAtom(JSON.stringify(generators.map((generator) => generator.key))),
   );
-  const generatorProviders = generators.map(({ id, config }, index) =>
+  const generatorHarnesses = generators.map(({ id, config }, index) =>
     textGeneratorSnapshot(
       id,
       config,
@@ -327,15 +327,15 @@ export function useTextGenerationTargets(input: {
       resolve,
     ),
   );
-  const providers = input.providers.filter(
-    (provider) => !Object.hasOwn(settings.textGenerators, provider.instanceId),
+  const harnesses = input.harnesses.filter(
+    (harness) => !Object.hasOwn(settings.textGenerators, harness.instanceId),
   );
   return {
-    providers: [...providers, ...generatorProviders],
+    harnesses: [...harnesses, ...generatorHarnesses],
     // Project provider overrides do not apply to text generators, so their entries skip them.
     entries: [
-      ...providerInstanceEntriesFor(providers, settings, input.projectId),
-      ...deriveProviderInstanceEntries(generatorProviders),
+      ...harnessInstanceEntriesFor(harnesses, settings, input.projectId),
+      ...deriveHarnessInstanceEntries(generatorHarnesses),
     ],
   };
 }

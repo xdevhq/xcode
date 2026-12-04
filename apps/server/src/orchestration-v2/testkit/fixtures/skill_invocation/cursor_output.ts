@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -15,7 +15,7 @@ import { SKILL_INVOCATION_FINAL } from "./input.ts";
 
 export function assertSkillInvocationCursorOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const sentMessages = transcript.entries.flatMap((entry) => {
     if (entry.type !== "expect_outbound") return [];

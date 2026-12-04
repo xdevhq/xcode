@@ -22,10 +22,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
-import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Providers from "../harness/HarnessRegistry.ts";
 import * as Settings from "../serverSettings.ts";
 import * as Analytics from "../telemetry/AnalyticsService.ts";
-import { type ProviderDimensions, providerDimensions } from "../telemetry/ProviderDimensions.ts";
+import { type HarnessDimensions, harnessDimensions } from "../telemetry/HarnessDimensions.ts";
 import {
   FeedbackLimitError,
   FeedbackNotRequestedError,
@@ -59,7 +59,7 @@ export interface UnpromptedReport {
   readonly runId: RunId | null;
   /** The closed code of the subject tool's latest failed call in this thread, when it has one. */
   readonly errorCode: string | undefined;
-  readonly dimensions: Partial<ProviderDimensions>;
+  readonly dimensions: Partial<HarnessDimensions>;
 }
 
 export class FeedbackStore extends Context.Service<
@@ -105,7 +105,7 @@ const make = Effect.gen(function* () {
   const threads = yield* Threads.ThreadManagementService;
   const settings = yield* Settings.ServerSettingsService;
   const analytics = yield* Analytics.AnalyticsService;
-  const providers = yield* Providers.ProviderRegistry;
+  const harnesses = yield* Providers.HarnessRegistry;
   // Serializes the limit checks with their writes. Held only after any settings wait, so an answer
   // stalled on the settings lock never holds up a card or an unprompted report.
   const lock = yield* Semaphore.make(1);
@@ -224,7 +224,7 @@ const make = Effect.gen(function* () {
   /** Sends a stored report as the `agent.feedback` event; false when telemetry refuses it. */
   const deliver = Effect.fn("FeedbackStore.deliver")(function* (
     report: Omit<FeedbackReport, "sent">,
-    dimensions: Partial<ProviderDimensions>,
+    dimensions: Partial<HarnessDimensions>,
     errorCode?: string,
   ) {
     const { kind, subject, expected, actual, workaround, trace, userRequested, source } = report;
@@ -333,7 +333,7 @@ const make = Effect.gen(function* () {
         Effect.mapError((cause) => new AgentFeedbackRequestError({ reason: "load_failed", cause })),
       );
     const run = runs.find((candidate) => candidate.id === card.runId);
-    const providerList = yield* providers.getProviders;
+    const harnessList = yield* harnesses.getHarnesses;
 
     // One answer at a time, from the claim through settling the card, so no other answer can
     // settle it differently in between.
@@ -377,7 +377,7 @@ const make = Effect.gen(function* () {
           }
           const sent = yield* deliver(
             report,
-            run === undefined ? {} : providerDimensions(providerList, run.modelSelection),
+            run === undefined ? {} : harnessDimensions(harnessList, run.modelSelection),
           );
           // Telemetry off keeps the report on this machine, so the card says not sent.
           yield* sent ? settle("sent", trace) : settle("cancelled");

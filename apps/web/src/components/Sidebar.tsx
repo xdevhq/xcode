@@ -233,7 +233,7 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
-import { deriveProviderEntriesByEnvironment } from "../providerInstances";
+import { deriveHarnessEntriesByEnvironment } from "../harnessInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -279,7 +279,7 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import {
   SidebarSearchResultRow,
   SortableThreadRow,
-  type SidebarProviderEntry,
+  type SidebarHarnessEntry,
   type SidebarSweepAction,
 } from "./sidebar/SidebarThreadRow";
 import {
@@ -298,9 +298,9 @@ import {
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
 
-function sameSidebarProviderEntries(
-  left: ReadonlyMap<string, SidebarProviderEntry>,
-  right: ReadonlyMap<string, SidebarProviderEntry>,
+function sameSidebarHarnessEntries(
+  left: ReadonlyMap<string, SidebarHarnessEntry>,
+  right: ReadonlyMap<string, SidebarHarnessEntry>,
 ): boolean {
   if (left.size !== right.size) return false;
   for (const [instanceId, entry] of right) {
@@ -322,22 +322,22 @@ function sameSidebarProviderEntries(
 }
 
 // Resolve providers per environment because default instance ids collide across environments.
-export const sidebarProviderEntriesAtom = Atom.make((get) => {
-  const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
-  const derived = deriveProviderEntriesByEnvironment(
+export const sidebarHarnessEntriesAtom = Atom.make((get) => {
+  const harnessesByEnvironment = get(environmentPresentations.harnessesByEnvironmentAtom);
+  const derived = deriveHarnessEntriesByEnvironment(
     [...get(environmentPresentations.serverConfigsAtom)].map(
       ([environmentId, config]) =>
-        [environmentId, providersByEnvironment.get(environmentId) ?? [], config.settings] as const,
+        [environmentId, harnessesByEnvironment.get(environmentId) ?? [], config.settings] as const,
     ),
   );
   const previous = Option.getOrNull(
-    get.self<ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>>(),
+    get.self<ReadonlyMap<string, ReadonlyMap<string, SidebarHarnessEntry>>>(),
   );
-  const next = new Map<string, ReadonlyMap<string, SidebarProviderEntry>>();
+  const next = new Map<string, ReadonlyMap<string, SidebarHarnessEntry>>();
   let changed = previous === null || previous.size !== derived.size;
   for (const [environmentId, entries] of derived) {
     const prior = previous?.get(environmentId);
-    if (prior !== undefined && sameSidebarProviderEntries(prior, entries)) {
+    if (prior !== undefined && sameSidebarHarnessEntries(prior, entries)) {
       next.set(environmentId, prior);
     } else {
       next.set(environmentId, entries);
@@ -345,9 +345,9 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
     }
   }
   return !changed && previous !== null ? previous : next;
-}).pipe(Atom.withLabel("sidebar-provider-entries"));
+}).pipe(Atom.withLabel("sidebar-harness-entries"));
 
-const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
+const EMPTY_HARNESS_ENTRIES: ReadonlyMap<string, SidebarHarnessEntry> = new Map();
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
@@ -857,7 +857,7 @@ function useSidebarLookups() {
   const projects = useProjects();
   const environments = useEnvironmentIdentities();
   const serverConfigs = useServerConfigs();
-  const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
+  const harnessEntriesByEnvironment = useAtomValue(sidebarHarnessEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
   const environmentLabelById = new Map(
     environments.map((environment) => [environment.environmentId, environment.label] as const),
@@ -888,7 +888,7 @@ function useSidebarLookups() {
     serverConfigs,
     projectGroups,
     environmentLabelById,
-    providerEntriesByEnvironment,
+    harnessEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
@@ -948,7 +948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     projectGroups,
     environmentLabelById,
-    providerEntriesByEnvironment,
+    harnessEntriesByEnvironment,
     projectByKey,
     projectDisplayNameByKey,
     projectGroupByScopeKey,
@@ -3546,9 +3546,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          providerEntryByInstanceId={
-                            providerEntriesByEnvironment.get(thread.environmentId) ??
-                            EMPTY_PROVIDER_ENTRIES
+                          harnessEntryByInstanceId={
+                            harnessEntriesByEnvironment.get(thread.environmentId) ??
+                            EMPTY_HARNESS_ENTRIES
                           }
                           isHighlighted={activeSearchResultIndex === index}
                           isRouteActive={routeRowThreadKey === threadKey}
@@ -3760,9 +3760,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 `${thread.environmentId}:${thread.projectId}`,
                               ) ?? null
                             }
-                            providerEntryByInstanceId={
-                              providerEntriesByEnvironment.get(thread.environmentId) ??
-                              EMPTY_PROVIDER_ENTRIES
+                            harnessEntryByInstanceId={
+                              harnessEntriesByEnvironment.get(thread.environmentId) ??
+                              EMPTY_HARNESS_ENTRIES
                             }
                             timestampFormat={timestampFormat}
                             onThreadClick={handleThreadClick}

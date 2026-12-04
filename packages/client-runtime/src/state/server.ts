@@ -7,17 +7,17 @@ import {
 } from "../errors/translatable.ts";
 import {
   type EnvironmentId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerFeatureFlags,
   type ServerLifecycleWelcomePayload,
   type ServerLifecycleStreamReadyEvent,
-  type ServerProviderWorkspaceSnapshot,
+  type ServerHarnessWorkspaceSnapshot,
   applyWorkflowRunsUpdate,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
-  resolveProviderInstanceEnabled,
+  resolveHarnessInstanceEnabled,
   shouldRecommendDatabaseCompaction,
   type UsageSummary,
   type WorkflowRunsSnapshot,
@@ -465,19 +465,19 @@ export interface ServerConfigSubscriptionOptions {
   readonly usageLimitSources?: boolean;
   readonly hostPressure?: boolean;
   readonly usageLimitsCommand?: boolean;
-  readonly providerCatalogsOnDemand?: boolean;
-  readonly providerCatalogDigests?: boolean;
-  readonly providerStatusDeltas?: boolean;
+  readonly harnessCatalogsOnDemand?: boolean;
+  readonly harnessCatalogDigests?: boolean;
+  readonly harnessStatusDeltas?: boolean;
 }
 
-type ServerProviderEntry = ServerConfig["providers"][number];
+type ServerHarnessEntry = ServerConfig["harnesses"][number];
 
 /** Machine slash commands and skills a cwd snapshot reply carried, with the digest they belong to. */
 export interface FetchedMachineCatalog {
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly digest: string;
-  readonly slashCommands: ServerProviderEntry["slashCommands"];
-  readonly skills: ServerProviderEntry["skills"];
+  readonly slashCommands: ServerHarnessEntry["slashCommands"];
+  readonly skills: ServerHarnessEntry["skills"];
 }
 
 function withFetchedMachineCatalogs(
@@ -485,26 +485,26 @@ function withFetchedMachineCatalogs(
   catalogs: ReadonlyArray<FetchedMachineCatalog>,
 ): ServerConfigProjection {
   let changed = false;
-  const providers = projection.config.providers.map((provider) => {
-    const catalog = catalogs.find((entry) => entry.instanceId === provider.instanceId);
+  const harnesses = projection.config.harnesses.map((harness) => {
+    const catalog = catalogs.find((entry) => entry.instanceId === harness.instanceId);
     // Only the lists of the live catalog apply. A reply for an older one is dropped, and a
     // reply that lands before the config names its digest applies when the config does.
     if (
       catalog === undefined ||
-      catalog.digest !== provider.catalogDigest ||
-      provider.loadedCatalogDigest === catalog.digest
+      catalog.digest !== harness.catalogDigest ||
+      harness.loadedCatalogDigest === catalog.digest
     ) {
-      return provider;
+      return harness;
     }
     changed = true;
     return {
-      ...provider,
+      ...harness,
       slashCommands: catalog.slashCommands,
       skills: catalog.skills,
       loadedCatalogDigest: catalog.digest,
     };
   });
-  return changed ? { ...projection, config: { ...projection.config, providers } } : projection;
+  return changed ? { ...projection, config: { ...projection.config, harnesses } } : projection;
 }
 
 // Configs are JSON-shaped. Missing and undefined object fields persist identically.
@@ -664,9 +664,9 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
       ...(subscription.usageLimitSources === true ? { usageLimitSources: true } : {}),
       ...(subscription.hostPressure === true ? { hostPressure: true } : {}),
       ...(subscription.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
-      ...(subscription.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
-      ...(subscription.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
-      ...(subscription.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+      ...(subscription.harnessCatalogsOnDemand === true ? { harnessCatalogsOnDemand: true } : {}),
+      ...(subscription.harnessCatalogDigests === true ? { harnessCatalogDigests: true } : {}),
+      ...(subscription.harnessStatusDeltas === true ? { harnessStatusDeltas: true } : {}),
     }).pipe(
       Stream.map((event): Update => (current) => {
         const next = applyServerConfigProjection(current, event);
@@ -869,33 +869,33 @@ export function resolveServerConfigValue(
 }
 
 /**
- * The provider-wide fields a workspace snapshot builds on. A live session, a sign-out, a
+ * The harness-wide fields a workspace snapshot builds on. A live session, a sign-out, a
  * /usage-limits change, or a server rescan that changed the skills shows up here, so a snapshot
  * fetched before it no longer applies.
  */
-const snapshotBasis = (provider: ServerProviderEntry | undefined) =>
-  provider && {
-    enabled: provider.enabled,
-    models: provider.models,
+const snapshotBasis = (harness: ServerHarnessEntry | undefined) =>
+  harness && {
+    enabled: harness.enabled,
+    models: harness.models,
     // The digest stands for the lists, which load with a snapshot and must not unseat it.
-    ...(provider.catalogDigest === undefined
-      ? { slashCommands: provider.slashCommands, skills: provider.skills }
-      : { catalogDigest: provider.catalogDigest }),
-    ...(provider.workspaceRescannedAt === undefined
+    ...(harness.catalogDigest === undefined
+      ? { slashCommands: harness.slashCommands, skills: harness.skills }
+      : { catalogDigest: harness.catalogDigest }),
+    ...(harness.workspaceRescannedAt === undefined
       ? {}
-      : { workspaceRescannedAt: provider.workspaceRescannedAt }),
+      : { workspaceRescannedAt: harness.workspaceRescannedAt }),
   };
 
 interface FetchedWorkspaceSnapshot {
-  readonly instanceId: ProviderInstanceId;
-  readonly snapshot: ServerProviderWorkspaceSnapshot;
+  readonly instanceId: HarnessInstanceId;
+  readonly snapshot: ServerHarnessWorkspaceSnapshot;
   readonly basis: ReturnType<typeof snapshotBasis>;
 }
 
 const MAX_FETCHED_WORKSPACE_SNAPSHOTS = 32;
 
 /**
- * Servers with `providerWorkspaceSnapshotsOnDemand` leave per-cwd snapshots out of the config,
+ * Servers with `harnessWorkspaceSnapshotsOnDemand` leave per-cwd snapshots out of the config,
  * so the ones this client fetched are merged back in. Older servers send every snapshot and
  * their drops, so their config is used as is.
  */
@@ -905,35 +905,35 @@ export function withFetchedWorkspaceSnapshots(
 ): ServerConfig {
   if (
     fetched.length === 0 ||
-    config.environment.capabilities.providerWorkspaceSnapshotsOnDemand !== true
+    config.environment.capabilities.harnessWorkspaceSnapshotsOnDemand !== true
   ) {
     return config;
   }
   return {
     ...config,
-    providers: config.providers.map((provider) => {
+    harnesses: config.harnesses.map((harness) => {
       // A dropped snapshot reads as lost, and the composer fetches it again.
       const own = fetched.filter(
         (entry) =>
-          entry.instanceId === provider.instanceId &&
-          Equal.equals(entry.basis, snapshotBasis(provider)),
+          entry.instanceId === harness.instanceId &&
+          Equal.equals(entry.basis, snapshotBasis(harness)),
       );
       return own.length === 0
-        ? provider
-        : { ...provider, workspaceSnapshots: own.map((entry) => entry.snapshot) };
+        ? harness
+        : { ...harness, workspaceSnapshots: own.map((entry) => entry.snapshot) };
     }),
   };
 }
 
 export function recordFetchedWorkspaceSnapshot(
   current: ReadonlyArray<FetchedWorkspaceSnapshot>,
-  input: { readonly instanceId: ProviderInstanceId; readonly cwd: string; readonly fresh: boolean },
-  providers: ServerConfig["providers"],
-  configProvider: ServerProviderEntry | undefined,
+  input: { readonly instanceId: HarnessInstanceId; readonly cwd: string; readonly fresh: boolean },
+  harnesses: ServerConfig["harnesses"],
+  configProvider: ServerHarnessEntry | undefined,
 ): ReadonlyArray<FetchedWorkspaceSnapshot> {
   const basis = snapshotBasis(configProvider);
-  const snapshot = providers
-    .find((provider) => provider.instanceId === input.instanceId)
+  const snapshot = harnesses
+    .find((harness) => harness.instanceId === input.instanceId)
     ?.workspaceSnapshots?.find((candidate) => candidate.cwd === input.cwd);
   const stored = current.find(
     (entry) => entry.instanceId === input.instanceId && entry.snapshot.cwd === input.cwd,
@@ -973,11 +973,11 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly usageLimitSources?: boolean;
     readonly hostPressure?: boolean;
     readonly usageLimitsCommand?: boolean;
-    readonly providerCatalogsOnDemand?: boolean;
-    readonly providerCatalogDigests?: boolean;
-    readonly providerStatusDeltas?: boolean;
+    readonly harnessCatalogsOnDemand?: boolean;
+    readonly harnessCatalogDigests?: boolean;
+    readonly harnessStatusDeltas?: boolean;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
-    readonly omitRefreshedProviders?: boolean;
+    readonly omitRefreshedHarnesses?: boolean;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1003,11 +1003,9 @@ export function createServerEnvironmentAtoms<R, E>(
             ...(options.usageLimitSources === true ? { usageLimitSources: true } : {}),
             ...(options.hostPressure === true ? { hostPressure: true } : {}),
             ...(options.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
-            ...(options.providerCatalogsOnDemand === true
-              ? { providerCatalogsOnDemand: true }
-              : {}),
-            ...(options.providerCatalogDigests === true ? { providerCatalogDigests: true } : {}),
-            ...(options.providerStatusDeltas === true ? { providerStatusDeltas: true } : {}),
+            ...(options.harnessCatalogsOnDemand === true ? { harnessCatalogsOnDemand: true } : {}),
+            ...(options.harnessCatalogDigests === true ? { harnessCatalogDigests: true } : {}),
+            ...(options.harnessStatusDeltas === true ? { harnessStatusDeltas: true } : {}),
           },
           // Scoped to the stream, which restarts with every new session.
           AtomRegistry.toStream(get.registry, fetchedMachineCatalogsAtom(environmentId)),
@@ -1035,7 +1033,7 @@ export function createServerEnvironmentAtoms<R, E>(
     if (environmentId === null) {
       return emptyConfigAtom;
     }
-    let previousProviders: ServerConfig["providers"] | undefined;
+    let previousHarnesses: ServerConfig["harnesses"] | undefined;
     return Atom.make((get): ServerConfig | null => {
       const projection = AsyncResult.getOrElse(
         get(configProjection({ environmentId, input: {} })),
@@ -1052,8 +1050,8 @@ export function createServerEnvironmentAtoms<R, E>(
       );
       if (merged === config) return config;
       // Keep provider identities stable across config events; the projection already reuses the rest.
-      previousProviders = reuseUnchanged(previousProviders, merged.providers);
-      return { ...merged, providers: previousProviders };
+      previousHarnesses = reuseUnchanged(previousHarnesses, merged.harnesses);
+      return { ...merged, harnesses: previousHarnesses };
     }).pipe(Atom.withLabel(`environment-data:server:config:${environmentId}`));
   });
   const updateStateValueAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -1403,7 +1401,7 @@ export function createServerEnvironmentAtoms<R, E>(
     Atom.make((get) => {
       const settings = get(settingsValueAtom(environmentId));
       const aliases = settings?.usageModelAliases ?? {};
-      const instances = settings?.providerInstances ?? {};
+      const instances = settings?.harnessInstances ?? {};
       return JSON.stringify([
         get(usagePricesAtom(environmentId)),
         Object.keys(aliases)
@@ -1413,7 +1411,7 @@ export function createServerEnvironmentAtoms<R, E>(
         Object.entries(instances)
           .map(([id, instance]) => [
             id,
-            resolveProviderInstanceEnabled(instance),
+            resolveHarnessInstanceEnabled(instance),
             instance.usageAccess,
           ])
           .sort(([a], [b]) => String(a).localeCompare(String(b))),
@@ -1427,8 +1425,8 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:usage-model-filter:${environmentId}`),
     ),
   );
-  const providersValueAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => get(configValueAtom(environmentId))?.providers ?? null).pipe(
+  const harnessesValueAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => get(configValueAtom(environmentId))?.harnesses ?? null).pipe(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
@@ -1436,7 +1434,7 @@ export function createServerEnvironmentAtoms<R, E>(
   const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => [
       get(settingsValueAtom(environmentId)),
-      get(providersValueAtom(environmentId)),
+      get(harnessesValueAtom(environmentId)),
     ]),
   );
   const welcomeStateFamily = Atom.family((environmentId: EnvironmentId) =>
@@ -1563,33 +1561,33 @@ export function createServerEnvironmentAtoms<R, E>(
     settingsValueAtom,
     hiddenThreadTagsAtom,
     usageModelFilterAtom,
-    providersValueAtom,
+    harnessesValueAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
     toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:tools-list",
       tag: WS_METHODS.toolsList,
       refreshTrigger: ({ environmentId }) => toolsListInputs(environmentId),
     }),
-    providerAuthState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    harnessAuthState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:provider:auth-state",
-      tag: WS_METHODS.providerAuthSubscribe,
+      tag: WS_METHODS.harnessAuthSubscribe,
       idleTtlMs: 0,
     }),
-    startProviderAuth: createEnvironmentRpcCommand(runtime, {
+    startHarnessAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-start",
-      tag: WS_METHODS.providerAuthStart,
+      tag: WS_METHODS.harnessAuthStart,
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
-    respondProviderAuth: createEnvironmentRpcCommand(runtime, {
+    respondHarnessAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-respond",
-      tag: WS_METHODS.providerAuthRespond,
+      tag: WS_METHODS.harnessAuthRespond,
     }),
-    completeProviderAuth: createEnvironmentRpcCommand(runtime, {
+    completeHarnessAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-complete",
-      tag: WS_METHODS.providerAuthComplete,
+      tag: WS_METHODS.harnessAuthComplete,
     }),
     chatGptReconnectProfile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:chatgpt:reconnect-profile",
@@ -1607,43 +1605,43 @@ export function createServerEnvironmentAtoms<R, E>(
         runStream(WS_METHODS.chatGptHandoffSubscribe, input),
       idleTtlMs: 0,
     }),
-    cancelProviderAuth: createEnvironmentRpcCommand(runtime, {
+    cancelHarnessAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-cancel",
-      tag: WS_METHODS.providerAuthCancel,
+      tag: WS_METHODS.harnessAuthCancel,
     }),
-    removeProviderAuthMethod: createEnvironmentRpcCommand(runtime, {
+    removeHarnessAuthMethod: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-remove-method",
-      tag: WS_METHODS.providerAuthRemoveMethod,
+      tag: WS_METHODS.harnessAuthRemoveMethod,
     }),
-    logoutProviderAuth: createEnvironmentRpcCommand(runtime, {
+    logoutHarnessAuth: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:auth-logout",
-      tag: WS_METHODS.providerAuthLogout,
+      tag: WS_METHODS.harnessAuthLogout,
     }),
-    providerInstallState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    harnessInstallState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:provider:install-state",
-      tag: WS_METHODS.providerInstallSubscribe,
+      tag: WS_METHODS.harnessInstallSubscribe,
       idleTtlMs: 0,
     }),
-    startProviderInstall: createEnvironmentRpcCommand(runtime, {
+    startHarnessInstall: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:install-start",
-      tag: WS_METHODS.providerInstallStart,
+      tag: WS_METHODS.harnessInstallStart,
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
-    cancelProviderInstall: createEnvironmentRpcCommand(runtime, {
+    cancelHarnessInstall: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:install-cancel",
-      tag: WS_METHODS.providerInstallCancel,
+      tag: WS_METHODS.harnessInstallCancel,
     }),
-    removeProviderInstallation: createEnvironmentRpcCommand(runtime, {
+    removeHarnessInstallation: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider:install-remove",
-      tag: WS_METHODS.providerInstallRemove,
+      tag: WS_METHODS.harnessInstallRemove,
     }),
     // Short-lived so opening a mode picker shows a setting changed a moment ago.
-    providerRuntimeModeLimits: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:provider-runtime-mode-limits",
-      tag: WS_METHODS.serverGetProviderRuntimeModeLimits,
+    harnessRuntimeModeLimits: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:harness-runtime-mode-limits",
+      tag: WS_METHODS.serverGetHarnessRuntimeModeLimits,
       staleTimeMs: 5_000,
     }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -1799,47 +1797,47 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     consumeResetCredit: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:consume-reset-credit",
-      tag: WS_METHODS.providerConsumeResetCredit,
+      tag: WS_METHODS.harnessConsumeResetCredit,
       concurrency: {
         mode: "singleFlight",
         // Both ids are free-form strings; a delimiter could collide.
         key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
       },
     }),
-    refreshProviders: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:refresh-providers",
-      tag: WS_METHODS.serverRefreshProviders,
+    refreshHarnesses: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:refresh-harnesses",
+      tag: WS_METHODS.serverRefreshHarnesses,
       // A rescan during the request must leave the stored basis behind the new stamp.
       onStart: ({ environmentId, input }, registry) =>
         registry
           .get(configValueAtom(environmentId))
-          ?.providers.find((provider) => provider.instanceId === input.instanceId),
+          ?.harnesses.find((harness) => harness.instanceId === input.instanceId),
       execute: (input, registry, environmentId) => {
         const { instanceId, cwd } = input;
-        const provider =
+        const harness =
           instanceId === undefined || cwd === undefined
             ? undefined
             : registry
                 .get(configValueAtom(environmentId))
-                ?.providers.find((candidate) => candidate.instanceId === instanceId);
-        return requestGuarded(WS_METHODS.serverRefreshProviders, {
+                ?.harnesses.find((candidate) => candidate.instanceId === instanceId);
+        return requestGuarded(WS_METHODS.serverRefreshHarnesses, {
           ...input,
           workspaceSnapshotsOnDemand: true,
           ...(options.usageLimitsCommand === true ? { usageLimitsCommand: true } : {}),
-          ...(options.providerCatalogsOnDemand === true ? { providerCatalogsOnDemand: true } : {}),
-          ...(options.omitRefreshedProviders === true ? { omitProviders: true } : {}),
+          ...(options.harnessCatalogsOnDemand === true ? { harnessCatalogsOnDemand: true } : {}),
+          ...(options.omitRefreshedHarnesses === true ? { omitHarnesses: true } : {}),
           // The held lists are stale or missing, so the cwd snapshot brings the current ones.
-          ...(provider?.catalogDigest !== undefined &&
-          provider.loadedCatalogDigest !== provider.catalogDigest
+          ...(harness?.catalogDigest !== undefined &&
+          harness.loadedCatalogDigest !== harness.catalogDigest
             ? { machineCatalog: true }
             : {}),
         });
       },
-      onSuccess: ({ environmentId, input }, registry, result, startedProvider) =>
+      onSuccess: ({ environmentId, input }, registry, result, startedHarness) =>
         Effect.sync(() => {
           const { instanceId, cwd } = input;
           if (instanceId === undefined || cwd === undefined) return;
-          const refreshed = result.providers.find((provider) => provider.instanceId === instanceId);
+          const refreshed = result.harnesses.find((harness) => harness.instanceId === instanceId);
           if (refreshed?.catalogDigest !== undefined) {
             const catalog = {
               instanceId,
@@ -1856,8 +1854,8 @@ export function createServerEnvironmentAtoms<R, E>(
             recordFetchedWorkspaceSnapshot(
               current,
               { instanceId, cwd, fresh: input.fresh === true },
-              result.providers,
-              startedProvider,
+              result.harnesses,
+              startedHarness,
             ),
           );
         }),
@@ -1875,9 +1873,9 @@ export function createServerEnvironmentAtoms<R, E>(
           ]),
       },
     }),
-    updateProvider: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:update-provider",
-      tag: WS_METHODS.serverUpdateProvider,
+    updateHarness: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:update-harness",
+      tag: WS_METHODS.serverUpdateHarness,
     }),
     updateServer,
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {
@@ -1897,7 +1895,7 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: configConcurrency,
     }),
     updateSettings,
-    mutateProviderInstance: updateSettings,
+    mutateHarnessInstance: updateSettings,
     prepareAcpRegistryAgent: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:acp-registry:prepare",
       tag: WS_METHODS.serverPrepareAcpRegistryAgent,

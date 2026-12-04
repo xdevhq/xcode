@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertPlanQuestionsOutputBase } from "./codex_output.ts";
@@ -7,7 +7,7 @@ import { projectionFor } from "../shared.ts";
 
 export function assertOpenCodePlanQuestionsOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertPlanQuestionsOutputBase(result, transcript);
   const projection = projectionFor(result, transcript.scenario);

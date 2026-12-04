@@ -2,8 +2,8 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   ProjectId,
-  type ProviderInteractionMode,
-  ProviderInstanceId,
+  type HarnessInteractionMode,
+  HarnessInstanceId,
   RunId,
   type RuntimeMode,
   type ThreadId,
@@ -20,24 +20,24 @@ export const liveThreadShell = (
   id: ThreadId,
   modes: {
     readonly runtimeMode?: RuntimeMode;
-    readonly interactionMode?: ProviderInteractionMode;
+    readonly interactionMode?: HarnessInteractionMode;
     readonly activeRunId?: RunId | null;
   } = {},
 ): OrchestrationV2ThreadShell => {
-  const providerInstanceId = ProviderInstanceId.make("codex");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
   return {
     id,
     projectId: ProjectId.make("project:mcp-test"),
     title: id,
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
     runtimeMode: modes.runtimeMode ?? "full-access",
     interactionMode: modes.interactionMode ?? "default",
     branch: null,
     worktreePath: null,
     createdBy: "user",
     creationSource: "web",
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     latestRunId: null,
@@ -85,9 +85,9 @@ export const idleThreadProjection = (
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],

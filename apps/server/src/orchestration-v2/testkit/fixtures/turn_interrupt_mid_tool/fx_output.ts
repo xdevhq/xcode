@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -12,7 +12,7 @@ import {
   TURN_INTERRUPT_MID_TOOL_PROMPT,
 } from "../shared.ts";
 
-function acpFrame(entry: ProviderReplayTranscript["entries"][number]) {
+function acpFrame(entry: HarnessReplayTranscript["entries"][number]) {
   return entry.type === "runtime_exit"
     ? undefined
     : (entry.frame as {
@@ -24,7 +24,7 @@ function acpFrame(entry: ProviderReplayTranscript["entries"][number]) {
 /** fx 0.0.15 answers Stop by failing the running command itself; X Code still shows it interrupted. */
 export function assertTurnInterruptMidToolFxOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const cancelIndex = transcript.entries.findIndex(
     (entry) => entry.type === "expect_outbound" && acpFrame(entry)?.method === "session/cancel",
@@ -59,6 +59,6 @@ export function assertTurnInterruptMidToolFxOutput(
     projection.turnItems.find((item) => item.type === "run_interrupt_result")?.status,
     "interrupted",
   );
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
-  assert.equal(projection.providerThreads[0]?.status, "idle");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
 }

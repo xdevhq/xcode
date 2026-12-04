@@ -23,7 +23,7 @@ import {
   type MessageId,
   type OrchestrationV2TurnItem,
   type RunAttemptId,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
   type RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -212,7 +212,7 @@ function TimelineListFooter({
   );
 }
 
-const EMPTY_TIMELINE_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
+const EMPTY_TIMELINE_SKILLS: ReadonlyArray<ServerHarnessSkill> = [];
 const TIMELINE_MAINTAIN_SCROLL_AT_END = {
   animated: false,
   on: {
@@ -259,8 +259,8 @@ interface MessagesTimelineProps {
   runlessWorkActive?: boolean;
   activeTurnStartedAt?: string | null;
   /** Replaces "Thinking" while the active run's provider has not started a turn. */
-  providerStartingLabel?: string | null;
-  providerStarting?: NonNullable<ThreadRunSummary["providerStarting"]> | null;
+  harnessStartingLabel?: string | null;
+  harnessStarting?: NonNullable<ThreadRunSummary["harnessStarting"]> | null;
   worktreeSetup?: WorktreeSetupSnapshot | null;
   onCancelWorktreeSetup?: () => void;
   retryableWorkspacePreparationRunIds?: ReadonlySet<RunId>;
@@ -333,7 +333,7 @@ interface MessagesTimelineProps {
   resolvedTheme: "light" | "dark";
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
-  skills?: ReadonlyArray<ServerProviderSkill>;
+  skills?: ReadonlyArray<ServerHarnessSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
@@ -394,8 +394,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   syncing = false,
   runlessWorkActive = false,
   activeTurnStartedAt = null,
-  providerStartingLabel = null,
-  providerStarting = null,
+  harnessStartingLabel = null,
+  harnessStarting = null,
   worktreeSetup = null,
   footer = null,
   onCancelWorktreeSetup,
@@ -1170,8 +1170,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
     backgroundWorktreeSetup,
     awaitingUser: awaitingUser !== null,
     isPreparingWorktree,
-    providerStartingLabel,
-    providerStarting,
+    harnessStartingLabel,
+    harnessStarting,
     latestRunId: latestRun?.runId ?? null,
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,

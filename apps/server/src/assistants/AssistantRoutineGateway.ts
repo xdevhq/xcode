@@ -129,7 +129,7 @@ const make = Effect.gen(function* () {
   });
   const native = Effect.fn("AssistantRoutineGateway.native")(function* (
     input: AssistantRoutineReadInput | AssistantRoutineWriteInput,
-    caller: { threadId: ThreadId; providerSessionId: string },
+    caller: { threadId: ThreadId; harnessSessionId: string },
   ) {
     const record = yield* assistants.get(input);
     if (
@@ -150,7 +150,7 @@ const make = Effect.gen(function* () {
       yield* sql`SELECT project_id FROM projection_projects WHERE project_id=${record.detail.summary.binding.backingProjectId} AND workspace_root=${record.workspaceRoot} AND deleted_at IS NULL`;
     if (project.length !== 1) return yield* new AssistantError({ reason: "forbidden" });
     const rows =
-      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id=r.provider_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_provider_sessions s ON s.provider_session_id=p.provider_session_id JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.provider_session_id=${caller.providerSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
+      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_harness_threads p ON p.harness_thread_id=r.harness_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_harness_sessions s ON s.harness_session_id=p.harness_session_id JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.harness_session_id=${caller.harnessSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
     if (rows.length !== 1) return yield* new AssistantError({ reason: "forbidden" });
   });
   return {
@@ -184,14 +184,14 @@ const make = Effect.gen(function* () {
     }, Effect.mapError(unavailable)),
     readNative: Effect.fn("AssistantRoutineGateway.readNative")(function* (
       input: AssistantRoutineReadInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) {
       if (input.operation === "webhook") return yield* new AssistantError({ reason: "forbidden" });
       return yield* sql.withTransaction(native(input, caller).pipe(Effect.andThen(read(input))));
     }, Effect.mapError(unavailable)),
     writeNative: Effect.fn("AssistantRoutineGateway.writeNative")(function* (
       input: AssistantRoutineWriteInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) {
       yield* native(input, caller);
       return yield* write(input).pipe(
@@ -224,11 +224,11 @@ export class AssistantRoutineGateway extends Context.Service<
     ) => Effect.Effect<AssistantRoutineWriteResult, AssistantError>;
     readonly readNative: (
       input: AssistantRoutineReadInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) => Effect.Effect<AssistantRoutineReadResult, AssistantError>;
     readonly writeNative: (
       input: AssistantRoutineWriteInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) => Effect.Effect<AssistantRoutineWriteResult, AssistantError>;
   }
 >()("xcode/assistants/AssistantRoutineGateway") {}

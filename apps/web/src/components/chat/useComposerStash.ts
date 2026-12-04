@@ -4,7 +4,7 @@ import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ComposerContextRecord,
   type EnvironmentId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   type PreviewAnnotationPayload,
   type ThreadContextRecord,
 } from "@xcode/contracts";
@@ -453,7 +453,7 @@ export function useComposerStash(input: {
         m(
           msg("{names} could not be restored: the composer is at its {limit}-attachment limit.", {
             names: unrestoredImageNames.join(", "),
-            limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            limit: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );
@@ -463,7 +463,7 @@ export function useComposerStash(input: {
         m(
           msg("{names} could not be restored: the composer is at its {limit}-attachment limit.", {
             names: unrestoredFileNames.join(", "),
-            limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            limit: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );

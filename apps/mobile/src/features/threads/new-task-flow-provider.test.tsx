@@ -394,7 +394,7 @@ const playbookPrompt = (machine: string) =>
 async function renderTriageDraft(screen: ReturnType<typeof setup>) {
   mocks.serverConfig.mockReturnValue({
     scratchWorkspaceRoot: "/a",
-    providers: [],
+    harnesses: [],
     settings: DEFAULT_SERVER_SETTINGS,
   });
   mocks.openScratch.mockResolvedValue({ _tag: "Success", value: screen.projects[2] });

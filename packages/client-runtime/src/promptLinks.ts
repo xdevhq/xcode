@@ -4,7 +4,7 @@ import {
   type ModelSelection,
   type PullRequestLinkedThreadsResult,
   type RepositoryIdentity,
-  type ServerProvider,
+  type ServerHarness,
   type ThreadLinkedPullRequest,
   type ThreadId,
   type ThreadPullRequestLink,
@@ -85,7 +85,7 @@ export function pickPromptLinkPullRequestThread(
   return null;
 }
 
-const PROVIDER_ALIASES: Record<string, string> = { claude: "claudeagent" };
+const HARNESS_ALIASES: Record<string, string> = { claude: "claudeagent" };
 
 /**
  * Ready instances are searched before warning ones for the requested model. `exact` is
@@ -93,25 +93,25 @@ const PROVIDER_ALIASES: Record<string, string> = { claude: "claudeagent" };
  * usable instance of that provider exists; the user's default applies then.
  */
 export function resolvePromptLinkModelSelection(
-  providers: ReadonlyArray<
-    Pick<ServerProvider, "instanceId" | "driver" | "enabled" | "availability" | "status"> & {
+  harnesses: ReadonlyArray<
+    Pick<ServerHarness, "instanceId" | "driver" | "enabled" | "availability" | "status"> & {
       readonly models: ReadonlyArray<
         SelectableModelOption & { readonly isDefault?: boolean | undefined }
       >;
     }
   >,
-  request: { readonly provider: string; readonly model: string | null },
+  request: { readonly harness: string; readonly model: string | null },
 ): { readonly selection: ModelSelection; readonly exact: boolean } | null {
-  const driver = PROVIDER_ALIASES[request.provider] ?? request.provider;
-  const usable = providers.filter(
-    (provider) =>
-      provider.driver.toLowerCase() === driver &&
-      provider.enabled &&
-      provider.availability !== "unavailable",
+  const driver = HARNESS_ALIASES[request.harness] ?? request.harness;
+  const usable = harnesses.filter(
+    (harness) =>
+      harness.driver.toLowerCase() === driver &&
+      harness.enabled &&
+      harness.availability !== "unavailable",
   );
   const candidates = [
-    ...usable.filter((provider) => provider.status === "ready"),
-    ...usable.filter((provider) => provider.status === "warning"),
+    ...usable.filter((harness) => harness.status === "ready"),
+    ...usable.filter((harness) => harness.status === "warning"),
   ];
   const fallback = candidates[0];
   if (fallback === undefined) return null;

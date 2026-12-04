@@ -3,19 +3,19 @@ import * as Tracer from "effect/Tracer";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import type { ProviderReplayTranscript } from "@xcode/contracts";
-import { materializeReplayTranscriptWorkspace } from "@xcode/provider-testing/replayTranscript";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
+import { materializeReplayTranscriptWorkspace } from "@xcode/harness-testing/replayTranscript";
 import { CodexOrchestratorReplayHarness } from "../Adapters/CodexAdapterV2.testkit.ts";
 import {
   findReplayFixture,
   itRunsReplayFixtures,
   runReplayFixture,
-} from "./ProviderReplayFixtures.ts";
+} from "./HarnessReplayFixtures.ts";
 
 /** A transcript borrowed from another scenario names the thread after that scenario's title. */
 const renameRecordedThread =
   (recordedScenario: string, scenario: string) =>
-  (transcript: ProviderReplayTranscript): ProviderReplayTranscript => ({
+  (transcript: HarnessReplayTranscript): HarnessReplayTranscript => ({
     ...transcript,
     entries: transcript.entries.map((entry) =>
       entry.type === "expect_outbound" &&
@@ -55,7 +55,7 @@ describe("Codex replay fixtures", () => {
   it.effect.each([true, false])("records prompt delivery after Stop (received: %s)", (received) =>
     Effect.gen(function* () {
       const fixture = findReplayFixture("turn_interrupt")!;
-      const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
+      const driver = fixture.harnesses.find((harness) => harness.driver === "codex")!;
       const result = yield* runReplayFixture({
         fixtureName: fixture.name,
         buildInput: fixture.buildInput,
@@ -75,7 +75,7 @@ describe("Codex replay fixtures", () => {
         }),
       });
       const projection = [...result.projections.values()][0];
-      assert.equal(projection?.providerTurns[0]?.promptDropped, received ? undefined : true);
+      assert.equal(projection?.harnessTurns[0]?.promptDropped, received ? undefined : true);
     }),
   );
 });
@@ -85,7 +85,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fixture = findReplayFixture("multi_turn")!;
-      const driver = fixture.providers.find((provider) => provider.driver === "codex")!;
+      const driver = fixture.harnesses.find((harness) => harness.driver === "codex")!;
       const writes: number[] = [];
       const tracer = Tracer.make({
         span(options) {
@@ -93,7 +93,7 @@ it.effect(
           const end = span.end.bind(span);
           span.end = (time, exit) => {
             end(time, exit);
-            if (span.name === "orchestrationV2.EventSink.providerBatch") {
+            if (span.name === "orchestrationV2.EventSink.harnessBatch") {
               writes.push(Number(span.attributes.get("orchestration_v2.batch_writes")));
             }
           };

@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -18,9 +18,9 @@ import {
 
 export function assertClaudeMessageSteeringOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
-  assert.equal(transcript.provider, "claudeAgent");
+  assert.equal(transcript.harness, "claudeAgent");
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
   const projection = projectionFor(result, transcript.scenario);
@@ -36,7 +36,7 @@ export function assertClaudeMessageSteeringOutput(
   assertAssistantTextIncludes(projection, "steering fixture observed");
   assert.equal(projection.runs.length, 1, "steering must attach to the active run");
   assert.equal(
-    projection.providerTurns.length,
+    projection.harnessTurns.length,
     1,
     "active steering must not create a new provider turn",
   );

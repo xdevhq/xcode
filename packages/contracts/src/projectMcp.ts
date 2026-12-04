@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, SecretRef, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const PROJECT_MCP_NAME_MAX_LENGTH = 120;
 const PROJECT_MCP_URL_MAX_LENGTH = 2048;
@@ -329,7 +329,7 @@ export type ProjectMcpApplicationMode = typeof ProjectMcpApplicationMode.Type;
 
 export const ProjectMcpApplication = Schema.Struct({
   serverId: McpServerId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   mode: ProjectMcpApplicationMode,
   reason: Schema.optional(
     TrimmedNonEmptyString.check(Schema.isMaxLength(PROJECT_MCP_APPLICATION_REASON_MAX_LENGTH)),
@@ -346,7 +346,7 @@ const ProjectMcpServerFields = Schema.Struct({
   transport: Schema.optional(ProjectMcpTransport),
   oauthStatus: Schema.optional(ProjectMcpOAuthStatus),
   enabled: Schema.Boolean,
-  providerInstanceIds: Schema.Array(ProviderInstanceId),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId),
 });
 const hasProjectMcpTransport = (server: {
   readonly url?: ProjectMcpUrl | undefined;
@@ -367,7 +367,7 @@ const ProjectMcpServerDraftFields = Schema.Struct({
   url: Schema.optional(ProjectMcpUrl),
   transport: Schema.optional(ProjectMcpTransportDraft),
   enabled: Schema.Boolean,
-  providerInstanceIds: Schema.Array(ProviderInstanceId),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId),
 });
 
 const hasCredentialValues = (transport: ProjectMcpTransportDraft | undefined): boolean => {
@@ -419,7 +419,7 @@ export const ProjectMcpManagedServer = Schema.Struct({
   id: McpServerId,
   name: TrimmedNonEmptyString,
   url: ManagedProjectMcpUrl,
-  providerInstanceIds: Schema.Array(ProviderInstanceId),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId),
 });
 export type ProjectMcpManagedServer = typeof ProjectMcpManagedServer.Type;
 
@@ -446,12 +446,12 @@ export class ProjectMcpEnvironmentVariableNameConflictError extends Schema.Tagge
   },
 ) {}
 
-export class ProjectMcpProviderNotFoundError extends Schema.TaggedError<ProjectMcpProviderNotFoundError>()(
-  "ProjectMcpProviderNotFoundError",
-  { providerInstanceId: ProviderInstanceId },
+export class ProjectMcpHarnessNotFoundError extends Schema.TaggedError<ProjectMcpHarnessNotFoundError>()(
+  "ProjectMcpHarnessNotFoundError",
+  { harnessInstanceId: HarnessInstanceId },
 ) {
   override get message(): string {
-    return `Provider instance '${this.providerInstanceId}' is not configured in this environment.`;
+    return `Provider instance '${this.harnessInstanceId}' is not configured in this environment.`;
   }
 }
 
@@ -497,7 +497,7 @@ export class ProjectMcpCatalogCommittedCleanupPendingError extends Schema.Tagged
 export const ProjectMcpCreateError = Schema.Union([
   ProjectMcpNameConflictError,
   ProjectMcpEnvironmentVariableNameConflictError,
-  ProjectMcpProviderNotFoundError,
+  ProjectMcpHarnessNotFoundError,
   ProjectMcpServerLimitExceededError,
   ProjectMcpCatalogCommittedCleanupPendingError,
 ]);
@@ -506,7 +506,7 @@ export type ProjectMcpCreateError = typeof ProjectMcpCreateError.Type;
 export const ProjectMcpUpdateError = Schema.Union([
   ProjectMcpNameConflictError,
   ProjectMcpEnvironmentVariableNameConflictError,
-  ProjectMcpProviderNotFoundError,
+  ProjectMcpHarnessNotFoundError,
   ProjectMcpServerNotFoundError,
   ProjectMcpOAuthActionError,
   ProjectMcpCatalogCommittedCleanupPendingError,
@@ -522,7 +522,7 @@ export type ProjectMcpRemoveError = typeof ProjectMcpRemoveError.Type;
 export const ProjectMcpMutationError = Schema.Union([
   ProjectMcpNameConflictError,
   ProjectMcpEnvironmentVariableNameConflictError,
-  ProjectMcpProviderNotFoundError,
+  ProjectMcpHarnessNotFoundError,
   ProjectMcpServerLimitExceededError,
   ProjectMcpServerNotFoundError,
   ProjectMcpOAuthActionError,
@@ -563,7 +563,7 @@ export const ProjectMcpUpdateInput = Schema.Union([
     name: Schema.optional(Schema.Never),
     url: Schema.optional(Schema.Never),
     transport: Schema.optional(Schema.Never),
-    providerInstanceIds: Schema.optional(Schema.Never),
+    harnessInstanceIds: Schema.optional(Schema.Never),
   }),
 ]);
 export type ProjectMcpUpdateInput = typeof ProjectMcpUpdateInput.Type;

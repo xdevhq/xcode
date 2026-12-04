@@ -1,7 +1,7 @@
 import { Button } from "../../components/ui/Button";
 import type {
-  ProviderApprovalDecision,
-  ProviderApprovalOption,
+  HarnessApprovalDecision,
+  HarnessApprovalOption,
   RuntimeRequestId,
 } from "@xcode/contracts";
 import {
@@ -24,7 +24,7 @@ export interface PendingApprovalCardProps {
   readonly respondingApprovalId: RuntimeRequestId | null;
   readonly onRespond: (
     requestId: RuntimeRequestId,
-    decision: ProviderApprovalDecision,
+    decision: HarnessApprovalDecision,
   ) => Promise<unknown>;
 }
 
@@ -32,7 +32,7 @@ export interface PendingApprovalCardProps {
 export function PendingApprovalCard(props: PendingApprovalCardProps) {
   const gt = useGT();
   const m = useMessages();
-  const options: ReadonlyArray<ProviderApprovalOption> = props.approval.options ?? [
+  const options: ReadonlyArray<HarnessApprovalOption> = props.approval.options ?? [
     { decision: "accept", label: gt("Allow once") },
     { decision: "acceptForSession", label: gt("Allow session") },
     {
@@ -105,7 +105,7 @@ export function PendingApprovalCard(props: PendingApprovalCardProps) {
       {!canRespond ? (
         <Text className="font-sans text-sm leading-5 text-foreground-muted">
           <T>
-            The provider process for this request is no longer available. Interrupt or restart the
+            The harness process for this request is no longer available. Interrupt or restart the
             run to continue.
           </T>
         </Text>

@@ -5,7 +5,7 @@ import type {
   UsageTokenTotals,
 } from "@xcode/contracts";
 
-import type { UsageRecord, UsageSpeed } from "@xcode/provider-core/server/usage";
+import type { UsageRecord, UsageSpeed } from "@xcode/harness-core/server/usage";
 
 export interface TokenRates {
   readonly inputCostPerToken: number;
@@ -391,12 +391,12 @@ export function priceUsage(
   });
   const rate = override ?? recordRate(table, record);
   if (rate === null) {
-    return reported === null ? unsplit(0, "unpriced") : unsplit(reported, "providerReported");
+    return reported === null ? unsplit(0, "unpriced") : unsplit(reported, "harnessReported");
   }
 
   const listCost = costByCategory(record, ratesAt(rate, record.speed, totals, record.modelCalls));
   const listCostUsd = sumCategories(listCost);
-  if (reported !== null && listCostUsd <= 0) return unsplit(reported, "providerReported");
+  if (reported !== null && listCostUsd <= 0) return unsplit(reported, "harnessReported");
   const premiumUsd =
     record.speed === "standard"
       ? 0
@@ -405,7 +405,7 @@ export function priceUsage(
   const scale = reported === null ? 1 : reported / listCostUsd;
   return {
     costUsd: reported ?? listCostUsd,
-    costSource: reported === null ? "modelPriced" : "providerReported",
+    costSource: reported === null ? "modelPriced" : "harnessReported",
     categoryCostUsd: {
       input: listCost.input * scale,
       cacheRead: listCost.cacheRead * scale,

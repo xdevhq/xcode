@@ -1,5 +1,5 @@
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   ThreadId,
   TurnItemId,
   type OrchestrationV2TurnItem,
@@ -18,10 +18,10 @@ const commandItem = (driver: string, startedAt: string) =>
     threadId: ThreadId.make("thread"),
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: {
-      driver: ProviderDriverKind.make(driver),
+      driver: HarnessDriverKind.make(driver),
       nativeId: "tool-1",
       strength: "strong",
     },

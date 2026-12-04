@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { CodexSettings, type ProviderReplayTranscript } from "@xcode/contracts";
+import { CodexSettings, type HarnessReplayTranscript } from "@xcode/contracts";
 import * as CodexClient from "effect-codex-app-server/client";
 import type * as CodexError from "effect-codex-app-server/errors";
 import * as CodexReplay from "effect-codex-app-server/replay";
@@ -10,16 +10,16 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../../config.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { ProviderAdapterDriverCreateError } from "@xcode/provider-core/server/adapterDriver";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { HarnessAdapterDriverCreateError } from "@xcode/harness-core/server/adapterDriver";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
 import {
   makeReplayServerConfig,
-  type OrchestratorV2ProviderReplayHarness,
-} from "../testkit/ProviderReplayHarness.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
+  type OrchestratorV2HarnessReplayHarness,
+} from "../testkit/HarnessReplayHarness.ts";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
 import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
 
 const DEFAULT_CODEX_SETTINGS = Schema.decodeSync(CodexSettings)({});
@@ -41,7 +41,7 @@ export class CodexReplayTranscriptDecodeError extends Schema.TaggedError<CodexRe
 export const CodexOrchestratorReplayHarnessError = Schema.Union([
   CodexReplayTranscriptDecodeError,
   CodexReplay.CodexAppServerReplayError,
-  ProviderAdapterDriverCreateError,
+  HarnessAdapterDriverCreateError,
 ]);
 export type CodexOrchestratorReplayHarnessError = typeof CodexOrchestratorReplayHarnessError.Type;
 
@@ -84,13 +84,13 @@ export function withCodexReplayChildMetadata(
   };
 }
 
-function metadataFromTranscript(transcript: ProviderReplayTranscript): {
-  readonly provider?: string;
+function metadataFromTranscript(transcript: HarnessReplayTranscript): {
+  readonly harness?: string;
   readonly protocol?: string;
   readonly scenario?: string;
 } {
   return {
-    provider: transcript.provider,
+    harness: transcript.harness,
     protocol: transcript.protocol,
     scenario: transcript.scenario,
   };
@@ -110,9 +110,9 @@ export function layer(input: {
         const context = yield* Layer.build(layerReplay).pipe(
           Effect.mapError(
             (cause) =>
-              new ProviderAdapter.ProviderAdapterOpenSessionError({
+              new HarnessAdapter.HarnessAdapterOpenSessionError({
                 driver: CodexAdapterV2.CODEX_DRIVER_KIND,
-                providerSessionId: openInput.providerSessionId,
+                harnessSessionId: openInput.harnessSessionId,
                 cause,
               }),
           ),
@@ -127,7 +127,7 @@ export function layer(input: {
     ServerConfig.ServerConfig,
     makeReplayServerConfig(input.transcript.scenario).pipe(Effect.orDie),
   ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdaptersEffect(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdaptersEffect(
     CodexAdapterV2.createCodexAdapterV2({
       instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
       displayName: undefined,
@@ -155,7 +155,7 @@ const decodeCodexAppServerReplayTranscript = Schema.decodeUnknownEffect(
   CodexReplay.CodexAppServerReplayTranscript,
 );
 
-export const CodexOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const CodexOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   CodexReplay.CodexAppServerReplayTranscript,
   CodexOrchestratorReplayHarnessError
 > = {
@@ -170,9 +170,9 @@ export const CodexOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: (
+  makeHarnessAdapterRegistryLayer: (
     transcript,
-    options: { readonly replayGate?: ProviderReplayGate } = {},
+    options: { readonly replayGate?: HarnessReplayGate } = {},
   ) => {
     return Layer.effectContext(
       Effect.gen(function* () {

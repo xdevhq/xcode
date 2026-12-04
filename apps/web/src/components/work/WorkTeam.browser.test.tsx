@@ -2,9 +2,9 @@ import {
   EnvironmentId,
   ProjectId,
   ProjectTeamRecordRead,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vite-plus/test";
@@ -14,7 +14,7 @@ import { render } from "../../../test/render";
 import { WorkTeam } from "./WorkTeam";
 import type { WorkWriter } from "./useWorkWriter";
 
-const mocks = vi.hoisted(() => ({ roster: vi.fn(), providers: vi.fn() }));
+const mocks = vi.hoisted(() => ({ roster: vi.fn(), harnesses: vi.fn() }));
 vi.mock("./useWorkTeamRoster", () => ({ useWorkTeamRoster: mocks.roster }));
 vi.mock("./WorkTeamRoster", () => ({
   // Stands in for the member cards' edit buttons.
@@ -24,15 +24,15 @@ vi.mock("./WorkTeamRoster", () => ({
     </button>
   ),
 }));
-vi.mock("../../state/environments", () => ({ useEnvironmentProviders: mocks.providers }));
+vi.mock("../../state/environments", () => ({ useEnvironmentHarnesses: mocks.harnesses }));
 // The composer's model picker has its own tests; this one covers names and avatars.
 vi.mock("../chat/ModelSelectionPicker", () => ({ ModelSelectionPicker: () => null }));
 
 function setup() {
   document.documentElement.classList.add("dark");
   mocks.roster.mockReset();
-  mocks.providers.mockReset();
-  mocks.providers.mockReturnValue(new Map());
+  mocks.harnesses.mockReset();
+  mocks.harnesses.mockReturnValue(new Map());
   const setRevision = (revision: number, records: ReadonlyArray<unknown> = []) => {
     const set = {
       complete: true,
@@ -120,7 +120,7 @@ function configuredTeam(generation: number) {
       skills: [],
       tools: [],
       model: "model-a",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       memoryAccess: "project",
       delegationDepth: 1,
     }),
@@ -140,7 +140,7 @@ function configuredTeam(generation: number) {
     model: "model-a",
     tokenLimit: 1000,
     durationLimitMs: 60_000,
-    providerInstanceId: "codex",
+    harnessInstanceId: "codex",
     projectPriority: 0,
     taskPriorities: [],
     profileRecordIds: roles.map((role) => role.recordId),
@@ -151,20 +151,22 @@ function configuredTeam(generation: number) {
 it("saves one member's edit with every other member and the limits as recorded", async () => {
   const { writer, scope, setRevision } = setup();
   setRevision(4, configuredTeam(3));
-  const provider: ServerProvider = {
-    instanceId: ProviderInstanceId.make("codex"),
-    driver: ProviderDriverKind.make("codex"),
+  const harness: ServerHarness = {
+    instanceId: HarnessInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: "2026-01-01T00:00:00.000Z",
-    models: [{ slug: "model-a", name: "Model A", isCustom: false, capabilities: {} }],
+    models: [
+      { slug: "model-a", name: "Model A", provider: "test", isCustom: false, capabilities: {} },
+    ],
     slashCommands: [],
     skills: [],
   };
-  mocks.providers.mockReturnValue(new Map([[scope.environmentId, [provider]]]));
+  mocks.harnesses.mockReturnValue(new Map([[scope.environmentId, [harness]]]));
   await using screen = await render(
     <WorkTeam scope={scope} writer={writer} onOpenTask={() => {}} />,
   );

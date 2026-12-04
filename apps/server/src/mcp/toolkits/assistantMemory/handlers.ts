@@ -18,7 +18,7 @@ export const layer = Access.toLayer(AssistantMemoryToolkit, {
       if (scope.thread !== undefined)
         return yield* gateway.readNative(input, {
           threadId: scope.thread.threadId,
-          providerSessionId: scope.thread.providerSessionId,
+          harnessSessionId: scope.thread.harnessSessionId,
         });
       if (scope.client === undefined) return yield* failure();
       return yield* gateway.read(input, AuthSessionId.make(scope.client.sessionId));
@@ -32,7 +32,7 @@ export const layer = Access.toLayer(AssistantMemoryToolkit, {
       if (scope.thread !== undefined)
         return yield* gateway.writeNative(input, {
           threadId: scope.thread.threadId,
-          providerSessionId: scope.thread.providerSessionId,
+          harnessSessionId: scope.thread.harnessSessionId,
         });
       if (scope.client === undefined) return yield* failure();
       return yield* gateway.write(input, AuthSessionId.make(scope.client.sessionId));

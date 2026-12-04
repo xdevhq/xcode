@@ -1,4 +1,4 @@
-import { ProjectSnapshot, ProviderInstanceId } from "@xcode/contracts";
+import { ProjectSnapshot, HarnessInstanceId } from "@xcode/contracts";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -33,7 +33,7 @@ const deliverStraddlingEmoji = Effect.fn("scenario.deliverStraddlingEmoji")(
       schedule: { type: "webhook" },
       projectId: projects.find((project) => project.title === "webhook-log")!.id,
       workspaceStrategy: { type: "root" },
-      modelSelection: { instanceId: ProviderInstanceId.make("devReplay"), model: "showcase" },
+      modelSelection: { instanceId: HarnessInstanceId.make("devReplay"), model: "showcase" },
       runtimeMode: "full-access",
       interactionMode: "default",
     });

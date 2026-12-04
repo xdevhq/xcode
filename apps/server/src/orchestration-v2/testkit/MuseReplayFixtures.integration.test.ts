@@ -4,7 +4,7 @@ import {
   materializeMuseReplayWorkspace,
   MuseOrchestratorReplayHarness,
 } from "../Adapters/MuseAdapterV2.testkit.ts";
-import { itRunsReplayFixtures, runReplayFixture } from "./ProviderReplayFixtures.ts";
+import { itRunsReplayFixtures, runReplayFixture } from "./HarnessReplayFixtures.ts";
 
 describe("Muse replay fixtures", () => {
   itRunsReplayFixtures("muse", (input) =>

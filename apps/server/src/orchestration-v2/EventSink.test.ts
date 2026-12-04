@@ -7,7 +7,7 @@ import {
   RunAttemptId,
   type OrchestrationV2Run,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2AppThread,
@@ -63,20 +63,20 @@ const makeLayer = (admissionLayer = layerAdmission) =>
   );
 
 function makeThread(threadId: ThreadId, now: DateTime.Utc): OrchestrationV2AppThread {
-  const providerInstanceId = ProviderInstanceId.make("codex");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
   return {
     id: threadId,
     projectId: ProjectId.make("project"),
     title: "Source",
     createdBy: "user",
     creationSource: "web",
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: threadId, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdAt: now,
@@ -243,7 +243,7 @@ it.effect.each(["revoked", "expired"] as const)(
         runAttemptId: attemptId,
         expiresAt: "2099-01-01T00:00:00.000Z",
         configuration: {
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           model: thread.modelSelection.model,
           instructionsHash: "retained",
           toolIds: [],
@@ -287,9 +287,9 @@ it.effect.each(["revoked", "expired"] as const)(
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           modelSelection: thread.modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("rewind-message"),
           rootNodeId: NodeId.make("rewind-root"),
           activeAttemptId: attemptId,
@@ -323,7 +323,7 @@ it.effect.each(["revoked", "expired"] as const)(
           .commitCommand({
             commandId: CommandId.make("rewind-command"),
             threadId,
-            commandType: "provider-runtime.reconcile",
+            commandType: "harness-runtime.reconcile",
             acceptedAt: now,
             effects: [],
             events: [
@@ -337,7 +337,7 @@ it.effect.each(["revoked", "expired"] as const)(
               },
             ],
           })
-          .pipe(sink.withProviderBatch);
+          .pipe(sink.withHarnessBatch);
         assert.equal(result.receipt.status, "rejected");
         assert.equal(
           result.receipt.error,

@@ -21,7 +21,7 @@ export type NewThreadLink =
       readonly kind: "new";
       readonly prompt: LinkedPrompt;
       readonly repository: PromptLinkRepository | null;
-      readonly provider: string | null;
+      readonly harness: string | null;
       readonly model: string | null;
     }
   | {
@@ -170,7 +170,7 @@ export function parseNewThreadLink(
       kind: "new",
       prompt: prompt.value,
       repository,
-      provider: optionalParam(params, "provider")?.toLowerCase() ?? null,
+      harness: optionalParam(params, "harness")?.toLowerCase() ?? null,
       model: optionalParam(params, "model"),
     },
   };
@@ -185,7 +185,7 @@ export function parseThreadLinkPrompt(
 
 export function withoutPromptLinkParams(search: string): string {
   const params = new URLSearchParams(search);
-  for (const key of ["prompt", "repo", "pr", "provider", "model"]) params.delete(key);
+  for (const key of ["prompt", "repo", "pr", "harness", "model"]) params.delete(key);
   const rest = params.toString();
   return rest ? `?${rest}` : "";
 }
@@ -204,7 +204,7 @@ export function appLinkBase(origin: string): string {
 export function buildNewThreadLink(input: {
   readonly prompt: string;
   readonly repository?: PromptLinkRepository | null;
-  readonly provider?: string | null;
+  readonly harness?: string | null;
   readonly model?: string | null;
   readonly origin: string;
 }): string {
@@ -212,8 +212,8 @@ export function buildNewThreadLink(input: {
   if (input.repository) {
     params.set("repo", `${input.repository.owner}/${input.repository.name}`);
   }
-  if (input.provider) params.set("provider", input.provider);
-  if (input.provider && input.model) params.set("model", input.model);
+  if (input.harness) params.set("harness", input.harness);
+  if (input.harness && input.model) params.set("model", input.model);
   return `${appLinkBase(input.origin)}new?${params}`;
 }
 

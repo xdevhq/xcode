@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ProviderReplayEntry, ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayEntry, HarnessReplayTranscript } from "@xcode/contracts";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -19,16 +19,16 @@ import {
   PiOrchestratorReplayHarness,
 } from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
 import * as PiAdapterV2Testkit from "../src/orchestration-v2/Adapters/PiAdapterV2.testkit.ts";
-import { PI_PROVIDER } from "@xcode/provider-pi/server";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import { PI_HARNESS } from "@xcode/harness-pi/server";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "../src/orchestration-v2/testkit/DeterministicRuntime.ts";
 import { ORCHESTRATOR_REPLAY_FIXTURES } from "../src/orchestration-v2/testkit/fixtures/index.ts";
 import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts";
+import { runOrchestratorV2HarnessReplayScenario } from "../src/orchestration-v2/testkit/HarnessReplayHarness.ts";
 import {
   checkpointWorkspace,
   makeCheckpointWorkspace,
-} from "@xcode/provider-testing/replayWorkspace";
+} from "@xcode/harness-testing/replayWorkspace";
 
 // Exclude user context; --approve lets the throwaway workspace's `.pi/settings.json` load.
 const HERMETIC_LAUNCH_ARGS =
@@ -44,10 +44,10 @@ function readArgValue(name: string): string | undefined {
 
 const scenario = readArgValue("--scenario");
 const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((entry) => entry.name === scenario);
-const variant = fixture?.providers.find((provider) => provider.driver === PI_PROVIDER);
+const variant = fixture?.harnesses.find((harness) => harness.driver === PI_HARNESS);
 if (fixture === undefined || variant === undefined) {
   const names = ORCHESTRATOR_REPLAY_FIXTURES.filter((entry) =>
-    entry.providers.some((provider) => provider.driver === PI_PROVIDER),
+    entry.harnesses.some((harness) => harness.driver === PI_HARNESS),
   ).map((entry) => entry.name);
   throw new Error(`Pass --scenario with a fixture that registers Pi: ${names.join(", ")}`);
 }
@@ -71,11 +71,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Normalize both directions consistently so echoed paths, UUIDs and times still match on replay.
 function normalizeEntries(input: {
-  readonly entries: ReadonlyArray<ProviderReplayEntry>;
+  readonly entries: ReadonlyArray<HarnessReplayEntry>;
   readonly workspace: string;
   readonly sessionDir: string;
   readonly modelSlug: string;
-}): ReadonlyArray<ProviderReplayEntry> {
+}): ReadonlyArray<HarnessReplayEntry> {
   const sessionFiles = new Map<string, string>();
   const uuids = new Map<string, string>();
   let timeAnchorMs: number | undefined;
@@ -169,7 +169,7 @@ function normalizeEntries(input: {
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-function encodeTranscriptNdjson(transcript: ProviderReplayTranscript): string {
+function encodeTranscriptNdjson(transcript: HarnessReplayTranscript): string {
   const { entries, ...metadata } = transcript;
   return [
     encodeJson({ type: "transcript_start", ...metadata }),
@@ -213,9 +213,9 @@ const record = Effect.gen(function* () {
     ]).pipe(Effect.ignore),
   );
 
-  const entries: Array<ProviderReplayEntry> = [];
-  const placeholder: ProviderReplayTranscript = {
-    provider: PI_PROVIDER,
+  const entries: Array<HarnessReplayEntry> = [];
+  const placeholder: HarnessReplayTranscript = {
+    harness: PI_HARNESS,
     protocol: PI_RPC_REPLAY_PROTOCOL,
     version: piVersion,
     scenario: fixture.name,
@@ -240,7 +240,7 @@ const record = Effect.gen(function* () {
   yield* Effect.gen(function* () {
     yield* followWallClock.pipe(Effect.forkScoped);
     const materialized = yield* materializeInput;
-    yield* runOrchestratorV2ProviderReplayScenario(
+    yield* runOrchestratorV2HarnessReplayScenario(
       {
         name: `${fixture.name}/pi:record`,
         transcript: placeholder,
@@ -250,9 +250,9 @@ const record = Effect.gen(function* () {
         runtimePolicyOverride: { ...variant.runtimePolicyOverride, cwd: workspace },
       },
       {
-        driver: PI_PROVIDER,
+        driver: PI_HARNESS,
         decodeTranscript: Effect.succeed,
-        makeProviderAdapterRegistryLayer: () =>
+        makeHarnessAdapterRegistryLayer: () =>
           PiAdapterV2Testkit.layer({
             scenario: fixture.name,
             binaryPath: piBinary,
@@ -282,13 +282,13 @@ const record = Effect.gen(function* () {
       sessionDir,
       modelSlug: variant.modelSelection.model,
     }),
-  } satisfies ProviderReplayTranscript;
+  } satisfies HarnessReplayTranscript;
 
   // Assert on normalized replay; the live projection has raw paths. Failed assertions preserve the fixture.
   yield* Effect.gen(function* () {
     const replayWorkspace = yield* checkpointWorkspace(fixture.name, fixtureInput.workspaceFiles);
     const materialized = yield* materializeInput;
-    const replayResult = yield* runOrchestratorV2ProviderReplayScenario(
+    const replayResult = yield* runOrchestratorV2HarnessReplayScenario(
       {
         name: `${fixture.name}/pi:verify`,
         transcript: yield* PiOrchestratorReplayHarness.decodeTranscript(transcript),

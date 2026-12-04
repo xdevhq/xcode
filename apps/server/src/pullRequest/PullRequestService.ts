@@ -1090,7 +1090,7 @@ export const make = Effect.gen(function* () {
         if (match !== undefined) return Effect.succeed(match);
         if (host === undefined) {
           if (own === undefined) {
-            return Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" }));
+            return Effect.fail(new PullRequestUnavailableError({ reason: "harness-unsupported" }));
           }
           return Effect.fail(
             new PullRequestOperationError({
@@ -1165,7 +1165,7 @@ export const make = Effect.gen(function* () {
                       : { reason: "repository-without-project", repository },
                   );
                 }
-                return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+                return yield* new PullRequestUnavailableError({ reason: "harness-unsupported" });
               });
             }
             return Effect.succeed(
@@ -1793,7 +1793,7 @@ export const make = Effect.gen(function* () {
     );
     const api = project === undefined ? null : registry.get(project.api.kind);
     if (project === undefined || api?.getRoutingIdentity === undefined) {
-      return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+      return yield* new PullRequestUnavailableError({ reason: "harness-unsupported" });
     }
     const identity = yield* api
       .getRoutingIdentity({
@@ -1837,7 +1837,7 @@ export const make = Effect.gen(function* () {
     const project = yield* requireProject(input);
     const api = registry.get(project.api.kind);
     if (api?.getRoutingIdentity === undefined) {
-      return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+      return yield* new PullRequestUnavailableError({ reason: "harness-unsupported" });
     }
     const identity = yield* api
       .getRoutingIdentity({

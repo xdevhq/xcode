@@ -1,11 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  ProviderInstanceId,
+  HarnessInstanceId,
   type ServerSettings as ServerSettingsSchema,
   TextGenerationError,
 } from "@xcode/contracts";
-import type { WebSearchInput, WebSearchResult } from "@xcode/provider-core/server/textGeneration";
+import type { WebSearchInput, WebSearchResult } from "@xcode/harness-core/server/textGeneration";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,7 +17,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as WebSearchMcpService from "./WebSearchMcpService.ts";
 
-const webSearchModelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "m" };
+const webSearchModelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "m" };
 const sourced = {
   answer: "Node 26 is the current release.",
   sources: [{ title: "Releases", url: "https://nodejs.org/en/about/previous-releases" }],

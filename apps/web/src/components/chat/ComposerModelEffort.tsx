@@ -2,11 +2,11 @@ import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
   isReasoningControl,
-  selectableProviderOptionChoices,
+  selectableHarnessOptionChoices,
 } from "@xcode/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@xcode/contracts";
+import type { HarnessOptionDescriptor, RuntimeMode } from "@xcode/contracts";
 import type { EffortDisplay } from "@xcode/contracts/settings";
-import { getProviderOptionCurrentLabel } from "@xcode/shared/model";
+import { getHarnessOptionCurrentLabel } from "@xcode/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
@@ -26,7 +26,7 @@ import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
 import { EffortGlyph, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
-import { DockedPickerContext } from "./ProviderModelPicker";
+import { DockedPickerContext } from "./HarnessModelPicker";
 import {
   getTraitsSectionVisibility,
   type TraitsSelectionInput,
@@ -35,8 +35,8 @@ import {
 } from "./TraitsPicker";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
-type BooleanDescriptor = Extract<ProviderOptionDescriptor, { type: "boolean" }>;
+type SelectDescriptor = Extract<HarnessOptionDescriptor, { type: "select" }>;
+type BooleanDescriptor = Extract<HarnessOptionDescriptor, { type: "boolean" }>;
 
 /** Service tiers, Claude's Fast mode, and Ultracode sit in the footer, not the column. */
 function splitSpeed(
@@ -132,7 +132,7 @@ export function describeComposerEffort(
           : resolve(msg("{option} Off", { option: reasoning.label }))
         : ultrathink
           ? "Ultrathink"
-          : (getProviderOptionCurrentLabel(
+          : (getHarnessOptionCurrentLabel(
               reasoning,
               modelSelection,
               traits.reportedModelSelection,
@@ -141,7 +141,7 @@ export function describeComposerEffort(
   // Agent options such as modes live in the picker; the trigger adds only the context window.
   const contextWindow =
     visibility.contextWindowDescriptor &&
-    getProviderOptionCurrentLabel(
+    getHarnessOptionCurrentLabel(
       visibility.contextWindowDescriptor,
       modelSelection,
       traits.reportedModelSelection,
@@ -355,7 +355,7 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   }
   const { locked } = props;
   const value = traits.selectValue(control.descriptor);
-  const choices = selectableProviderOptionChoices(control.descriptor);
+  const choices = selectableHarnessOptionChoices(control.descriptor);
   // An "Ultrathink:" prefix selects a level the column does not offer.
   const shown = choices.some((option) => option.id === value);
   return (
@@ -407,7 +407,7 @@ function OptionMenuRow(props: {
   const { descriptor, traits } = props;
   const [open, setOpen] = useState(false);
   const popupRef = useRef<HTMLDivElement>(null);
-  const choices = selectableProviderOptionChoices(descriptor);
+  const choices = selectableHarnessOptionChoices(descriptor);
   const value = traits.selectValue(descriptor);
   const current = choices.find((choice) => choice.id === value)?.label ?? "";
   return (
@@ -627,7 +627,7 @@ function SpeedControl(props: { traits: TraitsSelectionInput }) {
       className="flex rounded-lg bg-input/40 p-0.5"
     >
       {speedSelect
-        ? selectableProviderOptionChoices(speedSelect).map((option) => (
+        ? selectableHarnessOptionChoices(speedSelect).map((option) => (
             <SpeedSegment
               key={option.id}
               checked={option.id === traits.selectValue(speedSelect)}

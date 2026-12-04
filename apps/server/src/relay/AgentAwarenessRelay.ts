@@ -79,12 +79,12 @@ function shouldPublishAgentAwarenessEvent(
     case "thread.issue-synced":
     case "thread.settled":
     case "thread.model-selection-updated":
-    case "thread.provider-switched":
+    case "thread.harness-switched":
     case "run.created":
     case "run.updated":
     case "runtime-request.updated":
     case "subagent.updated":
-    case "provider-thread.updated":
+    case "harness-thread.updated":
       return true;
     // Unsettling must not re-alert a dismissed result.
     case "thread.unsettled":
@@ -108,10 +108,10 @@ function shouldPublishAgentAwarenessEvent(
     case "run-attempt.created":
     case "run-attempt.updated":
     case "node.updated":
-    case "provider-session.attached":
-    case "provider-session.updated":
-    case "provider-session.detached":
-    case "provider-turn.updated":
+    case "harness-session.attached":
+    case "harness-session.updated":
+    case "harness-session.detached":
+    case "harness-turn.updated":
     case "turn-item.updated":
       return (
         isTurnItemPayload(event.payload) &&

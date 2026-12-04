@@ -86,7 +86,7 @@ const make = Effect.gen(function* () {
     if (
       limits.length !== 1 ||
       limits[0]?.kind !== "limits" ||
-      limits[0].providerInstanceId === undefined
+      limits[0].harnessInstanceId === undefined
     )
       return yield* new ProjectMemoryError({ reason: "invalid" });
     const selected = limits[0];
@@ -101,7 +101,7 @@ const make = Effect.gen(function* () {
     yield* processing.enqueueExtraction({
       tuple,
       cwd: project.value.workspaceRoot,
-      modelSelection: { instanceId: selected.providerInstanceId!, model: selected.model },
+      modelSelection: { instanceId: selected.harnessInstanceId!, model: selected.model },
       configurationRevision: configured.revision,
       ...(configured.configuration.extractionRoute
         ? { extractionRoute: configured.configuration.extractionRoute }

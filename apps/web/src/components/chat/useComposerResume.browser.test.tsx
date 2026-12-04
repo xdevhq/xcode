@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, HarnessInstanceId, RunId, ThreadId } from "@xcode/contracts";
 import type { AtomCommandResult } from "@xcode/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -34,8 +34,8 @@ function setup() {
 }
 
 const threadA = ThreadId.make("thread:a");
-const threadAModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
-const threadBModel = { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-opus" };
+const threadAModel = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.5" };
+const threadBModel = { instanceId: HarnessInstanceId.make("claudeAgent"), model: "claude-opus" };
 
 function composerShowing(selectedModelSelection: typeof threadAModel) {
   return { getSendContext: () => ({ selectedModelSelection }) } as never;

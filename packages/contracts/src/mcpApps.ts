@@ -59,7 +59,7 @@ export type McpAppUpdateModelContextInput = typeof McpAppUpdateModelContextInput
 
 export const McpAppRequestErrorReason = Schema.Literals([
   "not-an-app",
-  "provider-unsupported",
+  "harness-unsupported",
   "session-stopped",
   "tool-not-callable",
   "unsupported-content",
@@ -79,7 +79,7 @@ export class McpAppRequestError extends Schema.TaggedError<McpAppRequestError>()
     switch (this.reason) {
       case "not-an-app":
         return "This tool call has no MCP app.";
-      case "provider-unsupported":
+      case "harness-unsupported":
         return "This thread's provider cannot run MCP app requests.";
       case "session-stopped":
         return "The app's thread is not running. Send a message in the thread that created it to use the app again.";

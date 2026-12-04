@@ -1,4 +1,4 @@
-import type { EnvironmentId, ProviderThreadId, ThreadId } from "@xcode/contracts";
+import type { EnvironmentId, HarnessThreadId, ThreadId } from "@xcode/contracts";
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import {
   type AtomCommandResult,
@@ -20,7 +20,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 export interface McpSignInTarget {
   readonly threadId: ThreadId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
   readonly server: string;
 }
 

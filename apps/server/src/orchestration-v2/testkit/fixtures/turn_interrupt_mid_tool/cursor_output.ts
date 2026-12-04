@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -30,7 +30,7 @@ function cursorUpdateType(frame: unknown): string | undefined {
 
 export function assertTurnInterruptMidToolCursorOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const toolStartedIndex = transcript.entries.findIndex(
     (entry) =>
@@ -71,6 +71,6 @@ export function assertTurnInterruptMidToolCursorOutput(
     projection.attempts.map((attempt) => attempt.status),
     ["interrupted"],
   );
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
 }

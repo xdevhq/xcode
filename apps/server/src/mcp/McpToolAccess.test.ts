@@ -3,8 +3,8 @@ import {
   EnvironmentId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  ProviderInstanceId,
-  ProviderInteractionMode,
+  HarnessInstanceId,
+  HarnessInteractionMode,
   RuntimeMode,
   ThreadId,
 } from "@xcode/contracts";
@@ -30,14 +30,14 @@ const planThreadId = ThreadId.make("thread:plan");
 const fullAccessThreadId = ThreadId.make("thread:full-access");
 const endedThreadId = ThreadId.make("thread:ended");
 const backgroundThreadId = ThreadId.make("thread:background");
-const oldProviderThreadId = ThreadId.make("thread:old-provider-background");
+const oldHarnessThreadId = ThreadId.make("thread:old-harness-background");
 const archivedThreadId = ThreadId.make("thread:archived-background");
 const unknownOwnerThreadId = ThreadId.make("thread:unknown-background-owner");
 
-const backgroundShell = (threadId: ThreadId, providerInstanceId: ProviderInstanceId) => ({
+const backgroundShell = (threadId: ThreadId, harnessInstanceId: HarnessInstanceId) => ({
   ...liveThreadShell(threadId, { activeRunId: null }),
   pendingBackgroundTasks: [
-    { taskId: "task:background", kind: "subagent" as const, providerInstanceId },
+    { taskId: "task:background", kind: "subagent" as const, harnessInstanceId },
   ],
 });
 
@@ -49,12 +49,12 @@ const shells = new Map([
   ],
   [fullAccessThreadId, liveThreadShell(fullAccessThreadId)],
   [endedThreadId, liveThreadShell(endedThreadId, { activeRunId: null })],
-  [backgroundThreadId, backgroundShell(backgroundThreadId, ProviderInstanceId.make("codex"))],
-  [oldProviderThreadId, backgroundShell(oldProviderThreadId, ProviderInstanceId.make("claude"))],
+  [backgroundThreadId, backgroundShell(backgroundThreadId, HarnessInstanceId.make("codex"))],
+  [oldHarnessThreadId, backgroundShell(oldHarnessThreadId, HarnessInstanceId.make("claude"))],
   [
     archivedThreadId,
     {
-      ...backgroundShell(archivedThreadId, ProviderInstanceId.make("codex")),
+      ...backgroundShell(archivedThreadId, HarnessInstanceId.make("codex")),
       archivedAt: liveThreadShell(archivedThreadId).updatedAt,
     },
   ],
@@ -72,8 +72,8 @@ const threadCaller = (threadId: ThreadId): McpInvocationContext.McpInvocationSco
   requestNamespace: `provider:${threadId}`,
   thread: {
     threadId,
-    providerSessionId: `provider:${threadId}`,
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: `provider:${threadId}`,
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   capabilities: new Set(["orchestration"]),
@@ -133,7 +133,7 @@ const ProbeToolkit = Toolkit.make(
     ...probe,
     parameters: Schema.Struct({
       runtimeMode: Schema.optional(RuntimeMode),
-      interactionMode: Schema.optional(ProviderInteractionMode),
+      interactionMode: Schema.optional(HarnessInteractionMode),
     }),
   }),
   Tool.make("writes_environment", probe),
@@ -233,12 +233,12 @@ const plan = threadCaller(planThreadId);
 const fullAccess = threadCaller(fullAccessThreadId);
 const ended = threadCaller(endedThreadId);
 const background = threadCaller(backgroundThreadId);
-const oldProviderBackground = threadCaller(oldProviderThreadId);
+const oldHarnessBackground = threadCaller(oldHarnessThreadId);
 const archivedBackground = threadCaller(archivedThreadId);
 const unknownOwnerBackground = threadCaller(unknownOwnerThreadId);
-const mismatchedProvider = {
+const mismatchedHarness = {
   ...background,
-  thread: { ...background.thread!, providerInstanceId: ProviderInstanceId.make("claude") },
+  thread: { ...background.thread!, harnessInstanceId: HarnessInstanceId.make("claude") },
 };
 const supervisedClient = clientCaller("approval-required");
 const fullAccessClient = clientCaller("full-access");
@@ -277,15 +277,15 @@ it.effect.each([
   ["acts_as_caller", supervised, {}, "ran"],
   ["acts_as_caller", ended, {}, "parent_not_active"],
   ["acts_as_caller", background, {}, "ran"],
-  ["acts_as_caller", oldProviderBackground, {}, "parent_not_active"],
-  ["acts_as_caller", mismatchedProvider, {}, "parent_not_active"],
+  ["acts_as_caller", oldHarnessBackground, {}, "parent_not_active"],
+  ["acts_as_caller", mismatchedHarness, {}, "parent_not_active"],
   ["acts_as_caller", archivedBackground, {}, "parent_not_active"],
   ["acts_as_caller", unknownOwnerBackground, {}, "parent_not_active"],
 
   ["writes", supervised, {}, "ran"],
   ["writes", ended, {}, "parent_not_active"],
   ["writes", background, {}, "ran"],
-  ["writes", oldProviderBackground, {}, "parent_not_active"],
+  ["writes", oldHarnessBackground, {}, "parent_not_active"],
   ["writes", supervisedClient, {}, "ran"],
   ["writes", previewOnly, {}, "capability_denied"],
   ["writes_environment", previewOnly, {}, "capability_denied"],
@@ -396,7 +396,7 @@ const linkedProbe = {
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
     runtimeMode: Schema.optional(RuntimeMode),
-    interactionMode: Schema.optional(ProviderInteractionMode),
+    interactionMode: Schema.optional(HarnessInteractionMode),
   }),
 };
 const LinkedProbeToolkit = Toolkit.make(

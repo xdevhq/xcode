@@ -281,7 +281,7 @@ function PairingForm({
                       { environment: linked.label },
                     )
                   : gt(
-                      "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
+                      "For machines on your local network or tailnet. The machine keeps its own harness credentials.",
                     ))}
             </Text>
           </View>

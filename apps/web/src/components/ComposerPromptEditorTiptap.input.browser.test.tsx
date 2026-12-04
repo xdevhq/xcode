@@ -11,7 +11,7 @@ import {
   ComposerContextId,
   type ComposerContextRecord,
   EnvironmentId,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
 } from "@xcode/contracts";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
@@ -53,7 +53,7 @@ vi.mock(import("../state/server"), async (original) => {
   };
 });
 
-const babysit: ServerProviderSkill = {
+const babysit: ServerHarnessSkill = {
   name: "babysit",
   path: "/skills/babysit/SKILL.md",
   enabled: true,
@@ -74,7 +74,7 @@ function Composer({
 }: {
   value: string;
   richTextEnabled: boolean;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   onChange?: ComposerPromptEditorProps["onChange"] | undefined;
   onCommandKeyDown?: ComposerPromptEditorProps["onCommandKeyDown"] | undefined;
   importContextFragment?: ComposerPromptEditorProps["importContextFragment"];
@@ -111,7 +111,7 @@ function Composer({
 function composer(
   value: string,
   richTextEnabled = true,
-  skills: ReadonlyArray<ServerProviderSkill> = [],
+  skills: ReadonlyArray<ServerHarnessSkill> = [],
   onChange?: ComposerPromptEditorProps["onChange"],
   onCommandKeyDown?: ComposerPromptEditorProps["onCommandKeyDown"],
 ) {

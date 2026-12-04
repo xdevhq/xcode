@@ -52,7 +52,7 @@ function makeShell(input: {
         : {
             threadId,
             status: input.sessionStatus,
-            providerName: "Codex",
+            harnessName: "Codex",
             runtimeMode: "full-access",
             activeTurnId: null,
             lastError: input.sessionStatus === "error" ? "boom" : null,
@@ -312,7 +312,7 @@ describe("hasQueuedTurnStart", () => {
       session: {
         threadId: ThreadId.make("thread-failed"),
         status: "error",
-        providerName: "Codex",
+        harnessName: "Codex",
         runtimeMode: "full-access",
         activeTurnId: null,
         lastError: "failed",

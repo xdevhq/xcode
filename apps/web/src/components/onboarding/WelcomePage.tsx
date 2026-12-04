@@ -3,27 +3,27 @@ import type {
   AgentSessionProjectCandidate,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScopedProjectRef,
   ServerConfig,
-  ServerProvider,
+  ServerHarness,
 } from "@xcode/contracts";
 import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
-import { resolveProviderInstanceDisplayName as agentName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName as agentName } from "@xcode/client-runtime/state/harness-instance-display";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import {
   AgentSessionSource,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthTerminalOperateScope,
   CommandId,
   AuthOrchestrationOperateScope,
   isManagedDriverAllowed,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ThreadId,
-  withProviderUsageAccess,
+  withHarnessUsageAccess,
 } from "@xcode/contracts";
 import { managedCapabilityDenial } from "@xcode/client-runtime/contract-labels";
 import { Link, useBlocker } from "@tanstack/react-router";
@@ -44,7 +44,7 @@ import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
 import { MOBILE_APP_URL } from "../../branding";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
+import { usePersistEnvironmentHarnessInstanceMutation } from "../../hooks/useSettings";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { completeOnboarding } from "../../onboarding/firstRun";
 import {
@@ -58,12 +58,12 @@ import {
   splitOnboardingProjectPath,
 } from "../../onboarding/projectImport.logic";
 import {
-  resolveOnboardingProviderInstallCommand,
-  resolveOnboardingProviderLoginCommand,
-} from "../../onboarding/providerReadiness.logic";
+  resolveOnboardingHarnessInstallCommand,
+  resolveOnboardingHarnessLoginCommand,
+} from "../../onboarding/harnessReadiness.logic";
 import {
   cliTerminalStep,
-  codexCardProvider,
+  codexCardHarness,
   codexNeedsSetup,
   groupWelcomeAgents,
   isBrokenVersion,
@@ -91,13 +91,13 @@ import {
 import { terminalEnvironment } from "../../state/terminal";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { getProviderSummary } from "../settings/providerStatus";
-import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
+import { getHarnessSummary } from "../settings/harnessStatus";
+import { AddHarnessInstanceDialog } from "../settings/AddHarnessInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { CodexSetupSection } from "../settings/CodexSetupSection";
 import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
 import { ACPRegistryIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -465,7 +465,7 @@ const isInstallableDriver = (driver: string): driver is OnboardingAgentDriver =>
 interface AgentTerminalSession {
   readonly environmentId: EnvironmentId;
   readonly driver: OnboardingAgentDriver;
-  readonly providerInstanceId: ServerProvider["instanceId"];
+  readonly harnessInstanceId: ServerHarness["instanceId"];
   readonly cwd: string;
   readonly command: string;
   readonly keybindings: ServerConfig["keybindings"];
@@ -473,14 +473,14 @@ interface AgentTerminalSession {
 
 // Shared by the page (to enable Start) and the agents section, so both agree on what is ready.
 function useWelcomeAgents(environmentId: EnvironmentId) {
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const managedPolicy = serverConfig?.managedPolicy;
   return {
-    providers,
+    harnesses,
     serverConfig,
-    ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) =>
-      isManagedDriverAllowed(managedPolicy, provider.driver),
+    ...groupWelcomeAgents(harnesses, serverConfig?.settings, agentName, (harness) =>
+      isManagedDriverAllowed(managedPolicy, harness.driver),
     ),
   };
 }
@@ -490,7 +490,7 @@ const isImportSource = Schema.is(AgentSessionSource);
 // The setup card opens below a long list, so bring it into view once.
 const revealOnMount = (node: HTMLElement | null) => node?.scrollIntoView({ block: "nearest" });
 
-const ACP_REGISTRY_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
+const ACP_REGISTRY_DRIVER_KIND = HarnessDriverKind.make("acpRegistry");
 
 function AgentsSection({
   environmentId,
@@ -504,77 +504,77 @@ function AgentsSection({
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
 }) {
-  const { providers, serverConfig, checking, found, available } = useWelcomeAgents(environmentId);
+  const { harnesses, serverConfig, checking, found, available } = useWelcomeAgents(environmentId);
   const gt = useGT();
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
-  const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
+  const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const [terminalSession, setTerminalSession] = useState<AgentTerminalSession | null>(null);
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
-  const [addingProvider, setAddingProvider] = useState(false);
-  const [codexSetupId, setCodexSetupId] = useState<ProviderInstanceId | null>(null);
-  const [cliTerminalFor, setCliTerminalFor] = useState<ProviderInstanceId | null>(null);
+  const [addingHarness, setAddingHarness] = useState(false);
+  const [codexSetupId, setCodexSetupId] = useState<HarnessInstanceId | null>(null);
+  const [cliTerminalFor, setCliTerminalFor] = useState<HarnessInstanceId | null>(null);
 
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- asks the environment to refresh its provider list when the environment changes
   useEffect(() => {
-    void refreshProviders({ environmentId, input: {} });
-  }, [environmentId, refreshProviders]);
+    void refreshHarnesses({ environmentId, input: {} });
+  }, [environmentId, refreshHarnesses]);
 
   // Opened once the finished checks find nothing, since adding an agent is then the task. A first
   // status can be wrong, so this waits for the checks, and a later check never closes it.
   if (moreOpen === null && !checking && found.length === 0) setMoreOpen(true);
   const showMore = moreOpen ?? false;
   const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
-  const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, serverConfig?.settings);
-  const needsInstallOrSignIn = (provider: ServerProvider) => {
-    const state = stateOf(provider);
+  const stateOf = (harness: ServerHarness) => welcomeAgentState(harness, serverConfig?.settings);
+  const needsInstallOrSignIn = (harness: ServerHarness) => {
+    const state = stateOf(harness);
     return (
-      isInstallableDriver(provider.driver) &&
-      !isBrokenVersion(provider) &&
+      isInstallableDriver(harness.driver) &&
+      !isBrokenVersion(harness) &&
       (state === "install" || state === "signIn")
     );
   };
   // Codex's card also offers ChatGPT sign-in, which still works when the CLI check failed.
   // Codex setup stays mounted by instance while its status changes, so a sign-in that starts
   // after an install is not lost when the agent moves between groups or briefly leaves the list.
-  const [lastCodex, setLastCodex] = useState<ServerProvider | null>(null);
+  const [lastCodex, setLastCodex] = useState<ServerHarness | null>(null);
   const listedCodex =
     codexSetupId === null
       ? undefined
-      : providers?.find((provider) => provider.instanceId === codexSetupId);
+      : harnesses?.find((harness) => harness.instanceId === codexSetupId);
   if (listedCodex !== undefined && listedCodex !== lastCodex) setLastCodex(listedCodex);
-  const codexSetupProvider = codexCardProvider({
-    providers,
+  const codexSetupHarness = codexCardHarness({
+    harnesses,
     instanceId: codexSetupId,
     last: lastCodex,
     settings: serverConfig?.settings,
   });
   // Once the card closes, a later status change does not reopen it and move the page.
-  if (listedCodex !== undefined && codexSetupProvider === null) setCodexSetupId(null);
+  if (listedCodex !== undefined && codexSetupHarness === null) setCodexSetupId(null);
 
-  const openTerminal = (provider: ServerProvider) => {
+  const openTerminal = (harness: ServerHarness) => {
     if (
-      !isInstallableDriver(provider.driver) ||
+      !isInstallableDriver(harness.driver) ||
       serverConfig === null ||
       !readEnvironmentScope(environmentId, AuthTerminalOperateScope)
     )
       return;
     setTerminalSession({
       environmentId,
-      driver: provider.driver,
-      providerInstanceId: provider.instanceId,
+      driver: harness.driver,
+      harnessInstanceId: harness.instanceId,
       cwd: serverConfig.cwd,
-      command: provider.installed
-        ? resolveOnboardingProviderLoginCommand(
-            provider,
+      command: harness.installed
+        ? resolveOnboardingHarnessLoginCommand(
+            harness,
             serverConfig.settings,
             serverConfig.environment.platform.os,
           )
-        : resolveOnboardingProviderInstallCommand(
-            provider.driver,
+        : resolveOnboardingHarnessInstallCommand(
+            harness.driver,
             serverConfig.environment.platform.os,
           ),
       keybindings: serverConfig.keybindings,
@@ -582,25 +582,25 @@ function AgentsSection({
   };
 
   // "Use existing CLI" opens the CLI's terminal once Codex has checked the CLI.
-  const cliProvider =
+  const cliHarness =
     cliTerminalFor === null
       ? undefined
-      : providers?.find((provider) => provider.instanceId === cliTerminalFor);
+      : harnesses?.find((harness) => harness.instanceId === cliTerminalFor);
   const cliStep =
-    cliProvider === undefined ? "done" : cliTerminalStep(cliProvider, serverConfig?.settings);
-  if (cliProvider !== undefined && cliStep !== "wait") {
+    cliHarness === undefined ? "done" : cliTerminalStep(cliHarness, serverConfig?.settings);
+  if (cliHarness !== undefined && cliStep !== "wait") {
     setCliTerminalFor(null);
-    if (cliStep === "open") openTerminal(cliProvider);
+    if (cliStep === "open") openTerminal(cliHarness);
   }
 
-  const turnOn = async (provider: ServerProvider) => {
+  const turnOn = async (harness: ServerHarness) => {
     if (serverConfig === null) return;
-    const instance = serverConfig.settings.providerInstances[provider.instanceId] ?? {
-      driver: provider.driver,
+    const instance = serverConfig.settings.harnessInstances[harness.instanceId] ?? {
+      driver: harness.driver,
     };
-    const result = await persistProviderInstance({
+    const result = await persistHarnessInstance({
       operation: "upsert",
-      instanceId: provider.instanceId,
+      instanceId: harness.instanceId,
       instance: turnedOnInstance(instance),
     });
     if (result._tag === "Failure") {
@@ -608,20 +608,20 @@ function AgentsSection({
         const cause = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Could not turn on {agent}", { agent: agentName(provider) }),
+          title: gt("Could not turn on {agent}", { agent: agentName(harness) }),
           ...(cause instanceof Error ? { description: cause.message } : {}),
         });
       }
       return;
     }
-    void refreshProviders({ environmentId, input: { instanceId: provider.instanceId } });
-    if (isImportSource(provider.driver)) onImportSourceEnabled();
+    void refreshHarnesses({ environmentId, input: { instanceId: harness.instanceId } });
+    if (isImportSource(harness.driver)) onImportSourceEnabled();
   };
 
   // One action per agent, the same in the list and in the grid.
-  const actionFor = (provider: ServerProvider) => {
-    const state = stateOf(provider);
-    const name = agentName(provider);
+  const actionFor = (harness: ServerHarness) => {
+    const state = stateOf(harness);
+    const name = agentName(harness);
     const settingsAction = (actionLabel: string) => (
       <Button
         size="xs"
@@ -629,8 +629,8 @@ function AgentsSection({
         aria-label={gt("{action}: {agent}", { action: actionLabel, agent: name })}
         render={
           <Link
-            to="/settings/providers"
-            search={{ environmentId, instanceId: provider.instanceId }}
+            to="/settings/harnesses"
+            search={{ environmentId, instanceId: harness.instanceId }}
           />
         }
       >
@@ -643,41 +643,41 @@ function AgentsSection({
           size="xs"
           variant="outline"
           aria-label={gt("Turn on: {agent}", { agent: name })}
-          disabled={!canManageProviders || serverConfig === null}
-          onClick={() => void turnOn(provider)}
+          disabled={!canManageHarnesses || serverConfig === null}
+          onClick={() => void turnOn(harness)}
         >
           <T>Turn on</T>
         </Button>
       );
     }
     // Settings updates a broken CLI the way it was installed, including a custom binary path.
-    if (isBrokenVersion(provider))
+    if (isBrokenVersion(harness))
       return settingsAction(gt("Update", { $context: "verb, updates an agent CLI" }));
-    if (serverConfig !== null && codexNeedsSetup(provider, serverConfig.settings)) {
-      const open = codexSetupId === provider.instanceId;
+    if (serverConfig !== null && codexNeedsSetup(harness, serverConfig.settings)) {
+      const open = codexSetupId === harness.instanceId;
       return (
         <Button
           size="xs"
           variant="outline"
           aria-label={gt("Set up: {agent}", { agent: name })}
           aria-expanded={open}
-          onClick={() => setCodexSetupId(open ? null : provider.instanceId)}
+          onClick={() => setCodexSetupId(open ? null : harness.instanceId)}
         >
           <T>Set up</T>
         </Button>
       );
     }
-    if (needsInstallOrSignIn(provider)) {
+    if (needsInstallOrSignIn(harness)) {
       return (
         <TerminalAction
           name={name}
           signIn={state === "signIn"}
           disabled={
-            terminalSession?.providerInstanceId === provider.instanceId ||
+            terminalSession?.harnessInstanceId === harness.instanceId ||
             serverConfig === null ||
             !canOperateTerminal
           }
-          onClick={() => openTerminal(provider)}
+          onClick={() => openTerminal(harness)}
         />
       );
     }
@@ -689,16 +689,16 @@ function AgentsSection({
   const notes = [
     !canOperateTerminal &&
     [...found, ...available].some(
-      (provider) =>
-        needsInstallOrSignIn(provider) || codexNeedsSetup(provider, serverConfig?.settings),
+      (harness) =>
+        needsInstallOrSignIn(harness) || codexNeedsSetup(harness, serverConfig?.settings),
     )
       ? gt("This connection cannot control terminals.")
       : null,
-    !canManageProviders &&
+    !canManageHarnesses &&
     (acpAllowed ||
       [...found, ...available].some(
-        (provider) =>
-          stateOf(provider) === "disabled" || codexNeedsSetup(provider, serverConfig?.settings),
+        (harness) =>
+          stateOf(harness) === "disabled" || codexNeedsSetup(harness, serverConfig?.settings),
       ))
       ? gt("This connection cannot manage agents.")
       : null,
@@ -706,12 +706,12 @@ function AgentsSection({
 
   return (
     <WelcomeSection title={gt("Agents")}>
-      {found.map((provider) => (
+      {found.map((harness) => (
         <AgentRow
-          key={provider.instanceId}
-          provider={provider}
-          state={stateOf(provider)}
-          action={actionFor(provider)}
+          key={harness.instanceId}
+          harness={harness}
+          state={stateOf(harness)}
+          action={actionFor(harness)}
         />
       ))}
       {checking && found.length === 0 ? (
@@ -739,18 +739,18 @@ function AgentsSection({
           >
             {found.length > 0 ? gt("Add more agents") : gt("Set up an agent")}
           </span>
-          {showMore ? null : <AgentLogoStack providers={available} acp={acpAllowed} />}
+          {showMore ? null : <AgentLogoStack harnesses={available} acp={acpAllowed} />}
           <ChevronDownIcon className="ml-auto size-4 text-muted-foreground group-data-panel-open:rotate-180" />
         </CollapsibleTrigger>
         <CollapsiblePanel>
           <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-            {available.map((provider) => (
+            {available.map((harness) => (
               <AgentRow
-                key={provider.instanceId}
-                provider={provider}
-                state={stateOf(provider)}
+                key={harness.instanceId}
+                harness={harness}
+                state={stateOf(harness)}
                 compact
-                action={actionFor(provider)}
+                action={actionFor(harness)}
               />
             ))}
           </div>
@@ -765,8 +765,8 @@ function AgentsSection({
               <Button
                 size="xs"
                 variant="outline"
-                disabled={!canManageProviders}
-                onClick={() => setAddingProvider(true)}
+                disabled={!canManageHarnesses}
+                onClick={() => setAddingHarness(true)}
               >
                 <T>Browse</T>
               </Button>
@@ -774,14 +774,14 @@ function AgentsSection({
           ) : null}
         </CollapsiblePanel>
       </Collapsible>
-      {codexSetupProvider !== null && serverConfig !== null ? (
-        <div key={codexSetupProvider.instanceId} ref={revealOnMount} className="mt-2">
+      {codexSetupHarness !== null && serverConfig !== null ? (
+        <div key={codexSetupHarness.instanceId} ref={revealOnMount} className="mt-2">
           <OnboardingCodexSetup
             environmentId={environmentId}
-            provider={codexSetupProvider}
+            harness={codexSetupHarness}
             serverConfig={serverConfig}
             onUseCliChange={(useCli) =>
-              setCliTerminalFor(useCli ? codexSetupProvider.instanceId : null)
+              setCliTerminalFor(useCli ? codexSetupHarness.instanceId : null)
             }
           />
         </div>
@@ -789,29 +789,29 @@ function AgentsSection({
       {isPrimary ? <CliPathSetup /> : null}
       {terminalSession !== null ? (
         <AgentInstallTerminal
-          key={`${terminalSession.environmentId}:${terminalSession.providerInstanceId}:${terminalSession.driver}`}
+          key={`${terminalSession.environmentId}:${terminalSession.harnessInstanceId}:${terminalSession.driver}`}
           session={terminalSession}
           onCommandFinished={() =>
-            void refreshProviders({
+            void refreshHarnesses({
               environmentId,
-              input: { instanceId: terminalSession.providerInstanceId },
+              input: { instanceId: terminalSession.harnessInstanceId },
             })
           }
           onClose={() => {
             setTerminalSession(null);
-            void refreshProviders({ environmentId, input: {} });
+            void refreshHarnesses({ environmentId, input: {} });
           }}
         />
       ) : null}
-      {addingProvider ? (
-        <AddProviderInstanceDialog
+      {addingHarness ? (
+        <AddHarnessInstanceDialog
           open
           environmentId={environmentId}
           environmentLabel={label}
-          showMoreProviders
-          onOpenChange={setAddingProvider}
+          showMoreHarnesses
+          onOpenChange={setAddingHarness}
           onCreated={(_instanceId, driver) => {
-            void refreshProviders({ environmentId, input: {} });
+            void refreshHarnesses({ environmentId, input: {} });
             // A new Claude Code, Codex, or Pi instance can bring more history to import.
             if (isImportSource(driver)) onImportSourceEnabled();
           }}
@@ -823,20 +823,20 @@ function AgentsSection({
 
 // A quiet preview of what the fold holds; the names are inside it.
 function AgentLogoStack({
-  providers,
+  harnesses,
   acp,
 }: {
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly acp: boolean;
 }) {
-  if (providers.length === 0 && !acp) return null;
+  if (harnesses.length === 0 && !acp) return null;
   return (
     <span className="flex items-center gap-2 opacity-60 grayscale" aria-hidden>
-      {providers.slice(0, 6).map((provider) => (
-        <ProviderInstanceIcon
-          key={provider.instanceId}
-          driverKind={provider.driver}
-          displayName={agentName(provider)}
+      {harnesses.slice(0, 6).map((harness) => (
+        <HarnessInstanceIcon
+          key={harness.instanceId}
+          driverKind={harness.driver}
+          displayName={agentName(harness)}
           iconClassName="size-3.5"
         />
       ))}
@@ -858,23 +858,23 @@ function FindProjectsSection({
   const gt = useGT();
   const { label: importSourcesLabel, count: importSourceCount } =
     useImportSourcesLabel(environmentId);
-  const { providers, serverConfig } = useWelcomeAgents(environmentId);
-  const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
+  const { harnesses, serverConfig } = useWelcomeAgents(environmentId);
+  const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
   const [includeUsage, setIncludeUsage] = useState(true);
   const usageCheckboxId = `welcome-usage-access-${environmentId}`;
   const find = async () => {
     onFind();
     if (!includeUsage || !serverConfig) return;
     const results = await Promise.all(
-      (providers ?? []).flatMap((provider) => {
-        if (!provider.enabled || !isImportSource(provider.driver)) return [];
-        const instance = serverConfig.settings.providerInstances[provider.instanceId];
+      (harnesses ?? []).flatMap((harness) => {
+        if (!harness.enabled || !isImportSource(harness.driver)) return [];
+        const instance = serverConfig.settings.harnessInstances[harness.instanceId];
         if (instance?.usageAccess !== undefined) return [];
         return [
-          persistProviderInstance({
+          persistHarnessInstance({
             operation: "upsert",
-            instanceId: provider.instanceId,
-            instance: withProviderUsageAccess(instance, provider.driver, "allowed"),
+            instanceId: harness.instanceId,
+            instance: withHarnessUsageAccess(instance, harness.driver, "allowed"),
           }),
         ];
       }),
@@ -1115,23 +1115,23 @@ function ProjectsSection({
 // The ChatGPT card and the CLI card stay one card, so either choice can be undone here.
 function OnboardingCodexSetup({
   environmentId,
-  provider,
+  harness,
   serverConfig,
   onUseCliChange,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly provider: ServerProvider;
+  readonly harness: ServerHarness;
   readonly serverConfig: ServerConfig;
   // True asks for the CLI's install or sign-in terminal once Codex has checked the CLI.
   readonly onUseCliChange: (useCli: boolean) => void;
 }) {
   const gt = useGT();
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
-  const instanceId = provider.instanceId;
-  const instance = serverConfig.settings.providerInstances[instanceId] ?? {
-    driver: provider.driver,
+  const persistHarnessInstance = usePersistEnvironmentHarnessInstanceMutation(environmentId);
+  const instanceId = harness.instanceId;
+  const instance = serverConfig.settings.harnessInstances[instanceId] ?? {
+    driver: harness.driver,
     config: {},
   };
   const config =
@@ -1140,10 +1140,10 @@ function OnboardingCodexSetup({
   const changeMode = (setupMode: "managed" | "existing") => {
     // "Use existing CLI" also opens a terminal to install or sign in to the CLI.
     onUseCliChange(setupMode === "existing");
-    const unchanged = mode === setupMode && provider.enabled;
-    if (unchanged || !readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+    const unchanged = mode === setupMode && harness.enabled;
+    if (unchanged || !readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
     // One-instance upsert keeps a provider another client added in the meantime.
-    void persistProviderInstance({
+    void persistHarnessInstance({
       operation: "upsert",
       instanceId,
       instance: { ...instance, enabled: true, config: { ...config, enabled: true, setupMode } },
@@ -1166,12 +1166,12 @@ function OnboardingCodexSetup({
       presentation="onboarding"
       environmentId={environmentId}
       instanceId={instanceId}
-      provider={provider}
+      harness={harness}
       mode={mode}
-      enabled={provider.enabled}
-      readOnly={!canManageProviders}
+      enabled={harness.enabled}
+      readOnly={!canManageHarnesses}
       existingCliDisabled={!canOperateTerminal}
-      displayName={agentName(provider)}
+      displayName={agentName(harness)}
       onModeChange={changeMode}
     />
   );
@@ -1205,42 +1205,42 @@ function TerminalAction({
 }
 
 function AgentRow({
-  provider,
+  harness,
   state,
   action,
   compact = false,
 }: {
-  readonly provider: ServerProvider;
+  readonly harness: ServerHarness;
   readonly state: ReturnType<typeof welcomeAgentState>;
   readonly action?: ReactNode;
   // A row in the "Add more agents" grid: the button carries the state, so no detail line.
   readonly compact?: boolean;
 }) {
-  const name = agentName(provider);
+  const name = agentName(harness);
   const gt = useGT();
   const messages = useMessages();
   // Claude Code and Codex tiles show Install or Set up; other agents that are on say why not.
-  const brokenMessage = isBrokenVersion(provider)
-    ? (provider.compatibilityAdvisory?.message ?? null)
+  const brokenMessage = isBrokenVersion(harness)
+    ? (harness.compatibilityAdvisory?.message ?? null)
     : null;
   const detail =
     state === "install"
-      ? isInstallableDriver(provider.driver)
+      ? isInstallableDriver(harness.driver)
         ? null
         : gt("Not installed")
       : compact || state === "ready" || state === "checking"
         ? null
         : state === "attention"
-          ? (provider.unavailableReason ??
+          ? (harness.unavailableReason ??
             brokenMessage ??
-            provider.message ??
-            getProviderSummary(provider, messages).headline)
-          : (brokenMessage ?? getProviderSummary(provider, messages).headline);
+            harness.message ??
+            getHarnessSummary(harness, messages).headline)
+          : (brokenMessage ?? getHarnessSummary(harness, messages).headline);
   return (
     <div className={cn("flex items-center gap-3", compact ? "min-h-9" : "min-h-10 py-1")}>
       <RowIcon>
-        <ProviderInstanceIcon
-          driverKind={provider.driver}
+        <HarnessInstanceIcon
+          driverKind={harness.driver}
           displayName={name}
           iconClassName={compact ? "size-4" : "size-[18px]"}
         />
@@ -1282,7 +1282,7 @@ function AgentInstallTerminal({
   readonly onCommandFinished: () => void;
   readonly onClose: () => void;
 }) {
-  const { command, cwd, driver, environmentId, keybindings, providerInstanceId } = session;
+  const { command, cwd, driver, environmentId, keybindings, harnessInstanceId } = session;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const gt = useGT();
   const [advancedTypography] = useLocalStorage(
@@ -1342,7 +1342,7 @@ function AgentInstallTerminal({
           threadId: AGENT_ONBOARDING_THREAD_ID,
           terminalId,
           cwd,
-          providerInstanceId,
+          harnessInstanceId,
         },
       });
       if (opened._tag !== "Success") {
@@ -1383,7 +1383,7 @@ function AgentInstallTerminal({
     cwd,
     environmentId,
     openTerminal,
-    providerInstanceId,
+    harnessInstanceId,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry bumps setupAttempt to open the terminal again.
     setupAttempt,
     terminalId,
@@ -1443,7 +1443,7 @@ function AgentInstallTerminal({
             terminalId={terminalId}
             terminalLabel={gt("Install {agent}", { agent: driver })}
             cwd={cwd}
-            providerInstanceId={providerInstanceId}
+            harnessInstanceId={harnessInstanceId}
             advancedTypography={advancedTypography}
             onSessionExited={onClose}
             autoFocus
@@ -1938,9 +1938,9 @@ const IMPORT_SOURCE_NAMES: Record<AgentSessionSource, string> = {
 };
 // The scan reads only agents that are turned on, so name only those.
 function useImportSourcesLabel(environmentId: EnvironmentId) {
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
   const sources = AgentSessionSource.literals.filter((source) =>
-    providers?.some((provider) => provider.enabled && provider.driver === source),
+    harnesses?.some((harness) => harness.enabled && harness.driver === source),
   );
   return {
     count: sources.length,
@@ -1975,8 +1975,8 @@ function ImportRowMeta({
         <span key={source} className="flex size-4 items-center justify-center">
           {sources?.includes(source) ? (
             <span role="img" aria-label={IMPORT_SOURCE_NAMES[source]}>
-              <ProviderInstanceIcon
-                driverKind={ProviderDriverKind.make(source)}
+              <HarnessInstanceIcon
+                driverKind={HarnessDriverKind.make(source)}
                 displayName={IMPORT_SOURCE_NAMES[source]}
                 iconClassName="size-3"
               />

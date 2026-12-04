@@ -1269,7 +1269,7 @@ const attachClient = Effect.fn("serverMetrics.attachClient")(function* (
       focused: true,
       recentlyInteracted: true,
       appState: "active",
-      scopes: [{ type: "provider-status" }, { type: "vcs-status", cwd: server.project }],
+      scopes: [{ type: "harness-status" }, { type: "vcs-status", cwd: server.project }],
       ttlMs: 45_000,
       observedAt: yield* DateTime.now,
     });

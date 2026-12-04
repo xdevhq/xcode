@@ -5,10 +5,10 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthOrchestrationReadScope,
   type EnvironmentId,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { settlePromise, squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
 import { managedUpdatesDenial } from "@xcode/client-runtime/contract-labels";
@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { m } from "../../i18n/messages";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
@@ -39,7 +39,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import {
   canMaintainEnvironment,
-  canUpdateEnvironmentProvider,
+  canUpdateEnvironmentHarness,
   supportsEnvironmentUpdate,
 } from "./environment-maintenance";
 import { environmentReleaseCheckAtom, releaseCheckValue } from "./environmentUpdateCheck";
@@ -73,8 +73,8 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const entry = useAtomValue(environmentPresentations.presentationAtom(environmentId))?.entry;
   const outdated = entry?.serverUpdateRequired === true;
   const updateServer = useAtomCommand(serverEnvironment.updateServer);
-  const updateProvider = useAtomCommand(serverEnvironment.updateProvider);
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders);
+  const updateHarness = useAtomCommand(serverEnvironment.updateHarness);
+  const refreshHarnesses = useAtomCommand(serverEnvironment.refreshHarnesses);
   const [connectionExpanded, setConnectionExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const pendingRef = useRef(false);
@@ -89,14 +89,14 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const allowed =
     !AsyncResult.isFailure(sessionResult) && canMaintainEnvironment(session, connected);
   const running = updateState.status === "running";
-  const providerBusy =
-    config?.providers.some(
-      (provider) =>
-        provider.updateState?.status === "running" || provider.updateState?.status === "queued",
+  const harnessBusy =
+    config?.harnesses.some(
+      (harness) =>
+        harness.updateState?.status === "running" || harness.updateState?.status === "queued",
     ) ?? false;
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
-  const busy = !connected || pending !== null || running || providerBusy;
+  const busy = !connected || pending !== null || running || harnessBusy;
   const disabled = !allowed || busy;
   const version = config?.environment.serverVersion;
   const checkedRelease = release?.fromVersion === version ? release : null;
@@ -170,19 +170,19 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     );
   }
 
-  function requestProviderUpdate(provider: ServerProvider) {
+  function requestHarnessUpdate(harness: ServerHarness) {
     if (
       busy ||
-      !readEnvironmentScope(environmentId, AuthProvidersManageScope) ||
-      !canUpdateEnvironmentProvider(provider)
+      !readEnvironmentScope(environmentId, AuthHarnessesManageScope) ||
+      !canUpdateEnvironmentHarness(harness)
     )
       return;
-    void run(provider.instanceId, async () => {
-      const result = await updateProvider({
+    void run(harness.instanceId, async () => {
+      const result = await updateHarness({
         environmentId,
         input: {
-          provider: provider.driver,
-          instanceId: provider.instanceId,
+          harness: harness.driver,
+          instanceId: harness.instanceId,
         },
       });
       if (AsyncResult.isFailure(result)) throw squashAtomCommandFailure(result);
@@ -340,10 +340,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                     />
                   ) : null}
                 </SettingsSection>
-                <SettingsSection title={gt("Providers")}>
+                <SettingsSection title={gt("Harnesses")}>
                   <SettingsActionRow
                     icon="arrow.clockwise"
-                    label={gt("Refresh providers")}
+                    label={gt("Refresh harnesses")}
                     disabled={busy || !canRead}
                     loading={pending === "refresh"}
                     onPress={() => {
@@ -351,87 +351,87 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       void run("refresh", async () => {
                         if (!readEnvironmentScope(environmentId, AuthOrchestrationReadScope))
                           return;
-                        const result = await refreshProviders({
+                        const result = await refreshHarnesses({
                           environmentId,
                           input: { refreshModels: true, reloadSecrets: true },
                         });
                         if (AsyncResult.isFailure(result)) throw squashAtomCommandFailure(result);
-                        setNotice(gt("Provider status refreshed."));
+                        setNotice(gt("Harness status refreshed."));
                       });
                     }}
                   />
-                  {config.providers
-                    .filter((provider) => provider.enabled)
-                    .map((provider) => (
-                      <View key={provider.instanceId}>
+                  {config.harnesses
+                    .filter((harness) => harness.enabled)
+                    .map((harness) => (
+                      <View key={harness.instanceId}>
                         <View className="gap-1 p-4">
                           <View className="flex-row items-center gap-2">
-                            <ProviderIcon
-                              provider={provider.driver}
-                              iconUrl={provider.iconUrl}
+                            <HarnessIcon
+                              harness={harness.driver}
+                              iconUrl={harness.iconUrl}
                               size={18}
                             />
                             <Text className="min-w-0 flex-1 text-base font-xcode-medium text-foreground">
-                              {provider.displayName ?? provider.driver}
+                              {harness.displayName ?? harness.driver}
                             </Text>
                           </View>
                           <Text className="text-sm text-foreground-muted">
-                            {provider.versionAdvisory?.latestVersion
+                            {harness.versionAdvisory?.latestVersion
                               ? gt("{version} · Latest {latest}", {
-                                  version: provider.installed
-                                    ? (provider.version ?? gt("Version unknown"))
+                                  version: harness.installed
+                                    ? (harness.version ?? gt("Version unknown"))
                                     : gt("Not installed"),
-                                  latest: provider.versionAdvisory.latestVersion,
+                                  latest: harness.versionAdvisory.latestVersion,
                                 })
-                              : provider.installed
-                                ? (provider.version ?? gt("Version unknown"))
+                              : harness.installed
+                                ? (harness.version ?? gt("Version unknown"))
                                 : gt("Not installed")}
                           </Text>
-                          {provider.updateState && provider.updateState.status !== "idle" ? (
+                          {harness.updateState && harness.updateState.status !== "idle" ? (
                             <Text
                               selectable
                               className={
-                                provider.updateState.status === "failed"
+                                harness.updateState.status === "failed"
                                   ? "text-sm text-danger-foreground"
                                   : "text-sm text-foreground-muted"
                               }
                             >
-                              {provider.updateState.message ??
+                              {harness.updateState.message ??
                                 {
                                   queued: gt("Update queued"),
                                   running: gt("Update running"),
                                   succeeded: gt("Update succeeded"),
                                   failed: gt("Update failed"),
                                   unchanged: gt("Update unchanged"),
-                                }[provider.updateState.status]}
+                                }[harness.updateState.status]}
                             </Text>
                           ) : null}
-                          {provider.compatibilityAdvisory?.message ? (
+                          {harness.compatibilityAdvisory?.message ? (
                             <Text selectable className="text-sm text-foreground-muted">
-                              {provider.compatibilityAdvisory.message}
+                              {harness.compatibilityAdvisory.message}
                             </Text>
                           ) : null}
-                          {provider.unavailableReason || provider.message ? (
+                          {harness.unavailableReason || harness.message ? (
                             <Text selectable className="text-sm text-foreground-muted">
-                              {provider.unavailableReason ?? provider.message}
+                              {harness.unavailableReason ?? harness.message}
                             </Text>
                           ) : null}
-                          {provider.versionAdvisory?.status === "behind_latest" &&
-                          !provider.versionAdvisory.canUpdate ? (
+                          {harness.versionAdvisory?.status === "behind_latest" &&
+                          !harness.versionAdvisory.canUpdate ? (
                             <Text className="text-sm text-foreground-muted">
-                              <T>Update this provider on the environment's machine.</T>
+                              <T>Update this harness on the environment's machine.</T>
                             </Text>
                           ) : null}
                         </View>
-                        {canUpdateEnvironmentProvider(provider) ? (
+                        {canUpdateEnvironmentHarness(harness) ? (
                           <SettingsActionRow
                             icon="arrow.up.circle"
                             label={gt("Update {provider}", {
-                              provider: provider.displayName ?? provider.driver,
+                              provider: harness.displayName ?? harness.driver,
                             })}
-                            disabled={busy || !canManageProviders}
-                            loading={pending === provider.instanceId}
-                            onPress={() => requestProviderUpdate(provider)}
+                            disabled={busy || !canManageHarnesses}
+                            loading={pending === harness.instanceId}
+                            onPress={() => requestHarnessUpdate(harness)}
                           />
                         ) : null}
                       </View>

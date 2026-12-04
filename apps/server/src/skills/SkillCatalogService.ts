@@ -8,8 +8,8 @@ import type {
   ManagedSkillContentDraft,
   ManagedSkillId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
+  HarnessInstanceId,
+  HarnessDriverKind,
   SkillCatalogChanged,
   SkillCatalogListResult,
   SkillCompatibility,
@@ -44,8 +44,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
-import { serverProviderSkillsToNativeCandidates } from "./NativeSkillObservationService.ts";
+import { HarnessInstanceRegistry } from "../harness/HarnessInstanceRegistry.ts";
+import { serverHarnessSkillsToNativeCandidates } from "./NativeSkillObservationService.ts";
 import {
   ManagedSkillRepository,
   type OwnedSkillPackage,
@@ -68,7 +68,7 @@ export interface CatalogContext {
   readonly projectId?: ProjectId;
   readonly projectRoot?: string;
   readonly threadId?: string;
-  readonly providerInstanceId?: ProviderInstanceId;
+  readonly harnessInstanceId?: HarnessInstanceId;
 }
 
 interface SessionOverlayValue {
@@ -94,7 +94,7 @@ export interface SkillCatalogServiceShape {
   }) => Effect.Effect<void, SkillRpcError>;
   readonly notifyApplicationChanged: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
   }) => Effect.Effect<void>;
   readonly watchScope: (context: CatalogContext) => Effect.Effect<void, SkillRpcError, Scope.Scope>;
   readonly currentRevision: Effect.Effect<SkillCatalogRevision>;
@@ -177,21 +177,21 @@ export interface SkillCatalogServiceShape {
   }) => Effect.Effect<SkillMutationResult, SkillRpcError>;
   readonly setSessionEnabled: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly expectedRevision: number;
     readonly key: ManagedSkillKey;
     readonly enabled: boolean;
   }) => Effect.Effect<SkillMutationResult, SkillRpcError>;
   readonly resetSession: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly expectedRevision: number;
     readonly key?: ManagedSkillKey;
   }) => Effect.Effect<SkillMutationResult, SkillRpcError>;
   /** Resources remain pending until the provider acknowledges their instruction snapshot. */
   readonly prepareSession: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly projectRoot?: string;
     readonly projectId?: ProjectId;
     readonly cwd: string;
@@ -206,7 +206,7 @@ export interface SkillCatalogServiceShape {
   >;
   readonly describeSession: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly projectRoot?: string;
     readonly projectId?: ProjectId;
     readonly cwd: string;
@@ -215,7 +215,7 @@ export interface SkillCatalogServiceShape {
   }) => Effect.Effect<SkillApplicationDetail, SkillRpcError>;
   readonly disposeSession: (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly cwd: string;
   }) => Effect.Effect<void, SkillRpcError>;
   readonly subscribe: (
@@ -223,7 +223,7 @@ export interface SkillCatalogServiceShape {
   ) => Stream.Stream<SkillCatalogChanged, SkillRpcError, Scope.Scope>;
   readonly changes: Stream.Stream<SkillCatalogChanged, never, Scope.Scope>;
   readonly notifyInstalledSkillChanged: (
-    readers: ReadonlyArray<ProviderDriverKind>,
+    readers: ReadonlyArray<HarnessDriverKind>,
     key: ManagedSkillKey,
   ) => Effect.Effect<void>;
 }
@@ -272,7 +272,7 @@ const decodeSnapshot = Schema.decodeUnknownEffect(Schema.fromJsonString(snapshot
 const decodeAdmission = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
-      providerInstanceId: Schema.String,
+      harnessInstanceId: Schema.String,
       skillIds: Schema.Array(Schema.String),
       instructionSnapshot: Schema.optionalKey(snapshotIdentitySchema),
     }),
@@ -287,7 +287,7 @@ const decodeStoredOverlays = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       thread_id: Schema.String,
-      provider_instance_id: Schema.String,
+      harness_instance_id: Schema.String,
       skill_key: ManagedSkillKey,
       enabled: Schema.Number,
     }),
@@ -305,10 +305,10 @@ const fullScopeInvalidation = (
       ? "session"
       : context.projectId !== undefined
         ? "project"
-        : context.providerInstanceId !== undefined
-          ? "provider"
+        : context.harnessInstanceId !== undefined
+          ? "harness"
           : "global",
-  scopeId: context.threadId ?? context.projectId ?? context.providerInstanceId ?? "global",
+  scopeId: context.threadId ?? context.projectId ?? context.harnessInstanceId ?? "global",
   catalogRevision: SkillCatalogRevision.make(revision),
   changedKeys: [],
 });
@@ -320,9 +320,9 @@ const affectsCatalogScope = (context: CatalogContext, change: SkillCatalogChange
       return context.projectId === change.scopeId;
     case "session":
       return context.threadId === change.scopeId;
-    case "provider":
+    case "harness":
       return (
-        context.providerInstanceId === undefined || context.providerInstanceId === change.scopeId
+        context.harnessInstanceId === undefined || context.harnessInstanceId === change.scopeId
       );
   }
 };
@@ -330,7 +330,7 @@ const affectsCatalogScope = (context: CatalogContext, change: SkillCatalogChange
 export const make = Effect.gen(function* () {
   const repository = yield* ManagedSkillRepository;
   const nativeObservations = yield* NativeSkillObservationService;
-  const instances = yield* ProviderInstanceRegistry;
+  const instances = yield* HarnessInstanceRegistry;
   const catalogIndex = yield* SkillCatalogIndex;
   const watches = yield* SkillWatchService;
   const fs = yield* FileSystem.FileSystem;
@@ -343,12 +343,12 @@ export const make = Effect.gen(function* () {
   const initialRevision = yield* decodeStoredRevisions(storedRevision);
   const revision = yield* Ref.make(initialRevision[0]?.revision ?? 0);
   const rows =
-    yield* sql`SELECT thread_id, provider_instance_id, skill_key, enabled FROM xcode_workflow_v2_skill_session_overlays`;
+    yield* sql`SELECT thread_id, harness_instance_id, skill_key, enabled FROM xcode_workflow_v2_skill_session_overlays`;
   const storedOverlays = yield* decodeStoredOverlays(rows);
   const overlays = yield* Ref.make<ReadonlyMap<string, SessionOverlayValue>>(
     new Map(
       storedOverlays.map((row) => [
-        `${encodeOverlayScope([row.thread_id, row.provider_instance_id])}:${row.skill_key}`,
+        `${encodeOverlayScope([row.thread_id, row.harness_instance_id])}:${row.skill_key}`,
         { enabled: row.enabled === 1 },
       ]),
     ),
@@ -385,7 +385,7 @@ export const make = Effect.gen(function* () {
   >();
   const projectWatchLock = yield* Semaphore.make(1);
   const projectScopeIds = new Map<string, string>();
-  const knownProviderIds = new Set<ProviderInstanceId>();
+  const knownHarnessIds = new Set<HarnessInstanceId>();
   const publishedIndexRevisions = new Map<string, number>();
 
   const indexChanges = yield* catalogIndex.subscribe;
@@ -441,25 +441,25 @@ export const make = Effect.gen(function* () {
       entries: entries.map((entry) => toSkillCatalogEntry(entry, scope)),
     }) satisfies SkillCatalogSnapshot;
 
-  const discoverNative = (cwd: string | undefined, requested?: ProviderInstanceId) =>
+  const discoverNative = (cwd: string | undefined, requested?: HarnessInstanceId) =>
     instances.listInstances.pipe(
       Effect.flatMap((all) => {
-        all.forEach((instance) => knownProviderIds.add(instance.instanceId));
-        if (requested !== undefined) knownProviderIds.add(requested);
+        all.forEach((instance) => knownHarnessIds.add(instance.instanceId));
+        if (requested !== undefined) knownHarnessIds.add(requested);
         return Effect.forEach(
-          [...knownProviderIds].filter((id) => requested === undefined || id === requested),
+          [...knownHarnessIds].filter((id) => requested === undefined || id === requested),
           (id) => {
             const instance = all.find((instance) => instance.instanceId === id);
             return instance?.enabled
               ? nativeObservations.discover({
-                  providerInstanceId: id,
+                  harnessInstanceId: id,
                   scopeId: cwd ?? "global",
                   discovery: (instance.snapshotForCwd === undefined || cwd === undefined
                     ? instance.snapshot.getSnapshot
                     : instance.snapshotForCwd(cwd)
                   ).pipe(
                     Effect.map((snapshot) =>
-                      serverProviderSkillsToNativeCandidates(
+                      serverHarnessSkillsToNativeCandidates(
                         instance.driverKind,
                         snapshot.skills ?? [],
                         instance.nativeSkillContentAccess ?? "local",
@@ -546,11 +546,11 @@ export const make = Effect.gen(function* () {
             context.projectRoot === undefined
               ? Effect.succeed([])
               : repository.listProject(context.projectRoot),
-            discoverNative(context.projectRoot, context.providerInstanceId),
+            discoverNative(context.projectRoot, context.harnessInstanceId),
             Ref.get(revision),
             Ref.get(overlays),
           ]);
-        const overlayPrefix = `${encodeOverlayScope([context.threadId ?? "", context.providerInstanceId ?? ""])}:`;
+        const overlayPrefix = `${encodeOverlayScope([context.threadId ?? "", context.harnessInstanceId ?? ""])}:`;
         const session = [...state.entries()].flatMap(([id, value]) =>
           id.startsWith(overlayPrefix)
             ? [
@@ -582,11 +582,11 @@ export const make = Effect.gen(function* () {
 
         const projection = projectSkillCatalog(resolved, { compatibilityByKey });
         const preparedApplication =
-          context.threadId === undefined || context.providerInstanceId === undefined
+          context.threadId === undefined || context.harnessInstanceId === undefined
             ? undefined
             : yield* resolveSession({
                 threadId: context.threadId,
-                providerInstanceId: context.providerInstanceId,
+                harnessInstanceId: context.harnessInstanceId,
                 ...(context.projectId === undefined ? {} : { projectId: context.projectId }),
                 ...(context.projectRoot === undefined ? {} : { projectRoot: context.projectRoot }),
                 cwd: context.projectRoot ?? process.cwd(),
@@ -621,7 +621,7 @@ export const make = Effect.gen(function* () {
                 }
               : entry;
           }),
-          installProviderInstances: availableInstances
+          installHarnessInstances: availableInstances
             .filter(
               (instance) => instance.enabled && instance.resolveSkillInstallTargets !== undefined,
             )
@@ -916,18 +916,18 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  const overlayId = (threadId: string, provider: ProviderInstanceId, key: ManagedSkillKey) =>
-    `${encodeOverlayScope([threadId, provider])}:${key}`;
+  const overlayId = (threadId: string, harness: HarnessInstanceId, key: ManagedSkillKey) =>
+    `${encodeOverlayScope([threadId, harness])}:${key}`;
   const setSessionEnabled: SkillCatalogServiceShape["setSessionEnabled"] = (input) =>
     mapFailure(
       Effect.gen(function* () {
         yield* assertRevision(input.expectedRevision);
-        yield* sql`INSERT INTO xcode_workflow_v2_skill_session_overlays (thread_id, provider_instance_id, skill_key, enabled)
-            VALUES (${input.threadId}, ${input.providerInstanceId}, ${input.key}, ${input.enabled ? 1 : 0})
-            ON CONFLICT (thread_id, provider_instance_id, skill_key) DO UPDATE SET enabled = excluded.enabled`;
+        yield* sql`INSERT INTO xcode_workflow_v2_skill_session_overlays (thread_id, harness_instance_id, skill_key, enabled)
+            VALUES (${input.threadId}, ${input.harnessInstanceId}, ${input.key}, ${input.enabled ? 1 : 0})
+            ON CONFLICT (thread_id, harness_instance_id, skill_key) DO UPDATE SET enabled = excluded.enabled`;
         yield* Ref.update(overlays, (current) => {
           const next = new Map(current);
-          next.set(overlayId(input.threadId, input.providerInstanceId, input.key), {
+          next.set(overlayId(input.threadId, input.harnessInstanceId, input.key), {
             enabled: input.enabled,
           });
           return next;
@@ -940,11 +940,11 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* assertRevision(input.expectedRevision);
         if (input.key === undefined) {
-          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND harness_instance_id = ${input.harnessInstanceId}`;
         } else {
-          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND provider_instance_id = ${input.providerInstanceId} AND skill_key = ${input.key}`;
+          yield* sql`DELETE FROM xcode_workflow_v2_skill_session_overlays WHERE thread_id = ${input.threadId} AND harness_instance_id = ${input.harnessInstanceId} AND skill_key = ${input.key}`;
         }
-        const prefix = `${encodeOverlayScope([input.threadId, input.providerInstanceId])}:`;
+        const prefix = `${encodeOverlayScope([input.threadId, input.harnessInstanceId])}:`;
         const changed = yield* Ref.modify(overlays, (current) => {
           const next = new Map(current);
           const keys: ManagedSkillKey[] = [];
@@ -952,7 +952,7 @@ export const make = Effect.gen(function* () {
             if (
               id.startsWith(prefix) &&
               (input.key === undefined ||
-                id === overlayId(input.threadId, input.providerInstanceId, input.key))
+                id === overlayId(input.threadId, input.harnessInstanceId, input.key))
             ) {
               keys.push(id.slice(prefix.length) as ManagedSkillKey);
               next.delete(id);
@@ -966,7 +966,7 @@ export const make = Effect.gen(function* () {
 
   const resolveSession = Effect.fn("SkillCatalogService.resolveSession")(function* (input: {
     readonly threadId: string;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly projectRoot?: string;
     readonly projectId?: ProjectId;
     readonly cwd: string;
@@ -980,7 +980,7 @@ export const make = Effect.gen(function* () {
         : repository.listProject(input.projectRoot),
       Ref.get(overlays),
     ]);
-    const overlayPrefix = `${encodeOverlayScope([input.threadId, input.providerInstanceId])}:`;
+    const overlayPrefix = `${encodeOverlayScope([input.threadId, input.harnessInstanceId])}:`;
     const session = [...state.entries()].flatMap(([id, value]) =>
       id.startsWith(overlayPrefix)
         ? [{ key: id.slice(overlayPrefix.length) as ManagedSkillKey, enabled: value.enabled }]
@@ -1029,7 +1029,7 @@ export const make = Effect.gen(function* () {
       applied_snapshot_json: string | null;
     }>`SELECT d.state,d.requested_snapshot_json,d.applied_snapshot_json FROM xcode_workflow_v2_instruction_deliveries d
       JOIN orchestration_v2_projection_runs r ON r.run_id=d.run_id
-      WHERE d.thread_id=${input.threadId} AND r.provider_instance_id=${input.providerInstanceId}
+      WHERE d.thread_id=${input.threadId} AND r.harness_instance_id=${input.harnessInstanceId}
       ORDER BY d.run_ordinal DESC,d.rowid DESC LIMIT 1`;
     const receipt = receipts[0];
     const requested =
@@ -1066,7 +1066,7 @@ export const make = Effect.gen(function* () {
       requested !== undefined &&
       applied !== undefined &&
       desiredSnapshot !== undefined &&
-      desired?.providerInstanceId === input.providerInstanceId &&
+      desired?.harnessInstanceId === input.harnessInstanceId &&
       applied.resourceRevision === requested.resourceRevision &&
       applied.configurationHash === requested.configurationHash &&
       sameSelectedIds(applied.skillIds, requested.skillIds) &&
@@ -1076,7 +1076,7 @@ export const make = Effect.gen(function* () {
       sameSelectedIds(desired.skillIds, requested.skillIds);
     const status = acknowledged ? ("applied" as const) : ("pending_new_session" as const);
     const application: SkillApplicationDetail = {
-      providerInstanceId: input.providerInstanceId,
+      harnessInstanceId: input.harnessInstanceId,
       threadId: ThreadId.make(input.threadId),
       desiredRevision: input.desiredRevision,
       appliedRevision: acknowledged
@@ -1124,16 +1124,16 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  const providerChanges = yield* instances.subscribeChanges;
-  yield* Stream.fromSubscription(providerChanges).pipe(
+  const harnessChanges = yield* instances.subscribeChanges;
+  yield* Stream.fromSubscription(harnessChanges).pipe(
     Stream.runForEach(() =>
       mutationLock.withPermits(1)(
         Effect.gen(function* () {
           const available = yield* instances.listInstances;
           const unavailable = yield* instances.listUnavailable;
-          available.forEach((instance) => knownProviderIds.add(instance.instanceId));
-          unavailable.forEach((instance) => knownProviderIds.add(instance.instanceId));
-          for (const id of knownProviderIds) yield* publish("provider", id, []);
+          available.forEach((instance) => knownHarnessIds.add(instance.instanceId));
+          unavailable.forEach((instance) => knownHarnessIds.add(instance.instanceId));
+          for (const id of knownHarnessIds) yield* publish("harness", id, []);
         }),
       ),
     ),
@@ -1241,7 +1241,7 @@ export const make = Effect.gen(function* () {
             const available = yield* instances.listInstances;
             for (const instance of available) {
               if (readers.includes(instance.driverKind))
-                yield* publish("provider", instance.instanceId, [key]);
+                yield* publish("harness", instance.instanceId, [key]);
             }
           }).pipe(Effect.orDie),
         ),

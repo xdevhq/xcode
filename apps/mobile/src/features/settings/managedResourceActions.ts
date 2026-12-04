@@ -20,7 +20,7 @@ import {
   type ManagedTextResourceThreadResetInput,
   type ManagedTextResourceThreadSetEnabledInput,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type SkillCatalogRevision,
   type SkillContentDetail,
   type SkillGlobalCreateInput,
@@ -62,7 +62,7 @@ export interface MobileResourceTarget {
   readonly thread?: {
     readonly threadId: ThreadId;
     /** The thread's provider owns its skill overlay; null while it has none. */
-    readonly providerInstanceId: ProviderInstanceId | null;
+    readonly harnessInstanceId: HarnessInstanceId | null;
   };
 }
 
@@ -88,10 +88,10 @@ export function skillMutationForAction(
     case "session-disable":
     case "session-reset": {
       const thread = target.thread;
-      if (thread === undefined || thread.providerInstanceId === null) return null;
+      if (thread === undefined || thread.harnessInstanceId === null) return null;
       const base = {
         threadId: thread.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         expectedRevision: catalogRevision,
         key: entry.key,
       };

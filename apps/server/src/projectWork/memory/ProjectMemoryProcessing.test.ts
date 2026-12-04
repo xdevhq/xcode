@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type MemoryExtractionResult,
   type MemoryProcessingConfiguration,
   type ProjectMemorySource,
@@ -50,7 +50,7 @@ const tuple = sourceTuple(
 const input = {
   tuple,
   cwd: "/tmp",
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "native" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "native" },
 };
 const facts: MemoryExtractionResult = {
   facts: [{ key: "build", body: "Use vp for builds.", quote: "build uses vp" }],

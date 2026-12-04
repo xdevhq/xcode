@@ -10,10 +10,10 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as AnalyticsService from "./AnalyticsService.ts";
-import { crossProvider, providerDimensions } from "./ProviderDimensions.ts";
+import { crossHarness, harnessDimensions } from "./HarnessDimensions.ts";
 
 type SubagentEvent = Extract<OrchestrationV2DomainEvent, { readonly type: "subagent.updated" }>;
 
@@ -27,7 +27,7 @@ const FINAL_STATUSES: ReadonlySet<string> = new Set([
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const analytics = yield* AnalyticsService.AnalyticsService;
-  const registry = yield* ProviderRegistry.ProviderRegistry;
+  const registry = yield* HarnessRegistry.HarnessRegistry;
   // A task can be re-reported with the same final status; count it once per process.
   const reported = new Set<string>();
 
@@ -38,16 +38,16 @@ const make = Effect.gen(function* () {
       if (task.origin !== "app_owned" || !FINAL_STATUSES.has(task.status)) return;
       if (reported.has(task.id)) return;
       const parent = yield* orchestrator.getThreadShell(task.threadId);
-      const providers = yield* registry.getProviders;
+      const harnesses = yield* registry.getHarnesses;
       const parentDimensions =
         parent === null
-          ? { provider: "unknown" }
-          : providerDimensions(providers, parent.modelSelection);
-      const child = providerDimensions(providers, {
-        instanceId: task.providerInstanceId,
+          ? { harness: "unknown" }
+          : harnessDimensions(harnesses, parent.modelSelection);
+      const child = harnessDimensions(harnesses, {
+        instanceId: task.harnessInstanceId,
         model: task.model ?? "",
       });
-      const cross = crossProvider(parentDimensions.provider, child.provider);
+      const cross = crossHarness(parentDimensions.harness, child.harness);
       const durationSeconds =
         task.startedAt !== null && task.completedAt !== null
           ? Math.max(
@@ -61,11 +61,11 @@ const make = Effect.gen(function* () {
           : undefined;
       yield* analytics.record("mcp.delegated_task.finished", {
         status: task.status,
-        callerProvider: parentDimensions.provider,
+        callerHarness: parentDimensions.harness,
         ...(parentDimensions.model === undefined ? {} : { callerModel: parentDimensions.model }),
-        targetProvider: child.provider,
+        targetHarness: child.harness,
         ...(child.model === undefined ? {} : { targetModel: child.model }),
-        ...(cross === undefined ? {} : { crossProvider: cross }),
+        ...(cross === undefined ? {} : { crossHarness: cross }),
         ...(task.completionWake === undefined ? {} : { completionWake: task.completionWake }),
         ...(durationSeconds === undefined ? {} : { durationSeconds }),
       });

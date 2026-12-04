@@ -27,7 +27,7 @@ const REPORT_INTERVAL_MS = 25_000;
 // Shorter than the interval, so a report that never settles cannot hold up the next one.
 const REPORT_TIMEOUT_MS = 15_000;
 const LEASE_TTL_MS = 45_000;
-const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
+const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "harness-status" }];
 
 function normalizeAppState(
   state: string | null | undefined,

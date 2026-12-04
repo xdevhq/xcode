@@ -10,7 +10,7 @@ test(
     const project = await xcode.project("demo");
     // The replay agent lists its recordings a moment after the server starts.
     await xcode.open();
-    const modelPicker = browser.locator("[data-chat-provider-model-picker-label]").first();
+    const modelPicker = browser.locator("[data-chat-harness-model-picker-label]").first();
     await modelPicker.tap();
     await expect(screen.getByRole("option", "Multi turn", { exact: false })).toBeVisible();
     await browser.keyboard.press("Escape");

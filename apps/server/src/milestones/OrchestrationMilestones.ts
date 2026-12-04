@@ -148,7 +148,7 @@ const make = Effect.gen(function* () {
           out.push({
             ...envelope(`thread.run_settled:${run.id}`, thread, run.completedAt, {
               type: "agent",
-              id: run.providerInstanceId,
+              id: run.harnessInstanceId,
             }),
             type: "thread.run_settled",
             runId: run.id,

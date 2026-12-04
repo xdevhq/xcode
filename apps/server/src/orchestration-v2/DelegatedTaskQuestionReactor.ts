@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { reportLabel } from "@xcode/provider-core/server/notification";
+import { reportLabel } from "@xcode/harness-core/server/notification";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
 
 import { forkParked } from "../serverActivation.ts";

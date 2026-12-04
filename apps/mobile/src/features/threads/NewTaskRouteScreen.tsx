@@ -58,7 +58,7 @@ type NewTaskRouteParams = {
   readonly prompt?: string | string[];
   readonly repo?: string | string[];
   readonly pr?: string | string[];
-  readonly provider?: string | string[];
+  readonly harness?: string | string[];
   readonly model?: string | string[];
 };
 

@@ -3,8 +3,8 @@ import {
   type DesktopBridge,
   type DesktopPendingSnapShot,
   type DesktopSnapShotEvent,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
   type ScopedThreadRef,
 } from "@xcode/contracts";
 import { msg } from "gt-react";
@@ -173,7 +173,7 @@ export async function deliverSnapShot(
   const { compressImageToByteLimit, dataUrlToFile, readFileAsDataUrl } =
     await import("../../lib/imageCompression");
   const original = dataUrlToFile(capture.dataUrl, capture.name, capture.mimeType);
-  const compressed = await compressImageToByteLimit(original, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
+  const compressed = await compressImageToByteLimit(original, HARNESS_SEND_TURN_MAX_IMAGE_BYTES);
   if (!compressed.ok) {
     finishSnapShotAnimation(item.id);
     throw new Error(m(msg("The captured window is too large to attach.")));
@@ -201,7 +201,7 @@ export async function deliverSnapShot(
     const added =
       questionAttachmentCount === null
         ? store.addImage(target, image)
-        : questionAttachmentCount < PROVIDER_SEND_TURN_MAX_ATTACHMENTS &&
+        : questionAttachmentCount < HARNESS_SEND_TURN_MAX_ATTACHMENTS &&
           store.addImages(target, [image]).includes(capture.id);
     if (!added) throw new Error(m(msg("Remove an attachment, then try this capture again.")));
   }

@@ -1,8 +1,8 @@
-import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
-import type { ModelSelection, ProviderInstanceId } from "@xcode/contracts";
+import type { ModelOption, HarnessGroup } from "../../lib/modelOptions";
+import type { ModelSelection, HarnessInstanceId } from "@xcode/contracts";
 
-export function modelFavoriteKey(provider: ProviderInstanceId, model: string): string {
-  return `${provider}:${model}`;
+export function modelFavoriteKey(harness: HarnessInstanceId, model: string): string {
+  return `${harness}:${model}`;
 }
 
 export function favoritesFirst(
@@ -19,7 +19,7 @@ export function favoritesFirst(
 
 export function modelMatchesCatalogQuery(input: {
   readonly model: ModelOption;
-  readonly providerLabel: string;
+  readonly harnessLabel: string;
   readonly query: string;
 }): boolean {
   const query = input.query.trim().toLocaleLowerCase();
@@ -31,24 +31,24 @@ export function modelMatchesCatalogQuery(input: {
     input.model.label,
     input.model.subtitle,
     input.model.selection.model,
-    input.providerLabel,
+    input.harnessLabel,
   ].some((value) => value.toLocaleLowerCase().includes(query));
 }
 
 export function favoriteCatalogModels(
-  providerGroups: ReadonlyArray<ProviderGroup>,
+  harnessGroups: ReadonlyArray<HarnessGroup>,
   favoriteKeys: ReadonlySet<string>,
 ): ReadonlyArray<ModelOption> {
   if (favoriteKeys.size === 0) {
     return [];
   }
-  return providerGroups.flatMap((group) =>
+  return harnessGroups.flatMap((group) =>
     group.models.filter(
       (model) =>
         favoriteKeys.has(model.key) &&
-        !group.subProviders?.some(
-          (subProvider) =>
-            subProvider.name === model.subtitle && subProvider.unavailableReason !== undefined,
+        !group.providers?.some(
+          (provider) =>
+            provider.name === model.subtitle && provider.unavailableReason !== undefined,
         ),
     ),
   );
@@ -56,7 +56,7 @@ export function favoriteCatalogModels(
 
 export function visibleCatalogModels(input: {
   readonly models: ReadonlyArray<ModelOption>;
-  readonly providerLabel: string;
+  readonly harnessLabel: string;
   readonly query: string;
   readonly favoriteKeys: ReadonlySet<string>;
   readonly favoritesOnly: boolean;
@@ -76,7 +76,7 @@ export function visibleCatalogModels(input: {
         (!input.favoritesOnly || input.favoriteKeys.has(model.key)) &&
         modelMatchesCatalogQuery({
           model,
-          providerLabel: input.providerLabel,
+          harnessLabel: input.harnessLabel,
           query: input.query,
         }),
     ),
@@ -103,7 +103,7 @@ export function pendingModelAfterPress(input: {
 
 export function canCommitPendingModel(
   pending: ModelOption,
-  groups: ReadonlyArray<ProviderGroup>,
+  groups: ReadonlyArray<HarnessGroup>,
 ): boolean {
   return groups.some((group) =>
     group.models.some(
@@ -112,7 +112,7 @@ export function canCommitPendingModel(
   );
 }
 
-export function providerSectionIsCollapsed(input: {
+export function harnessSectionIsCollapsed(input: {
   readonly defaultExpanded: boolean;
   readonly hasExpansionOverride: boolean;
   readonly isNarrowed: boolean;

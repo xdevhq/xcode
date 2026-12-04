@@ -2,7 +2,7 @@ import {
   type ChatAttachment,
   isCompactionCommandMessage,
   type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2HarnessCapabilities,
 } from "@xcode/contracts";
 import { copySorted } from "@xcode/shared/Array";
 import { isSlashCommand } from "@xcode/shared/composerTrigger";
@@ -15,7 +15,7 @@ import type { ThreadStructure } from "./models.ts";
 type Projection = ThreadStructure;
 type Run = Projection["runs"][number];
 type Message = Projection["messages"][number];
-type ProviderSession = Projection["providerSessions"][number];
+type HarnessSession = Projection["harnessSessions"][number];
 
 const ACTIVE_RUN_STATUSES = new Set<Run["status"]>(["preparing", "starting", "running", "waiting"]);
 const MERGE_BACK_RUN_STATUSES = new Set<Run["status"]>(["waiting", "completed"]);
@@ -57,42 +57,42 @@ export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Ru
  * instead of falling through to an older fully checkpointed run.
  */
 export function resolveLatestMergeBackRun(projection: Projection): Run | null {
-  const latestProviderFinishedRun = projection.runs.reduce<Run | null>(
+  const latestHarnessFinishedRun = projection.runs.reduce<Run | null>(
     (latest, run) =>
       MERGE_BACK_RUN_STATUSES.has(run.status) && (latest === null || run.ordinal > latest.ordinal)
         ? run
         : latest,
     null,
   );
-  if (latestProviderFinishedRun === null) return null;
+  if (latestHarnessFinishedRun === null) return null;
 
   const hasNewerActiveRun = projection.runs.some(
     (run) =>
-      run.ordinal > latestProviderFinishedRun.ordinal &&
+      run.ordinal > latestHarnessFinishedRun.ordinal &&
       MERGE_BACK_BLOCKING_RUN_STATUSES.has(run.status),
   );
-  return hasNewerActiveRun ? null : latestProviderFinishedRun;
+  return hasNewerActiveRun ? null : latestHarnessFinishedRun;
 }
 
-function resolveThreadProviderSession(projection: Projection): ProviderSession | null {
+function resolveThreadHarnessSession(projection: Projection): HarnessSession | null {
   const activeRun = resolveActiveThreadRun(projection);
-  const providerThreadId = activeRun?.providerThreadId ?? projection.thread.activeProviderThreadId;
-  const activeProviderThread =
-    providerThreadId === null
+  const harnessThreadId = activeRun?.harnessThreadId ?? projection.thread.activeHarnessThreadId;
+  const activeHarnessThread =
+    harnessThreadId === null
       ? null
-      : (projection.providerThreads.find((thread) => thread.id === providerThreadId) ?? null);
-  const attachedProviderThread =
-    activeProviderThread ??
-    projection.providerThreads.find(
-      (thread) => thread.appThreadId === projection.thread.id && thread.providerSessionId !== null,
+      : (projection.harnessThreads.find((thread) => thread.id === harnessThreadId) ?? null);
+  const attachedHarnessThread =
+    activeHarnessThread ??
+    projection.harnessThreads.find(
+      (thread) => thread.appThreadId === projection.thread.id && thread.harnessSessionId !== null,
     ) ??
     null;
-  const sessionId = attachedProviderThread?.providerSessionId ?? null;
+  const sessionId = attachedHarnessThread?.harnessSessionId ?? null;
   if (sessionId !== null) {
-    return projection.providerSessions.find((session) => session.id === sessionId) ?? null;
+    return projection.harnessSessions.find((session) => session.id === sessionId) ?? null;
   }
   return (
-    projection.providerSessions.findLast(
+    projection.harnessSessions.findLast(
       (session) => session.status !== "stopped" && session.status !== "error",
     ) ?? null
   );
@@ -101,12 +101,12 @@ function resolveThreadProviderSession(projection: Projection): ProviderSession |
 export function threadSteersDuringCompaction(projection: Projection | null | undefined): boolean {
   if (projection == null) return false;
   return (
-    resolveThreadProviderSession(projection)?.capabilities.turns.activeSteeringDuringCompaction ===
+    resolveThreadHarnessSession(projection)?.capabilities.turns.activeSteeringDuringCompaction ===
     true
   );
 }
 
-function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): boolean {
+function supportsSteering(turns: OrchestrationV2HarnessCapabilities["turns"]): boolean {
   return (
     turns.supportsActiveSteering ||
     (turns.supportsInterrupt && turns.supportsSteeringByInterruptRestart)
@@ -133,7 +133,7 @@ export function threadCanSteer(
     readonly activeRunId: Run["id"] | null | undefined;
   },
 ): boolean {
-  const turns = projection && resolveThreadProviderSession(projection)?.capabilities.turns;
+  const turns = projection && resolveThreadHarnessSession(projection)?.capabilities.turns;
   // A steer submitted before the session attaches can wait for its provider turn.
   if (turns && !supportsSteering(turns)) return false;
   if (runStopRequested(projection, input.activeRunId)) return false;
@@ -146,11 +146,11 @@ export function threadCanSteer(
   });
 }
 
-export function threadSupportsProviderHandoff(projection: Projection | null | undefined): boolean {
+export function threadSupportsHarnessHandoff(projection: Projection | null | undefined): boolean {
   if (projection == null) return false;
-  const session = resolveThreadProviderSession(projection);
+  const session = resolveThreadHarnessSession(projection);
   if (session !== null) {
-    return session.capabilities.sessions.supportsProviderSwitchingViaHandoff;
+    return session.capabilities.sessions.supportsHarnessSwitchingViaHandoff;
   }
   if (resolveActiveThreadRun(projection) !== null) return false;
   if (projection.thread.historyOrigin === "v1_import" || projection.runs.length === 0) return true;
@@ -158,11 +158,11 @@ export function threadSupportsProviderHandoff(projection: Projection | null | un
   // Detaching a stopped session removes it from the projection. The server still
   // hands off from saved app history, which needs the source provider thread but
   // not its native ref.
-  return projection.providerThreads.some(
+  return projection.harnessThreads.some(
     (thread) =>
-      thread.id === projection.thread.activeProviderThreadId &&
+      thread.id === projection.thread.activeHarnessThreadId &&
       thread.appThreadId === projection.thread.id &&
-      thread.providerInstanceId === projection.thread.modelSelection.instanceId,
+      thread.harnessInstanceId === projection.thread.modelSelection.instanceId,
   );
 }
 
@@ -189,7 +189,7 @@ export function deriveThreadQueueWorkflowState(
   resolve: MFunctionType = mFallback,
 ): ThreadQueueWorkflowState {
   const activeRun = resolveActiveThreadRun(projection);
-  const session = resolveThreadProviderSession(projection);
+  const session = resolveThreadHarnessSession(projection);
   const capabilities = session?.capabilities.turns;
   const canSteer = capabilities !== undefined && supportsSteering(capabilities);
   const activeMessage = projection.messages.find(
@@ -197,10 +197,10 @@ export function deriveThreadQueueWorkflowState(
   );
   const promoteSkipsCompaction =
     activeMessage !== undefined && isCompactionCommandMessage(activeMessage);
-  const hasSteerableProviderTurn =
+  const hasSteerableHarnessTurn =
     activeRun?.status === "running" &&
     activeRun.activeAttemptId !== null &&
-    projection.providerTurns.some(
+    projection.harnessTurns.some(
       (turn) => turn.runAttemptId === activeRun.activeAttemptId && turn.status === "running",
     );
   const stopRequested = runStopRequested(projection, activeRun?.id) && !promoteSkipsCompaction;
@@ -235,21 +235,21 @@ export function deriveThreadQueueWorkflowState(
       promoteSkipsCompaction ||
       ((activeRun?.status === "preparing" || activeRun?.status === "starting") &&
         (capabilities === undefined || canSteer)) ||
-      (hasSteerableProviderTurn && canSteer),
+      (hasSteerableHarnessTurn && canSteer),
     promoteSkipsCompaction,
   };
 }
 
 export function canForkProjectedAssistantItem(input: {
   readonly projectedItem: OrchestrationV2ProjectedTurnItem;
-  readonly capabilities?: OrchestrationV2ProviderCapabilities | undefined;
+  readonly capabilities?: OrchestrationV2HarnessCapabilities | undefined;
 }): boolean {
   const item = input.projectedItem.item;
   if (item.type !== "assistant_message" || item.runId === null || item.status !== "completed") {
     return false;
   }
   if (input.capabilities === undefined) {
-    // Historical and inherited rows may outlive their provider-session record.
+    // Historical and inherited rows may outlive their harness-session record.
     // Keep the portable server-side fallback available when capability evidence
     // is absent; a known incapable provider is rejected below.
     return true;
@@ -262,7 +262,7 @@ export function canForkProjectedAssistantItem(input: {
   return canForkNatively || capabilities.context.supportsFullThreadHandoff;
 }
 
-export function canDetachThreadProviderSession(projection: Projection): boolean {
-  const session = resolveThreadProviderSession(projection);
+export function canDetachThreadHarnessSession(projection: Projection): boolean {
+  const session = resolveThreadHarnessSession(projection);
   return session !== null && session.status !== "stopped" && session.status !== "error";
 }

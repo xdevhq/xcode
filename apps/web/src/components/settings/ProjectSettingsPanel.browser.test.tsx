@@ -6,7 +6,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type AuthEnvironmentScope,
   type AuthSessionState,
 } from "@xcode/contracts";
@@ -143,7 +143,7 @@ import { retainSettingsScope, validateSettingsRouteSearch } from "./settingsScop
 
 const primaryId = EnvironmentId.make("primary");
 const remoteId = EnvironmentId.make("remote");
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const environments = [primaryId, remoteId].map((environmentId) => ({
   environmentId,
   label: environmentId,

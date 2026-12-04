@@ -2,7 +2,7 @@ import {
   ManagedSkillId,
   ManagedSkillKey,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   SkillContentHash,
   ThreadId,
@@ -21,10 +21,10 @@ import {
 
 const projectId = ProjectId.make("project-1");
 const threadId = ThreadId.make("thread-1");
-const providerInstanceId = ProviderInstanceId.make("codex-main");
+const harnessInstanceId = HarnessInstanceId.make("codex-main");
 const key = ManagedSkillKey.make("deploy");
 
-const query: SkillCatalogListInput = { projectId, threadId, providerInstanceId };
+const query: SkillCatalogListInput = { projectId, threadId, harnessInstanceId };
 const result: SkillCatalogListResult = {
   catalogRevision: SkillCatalogRevision.make(3),
   entries: [
@@ -67,7 +67,7 @@ describe("SkillCatalogCache", () => {
           ...entry,
           compatibility: [
             {
-              providerInstanceId,
+              harnessInstanceId,
               support: "unsupported",
               applicationMode: "unsupported",
               reasons: [],

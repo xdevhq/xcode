@@ -7,7 +7,7 @@ import {
   ClientSurface,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { RuntimeMode } from "./providerPolicy.ts";
+import { RuntimeMode } from "./harnessPolicy.ts";
 
 export const ServerAuthPolicy = Schema.Literals([
   "desktop-managed-local",
@@ -31,7 +31,7 @@ export const AuthOrchestrationReadScope = "orchestration:read" as const;
 export const AuthOrchestrationOperateScope = "orchestration:operate" as const;
 export const AuthSettingsWriteScope = "settings:write" as const;
 // Also decides where credentials go: secret providers, references, and key-bearing endpoints.
-export const AuthProvidersManageScope = "providers:manage" as const;
+export const AuthHarnessesManageScope = "harnesses:manage" as const;
 export const AuthEnvironmentMaintainScope = "environment:maintain" as const;
 export const AuthPreviewOperateScope = "preview:operate" as const;
 export const AuthDiagnosticsReadScope = "diagnostics:read" as const;
@@ -51,7 +51,7 @@ export const AuthEnvironmentScope = Schema.Literals([
   AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthEnvironmentMaintainScope,
   AuthPreviewOperateScope,
   AuthDiagnosticsReadScope,
@@ -103,7 +103,7 @@ const legacyParents: Partial<Record<AuthEnvironmentScope, AuthEnvironmentScope>>
   [AuthFilesystemReadScope]: AuthOrchestrationReadScope,
   [AuthDiagnosticsReadScope]: AuthOrchestrationReadScope,
   [AuthSettingsWriteScope]: AuthOrchestrationOperateScope,
-  [AuthProvidersManageScope]: AuthOrchestrationOperateScope,
+  [AuthHarnessesManageScope]: AuthOrchestrationOperateScope,
   [AuthEnvironmentMaintainScope]: AuthOrchestrationOperateScope,
   [AuthPreviewOperateScope]: AuthOrchestrationOperateScope,
   [AuthSourceControlWriteScope]: AuthOrchestrationOperateScope,
@@ -156,7 +156,7 @@ export const AuthStandardClientScopes = [
   AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
   AuthSettingsWriteScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthEnvironmentMaintainScope,
   AuthPreviewOperateScope,
   AuthDiagnosticsReadScope,

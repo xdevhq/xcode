@@ -1,14 +1,14 @@
 import * as Schema from "effect/Schema";
 
 import { ForwardCompatibleArray, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessDriverKind, HarnessInstanceId } from "./harnessInstance.ts";
 
 /** Bump for incompatible UsageSummary changes; skipped unknown array variants need no bump. */
 export const USAGE_CONTRACT_VERSION = 6 as const;
 
 export const USAGE_MERGE_COMPATIBLE_SINCE = 4 as const;
 
-export const UsageProviderKind = Schema.Literals([
+export const UsageHarnessKind = Schema.Literals([
   "claude",
   "codex",
   "grok",
@@ -19,7 +19,7 @@ export const UsageProviderKind = Schema.Literals([
   "omp",
   "muse",
 ]);
-export type UsageProviderKind = typeof UsageProviderKind.Type;
+export type UsageHarnessKind = typeof UsageHarnessKind.Type;
 
 const USAGE_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -31,7 +31,7 @@ export type UsageDay = typeof UsageDay.Type;
 export const UsageResolution = Schema.Literals(["day", "hour"]);
 export type UsageResolution = typeof UsageResolution.Type;
 
-export const UsageCostSource = Schema.Literals(["providerReported", "modelPriced", "unpriced"]);
+export const UsageCostSource = Schema.Literals(["harnessReported", "modelPriced", "unpriced"]);
 export type UsageCostSource = typeof UsageCostSource.Type;
 
 /** Sum uncached input, cache reads, and cache writes for input totals; reasoning is already included in output. */
@@ -55,7 +55,7 @@ export type UsageCategoryCost = typeof UsageCategoryCost.Type;
 export const UsageBucket = Schema.Struct({
   day: UsageDay,
   hourStart: Schema.optional(TrimmedNonEmptyString),
-  provider: UsageProviderKind,
+  harness: UsageHarnessKind,
   model: TrimmedNonEmptyString,
   sourcePath: Schema.optional(TrimmedNonEmptyString),
   totals: UsageTokenTotals,
@@ -76,7 +76,7 @@ export type UsageBucket = typeof UsageBucket.Type;
 
 export const UsageSourceFingerprint = Schema.Struct({
   hostId: TrimmedNonEmptyString,
-  provider: UsageProviderKind,
+  harness: UsageHarnessKind,
   resolvedHomePath: TrimmedNonEmptyString,
   /** Transcript directory device:inode distinguishes machines sharing a hostname and home path. */
   volumeId: Schema.String,
@@ -123,7 +123,7 @@ export type UsagePricing = typeof UsagePricing.Type;
  * match any; a string provider lets older clients carry selectors for providers they lack.
  */
 export const UsageModelSelector = Schema.Struct({
-  provider: Schema.optional(TrimmedNonEmptyString),
+  harness: Schema.optional(TrimmedNonEmptyString),
   model: TrimmedNonEmptyString,
 });
 export type UsageModelSelector = typeof UsageModelSelector.Type;
@@ -152,9 +152,9 @@ export type UsageSummaryInput = typeof UsageSummaryInput.Type;
 
 /** An enabled provider whose usage files X Code has not been allowed to read yet. Nothing was read. */
 export const UsageAccessRequest = Schema.Struct({
-  instanceId: ProviderInstanceId,
-  driver: ProviderDriverKind,
-  provider: UsageProviderKind,
+  instanceId: HarnessInstanceId,
+  driver: HarnessDriverKind,
+  harness: UsageHarnessKind,
   /** Folders a grant would let X Code read; empty when finding them would itself read the provider. */
   paths: Schema.Array(TrimmedNonEmptyString),
 });

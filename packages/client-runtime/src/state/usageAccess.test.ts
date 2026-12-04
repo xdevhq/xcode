@@ -1,8 +1,8 @@
 import {
   AuthDiagnosticsReadScope,
   AuthOrchestrationReadScope,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ServerConfig,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -72,19 +72,19 @@ describe("resolveUsageAccess", () => {
 });
 
 describe("unansweredUsageAccessRequests", () => {
-  const codex = ProviderInstanceId.make("codex");
-  const custom = ProviderInstanceId.make("codex_work");
-  const request = (instanceId: ProviderInstanceId) => ({
+  const codex = HarnessInstanceId.make("codex");
+  const custom = HarnessInstanceId.make("codex_work");
+  const request = (instanceId: HarnessInstanceId) => ({
     instanceId,
-    driver: ProviderDriverKind.make("codex"),
-    provider: "codex" as const,
+    driver: HarnessDriverKind.make("codex"),
+    harness: "codex" as const,
     paths: [],
   });
   const summary = { accessRequests: [request(codex), request(custom)] };
   const config = (
-    providerInstances: Record<string, { driver: string; usageAccess?: "allowed" | "denied" }>,
-    providers: ReadonlyArray<{ instanceId: ProviderInstanceId; enabled: boolean }>,
-  ) => ({ settings: { providerInstances }, providers }) as unknown as ServerConfig;
+    harnessInstances: Record<string, { driver: string; usageAccess?: "allowed" | "denied" }>,
+    harnesses: ReadonlyArray<{ instanceId: HarnessInstanceId; enabled: boolean }>,
+  ) => ({ settings: { harnessInstances }, harnesses }) as unknown as ServerConfig;
   const live = [
     { instanceId: codex, enabled: true },
     { instanceId: custom, enabled: true },

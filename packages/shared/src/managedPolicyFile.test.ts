@@ -264,7 +264,7 @@ describe("readManagedPolicy", () => {
             telemetry: false,
             updates: { mode: "off" },
             clients: ["desktop", "local-browser", "remote"],
-            providers: { allowedDrivers: ["codex", "claudeAgent", "UnknownDriver"] },
+            harnesses: { allowedDrivers: ["codex", "claudeAgent", "UnknownDriver"] },
           },
         },
       );

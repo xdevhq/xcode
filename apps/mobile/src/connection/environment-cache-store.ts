@@ -12,7 +12,7 @@ import { decodeStoredShellSnapshot } from "@xcode/client-runtime/state/shell";
 import {
   type EnvironmentId,
   ServerConfig,
-  ServerProviders,
+  ServerHarnesses,
   VcsListRefsResult,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -47,15 +47,15 @@ const StoredVcsRefs = Schema.Struct({
 const decodeStoredServerConfig = Schema.decodeUnknownEffect(
   Schema.fromJsonString(StoredServerConfig),
 );
-const encodeProvider = Schema.encodeEffect(ServerProviders);
-type EncodedProviders = typeof ServerProviders.Encoded;
+const encodeHarness = Schema.encodeEffect(ServerHarnesses);
+type EncodedHarnesses = typeof ServerHarnesses.Encoded;
 const encodeServerConfigEnvelope = Schema.encodeEffect(
   Schema.fromJsonString(
     StoredServerConfig.mapFields((fields) => ({
       ...fields,
       config: fields.config.mapFields((config) => ({
         ...config,
-        providers: Schema.Array(Schema.Unknown),
+        harnesses: Schema.Array(Schema.Unknown),
       })),
     })),
   ),
@@ -64,23 +64,23 @@ const decodeStoredVcsRefs = Schema.decodeUnknownEffect(Schema.fromJsonString(Sto
 const encodeStoredVcsRefs = Schema.encodeEffect(Schema.fromJsonString(StoredVcsRefs));
 
 function makeStoredServerConfigEncoder() {
-  const encodedProviders = new WeakMap<ServerProviders[number], EncodedProviders>();
+  const encodedHarnesses = new WeakMap<ServerHarnesses[number], EncodedHarnesses>();
   return Effect.fnUntraced(function* (stored: typeof StoredServerConfig.Type) {
-    const providers: Array<EncodedProviders[number]> = [];
+    const harnesses: Array<EncodedHarnesses[number]> = [];
     // Config projections preserve unchanged provider references; yield between misses while scrolling.
-    for (const provider of stored.config.providers) {
-      let encoded = encodedProviders.get(provider);
+    for (const harness of stored.config.harnesses) {
+      let encoded = encodedHarnesses.get(harness);
       if (encoded === undefined) {
         yield* yieldToScrollIdle;
-        encoded = yield* encodeProvider([provider]);
-        encodedProviders.set(provider, encoded);
+        encoded = yield* encodeHarness([harness]);
+        encodedHarnesses.set(harness, encoded);
       }
-      providers.push(...encoded);
+      harnesses.push(...encoded);
     }
     yield* yieldToScrollIdle;
     return yield* encodeServerConfigEnvelope({
       ...stored,
-      config: { ...stored.config, providers },
+      config: { ...stored.config, harnesses },
     });
   });
 }

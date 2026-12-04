@@ -3,7 +3,7 @@ import { errorDisplayMessage } from "@xcode/client-runtime/errors";
 import { msg } from "gt-react-native";
 import { useRef } from "react";
 import { m } from "../i18n/messages";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type ServerConfig } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_ATTACHMENTS, type ServerConfig } from "@xcode/contracts";
 import { clampFileAttachmentUploadBytes } from "@xcode/client-runtime/state/attachments";
 import { nextPastedTextFileName } from "@xcode/client-runtime/text-paste";
 import type { ComposerTextPaste } from "../components/ComposerEditor";
@@ -59,7 +59,7 @@ export function useComposerAttachmentActions(props: {
         ? [
             m(
               msg("You can attach up to {max} attachments per message.", {
-                max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+                max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
               }),
             ),
           ]

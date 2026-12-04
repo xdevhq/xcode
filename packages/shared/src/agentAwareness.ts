@@ -1,7 +1,7 @@
 import {
   isListedThreadLineage,
   type EnvironmentId,
-  isProviderNativeSubagentThread,
+  isHarnessNativeSubagentThread,
   type OrchestrationV2ThreadShell,
   type Project,
   type RuntimeRequestId,
@@ -40,7 +40,7 @@ export const turnItemCanChangeUserWait = (item: { readonly type: string }) =>
   item.type === "secret_request" || item.type === "link_request" || item.type === "user_message";
 
 /**
- * Provider-native subagents ask on their parent. The coordinator answers child questions,
+ * Harness-native subagents ask on their parent. The coordinator answers child questions,
  * but not a card only the user can answer, such as a secret.
  */
 export function subagentAwaitsUser(
@@ -55,7 +55,7 @@ export function subagentAwaitsUser(
     kind !== "auth_refresh" &&
     (kind !== "user_input" || thread.pendingRuntimeRequest?.userOnly === true) &&
     thread.lineage.relationshipToParent === "subagent" &&
-    !isProviderNativeSubagentThread(thread) &&
+    !isHarnessNativeSubagentThread(thread) &&
     // The activity run stays set when a follow-up is queued behind a blocked run.
     thread.activityRunStatus != null
   );

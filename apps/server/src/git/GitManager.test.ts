@@ -35,7 +35,7 @@ import type {
   GitActionProgressEvent,
   GitPreparePullRequestThreadInput,
   ModelSelection,
-  ServerProvider,
+  ServerHarness,
 } from "@xcode/contracts";
 
 import {
@@ -45,8 +45,8 @@ import {
   MessageId,
   PullRequestOperationError,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   SourceControlProviderError as SourceControlProviderFailure,
   TextGenerationError,
@@ -55,7 +55,7 @@ import {
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { fromRunner, decodeJsonReply } from "@xcode/provider-core/server/textGenerationOperations";
+import { fromRunner, decodeJsonReply } from "@xcode/harness-core/server/textGenerationOperations";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
@@ -72,7 +72,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitManager from "./GitManager.ts";
 
@@ -666,7 +666,7 @@ function makeManager(input?: {
   pullRequests?: Partial<PullRequestService.PullRequestService["Service"]>;
   sourceControlProvider?: SourceControlProvider["Service"];
   textGeneration?: Partial<FakeGitTextGeneration>;
-  providers?: ReadonlyArray<ServerProvider>;
+  harnesses?: ReadonlyArray<ServerHarness>;
   serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
   setupScriptRunner?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"];
   gitConfigReads?: string[];
@@ -774,8 +774,8 @@ function makeManager(input?: {
   const layerManager = Layer.mergeAll(
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
     Layer.mock(PullRequestService.PullRequestService)(input?.pullRequests ?? {}),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({
-      getProviders: Effect.succeed(input?.providers ?? []),
+    Layer.mock(HarnessRegistry.HarnessRegistry)({
+      getHarnesses: Effect.succeed(input?.harnesses ?? []),
     }),
     Layer.succeed(
       ProjectSetupScriptRunner.ProjectSetupScriptRunner,
@@ -4128,7 +4128,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const { manager } = yield* makeManager({
         serverSettings: {
           textGenerationModelSelection: {
-            instanceId: ProviderInstanceId.make("claudeAgent"),
+            instanceId: HarnessInstanceId.make("claudeAgent"),
             model: "claude-sonnet-4-5",
           },
         },
@@ -4197,16 +4197,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const repoDir = yield* makeTempDir("xcode-git-manager-");
       yield* initRepo(repoDir);
       NodeFS.writeFileSync(NodePath.join(repoDir, "README.md"), "hello\nworld\n");
-      const missingInstanceId = ProviderInstanceId.make("missing_writer");
+      const missingInstanceId = HarnessInstanceId.make("missing_writer");
       let generatedModelSelection:
         | TextGeneration.CommitMessageGenerationInput["modelSelection"]
         | undefined;
 
       const { manager } = yield* makeManager({
         serverSettings: {
-          providerInstances: {
+          harnessInstances: {
             [missingInstanceId]: {
-              driver: ProviderDriverKind.make("missing-driver"),
+              driver: HarnessDriverKind.make("missing-driver"),
               config: {},
             },
           },
@@ -4247,7 +4247,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         serverSettings: {
           projectSettingsOverrides: {
             [projectId]: {
-              providerInstances: { [disabledInstanceId]: { enabled: false } },
+              harnessInstances: { [disabledInstanceId]: { enabled: false } },
             },
           },
         },
@@ -4266,7 +4266,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         projectId,
       });
 
-      expect(generatedModelSelection?.instanceId).toBe(ProviderInstanceId.make("claudeAgent"));
+      expect(generatedModelSelection?.instanceId).toBe(HarnessInstanceId.make("claudeAgent"));
     }),
   );
 
@@ -4278,10 +4278,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const projectId = ProjectId.make("project:git-settings");
       const threadId = ThreadId.make("thread:git-settings");
       const projectModel: ModelSelection = {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-project-writer",
       };
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const createdAt = DateTime.makeUnsafe("2026-09-27T00:00:00.000Z");
       let generatedModelSelection:
         | TextGeneration.CommitMessageGenerationInput["modelSelection"]
@@ -4323,7 +4323,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
             id: EventId.make("event:git-settings:thread"),
             type: "thread.created",
             threadId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: createdAt,
             payload: {
               createdBy: "user",
@@ -4331,13 +4331,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               id: threadId,
               projectId,
               title: "Git settings",
-              providerInstanceId,
-              modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+              harnessInstanceId,
+              modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: repoDir,
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
               forkedFrom: null,
               createdAt,
@@ -5192,15 +5192,15 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const remoteDir = yield* createBareRemote();
       yield* runGit(repoDir, ["remote", "add", "origin", remoteDir]);
       const threadId = ThreadId.make("thread:pr-thread-context");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const createdAt = DateTime.makeUnsafe("2026-09-27T00:00:00.000Z");
       const run = (ordinal: number, status: "completed" | "rolled_back") => ({
         id: RunId.make(`run:pr-thread-context:${ordinal}`),
         threadId,
         ordinal,
-        providerInstanceId,
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
-        providerThreadId: null,
+        harnessInstanceId,
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
+        harnessThreadId: null,
         userMessageId: MessageId.make(`message:pr-thread-context:${ordinal}`),
         rootNodeId: null,
         activeAttemptId: null,
@@ -5216,8 +5216,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         threadId,
         runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal,
@@ -5249,7 +5249,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
             id: EventId.make("event:pr-thread-context:thread"),
             type: "thread.created",
             threadId,
-            providerInstanceId,
+            harnessInstanceId,
             occurredAt: createdAt,
             payload: {
               createdBy: "user",
@@ -5257,13 +5257,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               id: threadId,
               projectId: ProjectId.make("project:pr-thread-context"),
               title: "PR thread context",
-              providerInstanceId,
-              modelSelection: { instanceId: providerInstanceId, model: "gpt-5" },
+              harnessInstanceId,
+              modelSelection: { instanceId: harnessInstanceId, model: "gpt-5" },
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: repoDir,
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: {
                 parentThreadId: null,
                 relationshipToParent: null,
@@ -5370,9 +5370,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
-  const claudeWorkProvider: ServerProvider = {
-    instanceId: ProviderInstanceId.make("claude_work"),
-    driver: ProviderDriverKind.make("claudeAgent"),
+  const claudeWorkHarness: ServerHarness = {
+    instanceId: HarnessInstanceId.make("claude_work"),
+    driver: HarnessDriverKind.make("claudeAgent"),
     displayName: "Work account",
     enabled: true,
     installed: true,
@@ -5403,7 +5403,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       id: EventId.make(`event:${threadId}:thread`),
       type: "thread.created",
       threadId,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       occurredAt: createdAt,
       payload: {
         createdBy: "user",
@@ -5411,13 +5411,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         id: threadId,
         projectId: ProjectId.make("project:pr-thread-model"),
         title: "PR thread model",
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: input.worktreePath,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: input.forkedFrom
           ? {
               parentThreadId: input.forkedFrom.threadId,
@@ -5449,9 +5449,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           id: runId,
           threadId,
           ordinal,
-          providerInstanceId: spec.modelSelection.instanceId,
+          harnessInstanceId: spec.modelSelection.instanceId,
           modelSelection: spec.modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: messageId,
           rootNodeId: null,
           activeAttemptId: null,
@@ -5474,8 +5474,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           threadId,
           runId,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal,
@@ -5522,12 +5522,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     const { manager } = yield* makeManager({
       serverSettings: {
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: HarnessInstanceId.make("codex"),
           model: "gpt-6.1-terra",
         },
       },
       textGeneration: { generatePrContent: writer.generatePrContent },
-      providers: [claudeWorkProvider],
+      harnesses: [claudeWorkHarness],
       seed: seed(repoDir),
     });
     yield* manager.runStackedAction({
@@ -5542,7 +5542,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
   it.effect("create_pr tells the writer which model and harness made the change", () =>
     Effect.gen(function* () {
       const threadId = ThreadId.make("thread:pr-thread-model");
-      const instanceId = claudeWorkProvider.instanceId;
+      const instanceId = claudeWorkHarness.instanceId;
       const prompt = yield* createPrPrompt(
         (worktreePath) =>
           seedPrThread({
@@ -5560,7 +5560,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               },
               {
                 modelSelection: {
-                  instanceId: ProviderInstanceId.make("claude_removed"),
+                  instanceId: HarnessInstanceId.make("claude_removed"),
                   model: "claude-sonnet-5-5",
                 },
                 text: "Polish the file",
@@ -5592,7 +5592,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               runs: [
                 {
                   modelSelection: {
-                    instanceId: claudeWorkProvider.instanceId,
+                    instanceId: claudeWorkHarness.instanceId,
                     model: "claude-opus-5-5",
                   },
                   text: "Implement the thread model file",
@@ -5609,7 +5609,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               runs: [
                 {
                   modelSelection: {
-                    instanceId: ProviderInstanceId.make("codex"),
+                    instanceId: HarnessInstanceId.make("codex"),
                     model: "gpt-6.2",
                   },
                   text: "Review the change",

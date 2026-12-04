@@ -19,7 +19,7 @@ import {
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type EnvironmentId,
   type OrchestrationV2ProjectedTurnItem,
   type SecretProviderId,
@@ -84,7 +84,7 @@ function useSecretRequestSources(environmentId: EnvironmentId) {
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const messages = useMessages();
   // The server accepts a reference answer only with this scope; without it the card is typed.
-  const canUseReferences = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canUseReferences = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   return canUseReferences && hasFeatureFlag(config, "secretProviders")
     ? secretRequestSources(config, config?.settings.secretProviders ?? {}, messages)
     : NO_SOURCES;

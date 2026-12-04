@@ -1,27 +1,27 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
-import { resolveAntigravityInstanceDirectories } from "../provider/antigravityAuthSupport.ts";
+import { resolveAntigravityInstanceDirectories } from "../harness/antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
   describeAntigravitySubagentLaunches,
-} from "../provider/acp/AntigravityChildWork.ts";
+} from "../harness/acp/AntigravityChildWork.ts";
 import {
   CHILD,
   invokeStep,
   LAUNCH,
   makeProfile,
   ROOT,
-} from "../provider/acp/AntigravityChildWork.testkit.ts";
+} from "../harness/acp/AntigravityChildWork.testkit.ts";
 import * as NativeChildWorkQuery from "./NativeChildWorkQuery.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
-const instanceId = ProviderInstanceId.make("antigravity");
+const instanceId = HarnessInstanceId.make("antigravity");
 const childThreadId = ThreadId.make("thread-child");
 const launch = describeAntigravitySubagentLaunches([LAUNCH]);
 
@@ -30,7 +30,7 @@ const launch = describeAntigravitySubagentLaunches([LAUNCH]);
 const records = (olderRun: string, rootThreadSession: string) => ({
   thread: {
     id: childThreadId,
-    creationSource: "provider",
+    creationSource: "harness",
     lineage: { parentThreadId: "thread-parent", relationshipToParent: "subagent" },
     forkedFrom: { type: "node", nodeId: "subagent-new" },
   },
@@ -39,8 +39,8 @@ const records = (olderRun: string, rootThreadSession: string) => ({
       id: "subagent-new",
       childThreadId,
       driver: "antigravity",
-      origin: "provider_native",
-      providerInstanceId: instanceId,
+      origin: "harness_native",
+      harnessInstanceId: instanceId,
       runId: "run-root",
       nativeTaskRef: { nativeId: "35bea692fa95447fbdae6333fec5515f" },
       ...launch,
@@ -49,8 +49,8 @@ const records = (olderRun: string, rootThreadSession: string) => ({
       id: "subagent-old",
       childThreadId: "thread-old",
       driver: "antigravity",
-      origin: "provider_native",
-      providerInstanceId: instanceId,
+      origin: "harness_native",
+      harnessInstanceId: instanceId,
       runId: olderRun,
       nativeTaskRef: { nativeId: "0ld" },
       title: ANTIGRAVITY_SUBAGENT_BATCH_TITLE,
@@ -58,27 +58,27 @@ const records = (olderRun: string, rootThreadSession: string) => ({
     },
   ],
   runs: [
-    { id: "run-root", providerThreadId: "provider-root", activeAttemptId: "attempt-root" },
+    { id: "run-root", harnessThreadId: "harness-root", activeAttemptId: "attempt-root" },
     {
       id: "run-root-earlier",
-      providerThreadId: "provider-root",
+      harnessThreadId: "harness-root",
       activeAttemptId: "attempt-root-earlier",
     },
-    { id: "run-other", providerThreadId: "provider-other", activeAttemptId: null },
+    { id: "run-other", harnessThreadId: "harness-other", activeAttemptId: null },
   ],
   attempts: [
     { id: "attempt-root", nativeThreadId: ROOT },
     { id: "attempt-root-earlier", nativeThreadId: ROOT },
   ],
-  providerThreads: [
+  harnessThreads: [
     {
-      id: "provider-root",
-      providerInstanceId: instanceId,
+      id: "harness-root",
+      harnessInstanceId: instanceId,
       nativeThreadRef: { nativeId: rootThreadSession },
     },
     {
-      id: "provider-other",
-      providerInstanceId: instanceId,
+      id: "harness-other",
+      harnessInstanceId: instanceId,
       nativeThreadRef: { nativeId: "00000000-0000-4000-8000-000000000000" },
     },
   ],

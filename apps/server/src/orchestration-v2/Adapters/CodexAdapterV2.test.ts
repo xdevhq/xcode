@@ -1,9 +1,9 @@
-import { historyResponseItems } from "@xcode/provider-core/server/handoffBudget";
-import { makeProviderFailure } from "@xcode/provider-core/server/failure";
+import { historyResponseItems } from "@xcode/harness-core/server/handoffBudget";
+import { makeHarnessFailure } from "@xcode/harness-core/server/failure";
 import {
-  makeProviderTextDeltaCoalescer,
-  type ProviderTextDeltaUpdate,
-} from "./ProviderTextDeltaCoalescer.ts";
+  makeHarnessTextDeltaCoalescer,
+  type HarnessTextDeltaUpdate,
+} from "./HarnessTextDeltaCoalescer.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -15,24 +15,24 @@ import {
   type ModelSelection,
   NodeId,
   type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2RuntimeRequest,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   ProjectId,
-  type ProviderApprovalDecision,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderSetupError,
-  ProviderThreadId,
-  ProviderTurnId,
+  type HarnessApprovalDecision,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessSetupError,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
   TurnItemId,
-  type ServerProviderModel,
+  type ServerHarnessModel,
 } from "@xcode/contracts";
 import { assert, describe, it } from "@effect/vitest";
 import * as CodexClient from "effect-codex-app-server/client";
@@ -67,17 +67,17 @@ import * as Scope from "effect/Scope";
 import * as HostProcess from "@xcode/shared/HostProcess";
 
 import packageJson from "../../../package.json" with { type: "json" };
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as Orchestrator from "../Orchestrator.ts";
-import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import * as ModelManifest from "../../provider/ModelManifest.ts";
+import * as HarnessReplayHarness from "../testkit/HarnessReplayHarness.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import type * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import * as ModelManifest from "../../harness/ModelManifest.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import { resolveProviderCompatibility } from "../../provider/providerCompatibility.ts";
+import { resolveHarnessCompatibility } from "../../harness/harnessCompatibility.ts";
 import * as CodexAdapterV2 from "./CodexAdapterV2.ts";
 import { withCodexReplayChildMetadata } from "./CodexAdapterV2.testkit.ts";
 import * as CodexAdapterV2Testkit from "./CodexAdapterV2.testkit.ts";
@@ -86,14 +86,12 @@ const replayTranscriptJson = Schema.fromJsonString(CodexReplay.CodexAppServerRep
 const encodeReplayTranscriptJson = Schema.encodeEffect(replayTranscriptJson);
 const decodeReplayTranscriptJson = Schema.decodeUnknownEffect(replayTranscriptJson);
 const encodeStringJson = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
-const isProviderAdapterEventStreamError = Schema.is(
-  ProviderAdapter.ProviderAdapterEventStreamError,
-);
+const isHarnessAdapterEventStreamError = Schema.is(HarnessAdapter.HarnessAdapterEventStreamError);
 const encodeUnknownJson = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 describe("CodexAdapterV2 context usage", () => {
   it("uses the current context rather than cumulative processed tokens", () => {
-    const usage = CodexAdapterV2.codexProviderTurnTokenUsage(
+    const usage = CodexAdapterV2.codexHarnessTurnTokenUsage(
       {
         total: {
           totalTokens: 180_000,
@@ -129,8 +127,8 @@ describe("CodexAdapterV2 context usage", () => {
 describe("CodexAdapterV2 assistant message streaming", () => {
   it.effect("flushes buffered text synchronously before item and turn completion", () =>
     Effect.gen(function* () {
-      const updates = yield* Ref.make<ReadonlyArray<ProviderTextDeltaUpdate>>([]);
-      const coalescer = yield* makeProviderTextDeltaCoalescer({
+      const updates = yield* Ref.make<ReadonlyArray<HarnessTextDeltaUpdate>>([]);
+      const coalescer = yield* makeHarnessTextDeltaCoalescer({
         flushIntervalMs: 50,
         emit: (update) => Ref.update(updates, (current) => [...current, update]),
       });
@@ -164,7 +162,7 @@ describe("CodexAdapterV2 runtime policy", () => {
           nativeThreadId: "native-delegation",
           codexInput: [{ type: "text", text: "Ask a subagent to review this change." }],
           runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           hasXcodeMcp: true,
           subscriptionSharing,
         });
@@ -190,7 +188,7 @@ describe("CodexAdapterV2 runtime policy", () => {
               codexInput: [{ type: "text", text: "test" }],
               runtimePolicy: { runtimeMode: "full-access", interactionMode, cwd: null },
               modelSelection: {
-                instanceId: ProviderInstanceId.make("codex"),
+                instanceId: HarnessInstanceId.make("codex"),
                 model: "gpt-5.4",
                 ...(reasoningEffort === undefined
                   ? {}
@@ -229,7 +227,7 @@ describe("CodexAdapterV2 runtime policy", () => {
             cwd: null,
           },
           modelSelection: {
-            instanceId: ProviderInstanceId.make("codex"),
+            instanceId: HarnessInstanceId.make("codex"),
             model: "gpt-5.4",
           },
         });
@@ -273,7 +271,7 @@ describe("CodexAdapterV2 runtime policy", () => {
           nativeThreadId: `native-workspace-${runtimeMode}`,
           codexInput: [{ type: "text", text: "test" }],
           runtimePolicy: { runtimeMode, interactionMode: "default", cwd: "/work/app", workspace },
-          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+          modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
           hasXcodeMcp: false,
         });
 
@@ -301,7 +299,7 @@ describe("CodexAdapterV2 runtime policy", () => {
           codexInput: [{ type: "text", text: "test" }],
           runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
           modelSelection: {
-            instanceId: ProviderInstanceId.make("codex"),
+            instanceId: HarnessInstanceId.make("codex"),
             model: "gpt-5.4",
             ...(value === undefined ? {} : { options: [{ id: "cyberAccessProgram", value }] }),
           },
@@ -324,7 +322,7 @@ describe("CodexAdapterV2 runtime policy", () => {
   it.effect("sends MCP app model context as untrusted Codex context", () =>
     Effect.gen(function* () {
       const policy = { runtimeMode: "full-access", interactionMode: "default", cwd: null } as const;
-      const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
+      const modelSelection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" };
       const appContext = [{ key: "mcp_app_todos_list_todos_item-1", text: "Filtered to overdue" }];
       const alone = yield* CodexAdapterV2.buildCodexTurnStartParams({
         nativeThreadId: "native-app-context",
@@ -360,7 +358,7 @@ describe("CodexAdapterV2 native protocol logging", () => {
         readonly event: unknown;
         readonly threadId: ThreadId | null;
       }> = [];
-      const logger: ProviderEventLoggers.EventNdjsonLogger = {
+      const logger: HarnessEventLoggers.EventNdjsonLogger = {
         filePath: "/tmp/events.log",
         write: (event, threadId) =>
           Effect.sync(() => {
@@ -369,10 +367,10 @@ describe("CodexAdapterV2 native protocol logging", () => {
         close: () => Effect.void,
       };
       const threadId = ThreadId.make("thread-1");
-      const providerSessionId = ProviderSessionId.make("provider-session-1");
+      const harnessSessionId = HarnessSessionId.make("harness-session-1");
       const protocolLogger = CodexAdapterV2.makeCodexAppServerProtocolLogger({
         nativeEventLogger: logger,
-        providerSessionId,
+        harnessSessionId,
       });
 
       assert.notEqual(protocolLogger, undefined);
@@ -448,10 +446,10 @@ describe("CodexAdapterV2 native protocol logging", () => {
       assert.equal(writes.length, 1);
       assert.equal(writes[0]?.threadId, threadId);
       assert.deepEqual(writes[0]?.event, {
-        provider: "codex",
+        harness: "codex",
         protocol: "codex.app-server",
         kind: "protocol",
-        providerSessionId,
+        harnessSessionId,
         event: {
           direction: "incoming",
           stage: "decoded",
@@ -476,12 +474,12 @@ describe("CodexAdapterV2 rollback mapping", () => {
   it.effect("derives native rollback count from durable provider turns", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const providerThreadId = ProviderThreadId.make("provider-thread-codex-rollback");
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: providerThreadId,
+      const harnessThreadId = HarnessThreadId.make("harness-thread-codex-rollback");
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: harnessThreadId,
         driver: CodexAdapterV2.CODEX_DRIVER_KIND,
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerSessionId: ProviderSessionId.make("provider-session-codex-rollback"),
+        harnessInstanceId: HarnessInstanceId.make("codex"),
+        harnessSessionId: HarnessSessionId.make("harness-session-codex-rollback"),
         appThreadId: ThreadId.make("thread-codex-rollback"),
         ownerNodeId: null,
         nativeThreadRef: {
@@ -498,13 +496,13 @@ describe("CodexAdapterV2 rollback mapping", () => {
         createdAt: now,
         updatedAt: now,
       };
-      const providerTurn = (
+      const harnessTurn = (
         id: string,
         ordinal: number,
-        status: OrchestrationV2ProviderTurn["status"],
-      ): OrchestrationV2ProviderTurn => ({
-        id: ProviderTurnId.make(id),
-        providerThreadId,
+        status: OrchestrationV2HarnessTurn["status"],
+      ): OrchestrationV2HarnessTurn => ({
+        id: HarnessTurnId.make(id),
+        harnessThreadId,
         nodeId: NodeId.make(`node-${id}`),
         runAttemptId: RunAttemptId.make(`run-attempt-${id}`),
         nativeTurnRef: {
@@ -517,24 +515,24 @@ describe("CodexAdapterV2 rollback mapping", () => {
         startedAt: now,
         completedAt: status === "running" || status === "pending" ? null : now,
       });
-      const firstTurn = providerTurn("provider-turn-first", 1, "completed");
-      const secondTurn = providerTurn("provider-turn-second", 2, "completed");
-      const runningTurn = providerTurn("provider-turn-running", 3, "running");
-      const interruptedTurn = providerTurn("provider-turn-interrupted", 4, "interrupted");
+      const firstTurn = harnessTurn("harness-turn-first", 1, "completed");
+      const secondTurn = harnessTurn("harness-turn-second", 2, "completed");
+      const runningTurn = harnessTurn("harness-turn-running", 3, "running");
+      const interruptedTurn = harnessTurn("harness-turn-interrupted", 4, "interrupted");
       const goalCommandTurn = {
-        ...providerTurn("provider-turn-goal-command", 5, "completed"),
+        ...harnessTurn("harness-turn-goal-command", 5, "completed"),
         nativeTurnRef: null,
       };
 
       const numTurns = yield* CodexAdapterV2.resolveCodexRollbackTurnCount({
-        providerThread,
+        harnessThread,
         target: {
-          type: "provider_turn",
+          type: "harness_turn",
           checkpointId: CheckpointId.make("checkpoint-first"),
           appRunOrdinal: 1,
-          providerTurn: firstTurn,
+          harnessTurn: firstTurn,
         },
-        providerThreadTurns: [goalCommandTurn, interruptedTurn, runningTurn, secondTurn, firstTurn],
+        harnessThreadTurns: [goalCommandTurn, interruptedTurn, runningTurn, secondTurn, firstTurn],
       });
 
       assert.equal(numTurns, 2);
@@ -543,12 +541,12 @@ describe("CodexAdapterV2 rollback mapping", () => {
 });
 
 describe("CodexAdapterV2 fork boundary", () => {
-  const providerThreadId = ProviderThreadId.make("provider-thread-codex-fork-boundary");
-  const makeProviderThread = (now: DateTime.Utc): OrchestrationV2ProviderThread => ({
-    id: providerThreadId,
+  const harnessThreadId = HarnessThreadId.make("harness-thread-codex-fork-boundary");
+  const makeHarnessThread = (now: DateTime.Utc): OrchestrationV2HarnessThread => ({
+    id: harnessThreadId,
     driver: CodexAdapterV2.CODEX_DRIVER_KIND,
-    providerInstanceId: ProviderInstanceId.make("codex"),
-    providerSessionId: ProviderSessionId.make("provider-session-codex-fork-boundary"),
+    harnessInstanceId: HarnessInstanceId.make("codex"),
+    harnessSessionId: HarnessSessionId.make("harness-session-codex-fork-boundary"),
     appThreadId: ThreadId.make("thread-codex-fork-boundary"),
     ownerNodeId: null,
     nativeThreadRef: {
@@ -565,14 +563,14 @@ describe("CodexAdapterV2 fork boundary", () => {
     createdAt: now,
     updatedAt: now,
   });
-  const makeProviderTurn = (
+  const makeHarnessTurn = (
     id: string,
     ordinal: number,
     nativeId: string | null,
     now: DateTime.Utc,
-  ): OrchestrationV2ProviderTurn => ({
-    id: ProviderTurnId.make(id),
-    providerThreadId,
+  ): OrchestrationV2HarnessTurn => ({
+    id: HarnessTurnId.make(id),
+    harnessThreadId,
     nodeId: NodeId.make(`node-${id}`),
     runAttemptId: RunAttemptId.make(`run-attempt-${id}`),
     nativeTurnRef:
@@ -588,13 +586,13 @@ describe("CodexAdapterV2 fork boundary", () => {
   it.effect("resolves the selected provider turn to an inclusive native fork boundary", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const firstTurn = makeProviderTurn("provider-turn-first", 1, "native-turn-first", now);
-      const secondTurn = makeProviderTurn("provider-turn-second", 2, "native-turn-second", now);
+      const firstTurn = makeHarnessTurn("harness-turn-first", 1, "native-turn-first", now);
+      const secondTurn = makeHarnessTurn("harness-turn-second", 2, "native-turn-second", now);
 
       const boundary = yield* CodexAdapterV2.resolveCodexForkBoundary({
-        sourceProviderThread: makeProviderThread(now),
-        sourceProviderTurns: [firstTurn, secondTurn],
-        providerTurnId: firstTurn.id,
+        sourceHarnessThread: makeHarnessThread(now),
+        sourceHarnessTurns: [firstTurn, secondTurn],
+        harnessTurnId: firstTurn.id,
         targetThreadId: ThreadId.make("thread-codex-fork-target"),
       });
 
@@ -608,13 +606,13 @@ describe("CodexAdapterV2 fork boundary", () => {
   it.effect("keeps the rollback-count fallback when the boundary turn lacks a native id", () =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const firstTurn = makeProviderTurn("provider-turn-first", 1, null, now);
-      const secondTurn = makeProviderTurn("provider-turn-second", 2, "native-turn-second", now);
+      const firstTurn = makeHarnessTurn("harness-turn-first", 1, null, now);
+      const secondTurn = makeHarnessTurn("harness-turn-second", 2, "native-turn-second", now);
 
       const boundary = yield* CodexAdapterV2.resolveCodexForkBoundary({
-        sourceProviderThread: makeProviderThread(now),
-        sourceProviderTurns: [firstTurn, secondTurn],
-        providerTurnId: firstTurn.id,
+        sourceHarnessThread: makeHarnessThread(now),
+        sourceHarnessTurns: [firstTurn, secondTurn],
+        harnessTurnId: firstTurn.id,
         targetThreadId: ThreadId.make("thread-codex-fork-target"),
       });
 
@@ -630,7 +628,7 @@ const CODEX_TEST_MODEL_SELECTION = {
   instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
   model: "gpt-5.4",
 } satisfies ModelSelection;
-const CODEX_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const CODEX_TEST_RUNTIME_POLICY = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
@@ -646,7 +644,7 @@ const CODEX_TEST_THREAD_TITLE = "Codex continuation test";
 
 function makeCodexTestAppThread(input: {
   readonly threadId: ThreadId;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly now: DateTime.Utc;
 }): OrchestrationV2AppThread {
   return {
@@ -655,13 +653,13 @@ function makeCodexTestAppThread(input: {
     id: input.threadId,
     projectId: ProjectId.make(`project-${input.threadId}`),
     title: CODEX_TEST_THREAD_TITLE,
-    providerInstanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+    harnessInstanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
     modelSelection: CODEX_TEST_MODEL_SELECTION,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: input.providerThread.id,
+    activeHarnessThreadId: input.harnessThread.id,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -680,20 +678,20 @@ function makeCodexTestAppThread(input: {
 
 function makeCodexTestTurnInput(input: {
   readonly threadId: ThreadId;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly now: DateTime.Utc;
   readonly attemptId: RunAttemptId;
   readonly text: string;
-}): ProviderAdapter.ProviderAdapterV2TurnInput {
+}): HarnessAdapter.HarnessAdapterV2TurnInput {
   return {
     appThread: makeCodexTestAppThread(input),
     threadId: input.threadId,
     runId: RunId.make(`run-${input.attemptId}`),
     runOrdinal: 1,
-    providerTurnOrdinal: 1,
+    harnessTurnOrdinal: 1,
     attemptId: input.attemptId,
     rootNodeId: NodeId.make(`node-${input.attemptId}`),
-    providerThread: input.providerThread,
+    harnessThread: input.harnessThread,
     message: {
       createdBy: "user",
       creationSource: "web",
@@ -970,7 +968,7 @@ function makeCodexReplayTranscript(input: {
   readonly entries: ReadonlyArray<CodexReplay.CodexAppServerReplayEntry>;
 }): CodexReplay.CodexAppServerReplayTranscript {
   return {
-    provider: "codex",
+    harness: "codex",
     protocol: "codex.app-server",
     version: "0.144.0",
     scenario: input.scenario,
@@ -1004,7 +1002,7 @@ describe("CodexAdapterV2 process exit", () => {
       const outputEnded = yield* Deferred.make<void>();
       const turnStarted = yield* Deferred.make<void>();
       const turnCompleted = yield* Deferred.make<void>();
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const preamble = withConfigReadBeforeTurnStart(
         codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "work" }),
       );
@@ -1056,14 +1054,14 @@ describe("CodexAdapterV2 process exit", () => {
         digest: yield* Digest.Digest,
         fileSystem: yield* FileSystem.FileSystem,
         idAllocator: yield* IdAllocator.IdAllocatorV2,
-        serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(scenario).pipe(
+        serverConfig: yield* HarnessReplayHarness.makeReplayServerConfig(scenario).pipe(
           Effect.orDie,
         ),
       });
       const threadId = ThreadId.make(`thread-${scenario}`);
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(`session-${scenario}`),
+        harnessSessionId: HarnessSessionId.make(`session-${scenario}`),
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
@@ -1071,7 +1069,7 @@ describe("CodexAdapterV2 process exit", () => {
         Stream.runForEach((event) =>
           Effect.sync(() => events.push(event)).pipe(
             Effect.andThen(
-              event.type === "provider_turn.updated" && event.providerTurn.status === "running"
+              event.type === "harness_turn.updated" && event.harnessTurn.status === "running"
                 ? Deferred.succeed(turnStarted, undefined)
                 : event.type === "turn.terminal"
                   ? Deferred.succeed(turnCompleted, undefined)
@@ -1081,7 +1079,7 @@ describe("CodexAdapterV2 process exit", () => {
         ),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
@@ -1089,7 +1087,7 @@ describe("CodexAdapterV2 process exit", () => {
       yield* runtime.startTurn(
         makeCodexTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`attempt-${scenario}`),
           text: "work",
@@ -1127,7 +1125,7 @@ describe("CodexAdapterV2 process exit", () => {
       // A failure, not a clean end, carries the Codex error into the session's lastError.
       assert.isTrue(
         Exit.isFailure(readerExit) &&
-          isProviderAdapterEventStreamError(Cause.squash(readerExit.cause)),
+          isHarnessAdapterEventStreamError(Cause.squash(readerExit.cause)),
         "the session manager must receive process death so it can retire the shared process",
       );
     }).pipe(
@@ -1135,7 +1133,7 @@ describe("CodexAdapterV2 process exit", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1157,7 +1155,7 @@ describe("CodexAdapterV2 process exit", () => {
         }),
       ),
       Layer.provide(
-        Layer.succeed(ProviderEventLoggers.ProviderEventLoggers, {
+        Layer.succeed(HarnessEventLoggers.HarnessEventLoggers, {
           native: undefined,
           canonical: undefined,
         }),
@@ -1192,7 +1190,7 @@ describe("CodexAdapterV2 process exit", () => {
           .open({
             instanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
             threadId: ThreadId.make("thread-codex-agent"),
-            providerSessionId: ProviderSessionId.make("session-codex-agent"),
+            harnessSessionId: HarnessSessionId.make("session-codex-agent"),
             runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
             settings: DEFAULT_CODEX_SETTINGS,
             environment: {},
@@ -1239,9 +1237,9 @@ describe("CodexAdapterV2 session initialize", () => {
               ),
               Effect.mapError(
                 (cause) =>
-                  new ProviderAdapter.ProviderAdapterOpenSessionError({
+                  new HarnessAdapter.HarnessAdapterOpenSessionError({
                     driver: CodexAdapterV2.CODEX_DRIVER_KIND,
-                    providerSessionId: openInput.providerSessionId,
+                    harnessSessionId: openInput.harnessSessionId,
                     cause,
                   }),
               ),
@@ -1250,13 +1248,13 @@ describe("CodexAdapterV2 session initialize", () => {
         digest: yield* Digest.Digest,
         fileSystem: yield* FileSystem.FileSystem,
         idAllocator: yield* IdAllocator.IdAllocatorV2,
-        serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(transcript.scenario).pipe(
+        serverConfig: yield* HarnessReplayHarness.makeReplayServerConfig(transcript.scenario).pipe(
           Effect.orDie,
         ),
       });
       const runtime = yield* adapter.openSession({
         threadId: ThreadId.make(`thread-${transcript.scenario}`),
-        providerSessionId: ProviderSessionId.make(`provider-session-${transcript.scenario}`),
+        harnessSessionId: HarnessSessionId.make(`harness-session-${transcript.scenario}`),
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
@@ -1323,10 +1321,10 @@ describe("CodexAdapterV2 session initialize", () => {
         .pipe(Effect.forkChild({ startImmediately: true }));
       yield* Deferred.succeed(releaseInitialize, undefined);
 
-      const providerThreads = [yield* Fiber.join(first), yield* Fiber.join(second)];
+      const harnessThreads = [yield* Fiber.join(first), yield* Fiber.join(second)];
       assert.equal(session.initializeRequests(), 1);
       assert.sameMembers(
-        providerThreads.map((providerThread) => providerThread.nativeThreadRef?.nativeId),
+        harnessThreads.map((harnessThread) => harnessThread.nativeThreadRef?.nativeId),
         ["concurrent-first", "concurrent-second"],
       );
     }).pipe(
@@ -1334,7 +1332,7 @@ describe("CodexAdapterV2 session initialize", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1362,16 +1360,16 @@ describe("CodexAdapterV2 session initialize", () => {
       );
 
       const failure = yield* session.ensureThread("thread-initialize-retry").pipe(Effect.flip);
-      assert.equal(failure._tag, "ProviderAdapterEnsureThreadError");
-      const providerThread = yield* session.ensureThread("thread-initialize-retry");
-      assert.equal(providerThread.nativeThreadRef?.nativeId, "initialize-retry");
+      assert.equal(failure._tag, "HarnessAdapterEnsureThreadError");
+      const harnessThread = yield* session.ensureThread("thread-initialize-retry");
+      assert.equal(harnessThread.nativeThreadRef?.nativeId, "initialize-retry");
       assert.equal(session.initializeRequests(), 2);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1405,7 +1403,7 @@ describe("CodexAdapterV2 session initialize", () => {
         undefined,
         (version) =>
           Effect.succeed(
-            resolveProviderCompatibility(
+            resolveHarnessCompatibility(
               ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
               CodexAdapterV2.CODEX_DRIVER_KIND,
               version,
@@ -1413,8 +1411,8 @@ describe("CodexAdapterV2 session initialize", () => {
           ),
       ).pipe(Effect.flip);
 
-      assert.instanceOf(failure, ProviderAdapter.ProviderAdapterOpenSessionError);
-      assert.instanceOf(failure.cause, ProviderSetupError);
+      assert.instanceOf(failure, HarnessAdapter.HarnessAdapterOpenSessionError);
+      assert.instanceOf(failure.cause, HarnessSetupError);
       assert.equal(
         failure.cause.message,
         "Codex 0.144.3 does not work with this X Code release. Update Codex to >=0.159.0, then retry.",
@@ -1424,7 +1422,7 @@ describe("CodexAdapterV2 session initialize", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1452,13 +1450,13 @@ describe("CodexAdapterV2 session initialize", () => {
       yield* TestClock.adjust("30 seconds");
 
       // The session manager discards a session whose open fails.
-      assert.instanceOf(yield* Fiber.join(opened), ProviderAdapter.ProviderAdapterOpenSessionError);
+      assert.instanceOf(yield* Fiber.join(opened), HarnessAdapter.HarnessAdapterOpenSessionError);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1495,9 +1493,9 @@ describe("CodexAdapterV2 session initialize", () => {
         .pipe(Effect.flip, Effect.forkChild({ startImmediately: true }));
       yield* TestClock.adjust("30 seconds");
 
-      assert.equal((yield* Fiber.join(ensured))._tag, "ProviderAdapterEnsureThreadError");
+      assert.equal((yield* Fiber.join(ensured))._tag, "HarnessAdapterEnsureThreadError");
       // A waiter fails at once instead of re-sending initialize to the hung app-server.
-      assert.equal((yield* Fiber.join(waiting))._tag, "ProviderAdapterEnsureThreadError");
+      assert.equal((yield* Fiber.join(waiting))._tag, "HarnessAdapterEnsureThreadError");
       assert.equal(session.initializeRequests(), 1);
       // The session manager retires a session whose event stream fails.
       const exit = yield* Fiber.join(eventsExit);
@@ -1507,7 +1505,7 @@ describe("CodexAdapterV2 session initialize", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1550,15 +1548,15 @@ describe("CodexAdapterV2 session initialize", () => {
       yield* Fiber.interrupt(interrupted);
       yield* Deferred.succeed(releaseInitialize, undefined);
 
-      const providerThread = yield* session.ensureThread("thread-initialize-interrupted");
-      assert.equal(providerThread.nativeThreadRef?.nativeId, "initialize-interrupted");
+      const harnessThread = yield* session.ensureThread("thread-initialize-interrupted");
+      assert.equal(harnessThread.nativeThreadRef?.nativeId, "initialize-interrupted");
       assert.equal(session.initializeRequests(), 2);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1582,7 +1580,7 @@ describe("CodexAdapterV2 session initialize", () => {
     ) =>
       entry.label === "request-written" ? Deferred.succeed(written, undefined) : Effect.void;
   const UNANSWERED_REQUEST_BUDGET = "5 minutes";
-  // ProviderTurnStartService skips retries and fresh-thread fallback on this tag.
+  // HarnessTurnStartService skips retries and fresh-thread fallback on this tag.
   const failedOnDeadline = (exit: Exit.Exit<unknown, unknown>): boolean => {
     if (!Exit.isFailure(exit)) return false;
     let error: unknown = Cause.squash(exit.cause);
@@ -1642,7 +1640,7 @@ describe("CodexAdapterV2 session initialize", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1698,13 +1696,13 @@ describe("CodexAdapterV2 session initialize", () => {
         awaitRequestWritten(written),
       );
       const threadId = ThreadId.make("thread-turn-start-unanswered");
-      const providerThread = yield* session.ensureThread(threadId);
+      const harnessThread = yield* session.ensureThread(threadId);
 
       const outcome = yield* session.runtime
         .startTurn(
           makeCodexTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("turn-start-unanswered-attempt"),
             text: "Hello",
@@ -1731,7 +1729,7 @@ describe("CodexAdapterV2 session initialize", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1758,25 +1756,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   const makeCodexReplayHarness = (
     transcript: CodexReplay.CodexAppServerReplayTranscript,
-    onEvent: (event: ProviderAdapter.ProviderAdapterV2Event) => Effect.Effect<unknown> = () =>
+    onEvent: (event: HarnessAdapter.HarnessAdapterV2Event) => Effect.Effect<unknown> = () =>
       Effect.void,
     onRequest: (method: string, params: unknown) => Effect.Effect<void> = () => Effect.void,
     readChildMetadata?: Parameters<typeof withCodexReplayChildMetadata>[2],
     beforeEmitInbound?: CodexReplay.CodexAppServerReplayDriver["beforeEmitInbound"],
     onUsageLimits?: CodexAdapterV2.CodexAdapterV2Options["onUsageLimits"],
     promptSuggestions: Effect.Effect<boolean> = Effect.succeed(false),
-    instructionSnapshot?: ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"],
+    instructionSnapshot?: HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"],
     onNotification: (method: string) => Effect.Effect<void> = () => Effect.void,
     models?: CodexAdapterV2.CodexAdapterV2Options["models"],
   ) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const serverConfig = yield* ProviderReplayHarness.makeReplayServerConfig(
+      const serverConfig = yield* HarnessReplayHarness.makeReplayServerConfig(
         transcript.scenario,
       ).pipe(Effect.orDie);
       const changes = yield* makeChangeSignal;
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       const commandStopWatchers: Array<PortScanner.AgentCommandStopWatcher> = [];
       const driver = yield* CodexReplay.makeReplayDriver(
@@ -1788,9 +1786,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           Layer.build(CodexReplay.layerReplayWithDriver(driver)).pipe(
             Effect.mapError(
               (cause) =>
-                new ProviderAdapter.ProviderAdapterOpenSessionError({
+                new HarnessAdapter.HarnessAdapterOpenSessionError({
                   driver: CodexAdapterV2.CODEX_DRIVER_KIND,
-                  providerSessionId: openInput.providerSessionId,
+                  harnessSessionId: openInput.harnessSessionId,
                   cause,
                 }),
             ),
@@ -1850,18 +1848,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const threadId = ThreadId.make(`thread-${transcript.scenario}`);
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(`provider-session-${transcript.scenario}`),
+        harnessSessionId: HarnessSessionId.make(`harness-session-${transcript.scenario}`),
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         ...(instructionSnapshot === undefined ? {} : { instructionSnapshot }),
         promptSuggestions,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const firstTerminal = yield* Deferred.make<void>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) =>
@@ -1887,21 +1885,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         events.filter(
           (
             event,
-          ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
             event.type === "turn.terminal",
         );
       const subagentUpdates = () =>
         events.filter(
           (
             event,
-          ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "subagent.updated" }
-          > => event.type === "subagent.updated",
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
+            event.type === "subagent.updated",
         );
       return {
         runtime,
-        providerThread,
+        harnessThread,
         threadId,
         serverConfig,
         events,
@@ -2001,24 +1997,22 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           instructionSnapshot,
         );
         const readApplied = () =>
-          harness.runtime.getAppliedInstructions!({ providerThread: harness.providerThread });
+          harness.runtime.getAppliedInstructions!({ harnessThread: harness.harnessThread });
         assert.isUndefined(yield* readApplied());
         const receipts: Array<
-          NonNullable<ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"]>
+          NonNullable<HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"]>
         > = [];
         const turn = {
           ...makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("managed-attempt"),
             text: "Review parser",
           }),
           instructionSnapshot,
           onInstructionsApplied: (
-            snapshot: NonNullable<
-              ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"]
-            >,
+            snapshot: NonNullable<HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"]>,
           ) =>
             Effect.sync(() => {
               receipts.push(snapshot);
@@ -2043,7 +2037,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         if (outcome === "success") yield* harness.firstTerminal;
         assert.deepEqual(receipts, outcome === "success" ? [instructionSnapshot] : []);
         assert.deepEqual(yield* readApplied(), applied);
-        assert.deepEqual(CodexAdapterV2.CodexProviderCapabilitiesV2.instructionDelivery, {
+        assert.deepEqual(CodexAdapterV2.CodexHarnessCapabilitiesV2.instructionDelivery, {
           mode: "session",
           supportsSessionReplacement: true,
         });
@@ -2052,7 +2046,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2125,13 +2119,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               ? Queue.offer(pending, event.runtimeRequest)
               : Effect.void,
         );
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const ownAsked = asked
           ? yield* sessions.recordApprovalRequest(harness.threadId, { message, pushHooks })
           : undefined;
         const turnInput = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("own-approval-attempt"),
           text: prompt,
@@ -2177,7 +2171,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2233,7 +2227,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               ? Queue.offer(pending, event.runtimeRequest)
               : Effect.void,
         );
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const ownAsked = yield* sessions.recordApprovalRequest(harness.threadId, {
           message,
           pushHooks,
@@ -2245,7 +2239,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* sessions.forgetApprovalRequest(harness.threadId, answered);
         const turnInput = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`own-approval-full-access-${interactionMode}-attempt`),
           text: prompt,
@@ -2285,7 +2279,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2363,7 +2357,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         const turnInput = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`mcp-approval-${turnIdKind}-attempt`),
           text: prompt,
@@ -2414,7 +2408,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2479,7 +2473,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turnInput = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("command-approval-attempt"),
         text: prompt,
@@ -2504,7 +2498,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2561,7 +2555,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const input = {
           ...makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`resume-${mode}`),
             text: "Hello",
@@ -2579,7 +2573,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2640,7 +2634,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         const turnInput = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("steer-tier-attempt"),
           text: "Work.",
@@ -2649,18 +2643,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.nativeTurnRef?.nativeId === nativeTurnId,
+              event.type === "harness_turn.updated" &&
+              event.harnessTurn.nativeTurnRef?.nativeId === nativeTurnId,
           ),
         );
-        const providerTurnId = harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+        const harnessTurnId = harness.events.flatMap((event) =>
+          event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
         )[0];
-        assert.isDefined(providerTurnId);
-        if (providerTurnId === undefined) return;
+        assert.isDefined(harnessTurnId);
+        if (harnessTurnId === undefined) return;
         yield* harness.runtime.steerTurn({
           ...turnInput,
-          providerTurnId,
+          harnessTurnId,
           modelSelection: {
             ...CODEX_TEST_MODEL_SELECTION,
             options: [{ id: "serviceTier", value: "fast" }],
@@ -2674,7 +2668,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2727,7 +2721,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turnInput = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("steer-app-context-attempt"),
         text: "Work.",
@@ -2736,25 +2730,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.nativeTurnRef?.nativeId === nativeTurnId,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.nativeTurnRef?.nativeId === nativeTurnId,
         ),
       );
-      const providerTurnId = harness.events.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+      const harnessTurnId = harness.events.flatMap((event) =>
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       )[0];
-      assert.isDefined(providerTurnId);
-      if (providerTurnId === undefined) return;
+      assert.isDefined(harnessTurnId);
+      if (harnessTurnId === undefined) return;
       const appContext = [{ key: "mcp_app_item-1", text: "Pressed: blue" }];
       yield* harness.runtime.steerTurn({
         ...turnInput,
-        providerTurnId,
+        harnessTurnId,
         appContext,
         message: { ...turnInput.message, text: "What did the app report?" },
       });
       yield* harness.runtime.steerTurn({
         ...turnInput,
-        providerTurnId,
+        harnessTurnId,
         appContext,
         message: { ...turnInput.message, text: "And now?" },
       });
@@ -2765,7 +2759,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2808,7 +2802,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("picker-tier-attempt"),
           text: "Work.",
@@ -2817,14 +2811,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.nativeTurnRef?.nativeId === nativeTurnId,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.nativeTurnRef?.nativeId === nativeTurnId,
         ),
       );
       assert.isDefined(harness.runtime.applyModelSelection);
       yield* (
         harness.runtime.applyModelSelection?.({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           modelSelection: {
             ...CODEX_TEST_MODEL_SELECTION,
             options: [{ id: "serviceTier", value: "default" }],
@@ -2838,7 +2832,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2886,7 +2880,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("image-view-attempt"),
           text: "Show the reference.",
@@ -2906,7 +2900,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2970,7 +2964,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turnInput = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("partial-plan-attempt"),
         text: prompt,
@@ -3004,7 +2998,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3061,7 +3055,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         const first = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("original"),
           text: "work",
@@ -3074,14 +3068,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             attemptId: RunAttemptId.make("replacement"),
             rootNodeId: NodeId.make("replacement"),
             runOrdinal: 2,
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
           })
           .pipe(Effect.result);
         assert.equal(result._tag, "Failure", "a different run must not adopt the original turn");
         if (result._tag !== "Failure") return;
         const failure = result.failure;
-        assert.equal(failure._tag, "ProviderAdapterTurnStartError");
-        assert.instanceOf(failure.cause, ProviderAdapter.ProviderAdapterProtocolError);
+        assert.equal(failure._tag, "HarnessAdapterTurnStartError");
+        assert.instanceOf(failure.cause, HarnessAdapter.HarnessAdapterProtocolError);
         yield* harness.firstTerminal;
         assert.deepEqual(
           harness.terminalEvents().map((event) => event.runOrdinal),
@@ -3093,7 +3087,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           attemptId: RunAttemptId.make("retry"),
           rootNodeId: NodeId.make("retry"),
           runOrdinal: 3,
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
         });
         yield* harness.awaitTerminal(2);
         assert.deepEqual(
@@ -3108,7 +3102,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -3122,7 +3116,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.gen(function* () {
         const nativeThreadId = `inject-${response}`;
         const prompt = "Only the current request";
-        const history: ProviderAdapter.ProviderAdapterV2HistoricalContext = {
+        const history: HarnessAdapter.HarnessAdapterV2HistoricalContext = {
           context: "Historical conversation",
           messages: (["user", "assistant"] as const).map((role) => ({
             role,
@@ -3133,7 +3127,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             threadId: ThreadId.make("source"),
             runId: RunId.make("source-run"),
             itemId: TurnItemId.make(`source-${role}`),
-            providerThreadId: null,
+            harnessThreadId: null,
             kind: `${role}_message`,
             status: "interrupted",
           })),
@@ -3192,13 +3186,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             }),
         );
         const injection = yield* harness.runtime.injectHistory!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           ...history,
         }).pipe(Effect.result);
         if (response === "invalid") {
           assert.equal(injection._tag, "Failure");
           if (injection._tag === "Failure") {
-            assert.equal(injection.failure._tag, "ProviderAdapterProtocolError");
+            assert.equal(injection.failure._tag, "HarnessAdapterProtocolError");
             assert.propertyVal(injection.failure.cause, "code", -32602);
             assert.notProperty(injection.failure, "payload");
           }
@@ -3210,7 +3204,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("inject-attempt"),
             text: prompt,
@@ -3223,7 +3217,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -3236,14 +3230,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     (delivery) =>
       Effect.gen(function* () {
         const scenario = "launch-mcp-servers";
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const config = {
           catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/codex",
           nativeRuntimeId: "native-codex-runtime",
           environmentId: EnvironmentId.make("environment-codex-mcp"),
           threadId: ThreadId.make(`thread-${scenario}`),
-          providerSessionId: `provider-session-${scenario}`,
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: `harness-session-${scenario}`,
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer secret-codex-token",
           browserToolsAvailable: true,
@@ -3349,7 +3343,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -3484,17 +3478,17 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         digest: yield* Digest.Digest,
         fileSystem: yield* FileSystem.FileSystem,
         idAllocator: yield* IdAllocator.IdAllocatorV2,
-        serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(scenario).pipe(
+        serverConfig: yield* HarnessReplayHarness.makeReplayServerConfig(scenario).pipe(
           Effect.orDie,
         ),
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(`session-${scenario}`),
+        harnessSessionId: HarnessSessionId.make(`session-${scenario}`),
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
@@ -3504,7 +3498,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           return yield* runtime.startTurn(
             makeCodexTestTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(attempt),
               text: attempt,
@@ -3523,7 +3517,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3585,7 +3579,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3596,11 +3590,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   it.effect("adds the user's MCP servers and skill switches as their own config keys", () =>
     Effect.gen(function* () {
       const scenario = "user-mcp-servers";
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-codex-user-tools"),
         threadId: ThreadId.make(`thread-${scenario}`),
-        providerSessionId: `provider-session-${scenario}`,
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: `harness-session-${scenario}`,
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-codex-token",
         browserToolsAvailable: true,
@@ -3687,7 +3681,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3832,18 +3826,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("early-stop-attempt"),
           text: prompt,
         }),
       );
-      const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+      const harnessTurnId = (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
         driver: CodexAdapterV2.CODEX_DRIVER_KIND,
         nativeTurnId,
       });
       const interrupt = yield* harness.runtime
-        .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+        .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
         .pipe(Effect.forkScoped);
       yield* TestClock.adjust("500 millis");
       assert.isFalse(interruptSent, "Stop must not reach Codex before native turn/started");
@@ -3858,7 +3852,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3917,7 +3911,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         if (delegation === "toggled-off") yield* Ref.set(enabled, false);
         const base = makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`${delegation}-attempt-1`),
           text: prompt,
@@ -3954,7 +3948,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           attemptId: RunAttemptId.make(`${delegation}-attempt-2`),
           rootNodeId: NodeId.make(`${delegation}-root-2`),
           runOrdinal: 2,
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         });
         yield* harness.awaitTerminal(2);
         assert.deepEqual(
@@ -3967,7 +3961,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4045,7 +4039,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turn = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("wake-attempt-1"),
         text: prompt,
@@ -4059,7 +4053,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         attemptId: RunAttemptId.make("wake-attempt-2"),
         rootNodeId: NodeId.make("wake-root-2"),
         runOrdinal: 2,
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
       });
       yield* harness.until(() =>
         harness.events.some(
@@ -4078,7 +4072,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4148,7 +4142,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turnInput = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("suggest-attempt"),
         text: prompt,
@@ -4174,7 +4168,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4182,11 +4176,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ),
   );
 
-  const assistantMessages = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  const assistantMessages = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     events.filter(
       (
         event,
-      ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "message.updated" }> =>
+      ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "message.updated" }> =>
         event.type === "message.updated" && event.message.role === "assistant",
     );
 
@@ -4256,7 +4250,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("async-question-attempt"),
           text: "Continue while I decide.",
@@ -4290,25 +4284,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.equal(questionNode?.type === "node.updated" && questionNode.node.countsForRun, false);
       const contextReport = harness.events.find(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage !== undefined,
+          event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage !== undefined,
       );
-      assert.equal(contextReport?.type, "provider_turn.updated");
-      if (contextReport?.type === "provider_turn.updated") {
+      assert.equal(contextReport?.type, "harness_turn.updated");
+      if (contextReport?.type === "harness_turn.updated") {
         assert.equal(
-          contextReport.providerTurn.runAttemptId,
+          contextReport.harnessTurn.runAttemptId,
           RunAttemptId.make("async-question-attempt"),
         );
-        assert.equal(contextReport.providerTurn.providerThreadId, harness.providerThread.id);
-        assert.equal(contextReport.providerTurn.tokenUsage?.usedTokens, 15);
-        assert.equal(contextReport.providerTurn.tokenUsage?.maxTokens, 200_000);
+        assert.equal(contextReport.harnessTurn.harnessThreadId, harness.harnessThread.id);
+        assert.equal(contextReport.harnessTurn.tokenUsage?.usedTokens, 15);
+        assert.equal(contextReport.harnessTurn.tokenUsage?.maxTokens, 200_000);
       }
       const completed = harness.events.find(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
-      assert.equal(completed?.type, "provider_turn.updated");
-      if (completed?.type === "provider_turn.updated") {
-        assert.deepEqual(completed.providerTurn.turnTokenUsage, {
+      assert.equal(completed?.type, "harness_turn.updated");
+      if (completed?.type === "harness_turn.updated") {
+        assert.deepEqual(completed.harnessTurn.turnTokenUsage, {
           usageStatus: "complete",
           usageScope: "main_agent",
           hasSubagents: false,
@@ -4323,7 +4317,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4381,7 +4375,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("async-alert-attempt"),
           text: "Alert me, then finish.",
@@ -4416,7 +4410,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4476,7 +4470,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("question-id-attempt"),
           text: "Pick one.",
@@ -4503,7 +4497,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4550,7 +4544,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("reported-model-attempt"),
           text: "say hi",
@@ -4559,17 +4553,17 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.firstTerminal;
       const completed = harness.events.find(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
-      assert.equal(completed?.type, "provider_turn.updated");
-      if (completed?.type !== "provider_turn.updated") return;
-      assert.deepEqual(completed.providerTurn.turnTokenUsage?.models, ["gpt-5.6-sol"]);
-      assert.equal(completed.providerTurn.model, "gpt-5.6-sol");
+      assert.equal(completed?.type, "harness_turn.updated");
+      if (completed?.type !== "harness_turn.updated") return;
+      assert.deepEqual(completed.harnessTurn.turnTokenUsage?.models, ["gpt-5.6-sol"]);
+      assert.equal(completed.harnessTurn.model, "gpt-5.6-sol");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4649,20 +4643,20 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn({
           ...makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`thread-name-${ordinal}`),
             text: "work",
           }),
           runOrdinal: ordinal,
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
         });
         yield* harness.awaitTerminal(ordinal);
       }
       const applyThreadTitle = harness.runtime.applyThreadTitle;
       assert.isDefined(applyThreadTitle);
       for (const title of ["Renamed", "Renamed"]) {
-        yield* applyThreadTitle({ providerThread: harness.providerThread, title });
+        yield* applyThreadTitle({ harnessThread: harness.harnessThread, title });
       }
 
       assert.deepEqual(names, [
@@ -4678,7 +4672,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4763,7 +4757,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const mcpSignIn = harness.runtime.mcpSignIn;
       assert.isDefined(mcpSignIn);
-      const input = { providerThread: harness.providerThread, server: "linear" };
+      const input = { harnessThread: harness.harnessThread, server: "linear" };
       assert.deepEqual(yield* mcpSignIn.start(input), { authorizationUrl: null });
       assert.deepEqual(yield* mcpSignIn.start(input), { authorizationUrl });
       yield* mcpSignIn.complete({
@@ -4774,7 +4768,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4867,7 +4861,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("mcp-startup-failed-attempt"),
             text: "use example_mcp",
@@ -4887,7 +4881,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4955,7 +4949,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turn = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("mcp-startup-repeat-attempt-1"),
         text: prompt,
@@ -4968,7 +4962,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         attemptId: RunAttemptId.make("mcp-startup-repeat-attempt-2"),
         rootNodeId: NodeId.make("mcp-startup-repeat-root-2"),
         runOrdinal: 2,
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
       });
       yield* harness.awaitTerminal(2);
       const notices = harness.events.flatMap((event) =>
@@ -4987,7 +4981,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5048,15 +5042,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           },
         ],
       });
-      let runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime | undefined;
+      let runtime: HarnessAdapter.HarnessAdapterV2SessionRuntime | undefined;
       // Turn start republishes the session record, so it must carry the phase until the turn opens.
       const reported = yield* Deferred.make<void>();
-      let republished: OrchestrationV2ProviderSession | undefined;
+      let republished: OrchestrationV2HarnessSession | undefined;
       const harness = yield* makeCodexReplayHarness(
         transcript,
         (event) =>
-          event.type === "provider_session.updated" &&
-          event.providerSession.startupPhase !== undefined
+          event.type === "harness_session.updated" &&
+          event.harnessSession.startupPhase !== undefined
             ? Deferred.succeed(reported, undefined)
             : Effect.void,
         undefined,
@@ -5066,7 +5060,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ? Deferred.await(reported).pipe(
                 Effect.andThen(
                   Effect.sync(() => {
-                    republished = runtime?.providerSession;
+                    republished = runtime?.harnessSession;
                   }),
                 ),
               )
@@ -5076,7 +5070,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("mcp-startup-phase-attempt"),
           text: "use the tools",
@@ -5084,25 +5078,25 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       yield* harness.firstTerminal;
       const updates = harness.events.flatMap((event) =>
-        event.type === "provider_session.updated"
+        event.type === "harness_session.updated"
           ? [
-              event.providerSession.startupPhase === undefined
+              event.harnessSession.startupPhase === undefined
                 ? null
-                : `${event.providerSession.startupPhase} for ${event.providerSession.startupPhaseThreadId}`,
+                : `${event.harnessSession.startupPhase} for ${event.harnessSession.startupPhaseThreadId}`,
             ]
-          : event.type === "provider_turn.updated" && event.providerTurn.status === "running"
+          : event.type === "harness_turn.updated" && event.harnessTurn.status === "running"
             ? ["turn running"]
             : [],
       );
       assert.deepEqual(updates, [`mcp for ${harness.threadId}`, null, "turn running"]);
       assert.equal(republished?.startupPhase, "mcp");
       assert.equal(republished?.startupPhaseThreadId, harness.threadId);
-      assert.isUndefined(harness.runtime.providerSession.startupPhase);
+      assert.isUndefined(harness.runtime.harnessSession.startupPhase);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5271,7 +5265,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const answer = (
         count: number,
         kind: "command" | "file-change",
-        decision: ProviderApprovalDecision,
+        decision: HarnessApprovalDecision,
       ) =>
         Effect.gen(function* () {
           yield* harness.until(() => requests().length === count);
@@ -5285,13 +5279,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* harness.runtime.startTurn({
             ...makeCodexTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(`session-approvals-${index + 1}`),
               text: turnText(index),
             }),
             runOrdinal: index + 1,
-            providerTurnOrdinal: index + 1,
+            harnessTurnOrdinal: index + 1,
             runtimePolicy: { ...CODEX_TEST_RUNTIME_POLICY, runtimeMode: turnModes[index]! },
           });
         });
@@ -5312,7 +5306,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5415,10 +5409,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           Effect.sync(() => {
             if (method === "item/completed" || method === "turn/completed") wireOrder.push(method);
           }),
-        Effect.succeed<ReadonlyArray<ServerProviderModel>>([
+        Effect.succeed<ReadonlyArray<ServerHarnessModel>>([
           {
             slug: modelSelection.model,
             name: modelSelection.model,
+            provider: "test",
             isCustom: false,
             capabilities: {
               optionDescriptors: [
@@ -5437,11 +5432,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           },
         ]),
       );
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("test"),
         threadId: harness.threadId,
-        providerSessionId: "context-session",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "context-session",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer test",
         browserToolsAvailable: true,
@@ -5449,7 +5444,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn({
         ...makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("context-attempt"),
           text: "work",
@@ -5468,7 +5463,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5544,11 +5539,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const harness = yield* makeCodexReplayHarness(transcript, undefined, (method) =>
         Effect.sync(() => requested.push(method)),
       );
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("test"),
         threadId: harness.threadId,
-        providerSessionId: "kept-context-session",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "kept-context-session",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer test",
         browserToolsAvailable: true,
@@ -5556,7 +5551,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("kept-context-attempt"),
           text: "work",
@@ -5573,7 +5568,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5634,7 +5629,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.compactThread!(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("compact-attempt"),
           text: "/compact",
@@ -5656,7 +5651,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5745,29 +5740,29 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 ]),
           ],
         });
-        const itemStarted = yield* Deferred.make<ProviderTurnId>();
+        const itemStarted = yield* Deferred.make<HarnessTurnId>();
         const harness = yield* makeCodexReplayHarness(transcript, (event) =>
           event.type === "turn_item.updated" &&
           event.turnItem.nativeItemRef?.nativeId === "unfinished-item" &&
           event.turnItem.status === "running" &&
-          event.turnItem.providerTurnId !== null
-            ? Deferred.succeed(itemStarted, event.turnItem.providerTurnId)
+          event.turnItem.harnessTurnId !== null
+            ? Deferred.succeed(itemStarted, event.turnItem.harnessTurnId)
             : Effect.void,
         );
         yield* TestClock.setTime(1782622445000);
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`unfinished-${itemType}-${outcome}-attempt`),
             text: "Continue.",
           }),
         );
         if (outcome === "Stop") {
-          const providerTurnId = yield* Deferred.await(itemStarted);
+          const harnessTurnId = yield* Deferred.await(itemStarted);
           const interrupt = yield* harness.runtime
-            .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+            .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
             .pipe(Effect.exit);
           assert.equal(interrupt._tag, "Failure");
         }
@@ -5826,7 +5821,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5918,7 +5913,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* harness.runtime.startTurn(
             makeCodexTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(turn),
               text: "work",
@@ -5941,7 +5936,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5988,10 +5983,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           undefined,
           undefined,
           undefined,
-          Effect.succeed<ReadonlyArray<ServerProviderModel>>([
+          Effect.succeed<ReadonlyArray<ServerHarnessModel>>([
             {
               slug: CODEX_TEST_MODEL_SELECTION.model,
               name: CODEX_TEST_MODEL_SELECTION.model,
+              provider: "test",
               isCustom: false,
               capabilities: {
                 optionDescriptors: [
@@ -6019,7 +6015,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           .startTurn(
             makeCodexTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(`${scenario}-attempt`),
               text: "work",
@@ -6038,7 +6034,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -6121,12 +6117,12 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const harness = yield* makeCodexReplayHarness(
         transcript,
         (event) =>
-          event.type === "provider_session.updated"
+          event.type === "harness_session.updated"
             ? Queue.offer(
                 startupPhases,
-                event.providerSession.startupPhase === undefined
+                event.harnessSession.startupPhase === undefined
                   ? null
-                  : `${event.providerSession.startupPhase} for ${event.providerSession.startupPhaseThreadId}`,
+                  : `${event.harnessSession.startupPhase} for ${event.harnessSession.startupPhaseThreadId}`,
               )
             : Effect.void,
         (method, params) =>
@@ -6135,19 +6131,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           }),
       );
       const resumed = yield* harness.runtime.resumeThread({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
       yield* harness.runtime.resumeThread({
-        providerThread: { ...harness.providerThread, appThreadId: null },
+        harnessThread: { ...harness.harnessThread, appThreadId: null },
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
       const explicitThreadId = ThreadId.make(`thread-${scenario}-explicit`);
       yield* harness.runtime.resumeThread({
         threadId: explicitThreadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
@@ -6167,7 +6163,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6212,12 +6208,12 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ],
           });
           const harness = yield* makeCodexReplayHarness(transcript);
-          const sessions = yield* McpProviderSessions.McpProviderSessions;
+          const sessions = yield* McpHarnessSessions.McpHarnessSessions;
           const config = {
             environmentId: EnvironmentId.make("environment-codex-resume-catalog"),
             threadId: harness.threadId,
-            providerSessionId: "mcp-codex-resume-catalog",
-            providerInstanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
+            harnessSessionId: "mcp-codex-resume-catalog",
+            harnessInstanceId: CodexAdapterV2.CODEX_DEFAULT_INSTANCE_ID,
             nativeRuntimeId: "native-codex-resume-runtime",
             endpoint: "http://127.0.0.1:43123/mcp",
             catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/resume",
@@ -6227,7 +6223,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* sessions.set(config);
           assert.isUndefined(yield* sessions.readCatalogEndpointReceipt(config.threadId));
           const resumed = yield* harness.runtime.resumeThread({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             modelSelection: CODEX_TEST_MODEL_SELECTION,
             runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
           });
@@ -6240,7 +6236,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -6343,13 +6339,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         makeCodexReplayTranscript({ scenario: name, entries }),
       );
       const resume = harness.runtime.resumeThread({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
       if (failAt !== 0) {
         const error = yield* Effect.flip(resume);
-        assert.equal(error._tag, "ProviderAdapterResumeThreadError");
+        assert.equal(error._tag, "HarnessAdapterResumeThreadError");
         assert.nestedPropertyVal(error, "cause.errorMessage", finalError);
         assert.nestedPropertyVal(
           error,
@@ -6361,11 +6357,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         return;
       }
       const resumed = yield* resume;
-      assert.equal(resumed.id, harness.providerThread.id);
+      assert.equal(resumed.id, harness.harnessThread.id);
       assert.equal(resumed.nativeThreadRef?.nativeId, nativeThreadId);
       assert.deepEqual(
         resumed.nativeConversationHeadRef,
-        harness.providerThread.nativeConversationHeadRef,
+        harness.harnessThread.nativeConversationHeadRef,
       );
       assert.equal(resumed.status, "idle");
       assert.equal(DateTime.toEpochMillis(resumed.updatedAt), 1782622450000);
@@ -6373,7 +6369,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6462,9 +6458,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ],
         }),
       );
-      yield* harness.runtime.unloadThread!({ providerThread: harness.providerThread });
+      yield* harness.runtime.unloadThread!({ harnessThread: harness.harnessThread });
       const resumed = yield* harness.runtime.resumeThread({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
@@ -6474,7 +6470,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6725,7 +6721,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           );
         }
       }
-      const milestones = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const milestones = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       const starts: Array<unknown> = [];
       const retryStarted = yield* Deferred.make<void>();
       const harness = yield* makeCodexReplayHarness(
@@ -6747,7 +6743,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const turnInput = makeCodexTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make(scenario),
         text: prompt,
@@ -6757,13 +6753,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.nativeTurnRef?.nativeId === nativeTurnId(0),
+              event.type === "harness_turn.updated" &&
+              event.harnessTurn.nativeTurnRef?.nativeId === nativeTurnId(0),
           ),
         );
         yield* (
           harness.runtime.applyModelSelection?.({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             modelSelection: {
               ...CODEX_TEST_MODEL_SELECTION,
               options: [{ id: "serviceTier", value: changedTier }],
@@ -6775,9 +6771,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const milestone = yield* Queue.take(milestones);
         assert.equal(milestone.type, "turn_item.updated");
         if (milestone.type !== "turn_item.updated" || milestone.turnItem.type !== "error") return;
-        const providerTurnId = milestone.turnItem.providerTurnId;
-        assert.isNotNull(providerTurnId);
-        if (providerTurnId === null) return;
+        const harnessTurnId = milestone.turnItem.harnessTurnId;
+        assert.isNotNull(harnessTurnId);
+        if (harnessTurnId === null) return;
         assert.deepEqual(milestone.turnItem.retry, {
           attempt,
           maxAttempts: 5,
@@ -6786,8 +6782,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.isEmpty(harness.terminalEvents());
         if (outcome === "stop") {
           yield* harness.runtime.interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId,
+            harnessThread: harness.harnessThread,
+            harnessTurnId,
           });
         }
         const steering =
@@ -6795,14 +6791,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ? yield* harness.runtime
                 .steerTurn({
                   ...turnInput,
-                  providerTurnId,
+                  harnessTurnId,
                   message: { ...turnInput.message, text: steeredText },
                 })
                 .pipe(Effect.forkScoped)
             : undefined;
         if (renamedBeforeRetry) {
           yield* harness.runtime.applyThreadTitle!({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             title: "Renamed",
           });
         }
@@ -6810,7 +6806,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         if (outcome === "stop-starting") {
           yield* Deferred.await(retryStarted);
           const stopping = yield* harness.runtime
-            .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+            .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
             .pipe(Effect.forkScoped);
           yield* TestClock.adjust("1 second");
           yield* Fiber.join(stopping);
@@ -6820,13 +6816,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* harness.until(() =>
             harness.events.some(
               (event) =>
-                event.type === "provider_turn.updated" &&
-                event.providerTurn.nativeTurnRef?.nativeId === nativeTurnId(1),
+                event.type === "harness_turn.updated" &&
+                event.harnessTurn.nativeTurnRef?.nativeId === nativeTurnId(1),
             ),
           );
           yield* harness.runtime.interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId,
+            harnessThread: harness.harnessThread,
+            harnessTurnId,
           });
         }
       }
@@ -6863,7 +6859,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.lengthOf(
         harness.events.filter(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
         ),
         outcome === "start-fails" ? 1 : 1 + retries,
       );
@@ -6947,7 +6943,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           const projection = yield* orchestrator.getThreadProjection(threadId);
           assert.equal(projection.runs.at(-1)?.status, "completed");
           assert.deepEqual(
-            projection.providerTurns.map((turn) => turn.status),
+            projection.harnessTurns.map((turn) => turn.status),
             ["failed", "completed"],
           );
           assert.lengthOf(
@@ -6957,7 +6953,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           assert.isNull((yield* Ref.get(driver.state)).failure);
         }).pipe(
           Effect.provide(
-            ProviderReplayHarness.layerWithRegistry(
+            HarnessReplayHarness.layerWithRegistry(
               { name: "codex-capacity-retry", runtimePolicyOverride: { cwd } },
               CodexAdapterV2Testkit.layer({ transcript: localTranscript, driver }),
               { runEffectWorker: false },
@@ -6969,7 +6965,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7021,14 +7017,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
       const error = yield* Effect.flip(
         harness.runtime.resumeThread({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           modelSelection: CODEX_TEST_MODEL_SELECTION,
           runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         }),
       );
 
-      assert.equal(error._tag, "ProviderAdapterThreadInUseError");
-      assert.nestedPropertyVal(error, "providerThreadId", harness.providerThread.id);
+      assert.equal(error._tag, "HarnessAdapterThreadInUseError");
+      assert.nestedPropertyVal(error, "harnessThreadId", harness.harnessThread.id);
       assert.include(error.message, "open in another Codex client");
       assert.nestedPropertyVal(
         error,
@@ -7039,7 +7035,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7049,7 +7045,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect("resolves retryable app-server errors on resumed provider activity", () =>
     Effect.gen(function* () {
-      const scenario = "codex-provider-api-retry";
+      const scenario = "codex-harness-api-retry";
       const nativeThreadId = `native-${scenario}-thread`;
       const nativeTurnId = `native-${scenario}-turn`;
       const transcript = makeCodexReplayTranscript({
@@ -7109,7 +7105,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 startedAtMs: 1782622445000,
                 item: {
                   type: "commandExecution",
-                  id: "command-after-provider-retry",
+                  id: "command-after-harness-retry",
                   command: "pwd",
                   cwd: "/workspace",
                   processId: "42",
@@ -7134,7 +7130,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                 completedAtMs: 1782622445010,
                 item: {
                   type: "commandExecution",
-                  id: "command-after-provider-retry",
+                  id: "command-after-harness-retry",
                   command: "pwd",
                   cwd: "/workspace",
                   processId: "42",
@@ -7166,9 +7162,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
-          attemptId: RunAttemptId.make("attempt-codex-provider-api-retry"),
+          attemptId: RunAttemptId.make("attempt-codex-harness-api-retry"),
           text: "Open github.com.",
         }),
       );
@@ -7218,7 +7214,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7230,7 +7226,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     "orders a later provider %s after progress from the same turn",
     (tail) =>
       Effect.gen(function* () {
-        const scenario = `codex-provider-later-${tail}`;
+        const scenario = `codex-harness-later-${tail}`;
         const nativeThreadId = `native-${scenario}-thread`;
         const nativeTurnId = `native-${scenario}-turn`;
         const retryNotice = (message: string) => ({
@@ -7315,7 +7311,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-${scenario}`),
             text: "Run pwd.",
@@ -7344,7 +7340,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -7414,7 +7410,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`attempt-${scenario}`),
           text: "Delete it.",
@@ -7438,7 +7434,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7505,7 +7501,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`attempt-${scenario}`),
           text: "Edit it.",
@@ -7524,7 +7520,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7534,7 +7530,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
   it.effect("fails a stalled 429 provider retry as a usage limit and stops the Codex turn", () =>
     Effect.gen(function* () {
-      const scenario = "codex-provider-retry-stall";
+      const scenario = "codex-harness-retry-stall";
       const nativeThreadId = `native-${scenario}-thread`;
       const nativeTurnId = `native-${scenario}-turn`;
       const retryNotice = (attempt: number) => ({
@@ -7598,7 +7594,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           text: "Continue.",
           attemptId: RunAttemptId.make(`attempt-${scenario}`),
@@ -7625,7 +7621,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7745,7 +7741,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-${scenario}`),
             text: prompt,
@@ -7774,7 +7770,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.isTrue([...latest.values()].every((item) => item.status === terminalStatus));
         assert.isTrue([...latest.values()].every((item) => item.streaming === false));
         assert.isTrue(
-          [...latest.values()].every((item) => item.runId !== null && item.providerTurnId !== null),
+          [...latest.values()].every((item) => item.runId !== null && item.harnessTurnId !== null),
         );
         assert.equal(new Set([...latest.values()].map((item) => item.ordinal)).size, latest.size);
         const command = harness.events.find(
@@ -7794,7 +7790,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -7955,7 +7951,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-codex-partial-then-final"),
             text: "Reply with the requested recovery marker.",
@@ -8000,7 +7996,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -8058,7 +8054,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-stopped-reply"),
           text: "Reply with the requested recovery marker.",
@@ -8094,7 +8090,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8163,7 +8159,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-generated-images"),
           text: "Reply with the requested recovery marker.",
@@ -8218,7 +8214,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8289,7 +8285,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-retained-image"),
             text: "Reply with the requested recovery marker.",
@@ -8297,7 +8293,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         yield* harness.firstTerminal;
         const pending = Effect.all([
-          harness.runtime.hasPendingBackgroundWorkForThread!(harness.providerThread),
+          harness.runtime.hasPendingBackgroundWorkForThread!(harness.harnessThread),
           harness.hasPendingBackgroundWork,
         ]);
         assert.deepEqual(yield* pending, [true, true]);
@@ -8314,8 +8310,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* Deferred.succeed(completions.second, undefined);
         } else {
           yield* harness.runtime.interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
+            harnessThread: harness.harnessThread,
+            harnessTurnId: harness.terminalEvents()[0]!.harnessTurnId,
             requestRuntimeRestart: true,
           });
         }
@@ -8348,7 +8344,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           });
         }
         // Run ingestion follows these updates, so they must bracket the terminal and the images.
-        const indexOf = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+        const indexOf = (predicate: (event: HarnessAdapter.HarnessAdapterV2Event) => boolean) =>
           harness.events.findIndex(predicate);
         const started = indexOf((e) => e.type === "background_work.updated" && e.pending);
         const terminal = indexOf((e) => e.type === "turn.terminal");
@@ -8373,7 +8369,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -8393,7 +8389,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-redundant-empty-final"),
           text: "Reply with the requested recovery marker.",
@@ -8409,7 +8405,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8537,7 +8533,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-command-completion-wake"),
           text: BG_PROMPT,
@@ -8562,7 +8558,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8613,7 +8609,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-command-user-stop"),
           text: BG_PROMPT,
@@ -8645,7 +8641,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8700,7 +8696,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-bg-missing-completion"),
           text: BG_PROMPT,
@@ -8726,7 +8722,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8813,7 +8809,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-bg-late-result"),
           text: BG_PROMPT,
@@ -8833,7 +8829,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8871,7 +8867,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-bg-wake-surrogate"),
           text: BG_PROMPT,
@@ -8883,7 +8879,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8967,14 +8963,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-codex-thread-closed"),
             text: BG_PROMPT,
           }),
         );
         yield* harness.firstTerminal;
-        const unload = harness.runtime.unloadThread!({ providerThread: harness.providerThread });
+        const unload = harness.runtime.unloadThread!({ harnessThread: harness.harnessThread });
         yield* unload;
         assert.isTrue(yield* harness.hasPendingBackgroundWork);
         yield* unload;
@@ -9010,14 +9006,14 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         assert.isFalse(yield* harness.hasPendingBackgroundWork);
         assert.isFalse(
-          yield* harness.runtime.hasPendingBackgroundWorkForThread!(harness.providerThread),
+          yield* harness.runtime.hasPendingBackgroundWorkForThread!(harness.harnessThread),
         );
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9077,7 +9073,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-unload-handoff"),
           text: BG_PROMPT,
@@ -9085,9 +9081,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       yield* harness.firstTerminal;
       const unload = harness.runtime.unloadThread!;
-      yield* unload({ providerThread: harness.providerThread });
+      yield* unload({ harnessThread: harness.harnessThread });
       const handoffUnload = unload({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         awaitClosed: true,
       });
       if (!subscribed) {
@@ -9108,7 +9104,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -9226,7 +9222,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-codex-bg-stop"),
             text: BG_PROMPT,
@@ -9238,15 +9234,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.isTrue(yield* harness.hasPendingBackgroundWork);
         assert.isFalse(
           yield* harness.runtime.hasPendingBackgroundWorkForThread!({
-            ...harness.providerThread,
-            id: ProviderThreadId.make("unrelated-provider-thread"),
+            ...harness.harnessThread,
+            id: HarnessThreadId.make("unrelated-harness-thread"),
           }),
         );
         if (stillRunning) {
           const failed = yield* harness.runtime
             .interruptTurn({
-              providerThread: harness.providerThread,
-              providerTurnId: terminal.providerTurnId,
+              harnessThread: harness.harnessThread,
+              harnessTurnId: terminal.harnessTurnId,
               requestRuntimeRestart: true,
             })
             .pipe(Effect.exit);
@@ -9254,10 +9250,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           assert.isTrue(yield* harness.hasPendingBackgroundWork);
         }
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: stillRunning
-            ? ProviderTurnId.make("later-completed-turn")
-            : terminal.providerTurnId,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: stillRunning
+            ? HarnessTurnId.make("later-completed-turn")
+            : terminal.harnessTurnId,
           requestRuntimeRestart: true,
         });
         yield* Deferred.await(stopped);
@@ -9269,7 +9265,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9392,7 +9388,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: "codex-background-stop", runtimePolicyOverride: { cwd } },
             CodexAdapterV2Testkit.layer({
               transcript: localTranscript,
@@ -9493,7 +9489,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: "codex-background-stop-untracked", runtimePolicyOverride: { cwd } },
             CodexAdapterV2Testkit.layer({
               transcript: withConfigReads(localTranscript, "Background stop untracked"),
@@ -9637,7 +9633,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: "codex-background-late-result", runtimePolicyOverride: { cwd } },
             CodexAdapterV2Testkit.layer({ transcript: localTranscript, driver: replayDriver }),
             { runEffectWorker: false },
@@ -9854,7 +9850,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-codex-stop-one-command"),
             text: INTERRUPT_PROMPT,
@@ -9871,13 +9867,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
 
         assert.isFalse(
           yield* stopBackgroundTask({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             taskId: "exec-not-running",
           }),
         );
         assert.isTrue(
           yield* stopBackgroundTask({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             taskId: INTERRUPT_COMMAND_ITEM,
           }),
         );
@@ -9886,7 +9882,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9903,7 +9899,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-interrupt-mid-command"),
           text: INTERRUPT_PROMPT,
@@ -9919,19 +9915,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         ),
       );
 
-      const providerTurnId = harness.events.find(
+      const harnessTurnId = harness.events.find(
         (
           event,
         ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "provider_turn.updated" }
-        > => event.type === "provider_turn.updated",
-      )?.providerTurn.id;
-      assert.isDefined(providerTurnId);
+          HarnessAdapter.HarnessAdapterV2Event,
+          { type: "harness_turn.updated" }
+        > => event.type === "harness_turn.updated",
+      )?.harnessTurn.id;
+      assert.isDefined(harnessTurnId);
 
       yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId,
+        harnessThread: harness.harnessThread,
+        harnessTurnId,
       });
 
       yield* harness.awaitTerminal(1);
@@ -9941,7 +9937,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       assert.isAtLeast(terminalIndex, 0);
 
       let lastCommandBeforeTerminal:
-        | Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>
+        | Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }>
         | undefined;
       for (let index = 0; index < terminalIndex; index++) {
         const event = harness.events[index];
@@ -10007,10 +10003,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const commandUpdates = harness.events.filter(
         (
           event,
-        ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "turn_item.updated" }
-        > => event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
+        ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }> =>
+          event.type === "turn_item.updated" && event.turnItem.type === "command_execution",
       );
       assert.isAtLeast(commandUpdates.length, 2, "start + interrupt terminalization");
       assert.equal(commandUpdates[commandUpdates.length - 1]?.turnItem.status, "interrupted");
@@ -10018,7 +10012,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10161,33 +10155,33 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     ],
   });
 
-  const assertChildProviderTerminalBeforeRoot = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+  const assertChildHarnessTerminalBeforeRoot = (
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     rootThreadId: ThreadId,
   ) => {
     const terminalIndex = events.findIndex((event) => event.type === "turn.terminal");
-    const childProviderTurnIndex = events.findIndex(
+    const childHarnessTurnIndex = events.findIndex(
       (event) =>
-        event.type === "provider_turn.updated" &&
+        event.type === "harness_turn.updated" &&
         event.threadId !== rootThreadId &&
-        event.providerTurn.status === "interrupted",
+        event.harnessTurn.status === "interrupted",
     );
-    const childProviderThreadIndex = events.findIndex(
+    const childHarnessThreadIndex = events.findIndex(
       (event) =>
-        event.type === "provider_thread.updated" &&
-        event.providerThread.appThreadId !== rootThreadId &&
-        event.providerThread.status === "idle",
+        event.type === "harness_thread.updated" &&
+        event.harnessThread.appThreadId !== rootThreadId &&
+        event.harnessThread.status === "idle",
     );
-    assert.isAtLeast(childProviderTurnIndex, 0, "child provider turn must terminalize");
-    assert.isAtLeast(childProviderThreadIndex, 0, "child provider thread must become idle");
+    assert.isAtLeast(childHarnessTurnIndex, 0, "child provider turn must terminalize");
+    assert.isAtLeast(childHarnessThreadIndex, 0, "child provider thread must become idle");
     assert.isAbove(
       terminalIndex,
-      childProviderTurnIndex,
+      childHarnessTurnIndex,
       "child provider turn must terminalize before the root run",
     );
     assert.isAbove(
       terminalIndex,
-      childProviderThreadIndex,
+      childHarnessThreadIndex,
       "child provider thread must become idle before the root run",
     );
   };
@@ -10200,7 +10194,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-interrupt-subagent-command"),
           text: INTERRUPT_PROMPT,
@@ -10215,19 +10209,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             event.turnItem.status === "running",
         ),
       );
-      const providerTurnId = harness.events.find(
+      const harnessTurnId = harness.events.find(
         (
           event,
         ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "provider_turn.updated" }
-        > => event.type === "provider_turn.updated" && event.threadId === harness.threadId,
-      )?.providerTurn.id;
-      assert.isDefined(providerTurnId);
+          HarnessAdapter.HarnessAdapterV2Event,
+          { type: "harness_turn.updated" }
+        > => event.type === "harness_turn.updated" && event.threadId === harness.threadId,
+      )?.harnessTurn.id;
+      assert.isDefined(harnessTurnId);
 
       yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId,
+        harnessThread: harness.harnessThread,
+        harnessTurnId,
       });
 
       yield* harness.awaitTerminal(1);
@@ -10235,10 +10229,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const childCommandUpdates = harness.events.filter(
         (
           event,
-        ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "turn_item.updated" }
-        > =>
+        ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }> =>
           event.type === "turn_item.updated" &&
           event.turnItem.type === "command_execution" &&
           event.turnItem.nativeItemRef?.nativeId === INTERRUPT_CHILD_COMMAND_ITEM,
@@ -10251,13 +10242,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           .find((event) => event.subagent.status === "running" && event.subagent.progress),
         "a running native subagent reports its child's current command as progress",
       );
-      assertChildProviderTerminalBeforeRoot(harness.events, harness.threadId);
+      assertChildHarnessTerminalBeforeRoot(harness.events, harness.threadId);
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10316,7 +10307,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-interrupt-late-subagent-turn"),
           text: INTERRUPT_PROMPT,
@@ -10331,24 +10322,24 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             event.turnItem.status === "running",
         ),
       );
-      const providerTurnId = harness.events.find(
+      const harnessTurnId = harness.events.find(
         (
           event,
         ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "provider_turn.updated" }
-        > => event.type === "provider_turn.updated" && event.threadId === harness.threadId,
-      )?.providerTurn.id;
-      assert.isDefined(providerTurnId);
+          HarnessAdapter.HarnessAdapterV2Event,
+          { type: "harness_turn.updated" }
+        > => event.type === "harness_turn.updated" && event.threadId === harness.threadId,
+      )?.harnessTurn.id;
+      assert.isDefined(harnessTurnId);
 
       const interruptFiber = yield* harness.runtime
-        .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+        .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
         .pipe(Effect.forkScoped);
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
         ),
       );
       yield* Fiber.join(interruptFiber);
@@ -10358,20 +10349,20 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         (
           event,
         ): event is Extract<
-          ProviderAdapter.ProviderAdapterV2Event,
-          { type: "provider_turn.updated" }
+          HarnessAdapter.HarnessAdapterV2Event,
+          { type: "harness_turn.updated" }
         > =>
-          event.type === "provider_turn.updated" &&
-          event.providerTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
+          event.type === "harness_turn.updated" &&
+          event.harnessTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
       );
-      assert.equal(lateChildUpdates.at(-1)?.providerTurn.status, "interrupted");
-      assertChildProviderTerminalBeforeRoot(harness.events, harness.threadId);
+      assert.equal(lateChildUpdates.at(-1)?.harnessTurn.status, "interrupted");
+      assertChildHarnessTerminalBeforeRoot(harness.events, harness.threadId);
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10449,7 +10440,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-codex-interrupt-subagent-turn-after-stop"),
             text: INTERRUPT_PROMPT,
@@ -10464,19 +10455,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               event.turnItem.status === "running",
           ),
         );
-        const providerTurnId = harness.events.find(
+        const harnessTurnId = harness.events.find(
           (
             event,
           ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "provider_turn.updated" }
-          > => event.type === "provider_turn.updated" && event.threadId === harness.threadId,
-        )?.providerTurn.id;
-        assert.isDefined(providerTurnId);
+            HarnessAdapter.HarnessAdapterV2Event,
+            { type: "harness_turn.updated" }
+          > => event.type === "harness_turn.updated" && event.threadId === harness.threadId,
+        )?.harnessTurn.id;
+        assert.isDefined(harnessTurnId);
 
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId,
+          harnessThread: harness.harnessThread,
+          harnessTurnId,
         });
         yield* harness.awaitTerminal(1);
 
@@ -10485,22 +10476,22 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.status === "paused",
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.status === "paused",
           ),
         );
         assert.isFalse(
           harness.events.some(
             (event) =>
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
+              event.type === "harness_turn.updated" &&
+              event.harnessTurn.nativeTurnRef?.nativeId === INTERRUPT_LATE_CHILD_NATIVE_TURN,
           ),
         );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -10526,7 +10517,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       name: "replacement",
       code: "usageLimitExceeded",
       notification: true,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     {
       name: "late-reset",
@@ -10568,7 +10559,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       code: "responseTooManyFailedAttempts",
       errorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 500 } },
       notification: false,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     ...([false, true] as const).map(
       (notification) =>
@@ -10595,11 +10586,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       expectedClass: "transport_error",
     },
     {
-      name: "http-provider-failure",
+      name: "http-harness-failure",
       code: "httpConnectionFailed",
       errorInfo: { httpConnectionFailed: { httpStatusCode: 503 } },
       notification: false,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     {
       name: "chatgpt-workspace-limit",
@@ -10648,7 +10639,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         status: 400,
       }),
       notification: true,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
       expectedCode: "invalid_encrypted_content",
       expectedMessage: "encrypted conversation history",
     },
@@ -10681,27 +10672,27 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           name: "generic-replacement",
           status: null,
           terminalMessage: "A different failure.",
-          expectedClass: "provider_error",
+          expectedClass: "harness_error",
         },
         {
           name: "generic-http-status",
           status: 503,
           terminalMessage: "Connection lost.",
-          expectedClass: "provider_error",
+          expectedClass: "harness_error",
         },
         {
           name: "generic-truncated-replacement",
           status: null,
           details: `${"Connection lost. ".repeat(300)}Network cause.`,
           terminalMessage: `${"Connection lost. ".repeat(300)}Different cause.`,
-          expectedClass: "provider_error",
+          expectedClass: "harness_error",
         },
         {
           name: "generic-terminal-status",
           status: null,
           terminalMessage: "Connection lost.",
           terminalErrorInfo: { responseStreamDisconnected: { httpStatusCode: 503 } },
-          expectedClass: "provider_error",
+          expectedClass: "harness_error",
         },
         {
           name: "generic-exhaustion",
@@ -10724,7 +10715,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           terminalMessage: "Connection lost.",
           terminalErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: 503 } },
           completionErrorInfo: { responseTooManyFailedAttempts: { httpStatusCode: null } },
-          expectedClass: "provider_error",
+          expectedClass: "harness_error",
         },
       ] as const
     ).map((scenario) => ({
@@ -11021,7 +11012,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           text: "Continue.",
           attemptId: RunAttemptId.make(`attempt-limit-${scenario.name}`),
@@ -11082,7 +11073,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11104,7 +11095,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       notificationStatus: 429,
       completionStatus: 500,
       willRetry: true,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     {
       code: "responseTooManyFailedAttempts",
@@ -11125,7 +11116,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       notificationStatus: null,
       completionStatus: 503,
       willRetry: false,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     {
       code: "responseStreamDisconnected",
@@ -11139,7 +11130,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       notificationStatus: null,
       completionStatus: 503,
       willRetry: true,
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
     },
     {
       code: "responseStreamDisconnected",
@@ -11205,7 +11196,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             text: "Continue.",
             attemptId: RunAttemptId.make(`attempt-exhaustion-status-${name}`),
@@ -11222,10 +11213,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           code === "responseTooManyFailedAttempts"
             ? notificationStatus === 429
               ? "usage_limit"
-              : "provider_error"
+              : "harness_error"
             : notificationStatus === null
               ? "transport_error"
-              : "provider_error";
+              : "harness_error";
         assert.equal(
           terminal.failure.message,
           expectedClass === notificationClass ? additionalDetails : message,
@@ -11235,7 +11226,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -11300,7 +11291,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           text: "say hi",
           attemptId: RunAttemptId.make("attempt-unlisted-error-info"),
@@ -11311,7 +11302,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           harness.terminalEvents().length > 0 ||
           harness.events.some(
             (event) =>
-              event.type === "provider_turn.updated" && event.providerTurn.tokenUsage != null,
+              event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage != null,
           ),
       );
       const terminal = harness.terminalEvents()[0];
@@ -11322,7 +11313,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11398,7 +11389,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-failed-mid-command"),
           text: FAILED_PROMPT,
@@ -11427,7 +11418,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11633,7 +11624,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.ok(mcpApps, "Codex runtime should expose MCP apps");
 
         const result = yield* mcpApps.readResource({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           server: "weather",
           uri: MCP_APP_RESOURCE,
         });
@@ -11649,7 +11640,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -11673,7 +11664,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-mcp-app"),
           text: MCP_APP_PROMPT,
@@ -11722,7 +11713,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11773,7 +11764,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-mcp-app-deferred"),
           text: MCP_APP_PROMPT,
@@ -11789,7 +11780,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11955,7 +11946,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-codex-orphan-wait"),
             text: ORPHAN_WAIT_PROMPT,
@@ -12038,7 +12029,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12234,7 +12225,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-late-child"),
           text: RESUME_PROMPT,
@@ -12256,7 +12247,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12383,7 +12374,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("capacity-late-child"),
             text: RESUME_PROMPT,
@@ -12412,7 +12403,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12506,22 +12497,22 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("capacity-start-fails-stop-child"),
           text: RESUME_PROMPT,
         }),
       );
       yield* Deferred.await(retrying);
-      const root = harness.events.find((event) => event.type === "provider_turn.updated");
-      assert.equal(root?.type, "provider_turn.updated");
-      if (root?.type !== "provider_turn.updated") return;
+      const root = harness.events.find((event) => event.type === "harness_turn.updated");
+      assert.equal(root?.type, "harness_turn.updated");
+      if (root?.type !== "harness_turn.updated") return;
       yield* TestClock.adjust("2 seconds");
       yield* Deferred.await(starting);
       const stopping = yield* harness.runtime
         .interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: root.providerTurn.id,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: root.harnessTurn.id,
         })
         .pipe(Effect.forkChild({ startImmediately: true }));
       yield* Deferred.succeed(release, undefined);
@@ -12532,7 +12523,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12588,7 +12579,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-unprompted-child"),
           text: RESUME_PROMPT,
@@ -12607,7 +12598,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12702,7 +12693,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-codex-late-grandchild"),
           text: RESUME_PROMPT,
@@ -12724,7 +12715,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12786,13 +12777,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           return {
             ...makeCodexTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(`attempt-codex-active-root-${index}`),
               text,
             }),
             runOrdinal: index,
-            providerTurnOrdinal: index,
+            harnessTurnOrdinal: index,
           };
         });
       yield* harness.runtime.startTurn(yield* turnInput(1, RESUME_PROMPT));
@@ -12805,7 +12796,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12875,7 +12866,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-child-model-update"),
             text: RESUME_PROMPT,
@@ -12895,7 +12886,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12963,7 +12954,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn({
           ...makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-child-effort"),
             text: RESUME_PROMPT,
@@ -12993,7 +12984,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13009,7 +13000,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-codex-resume"),
           text: RESUME_PROMPT,
@@ -13059,7 +13050,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -13187,8 +13178,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           (event) =>
             (event.type === "message.updated" && event.message.text === "LIFECYCLE_MARKER") ||
             (nativeStatus === "late-activity-completed" &&
-              event.type === "provider_turn.updated" &&
-              event.providerTurn.nativeTurnRef?.nativeId === RESUME_CHILD_TURN_1)
+              event.type === "harness_turn.updated" &&
+              event.harnessTurn.nativeTurnRef?.nativeId === RESUME_CHILD_TURN_1)
               ? Deferred.succeed(marker, undefined)
               : event.type === "subagent.updated" && event.subagent.status === "completed"
                 ? Deferred.succeed(firstCompletion, undefined)
@@ -13197,7 +13188,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`subagent-${nativeStatus}`),
             text: RESUME_PROMPT,
@@ -13221,7 +13212,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13272,11 +13263,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     readonly id: string;
     readonly ordinal: number;
     readonly nativeId: string | null;
-    readonly providerThreadId: ProviderThreadId;
+    readonly harnessThreadId: HarnessThreadId;
     readonly now: DateTime.Utc;
-  }): OrchestrationV2ProviderTurn => ({
-    id: ProviderTurnId.make(input.id),
-    providerThreadId: input.providerThreadId,
+  }): OrchestrationV2HarnessTurn => ({
+    id: HarnessTurnId.make(input.id),
+    harnessThreadId: input.harnessThreadId,
     nodeId: NodeId.make(`node-${input.id}`),
     runAttemptId: RunAttemptId.make(`run-attempt-${input.id}`),
     nativeTurnRef:
@@ -13335,34 +13326,34 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const now = yield* DateTime.now;
       const firstTurn = codexReplaySourceTurn({
-        id: "provider-turn-first",
+        id: "harness-turn-first",
         ordinal: 1,
         nativeId: "native-turn-first",
-        providerThreadId: harness.providerThread.id,
+        harnessThreadId: harness.harnessThread.id,
         now,
       });
       const secondTurn = codexReplaySourceTurn({
-        id: "provider-turn-second",
+        id: "harness-turn-second",
         ordinal: 2,
         nativeId: "native-turn-second",
-        providerThreadId: harness.providerThread.id,
+        harnessThreadId: harness.harnessThread.id,
         now,
       });
 
       const error = yield* Effect.flip(
         harness.runtime.rollbackThread({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint-legacy-rollback"),
             appRunOrdinal: 1,
-            providerTurn: firstTurn,
+            harnessTurn: firstTurn,
           },
-          providerThreadTurns: [firstTurn, secondTurn],
+          harnessThreadTurns: [firstTurn, secondTurn],
         }),
       );
 
-      assert.instanceOf(error, ProviderAdapter.ProviderAdapterRollbackThreadError);
+      assert.instanceOf(error, HarnessAdapter.HarnessAdapterRollbackThreadError);
       assert.include(
         errorCauseChainText(error),
         "legacy",
@@ -13378,7 +13369,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -13464,39 +13455,39 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const harness = yield* makeCodexReplayHarness(transcript);
       const now = yield* DateTime.now;
       const firstTurn = codexReplaySourceTurn({
-        id: "provider-turn-first",
+        id: "harness-turn-first",
         ordinal: 1,
         nativeId: "native-turn-first",
-        providerThreadId: harness.providerThread.id,
+        harnessThreadId: harness.harnessThread.id,
         now,
       });
       const secondTurn = codexReplaySourceTurn({
-        id: "provider-turn-second",
+        id: "harness-turn-second",
         ordinal: 2,
         nativeId: "native-turn-second",
-        providerThreadId: harness.providerThread.id,
+        harnessThreadId: harness.harnessThread.id,
         now,
       });
 
       const snapshot = yield* harness.runtime.rollbackThread({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         target: {
-          type: "provider_turn",
+          type: "harness_turn",
           checkpointId: CheckpointId.make("checkpoint-archived-rollback"),
           appRunOrdinal: 1,
-          providerTurn: firstTurn,
+          harnessTurn: firstTurn,
         },
-        providerThreadTurns: [firstTurn, secondTurn],
+        harnessThreadTurns: [firstTurn, secondTurn],
       });
 
-      assert.equal(snapshot.providerThread.nativeThreadRef?.nativeId, nativeThreadId);
-      assert.deepEqual(snapshot.providerThread.nativeConversationHeadRef, firstTurn.nativeTurnRef);
+      assert.equal(snapshot.harnessThread.nativeThreadRef?.nativeId, nativeThreadId);
+      assert.deepEqual(snapshot.harnessThread.nativeConversationHeadRef, firstTurn.nativeTurnRef);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -13611,30 +13602,30 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           digest: yield* Digest.Digest,
           fileSystem: yield* FileSystem.FileSystem,
           idAllocator: yield* IdAllocator.IdAllocatorV2,
-          serverConfig: yield* ProviderReplayHarness.makeReplayServerConfig(scenario).pipe(
+          serverConfig: yield* HarnessReplayHarness.makeReplayServerConfig(scenario).pipe(
             Effect.orDie,
           ),
         });
         const threadId = ThreadId.make(scenario);
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(scenario),
+          harnessSessionId: HarnessSessionId.make(scenario),
           modelSelection: CODEX_TEST_MODEL_SELECTION,
           runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: CODEX_TEST_MODEL_SELECTION,
           runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
         });
         const now = yield* DateTime.now;
-        const providerThreadTurns = turns.map((turn) =>
-          codexReplaySourceTurn({ ...turn, providerThreadId: providerThread.id, now }),
+        const harnessThreadTurns = turns.map((turn) =>
+          codexReplaySourceTurn({ ...turn, harnessThreadId: harnessThread.id, now }),
         );
-        const targetTurn = providerThreadTurns.find((turn) => turn.id === target);
+        const targetTurn = harnessThreadTurns.find((turn) => turn.id === target);
         const rollback = runtime
           .rollbackThread({
-            providerThread,
+            harnessThread,
             target:
               targetTurn === undefined
                 ? {
@@ -13643,13 +13634,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                     appRunOrdinal: 0,
                   }
                 : {
-                    type: "provider_turn",
+                    type: "harness_turn",
                     checkpointId: CheckpointId.make(scenario),
                     appRunOrdinal: targetTurn.ordinal,
                     // The durable record owns the boundary when the target carries a stale ordinal.
-                    providerTurn: { ...targetTurn, ordinal: 4 },
+                    harnessTurn: { ...targetTurn, ordinal: 4 },
                   },
-            providerThreadTurns,
+            harnessThreadTurns,
           })
           .pipe(Effect.exit);
         assert.equal(Exit.isSuccess(yield* rollback), expected !== null);
@@ -13662,7 +13653,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13721,38 +13712,38 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       });
       const harness = yield* makeCodexReplayHarness(transcript);
       const now = yield* DateTime.now;
-      const providerTurn = (ordinal: number) =>
+      const harnessTurn = (ordinal: number) =>
         codexReplaySourceTurn({
-          id: `provider-turn-${ordinal}`,
+          id: `harness-turn-${ordinal}`,
           ordinal,
           nativeId: `native-turn-${ordinal}`,
-          providerThreadId: harness.providerThread.id,
+          harnessThreadId: harness.harnessThread.id,
           now,
         });
-      const keptTurn = providerTurn(1);
+      const keptTurn = harnessTurn(1);
       // A failed file restore retries after the first attempt already reverted every newer turn.
       // 100 newer turns hit the page-size cap, so a count-based revert sends this same request.
       const snapshot = yield* harness.runtime.rollbackThread({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         target: {
-          type: "provider_turn",
+          type: "harness_turn",
           checkpointId: CheckpointId.make("checkpoint-retried-rollback"),
           appRunOrdinal: 1,
-          providerTurn: keptTurn,
+          harnessTurn: keptTurn,
         },
-        providerThreadTurns: [
+        harnessThreadTurns: [
           keptTurn,
-          ...Array.from({ length: 100 }, (_, index) => providerTurn(index + 2)),
+          ...Array.from({ length: 100 }, (_, index) => harnessTurn(index + 2)),
         ],
       });
 
-      assert.deepEqual(snapshot.providerThread.nativeConversationHeadRef, keptTurn.nativeTurnRef);
+      assert.deepEqual(snapshot.harnessThread.nativeConversationHeadRef, keptTurn.nativeTurnRef);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -13877,30 +13868,30 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         const now = yield* DateTime.now;
         const firstTurn = codexReplaySourceTurn({
-          id: "provider-turn-first",
+          id: "harness-turn-first",
           ordinal: 1,
           nativeId: null,
-          providerThreadId: harness.providerThread.id,
+          harnessThreadId: harness.harnessThread.id,
           now,
         });
         const secondTurn = codexReplaySourceTurn({
-          id: "provider-turn-second",
+          id: "harness-turn-second",
           ordinal: 2,
           nativeId: "native-turn-second",
-          providerThreadId: harness.providerThread.id,
+          harnessThreadId: harness.harnessThread.id,
           now,
         });
 
-        const forkedProviderThread = yield* harness.runtime.forkThread({
-          sourceProviderThread: harness.providerThread,
-          sourceProviderTurns: [firstTurn, secondTurn],
-          providerTurnId: firstTurn.id,
+        const forkedHarnessThread = yield* harness.runtime.forkThread({
+          sourceHarnessThread: harness.harnessThread,
+          sourceHarnessTurns: [firstTurn, secondTurn],
+          harnessTurnId: firstTurn.id,
           targetThreadId: ThreadId.make("thread-fork-paginated-fallback-target"),
         });
 
-        assert.equal(forkedProviderThread.nativeThreadRef?.nativeId, forkThreadId);
-        assert.notEqual(forkedProviderThread.id, harness.providerThread.id);
-        assert.equal(forkedProviderThread.forkedFrom?.providerTurnId, firstTurn.id);
+        assert.equal(forkedHarnessThread.nativeThreadRef?.nativeId, forkThreadId);
+        assert.notEqual(forkedHarnessThread.id, harness.harnessThread.id);
+        assert.equal(forkedHarnessThread.forkedFrom?.harnessTurnId, firstTurn.id);
         assert.deepEqual(outbound.slice(-2), ["thread/turns/list", "thread/revert"]);
         assert.deepEqual(forkThreadEnvs, ["thread-fork-paginated-fallback-target"]);
       }).pipe(
@@ -13908,7 +13899,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13966,28 +13957,28 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const harness = yield* makeCodexReplayHarness(transcript);
       const now = yield* DateTime.now;
       const firstTurn = codexReplaySourceTurn({
-        id: "provider-turn-first",
+        id: "harness-turn-first",
         ordinal: 1,
         nativeId: "native-turn-first",
-        providerThreadId: harness.providerThread.id,
+        harnessThreadId: harness.harnessThread.id,
         now,
       });
 
-      const forkedProviderThread = yield* harness.runtime.forkThread({
-        sourceProviderThread: harness.providerThread,
-        sourceProviderTurns: [firstTurn],
-        providerTurnId: firstTurn.id,
+      const forkedHarnessThread = yield* harness.runtime.forkThread({
+        sourceHarnessThread: harness.harnessThread,
+        sourceHarnessTurns: [firstTurn],
+        harnessTurnId: firstTurn.id,
         targetThreadId: ThreadId.make("thread-archived-fork-target"),
       });
 
-      assert.equal(forkedProviderThread.nativeThreadRef?.nativeId, forkThreadId);
-      assert.equal(forkedProviderThread.forkedFrom?.providerTurnId, firstTurn.id);
+      assert.equal(forkedHarnessThread.nativeThreadRef?.nativeId, forkThreadId);
+      assert.equal(forkedHarnessThread.forkedFrom?.harnessTurnId, firstTurn.id);
     }).pipe(
       Effect.scoped,
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14100,7 +14091,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.runtime.startTurn(
         makeCodexTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-unconfirmed-stop"),
           text: "work",
@@ -14108,8 +14099,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const stopping = yield* harness.runtime
         .interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+          harnessThread: harness.harnessThread,
+          harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
             driver: CodexAdapterV2.CODEX_DRIVER_KIND,
             nativeTurnId,
           }),
@@ -14127,8 +14118,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.tokenUsage?.usedTokens === usage.totalTokens,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.tokenUsage?.usedTokens === usage.totalTokens,
         ),
       );
       yield* TestClock.adjust(pastDeadline ? "15 seconds" : "10 seconds");
@@ -14136,15 +14127,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const stopped = yield* Fiber.join(stopping);
       assert.equal(
         stopped._tag === "Failure" ? stopped.failure._tag : "confirmed",
-        pastDeadline ? "SessionStopDeadline" : "ProviderAdapterInterruptTimeoutError",
+        pastDeadline ? "SessionStopDeadline" : "HarnessAdapterInterruptTimeoutError",
       );
       assert.deepEqual(harness.terminalEvents(), []);
 
       if (ending === "Codex completes it after a second Stop fails") {
         const second = yield* harness.runtime
           .interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+            harnessThread: harness.harnessThread,
+            harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
               driver: CodexAdapterV2.CODEX_DRIVER_KIND,
               nativeTurnId,
             }),
@@ -14154,7 +14145,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.deepEqual(harness.terminalEvents(), []);
       }
       if (ending === "its thread is unloaded") {
-        yield* harness.runtime.unloadThread!({ providerThread: harness.providerThread });
+        yield* harness.runtime.unloadThread!({ harnessThread: harness.harnessThread });
       } else {
         yield* TestClock.adjust("20 seconds");
       }
@@ -14168,7 +14159,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14220,7 +14211,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
     const goalTurnInput = (
       harness: {
         readonly threadId: ThreadId;
-        readonly providerThread: OrchestrationV2ProviderThread;
+        readonly harnessThread: OrchestrationV2HarnessThread;
       },
       text: string,
     ) =>
@@ -14228,16 +14219,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.map((now) =>
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("goal-attempt"),
             text,
           }),
         ),
       );
-    const providerGoals = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+    const harnessGoals = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
       events.flatMap((event) =>
-        event.type === "provider_thread.updated" ? [event.providerThread.goal?.status ?? null] : [],
+        event.type === "harness_thread.updated" ? [event.harnessThread.goal?.status ?? null] : [],
       );
 
     it.effect("keeps a /goal run open across the turns Codex continues on its own", () =>
@@ -14297,41 +14288,35 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.firstTerminal;
 
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const providerTurnId = (nativeTurnId: string) =>
-          idAllocator.derive.providerTurn({
+        const harnessTurnId = (nativeTurnId: string) =>
+          idAllocator.derive.harnessTurn({
             driver: CodexAdapterV2.CODEX_DRIVER_KIND,
             nativeTurnId,
           });
         assert.deepEqual(
-          harness.terminalEvents().map((event) => [event.providerTurnId, event.status]),
-          [[providerTurnId("goal-turn-2"), "completed"]],
+          harness.terminalEvents().map((event) => [event.harnessTurnId, event.status]),
+          [[harnessTurnId("goal-turn-2"), "completed"]],
         );
         assert.deepEqual(
           harness.events.flatMap((event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "running"
-              ? [
-                  [
-                    event.providerTurn.id,
-                    event.providerTurn.runAttemptId,
-                    event.providerTurn.ordinal,
-                  ],
-                ]
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "running"
+              ? [[event.harnessTurn.id, event.harnessTurn.runAttemptId, event.harnessTurn.ordinal]]
               : [],
           ),
           [
-            [providerTurnId("goal-turn-1"), RunAttemptId.make("goal-attempt"), 1],
-            [providerTurnId("goal-turn-2"), RunAttemptId.make("goal-attempt"), 2],
+            [harnessTurnId("goal-turn-1"), RunAttemptId.make("goal-attempt"), 1],
+            [harnessTurnId("goal-turn-2"), RunAttemptId.make("goal-attempt"), 2],
           ],
         );
         // The goal is set paused until its first turn starts; only the result shows.
-        assert.notInclude(providerGoals(harness.events), "paused");
-        assert.equal(providerGoals(harness.events).at(-1), "complete");
+        assert.notInclude(harnessGoals(harness.events), "paused");
+        assert.equal(harnessGoals(harness.events).at(-1), "complete");
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14361,7 +14346,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         assert.equal(start._tag, "Failure");
         if (start._tag === "Failure") {
-          const { message } = makeProviderFailure({ cause: start.failure });
+          const { message } = makeHarnessFailure({ cause: start.failure });
           assert.match(message, /4,?001/u);
           assert.match(message, /4,?000/u);
         }
@@ -14370,7 +14355,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14432,7 +14417,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14486,35 +14471,35 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-hold-attempt"),
             text: prompt,
           }),
         );
-        const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+        const harnessTurnId = (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
           driver: CodexAdapterV2.CODEX_DRIVER_KIND,
           nativeTurnId: "goal-turn",
         });
         const turnStatuses = () =>
           harness.events.flatMap((event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.id === providerTurnId
-              ? [event.providerTurn.status]
+            event.type === "harness_turn.updated" && event.harnessTurn.id === harnessTurnId
+              ? [event.harnessTurn.status]
               : [],
           );
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.tokensUsed === 11,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.tokensUsed === 11,
           ),
         );
         assert.deepEqual(turnStatuses(), ["running"]);
         assert.lengthOf(harness.terminalEvents(), 0);
 
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId,
+          harnessThread: harness.harnessThread,
+          harnessTurnId,
         });
         yield* harness.firstTerminal;
 
@@ -14529,7 +14514,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14584,7 +14569,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-successor-attempt"),
             text: prompt,
@@ -14593,13 +14578,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.tokensUsed === 11,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.tokensUsed === 11,
           ),
         );
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+          harnessThread: harness.harnessThread,
+          harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
             driver: CodexAdapterV2.CODEX_DRIVER_KIND,
             nativeTurnId: "goal-turn-a",
           }),
@@ -14615,7 +14600,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14656,7 +14641,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-expired-attempt"),
             text: prompt,
@@ -14665,15 +14650,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.tokensUsed === 11,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.tokensUsed === 11,
           ),
         );
         assert.lengthOf(harness.terminalEvents(), 0);
         yield* TestClock.adjust("5 seconds");
         yield* harness.firstTerminal;
 
-        assert.deepEqual(providerGoals(harness.events), ["active", "active", "paused"]);
+        assert.deepEqual(harnessGoals(harness.events), ["active", "active", "paused"]);
         assert.deepEqual(
           harness.terminalEvents().map((event) => event.status),
           ["completed"],
@@ -14683,7 +14668,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14780,11 +14765,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ],
         });
         const harness = yield* makeCodexReplayHarness(transcript);
-        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
           environmentId: EnvironmentId.make("test"),
           threadId: harness.threadId,
-          providerSessionId: "wake-session",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "wake-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer test",
           browserToolsAvailable: true,
@@ -14798,10 +14783,10 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* Deferred.succeed(lookupAnswered, undefined);
         // Settles without waiting out the continuation grace.
         yield* harness.firstTerminal;
-        assert.deepEqual(providerGoals(harness.events), ["active", "paused"]);
+        assert.deepEqual(harnessGoals(harness.events), ["active", "paused"]);
         assert.isTrue(
-          harness.events.findLast((event) => event.type === "provider_thread.updated")
-            ?.providerThread.goal?.resumeOnWake,
+          harness.events.findLast((event) => event.type === "harness_thread.updated")?.harnessThread
+            .goal?.resumeOnWake,
         );
         assert.deepEqual(
           harness.terminalEvents().map((event) => event.status),
@@ -14810,8 +14795,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() => harness.terminalEvents().length === 1);
         assert.deepEqual(
           harness.events.flatMap((event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "running"
-              ? [event.providerTurn.ordinal]
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "running"
+              ? [event.harnessTurn.ordinal]
               : [],
           ),
           [1],
@@ -14820,13 +14805,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         // Inspecting the goal must not cancel its resume on the wake.
         yield* harness.runtime.startTurn(yield* goalTurnInput(harness, "/goal"));
         yield* harness.runtime.startTurn(yield* goalTurnInput(harness, "Child finished"));
-        yield* harness.until(() => providerGoals(harness.events).at(-1) === "active");
+        yield* harness.until(() => harnessGoals(harness.events).at(-1) === "active");
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14883,8 +14868,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ],
         });
         const harness = yield* makeCodexReplayHarness(transcript);
-        const providerThread = {
-          ...harness.providerThread,
+        const harnessThread = {
+          ...harness.harnessThread,
           goal: {
             objective,
             status: "paused" as const,
@@ -14894,25 +14879,23 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ...(scenario.resumeOnWake ? { resumeOnWake: true as const } : {}),
           },
         };
-        yield* harness.runtime.startTurn(
-          yield* goalTurnInput({ ...harness, providerThread }, text),
-        );
+        yield* harness.runtime.startTurn(yield* goalTurnInput({ ...harness, harnessThread }, text));
         yield* harness.firstTerminal;
         assert.deepEqual(
           harness.terminalEvents().map((event) => event.status),
           ["completed"],
         );
         if (scenario.activates) {
-          assert.equal(providerGoals(harness.events).at(-1), "complete");
+          assert.equal(harnessGoals(harness.events).at(-1), "complete");
         } else {
-          assert.notInclude(providerGoals(harness.events), "active");
+          assert.notInclude(harnessGoals(harness.events), "active");
         }
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14963,8 +14946,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const input = yield* goalTurnInput(
           {
             ...harness,
-            providerThread: {
-              ...harness.providerThread,
+            harnessThread: {
+              ...harness.harnessThread,
               goal: { objective, status: "paused", resumeOnWake: true },
             },
           },
@@ -14972,13 +14955,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         yield* Effect.flip(harness.runtime.startTurn(input));
         yield* harness.runtime.startTurn(input);
-        yield* harness.until(() => providerGoals(harness.events).at(-1) === "active");
+        yield* harness.until(() => harnessGoals(harness.events).at(-1) === "active");
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15047,27 +15030,27 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           resumeOnWake: true as const,
         };
         const input = yield* goalTurnInput(
-          { ...harness, providerThread: { ...harness.providerThread, goal: waitingGoal } },
+          { ...harness, harnessThread: { ...harness.harnessThread, goal: waitingGoal } },
           text,
         );
         const failure = yield* Effect.flip(harness.runtime.startTurn(input));
         assert.include(String(failure.cause), "goal update failed");
         yield* harness.firstTerminal;
 
-        const update = harness.events.findLast((event) => event.type === "provider_thread.updated");
-        const latestGoal = update?.providerThread.goal;
+        const update = harness.events.findLast((event) => event.type === "harness_thread.updated");
+        const latestGoal = update?.harnessThread.goal;
         assert.equal(latestGoal?.status, "paused");
         if (kind === "clear" || kind === "active")
           return assert.isUndefined(latestGoal?.resumeOnWake);
         assert.equal(latestGoal?.resumeOnWake, true);
         yield* harness.runtime.startTurn(yield* goalTurnInput(harness, text));
-        yield* harness.until(() => providerGoals(harness.events).at(-1) === "active");
+        yield* harness.until(() => harnessGoals(harness.events).at(-1) === "active");
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15137,7 +15120,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-race-attempt"),
             text: prompt,
@@ -15146,18 +15129,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.tokensUsed === 11,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.tokensUsed === 11,
           ),
         );
         yield* TestClock.adjust("5 seconds");
         yield* harness.firstTerminal;
 
         assert.deepEqual(
-          harness.terminalEvents().map((event) => [event.providerTurnId, event.status]),
+          harness.terminalEvents().map((event) => [event.harnessTurnId, event.status]),
           [
             [
-              (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+              (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
                 driver: CodexAdapterV2.CODEX_DRIVER_KIND,
                 nativeTurnId: "goal-turn",
               }),
@@ -15165,13 +15148,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             ],
           ],
         );
-        assert.equal(providerGoals(harness.events).at(-1), "paused");
+        assert.equal(harnessGoals(harness.events).at(-1), "paused");
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15215,7 +15198,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-unanswered-attempt"),
             text: prompt,
@@ -15224,8 +15207,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.until(() =>
           harness.events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.goal?.tokensUsed === 11,
+              event.type === "harness_thread.updated" &&
+              event.harnessThread.goal?.tokensUsed === 11,
           ),
         );
         yield* TestClock.adjust("5 seconds");
@@ -15241,7 +15224,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15306,7 +15289,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-capacity-stop"),
             text: prompt,
@@ -15315,8 +15298,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* Deferred.await(retrying);
         const stopping = yield* harness.runtime
           .interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+            harnessThread: harness.harnessThread,
+            harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
               driver: CodexAdapterV2.CODEX_DRIVER_KIND,
               nativeTurnId,
             }),
@@ -15336,7 +15319,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15381,16 +15364,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-stop-attempt"),
             text: prompt,
           }),
         );
-        yield* harness.until(() => providerGoals(harness.events).includes("active"));
+        yield* harness.until(() => harnessGoals(harness.events).includes("active"));
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+          harnessThread: harness.harnessThread,
+          harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
             driver: CodexAdapterV2.CODEX_DRIVER_KIND,
             nativeTurnId: "goal-turn",
           }),
@@ -15407,7 +15390,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15481,7 +15464,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           );
           const resumed = yield* harness.runtime
             .resumeThread({
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               modelSelection: CODEX_TEST_MODEL_SELECTION,
               runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
             })
@@ -15490,8 +15473,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           yield* Deferred.await(interrupted);
           const goalStatuses = () =>
             harness.events.flatMap((event) =>
-              event.type === "provider_thread.updated"
-                ? [event.providerThread.goal?.status ?? null]
+              event.type === "harness_thread.updated"
+                ? [event.harnessThread.goal?.status ?? null]
                 : [],
             );
           yield* harness.until(() => goalStatuses().length > 0);
@@ -15505,7 +15488,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -15616,7 +15599,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         yield* harness.runtime.startTurn(
           makeCodexTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`${scenario}-attempt`),
             text: prompt,
@@ -15636,7 +15619,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       });
 
     const approvalItem = (
-      events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+      events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
       request: OrchestrationV2RuntimeRequest,
     ) =>
       events.flatMap((event) =>
@@ -15683,7 +15666,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15725,7 +15708,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15781,7 +15764,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15827,7 +15810,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15874,7 +15857,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15988,7 +15971,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -16054,7 +16037,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),

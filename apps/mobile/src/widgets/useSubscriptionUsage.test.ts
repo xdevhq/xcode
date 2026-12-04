@@ -52,7 +52,7 @@ vi.mock("../state/shell", async () => {
 });
 
 vi.mock("../state/server", () => ({
-  serverEnvironment: { refreshProviders: { label: "Refresh providers" } },
+  serverEnvironment: { refreshHarnesses: { label: "Refresh providers" } },
 }));
 
 vi.mock("@xcode/client-runtime/state/runtime", () => ({

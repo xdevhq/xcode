@@ -268,10 +268,10 @@ function Panel({
           compactDisabled: true,
           compactDisabledReason: null,
         }}
-        providers={[]}
+        harnesses={[]}
         usageLimitSources={[]}
-        providerInstanceId={null}
-        usageProviderInstanceId={null}
+        harnessInstanceId={null}
+        usageHarnessInstanceId={null}
         usageModel={null}
         branch={null}
         plans={[]}

@@ -3,21 +3,21 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderOptionSelections } from "./model.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessOptionSelections } from "./model.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const ModelSelectionWire = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   model: TrimmedNonEmptyString,
-  options: Schema.optionalKey(ProviderOptionSelections),
+  options: Schema.optionalKey(HarnessOptionSelections),
 });
 
 const ModelSelectionSource = Schema.Struct({
-  provider: Schema.optional(Schema.Unknown),
+  harness: Schema.optional(Schema.Unknown),
   instanceId: Schema.optional(Schema.Unknown),
   model: Schema.Unknown,
   // Keep decoding array or object forms; advertised MCP JSON Schema uses the object map.
-  options: Schema.optional(Schema.NullOr(ProviderOptionSelections)),
+  options: Schema.optional(Schema.NullOr(HarnessOptionSelections)),
 });
 
 export const ModelSelection = ModelSelectionSource.pipe(
@@ -28,8 +28,8 @@ export const ModelSelection = ModelSelectionSource.pipe(
         const instanceIdSource =
           raw.instanceId !== undefined
             ? raw.instanceId
-            : typeof raw.provider === "string"
-              ? raw.provider
+            : typeof raw.harness === "string"
+              ? raw.harness
               : undefined;
         const base: Record<string, unknown> = {
           instanceId: instanceIdSource,

@@ -9,7 +9,7 @@ import type {
   UsageTokenTotals,
 } from "@xcode/contracts";
 
-import { EMPTY_TOTALS, type UsageRecord } from "@xcode/provider-core/server/usage";
+import { EMPTY_TOTALS, type UsageRecord } from "@xcode/harness-core/server/usage";
 import { cacheSavingsUsd, lookupRate, priceUsage, type RateTable } from "./usagePricing.ts";
 
 // en-CA gives ISO-ordered parts in the requested zone; Date getters are host-local.
@@ -59,7 +59,7 @@ interface MutableBucket {
   records: number;
   unpricedRecords: number;
   unpricedTokens: number;
-  providerReportedRecords: number;
+  harnessReportedRecords: number;
   sessions: Set<string>;
 }
 
@@ -70,7 +70,7 @@ export interface AggregateOptions {
   readonly rates: RateTable;
   readonly priceOverrides?: RateTable;
   readonly modelAliases?: ReadonlyMap<string, string>;
-  readonly rateModel?: (provider: UsageRecord["provider"], model: string) => string | undefined;
+  readonly rateModel?: (harness: UsageRecord["harness"], model: string) => string | undefined;
   readonly modelFilter?: UsageModelFilter;
   readonly resolution?: UsageResolution;
   readonly sinceTimeMs?: number;
@@ -126,12 +126,12 @@ function keepsUsageRecord(filter: UsageModelFilter | undefined, record: UsageRec
   const model = record.model.trim();
   const matches = (selector: UsageModelSelector) =>
     selector.model === model &&
-    (selector.provider === undefined || selector.provider === record.provider);
+    (selector.harness === undefined || selector.harness === record.harness);
   return (filter.include?.some(matches) ?? true) && !(filter.exclude?.some(matches) ?? false);
 }
 
 const selectorKey = (selector: UsageModelSelector) =>
-  JSON.stringify([selector.provider ?? null, selector.model]);
+  JSON.stringify([selector.harness ?? null, selector.model]);
 
 const canonicalSelectors = (selectors: readonly UsageModelSelector[]) =>
   [...new Map(selectors.map((selector) => [selectorKey(selector), selector]))]
@@ -248,7 +248,7 @@ export class UsageAggregator {
   #lastBucket: {
     readonly day: string;
     readonly hourIndex: number;
-    readonly provider: string;
+    readonly harness: string;
     readonly model: string;
     readonly source: string;
     readonly bucket: MutableBucket;
@@ -281,7 +281,7 @@ export class UsageAggregator {
         this.#duplicatesDropped += 1;
         if (held.bucket !== null) {
           held.record =
-            record.provider === "grok"
+            record.harness === "grok"
               ? smallestGrokCopy(held.record, record)
               : mergeUsageCopies(held.record, record);
         }
@@ -322,7 +322,7 @@ export class UsageAggregator {
       this.#hourlyWindow === null
         ? -1
         : Math.floor((record.timestampMs - this.#hourlyWindow.sinceTimeMs) / HOUR_MS);
-    return this.#bucketFor(day, hourIndex, record.provider, record.model, source);
+    return this.#bucketFor(day, hourIndex, record.harness, record.model, source);
   }
 
   #accumulate(bucket: MutableBucket, record: UsageRecord): void {
@@ -365,7 +365,7 @@ export class UsageAggregator {
         record.totals.cacheCreationTokens +
         record.totals.outputTokens;
     }
-    if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
+    if (priced.costSource === "harnessReported") bucket.harnessReportedRecords += 1;
   }
 
   // Aliases use the target's rate. Only an unpriced target goes through the provider's own rate naming.
@@ -375,7 +375,7 @@ export class UsageAggregator {
     const { rateModel: _rateModel, ...rest } = record;
     const rateModel =
       lookupRate(this.#options.rates, model) === null
-        ? this.#options.rateModel?.(record.provider, model)
+        ? this.#options.rateModel?.(record.harness, model)
         : undefined;
     return rateModel === undefined ? { ...rest, model } : { ...rest, model, rateModel };
   }
@@ -384,7 +384,7 @@ export class UsageAggregator {
   #bucketFor(
     day: string,
     hourIndex: number,
-    provider: string,
+    harness: string,
     model: string,
     source: string,
   ): MutableBucket {
@@ -393,7 +393,7 @@ export class UsageAggregator {
       last !== null &&
       last.day === day &&
       last.hourIndex === hourIndex &&
-      last.provider === provider &&
+      last.harness === harness &&
       last.model === model &&
       last.source === source
     ) {
@@ -402,7 +402,7 @@ export class UsageAggregator {
     const window = this.#hourlyWindow;
     const hourStart =
       window === null ? "" : new Date(window.sinceTimeMs + hourIndex * HOUR_MS).toISOString();
-    const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${model}\u0000${source}`;
+    const key = `${day}\u0000${hourStart}\u0000${harness}\u0000${model}\u0000${source}`;
     let bucket = this.#buckets.get(key);
     if (bucket === undefined) {
       bucket = {
@@ -416,12 +416,12 @@ export class UsageAggregator {
         records: 0,
         unpricedRecords: 0,
         unpricedTokens: 0,
-        providerReportedRecords: 0,
+        harnessReportedRecords: 0,
         sessions: new Set<string>(),
       };
       this.#buckets.set(key, bucket);
     }
-    this.#lastBucket = { day, hourIndex, provider, model, source, bucket };
+    this.#lastBucket = { day, hourIndex, harness, model, source, bucket };
     return bucket;
   }
 
@@ -432,7 +432,7 @@ export class UsageAggregator {
     this.#seen.clear();
     const buckets: UsageBucket[] = [];
     for (const [key, bucket] of this.#buckets) {
-      const [day = "", hourStart = "", provider = "", model = "", sourcePath = ""] =
+      const [day = "", hourStart = "", harness = "", model = "", sourcePath = ""] =
         key.split("\u0000");
       const category = bucket.categoryCostUsd;
       const fastCostUsd = roundUsd(bucket.fastCostUsd);
@@ -441,7 +441,7 @@ export class UsageAggregator {
       buckets.push({
         day: day as UsageDay,
         ...(hourStart === "" ? {} : { hourStart }),
-        provider: provider as UsageBucket["provider"],
+        harness: harness as UsageBucket["harness"],
         model,
         ...(sourcePath === "" ? {} : { sourcePath }),
         totals: { ...bucket.totals },
@@ -471,7 +471,7 @@ export class UsageAggregator {
       (a, b) =>
         a.day.localeCompare(b.day) ||
         (a.hourStart ?? "").localeCompare(b.hourStart ?? "") ||
-        a.provider.localeCompare(b.provider) ||
+        a.harness.localeCompare(b.harness) ||
         a.model.localeCompare(b.model),
     );
 
@@ -489,6 +489,6 @@ function roundUsd(value: number): number {
 
 function resolveCostSource(bucket: MutableBucket): UsageBucket["costSource"] {
   if (bucket.unpricedRecords === bucket.records) return "unpriced";
-  if (bucket.providerReportedRecords === bucket.records) return "providerReported";
+  if (bucket.harnessReportedRecords === bucket.records) return "harnessReported";
   return "modelPriced";
 }

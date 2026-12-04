@@ -55,7 +55,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../auth/http.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as AssetSigner from "../assets/AssetSigner.ts";
-import * as ProviderInstallation from "../provider/providerInstallation.ts";
+import * as HarnessInstallation from "../harness/harnessInstallation.ts";
 import * as SelfHostedRelayAdmin from "../relay/SelfHostedRelayAdmin.ts";
 import * as TextGenerators from "../textGeneration/TextGenerators.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -269,7 +269,7 @@ export function controlledUpgradeApplicationLayer(
       Layer.provide(Layer.merge(layerControlledFreshSecrets, PlatformNodeCrypto.layer)),
     ),
     // The fixture installs no providers and runs no standalone text generators.
-    Layer.mock(ProviderInstallation.ProviderInstallation)({}),
+    Layer.mock(HarnessInstallation.HarnessInstallation)({}),
     Layer.mock(TextGenerators.TextGenerators)({}),
     Layer.mock(SelfHostedRelayAdmin.SelfHostedRelayAdmin)({}),
     LayoutCommandApprovalWrites.layer,

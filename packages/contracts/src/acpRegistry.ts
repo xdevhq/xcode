@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { ProjectId, ThreadId, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
-import { ProviderOptionDescriptor } from "./model.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessOptionDescriptor } from "./model.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const AcpRegistryAgentId = TrimmedNonEmptyString.check(
   Schema.isMaxLength(128),
@@ -130,7 +130,7 @@ export const AcpRegistryUrlAuthAction = Schema.Struct({
 export type AcpRegistryUrlAuthAction = typeof AcpRegistryUrlAuthAction.Type;
 
 export const AcpRegistryAcceptUrlAuthInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   elicitationId: AcpRegistryProbeText,
 });
 export type AcpRegistryAcceptUrlAuthInput = typeof AcpRegistryAcceptUrlAuthInput.Type;
@@ -156,7 +156,7 @@ export const AcpRegistrySession = Schema.Struct({
 export type AcpRegistrySession = typeof AcpRegistrySession.Type;
 
 export const AcpRegistryListSessionsInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
   cursor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2_048))),
 });
@@ -172,7 +172,7 @@ export const AcpRegistryListSessionsResult = Schema.Struct({
 export type AcpRegistryListSessionsResult = typeof AcpRegistryListSessionsResult.Type;
 
 export const AcpRegistryImportSessionInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
   sessionId: AcpRegistrySessionId,
   title: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(1_024)))),
@@ -189,7 +189,7 @@ export const AcpRegistryImportSessionResult = Schema.Struct({
 export type AcpRegistryImportSessionResult = typeof AcpRegistryImportSessionResult.Type;
 
 export const AcpRegistryDeleteSessionInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
   sessionId: AcpRegistrySessionId,
 });
@@ -198,16 +198,16 @@ export type AcpRegistryDeleteSessionInput = typeof AcpRegistryDeleteSessionInput
 export const AcpRegistryDeleteSessionResult = Schema.Struct({ deleted: Schema.Literal(true) });
 export type AcpRegistryDeleteSessionResult = typeof AcpRegistryDeleteSessionResult.Type;
 
-const AcpRegistryProviderId = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
-const AcpRegistryProviderProtocol = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
+const AcpRegistryHarnessId = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
+const AcpRegistryHarnessProtocol = TrimmedNonEmptyString.check(Schema.isMaxLength(64));
 
 export const AcpRegistryConfigurableProvider = Schema.Struct({
-  providerId: AcpRegistryProviderId,
-  supported: Schema.Array(AcpRegistryProviderProtocol).check(Schema.isMaxLength(16)),
+  providerId: AcpRegistryHarnessId,
+  supported: Schema.Array(AcpRegistryHarnessProtocol).check(Schema.isMaxLength(16)),
   required: Schema.Boolean,
   current: Schema.NullOr(
     Schema.Struct({
-      apiType: AcpRegistryProviderProtocol,
+      apiType: AcpRegistryHarnessProtocol,
       baseUrl: AcpRegistryUrl,
     }),
   ),
@@ -215,7 +215,7 @@ export const AcpRegistryConfigurableProvider = Schema.Struct({
 export type AcpRegistryConfigurableProvider = typeof AcpRegistryConfigurableProvider.Type;
 
 export const AcpRegistryListProvidersInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
 });
 export type AcpRegistryListProvidersInput = typeof AcpRegistryListProvidersInput.Type;
@@ -226,10 +226,10 @@ export const AcpRegistryListProvidersResult = Schema.Struct({
 export type AcpRegistryListProvidersResult = typeof AcpRegistryListProvidersResult.Type;
 
 export const AcpRegistrySetProviderInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
-  providerId: AcpRegistryProviderId,
-  apiType: AcpRegistryProviderProtocol,
+  providerId: AcpRegistryHarnessId,
+  apiType: AcpRegistryHarnessProtocol,
   baseUrl: AcpRegistryUrl,
   // Write-only secrets. Provider list responses intentionally cannot carry headers.
   headers: Schema.optionalKey(
@@ -245,9 +245,9 @@ export const AcpRegistrySetProviderResult = Schema.Struct({ configured: Schema.L
 export type AcpRegistrySetProviderResult = typeof AcpRegistrySetProviderResult.Type;
 
 export const AcpRegistryDisableProviderInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   projectId: ProjectId,
-  providerId: AcpRegistryProviderId,
+  providerId: AcpRegistryHarnessId,
 });
 export type AcpRegistryDisableProviderInput = typeof AcpRegistryDisableProviderInput.Type;
 
@@ -255,7 +255,7 @@ export const AcpRegistryDisableProviderResult = Schema.Struct({ disabled: Schema
 export type AcpRegistryDisableProviderResult = typeof AcpRegistryDisableProviderResult.Type;
 
 export const AcpRegistryLogoutInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 });
 export type AcpRegistryLogoutInput = typeof AcpRegistryLogoutInput.Type;
 
@@ -269,12 +269,12 @@ export const AcpRegistryProbeModel = Schema.Struct({
   name: AcpRegistryProbeText,
   description: AcpRegistryProbeDescription,
   // The reasoning control the agent advertises for this model; null when it has none.
-  reasoningEffort: Schema.optionalKey(Schema.NullOr(ProviderOptionDescriptor)),
+  reasoningEffort: Schema.optionalKey(Schema.NullOr(HarnessOptionDescriptor)),
 });
 export type AcpRegistryProbeModel = typeof AcpRegistryProbeModel.Type;
 
 export const AcpRegistryProbeResult = Schema.Struct({
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
   // `ready` requires a disposable ACP session/new probe, not passive auth detection.
   ready: Schema.Literal(true),
   icon: Schema.NullOr(AcpRegistryUrl),
@@ -282,7 +282,7 @@ export const AcpRegistryProbeResult = Schema.Struct({
   authMethods: Schema.Array(AcpRegistryProbeAuthMethod).check(Schema.isMaxLength(32)),
   models: Schema.Array(AcpRegistryProbeModel).check(Schema.isMaxLength(256)),
   currentModelId: Schema.NullOr(AcpRegistryProbeText),
-  configOptions: Schema.Array(ProviderOptionDescriptor).check(Schema.isMaxLength(16)),
+  configOptions: Schema.Array(HarnessOptionDescriptor).check(Schema.isMaxLength(16)),
   // configOptions ids that describe only the current model (ACP thought_level / model_config).
   modelOptionIds: Schema.optionalKey(
     Schema.Array(AcpRegistryProbeText).check(Schema.isMaxLength(16)),
@@ -329,8 +329,8 @@ export const AcpRegistryOperationErrorReason = Schema.Literals([
   "session_delete_failed",
   "session_list_unsupported",
   "session_resume_unsupported",
-  "providers_unsupported",
-  "providers_list_failed",
+  "harnesses_unsupported",
+  "harnesses_list_failed",
   "provider_configuration_failed",
   "unsupported_distribution",
   "unsupported_platform",

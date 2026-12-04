@@ -6,8 +6,8 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -40,18 +40,18 @@ it.effect.each(["sqlite"] as const)(
       const threadId = ThreadId.make("thread:completion-reads");
       const runId = RunId.make("run:completion-reads");
       const messageId = MessageId.make("message:completion-reads");
-      const instanceId = ProviderInstanceId.make("codex");
+      const instanceId = HarnessInstanceId.make("codex");
       const thread: OrchestrationV2AppThread = {
         id: threadId,
         projectId: ProjectId.make("project:completion-reads"),
         title: "Completion controls",
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: { instanceId, model: "test" },
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdBy: "user",
@@ -68,9 +68,9 @@ it.effect.each(["sqlite"] as const)(
         id: runId,
         threadId,
         ordinal: 2,
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: thread.modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: messageId,
         rootNodeId: NodeId.make("startup:root"),
         activeAttemptId: null,
@@ -115,8 +115,8 @@ it.effect.each(["sqlite"] as const)(
           kind: "root_turn",
           status: "pending",
           countsForRun: true,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: scopeId,
@@ -135,7 +135,7 @@ it.effect.each(["sqlite"] as const)(
           runId: RunId.make("run:old"),
           nodeId: NodeId.make("startup:earlier-root"),
           parentScopeId: null,
-          providerThreadId: null,
+          harnessThreadId: null,
           kind: "root_run",
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -173,8 +173,8 @@ it.effect.each(["sqlite"] as const)(
         threadId,
         runId: oldRunId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -202,7 +202,7 @@ it.effect.each(["sqlite"] as const)(
           VALUES ('obsolete-history', ${threadId}, NULL, NULL, 'assistant', 0,
             ${DateTime.formatIso(now)}, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
         yield* sql`INSERT INTO orchestration_v2_projection_turn_items
-          (turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          (turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             type, status, ordinal, updated_at, payload_json)
           VALUES ('obsolete-tool', ${threadId}, ${oldRunId}, NULL, NULL, NULL,
             'tool_call', 'completed', 2, ${DateTime.formatIso(now)}, '{"obsolete":true}')`;
@@ -493,7 +493,7 @@ it.effect(
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const instanceId = ProviderInstanceId.make("claudeAgent");
+      const instanceId = HarnessInstanceId.make("claudeAgent");
       const sourceId = ThreadId.make("thread:fork-source");
       const forkId = ThreadId.make("thread:fork-target");
       const sourceRunId = RunId.make("run:fork-source-third");
@@ -502,13 +502,13 @@ it.effect(
         id: sourceId,
         projectId: ProjectId.make("project:fork-compact"),
         title: "Source",
-        providerInstanceId: instanceId,
+        harnessInstanceId: instanceId,
         modelSelection: { instanceId, model: "claude-opus-5-5" },
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: sourceId },
         forkedFrom: null,
         createdBy: "user",
@@ -533,9 +533,9 @@ it.effect(
           id,
           threadId,
           ordinal: 1,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           modelSelection: source.modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make(`message:${id}`),
           rootNodeId: NodeId.make(`node:${id}`),
           activeAttemptId: null,
@@ -603,14 +603,14 @@ it.effect(
           targetThreadId: forkId,
           sourcePoint: { threadId: sourceId, runId: sourceRunId },
           basePoint: null,
-          sourceProviderInstanceId: instanceId,
-          targetProviderInstanceId: instanceId,
+          sourceHarnessInstanceId: instanceId,
+          targetHarnessInstanceId: instanceId,
           targetRunId: forkRunId,
           status: "pending",
           resolution: {
             strategy: "native_fork",
-            providerThreadRef: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+            harnessThreadRef: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               nativeId: "native-fork-source",
               strength: "strong",
             },

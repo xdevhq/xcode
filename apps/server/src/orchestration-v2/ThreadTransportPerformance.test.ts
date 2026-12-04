@@ -18,7 +18,7 @@ const OUTPUT_BYTES_PER_ROW = 8_192;
 const NOW = DateTime.makeUnsafe("2026-06-20T00:00:00.000Z");
 const THREAD_ID = ThreadId.make("thread-perf");
 
-const PRE_OMISSION_COMMAND_EVENT_RPC_JSON_BYTES = 8_790;
+const PRE_OMISSION_COMMAND_EVENT_RPC_JSON_BYTES = 8_788;
 const MAX_PROJECTED_COMMAND_EVENT_RPC_JSON_BYTES = 1_024;
 
 const encodeThreadStreamItem = Schema.encodeSync(
@@ -45,8 +45,8 @@ function makeCommandItem(index: number): OrchestrationV2TurnItem {
     threadId: THREAD_ID,
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: index + 1,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import type { ImagePickerAsset } from "expo-image-picker";
 
 // Bytes of image files the tests create, so stored attachments can be read back and measured.
@@ -272,7 +272,7 @@ describe("composer file attachments", () => {
           fileUri: `${STORED}-IMG_9280.png`,
         }),
       );
-      expect(image!.sizeBytes).toBeLessThanOrEqual(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES);
+      expect(image!.sizeBytes).toBeLessThanOrEqual(HARNESS_SEND_TURN_MAX_IMAGE_BYTES);
       expect(mocks.delete).toHaveBeenCalledWith("file:///cache/fitted-1397x2000.png");
       expect(imageFiles.get(image!.previewUri)).toBe(
         Buffer.alloc(last.width * last.height * 4).toString("base64"),
@@ -284,7 +284,7 @@ describe("composer file attachments", () => {
         canceled: false,
         assets: [{ ...photo, fileName: "photo.png", mimeType: "image/png", fileSize: 42 }],
       });
-      sizeOtherFilesAs(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1);
+      sizeOtherFilesAs(HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1);
 
       const result = await pickComposerImages({ existingCount: 0 });
 
@@ -314,7 +314,7 @@ describe("composer file attachments", () => {
         uri: rendered.uri,
         base64:
           rendered.base64.slice(0, 4) +
-          "A".repeat(Math.ceil(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / 3) * 4),
+          "A".repeat(Math.ceil(HARNESS_SEND_TURN_MAX_IMAGE_BYTES / 3) * 4),
       };
       mocks.pickMedia.mockResolvedValue({ canceled: false, assets: [photo] });
 
@@ -573,7 +573,7 @@ describe("composer file attachments", () => {
       expect(mocks.delete).not.toHaveBeenCalled();
     });
 
-    it.each([PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1])(
+    it.each([HARNESS_SEND_TURN_MAX_IMAGE_BYTES, HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1])(
       "classifies a measured %s byte PNG independently of picker metadata and file limit",
       async (size) => {
         mocks.pickFile.mockResolvedValue({
@@ -587,18 +587,18 @@ describe("composer file attachments", () => {
 
         const result = await pickComposerFiles({
           existingCount: 0,
-          maxBytes: size > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES ? size : 1024,
+          maxBytes: size > HARNESS_SEND_TURN_MAX_IMAGE_BYTES ? size : 1024,
         });
 
         expect(result.error).toBeNull();
         expect(result.files[0]?.type).toBe(
-          size > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES ? "file" : "image",
+          size > HARNESS_SEND_TURN_MAX_IMAGE_BYTES ? "file" : "image",
         );
         expect(isComposerImageAttachment(result.files[0]!)).toBe(
-          size <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+          size <= HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
         );
         expect(mocks.readBase64).toHaveBeenCalledTimes(
-          size > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES ? 0 : 1,
+          size > HARNESS_SEND_TURN_MAX_IMAGE_BYTES ? 0 : 1,
         );
       },
     );
@@ -619,7 +619,7 @@ describe("composer file attachments", () => {
         release: vi.fn(),
         saveAsync: vi.fn(async () => {
           const base64 = oversized
-            ? Buffer.alloc(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES + 1).toString("base64")
+            ? Buffer.alloc(HARNESS_SEND_TURN_MAX_IMAGE_BYTES + 1).toString("base64")
             : "YWJj";
           imageFiles.set("file:///cache/fitted.png", base64);
           return { uri: "file:///cache/fitted.png", base64 };

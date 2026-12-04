@@ -16,7 +16,7 @@ import { m } from "../../i18n/messages";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed } from "../../lib/clock";
 import { threadEnvironment } from "../../state/threads";
@@ -153,7 +153,7 @@ export function UsageLimitRecoveryCard({
     >
       {chatGptLimit ? (
         <View className="pt-0.5">
-          <ProviderIcon provider="codex" size={16} />
+          <HarnessIcon harness="codex" size={16} />
         </View>
       ) : null}
       <View className="min-w-0 flex-1 gap-1">
@@ -182,7 +182,7 @@ export function UsageLimitRecoveryCard({
                     ? gt("Usage limit reached. Reset {date}.", { date: resetDate })
                     : gt("Usage limit reached. Resets {date}.", { date: resetDate })
                 : gt(
-                    "Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.",
+                    "Usage limit reached. The harness did not report a reset time. Retry manually when your limit is available.",
                   )}
         </Text>
         {chatGptLimit || canSchedule ? (

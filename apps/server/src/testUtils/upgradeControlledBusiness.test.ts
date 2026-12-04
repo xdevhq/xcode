@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import { ThreadManagementService } from "../orchestration-v2/ThreadManagementService.ts";
 import { EventSinkV2 } from "../orchestration-v2/EventSink.ts";
-import { ControlledProviderTranscript, controlledResponse } from "./upgradeControlledProviders.ts";
+import { ControlledHarnessTranscript, controlledResponse } from "./upgradeControlledHarnesses.ts";
 import { MessageId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,7 +32,7 @@ import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import { controlledScmPaths, controlledScmCommitMessage } from "./upgradeControlledNative.ts";
 import { AssistantService } from "../assistants/AssistantService.ts";
 import { configuration } from "../assistants/AssistantTestHelpers.ts";
-import { controlledProviderId, controlledProviderModel } from "./upgradeControlledProviders.ts";
+import { controlledHarnessId, controlledHarnessModel } from "./upgradeControlledHarnesses.ts";
 import { EnvironmentId, CommandId } from "@xcode/contracts";
 import { runMigrations } from "../persistence/Migrations.ts";
 import { prepareUpgradeSnapshot } from "./prepareUpgradeSnapshot.ts";
@@ -108,7 +108,7 @@ it.live("runs assistant chat, automatic memory and staged-only Git over a contro
         commandId: CommandId.make("controlled-create"),
         configuration: {
           ...configuration,
-          modelSelection: { instanceId: controlledProviderId, model: controlledProviderModel },
+          modelSelection: { instanceId: controlledHarnessId, model: controlledHarnessModel },
         },
       });
       const provisioning = yield* AssistantProvisioning;
@@ -116,7 +116,7 @@ it.live("runs assistant chat, automatic memory and staged-only Git over a contro
       const ensured = yield* provisioning.ensure(yield* repository.get(created.summary));
       assert.equal(ensured.detail.summary.provisioningState, "ready");
       assert.equal((yield* projects.listShells()).length, 1);
-      const idleTranscript = yield* ControlledProviderTranscript;
+      const idleTranscript = yield* ControlledHarnessTranscript;
       assert.equal((yield* idleTranscript.turns).length, 0);
       assert.isFalse(yield* Deferred.isDone(processedMemory));
       const threads = yield* ThreadManagementService;
@@ -132,7 +132,7 @@ it.live("runs assistant chat, automatic memory and staged-only Git over a contro
         creationSource: "web",
         text: "Remember the project uses a blue release label",
         attachments: [],
-        modelSelection: { instanceId: controlledProviderId, model: controlledProviderModel },
+        modelSelection: { instanceId: controlledHarnessId, model: controlledHarnessModel },
         dispatchMode: { type: "start_immediately" },
       });
       assert.include(
@@ -166,7 +166,7 @@ it.live("runs assistant chat, automatic memory and staged-only Git over a contro
         terminal[0]?.event.type === "run.updated" ? terminal[0].event.payload.status : "missing",
         "completed",
       );
-      const transcript = yield* ControlledProviderTranscript;
+      const transcript = yield* ControlledHarnessTranscript;
       assert.equal((yield* transcript.turns).length, 1);
       const projection = yield* threads.getThreadProjection(
         created.summary.binding.canonicalThreadId,

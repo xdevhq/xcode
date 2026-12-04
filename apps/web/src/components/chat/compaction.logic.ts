@@ -1,39 +1,39 @@
-import type { ProviderDriverKind, ProviderInstanceId } from "@xcode/contracts";
+import type { HarnessDriverKind, HarnessInstanceId } from "@xcode/contracts";
 import { msg } from "gt-react";
 
 import { getActiveLocale, m, type MessageResolver } from "../../i18n/messages";
 import {
-  resolveSelectableProviderInstanceEntry,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
+  resolveSelectableHarnessInstanceEntry,
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
 
-function providerSupportsManualCompaction(
-  provider: ProviderInstanceEntry | null | undefined,
+function harnessSupportsManualCompaction(
+  harness: HarnessInstanceEntry | null | undefined,
 ): boolean {
-  return provider?.snapshot.slashCommands.some((command) => command.name === "compact") ?? false;
+  return harness?.snapshot.slashCommands.some((command) => command.name === "compact") ?? false;
 }
 
-export function hasAvailableCompactionProvider(input: {
-  readonly providers: ReadonlyArray<ProviderInstanceEntry>;
-  readonly driverKind: ProviderDriverKind;
-  readonly instanceId: ProviderInstanceId | null;
-  readonly lockedInstanceId: ProviderInstanceId | null;
+export function hasAvailableCompactionHarness(input: {
+  readonly harnesses: ReadonlyArray<HarnessInstanceEntry>;
+  readonly driverKind: HarnessDriverKind;
+  readonly instanceId: HarnessInstanceId | null;
+  readonly lockedInstanceId: HarnessInstanceId | null;
 }): boolean {
-  const driverProviders = input.providers.filter(
-    (provider) => provider.driverKind === input.driverKind,
+  const driverHarnesses = input.harnesses.filter(
+    (harness) => harness.driverKind === input.driverKind,
   );
   const lockedContinuationGroupKey = input.lockedInstanceId
-    ? driverProviders.find((provider) => provider.instanceId === input.lockedInstanceId)
+    ? driverHarnesses.find((harness) => harness.instanceId === input.lockedInstanceId)
         ?.continuationGroupKey
     : undefined;
-  const compatibleProviders = lockedContinuationGroupKey
-    ? driverProviders.filter(
-        (provider) => provider.continuationGroupKey === lockedContinuationGroupKey,
+  const compatibleHarnesses = lockedContinuationGroupKey
+    ? driverHarnesses.filter(
+        (harness) => harness.continuationGroupKey === lockedContinuationGroupKey,
       )
-    : driverProviders;
+    : driverHarnesses;
 
-  return providerSupportsManualCompaction(
-    resolveSelectableProviderInstanceEntry(compatibleProviders, input.instanceId ?? undefined),
+  return harnessSupportsManualCompaction(
+    resolveSelectableHarnessInstanceEntry(compatibleHarnesses, input.instanceId ?? undefined),
   );
 }
 

@@ -36,7 +36,7 @@ const config = Schema.decodeSync(ServerConfig)({
   keybindingsConfigPath: "/workspace/keybindings.json",
   keybindings: [],
   issues: [],
-  providers: [],
+  harnesses: [],
   availableEditors: [],
   observability: {
     logsDirectoryPath: "/workspace/logs",

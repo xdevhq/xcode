@@ -4,7 +4,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { attachmentUploadError } from "@xcode/client-runtime/state/attachment-uploads";
@@ -58,7 +58,7 @@ const state = vi.hoisted(() => ({
   },
   config: {
     shellThreadFamilies: false,
-    providers: [
+    harnesses: [
       { instanceId: "codex", driver: "codex", models: [] },
       { instanceId: "grok", driver: "grok", models: [], showInteractionModeToggle: false },
     ],
@@ -267,7 +267,7 @@ describe("queued PR checkout", () => {
   const queuedPullRequest = () =>
     message({
       threadId: ThreadId.make("new-pr-thread"),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
       creation: {
         projectId: ProjectId.make("project"),
         projectCwd: "/repo",
@@ -356,7 +356,7 @@ afterEach(() => {
 });
 
 describe("queued interaction mode", () => {
-  const grok = { instanceId: ProviderInstanceId.make("grok"), model: "grok-code-fast-1" };
+  const grok = { instanceId: HarnessInstanceId.make("grok"), model: "grok-code-fast-1" };
 
   it("delivers an agent's saved Plan mode unchanged on a provider without a mode toggle", async () => {
     setOperateGrant("secondary", true);
@@ -448,7 +448,7 @@ describe("queued task operation access", () => {
   it("stops the remaining settings and turn commands when an earlier update loses access", async () => {
     setOperateGrant("secondary", true);
     const queued = message({
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "different-model" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "different-model" },
       runtimeMode: "approval-required",
       interactionMode: "plan",
     });
@@ -476,7 +476,7 @@ describe("queued task operation access", () => {
         isCreation
           ? {
               threadId: ThreadId.make("new-thread"),
-              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+              modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
               creation: {
                 projectId: ProjectId.make("project"),
                 projectCwd: "/repo",
@@ -530,7 +530,7 @@ describe("queued task operation access", () => {
         isCreation
           ? {
               threadId: ThreadId.make("new-thread"),
-              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+              modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
               creation: {
                 projectId: ProjectId.make("project"),
                 projectCwd: "/repo",
@@ -570,7 +570,7 @@ describe("queued task whose launch reply is lost", () => {
     message({
       threadId: ThreadId.make("new-thread"),
       text: "My dictated idea",
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
       creation: {
         projectId: ProjectId.make("project"),
         projectCwd: "/repo",

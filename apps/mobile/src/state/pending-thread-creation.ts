@@ -1,6 +1,6 @@
 import { presentThreadShell, type EnvironmentThreadShell } from "@xcode/client-runtime/state/shell";
 import type { LocalThreadMessage } from "../lib/threadActivity";
-import { DEFAULT_PROVIDER_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "@xcode/contracts";
+import { DEFAULT_HARNESS_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "@xcode/contracts";
 import { threadKey } from "@xcode/client-runtime/state/entities";
 import { asLaunchingThread } from "@xcode/client-runtime/state/thread-inbox";
 import { Atom } from "effect/reactivity";
@@ -176,10 +176,10 @@ export function pendingThreadCreationShell(
     id: message.threadId,
     projectId: creation.projectId,
     title: deriveUnsentThreadTitle(message, resolve),
-    providerInstanceId: message.modelSelection.instanceId,
+    harnessInstanceId: message.modelSelection.instanceId,
     modelSelection: message.modelSelection,
     runtimeMode: message.runtimeMode ?? DEFAULT_RUNTIME_MODE,
-    interactionMode: message.interactionMode ?? DEFAULT_PROVIDER_INTERACTION_MODE,
+    interactionMode: message.interactionMode ?? DEFAULT_HARNESS_INTERACTION_MODE,
     branch: creation.branch,
     pullRequests: [],
     worktreePath: creation.workspaceMode === "worktree" ? null : creation.worktreePath,
@@ -189,7 +189,7 @@ export function pendingThreadCreationShell(
     forkedFrom: null,
     createdBy: "user",
     creationSource: "mobile",
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     latestRunId: null,
     activeRunId: null,
     status: "preparing",

@@ -1,7 +1,7 @@
 import {
   type EnvironmentId,
   type MessageId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type RuntimeRequestId,
 } from "@xcode/contracts";
 import { useState } from "react";
@@ -43,19 +43,19 @@ export function useLocalDispatchState(input: {
   const beginLocalDispatch = (options?: {
     preparingWorktree?: boolean;
     submissionIntent?: ComposerSubmissionIntent;
-    providerInstanceId?: ProviderInstanceId;
+    harnessInstanceId?: HarnessInstanceId;
   }) => {
     const preparingWorktree = Boolean(options?.preparingWorktree);
     setLocalDispatch((current) => {
       const active = serverAcknowledgedLocalDispatch ? null : current;
       if (active) {
         const submissionIntent = options?.submissionIntent ?? active.submissionIntent;
-        const providerInstanceId = options?.providerInstanceId ?? active.providerInstanceId;
+        const harnessInstanceId = options?.harnessInstanceId ?? active.harnessInstanceId;
         return active.preparingWorktree === preparingWorktree &&
           active.submissionIntent === submissionIntent &&
-          active.providerInstanceId === providerInstanceId
+          active.harnessInstanceId === harnessInstanceId
           ? active
-          : { ...active, preparingWorktree, submissionIntent, providerInstanceId };
+          : { ...active, preparingWorktree, submissionIntent, harnessInstanceId };
       }
       return createLocalDispatchSnapshot(input.activeThread, {
         ...options,
@@ -71,7 +71,7 @@ export function useLocalDispatchState(input: {
     localDispatchStartedAt: activeLocalDispatch?.startedAt ?? null,
     isPreparingWorktree: activeLocalDispatch?.preparingWorktree ?? false,
     isSendBusy: activeLocalDispatch !== null,
-    localDispatchProviderInstanceId: activeLocalDispatch?.providerInstanceId ?? null,
+    localDispatchHarnessInstanceId: activeLocalDispatch?.harnessInstanceId ?? null,
     backgroundSubmissionPending: activeLocalDispatch?.submissionIntent === "background",
   };
 }

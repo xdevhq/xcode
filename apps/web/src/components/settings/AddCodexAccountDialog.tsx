@@ -1,11 +1,11 @@
-import { AuthProvidersManageScope } from "@xcode/contracts";
+import { AuthHarnessesManageScope } from "@xcode/contracts";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type EnvironmentId,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { T, useGT } from "gt-react";
 import { useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { WizardFooter, WizardHeader, WizardPanel, WizardPopup } from "../ui/wiza
 import { MultipleAccountsNote } from "./MultipleAccountsNote";
 import { SettingsRow } from "./settingsLayout";
 
-const CODEX_DRIVER_KIND = ProviderDriverKind.make("codex");
+const CODEX_DRIVER_KIND = HarnessDriverKind.make("codex");
 
 export function AddCodexAccountDialog({
   environmentId,
@@ -34,37 +34,37 @@ export function AddCodexAccountDialog({
   readonly onClose: () => void;
   // Told when the account is created; the dialog then runs its own sign-in.
   readonly onAccountCreated?:
-    | ((instanceId: ProviderInstanceId, displayName: string) => void)
+    | ((instanceId: HarnessInstanceId, displayName: string) => void)
     | undefined;
-  readonly renderSetup: (instanceId: ProviderInstanceId, provider: ServerProvider) => ReactNode;
+  readonly renderSetup: (instanceId: HarnessInstanceId, harness: ServerHarness) => ReactNode;
 }) {
   const gt = useGT();
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const settings = useEnvironmentSettings(environmentId);
-  const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
+  const harnesses = useAtomValue(serverEnvironment.harnessesValueAtom(environmentId));
   const update = useAtomCommand(serverEnvironment.updateSettings, "Add ChatGPT account");
   const [name, setName] = useState(() =>
     gt("Personal", { $context: "default name for a ChatGPT account" }),
   );
   const displayName = `ChatGPT - ${name.trim()}`;
-  const [instanceId, setInstanceId] = useState<ProviderInstanceId | null>(null);
+  const [instanceId, setInstanceId] = useState<HarnessInstanceId | null>(null);
   const [pending, setPending] = useState(false);
-  const provider = providers?.find((candidate) => candidate.instanceId === instanceId);
+  const harness = harnesses?.find((candidate) => candidate.instanceId === instanceId);
   // Closes itself once the new account connects; the owner unmounts it after
   // the close animation.
-  const connected = usesChatGptSharing(provider);
+  const connected = usesChatGptSharing(harness);
 
   const createAccount = async () => {
-    if (pending || !name.trim() || !readEnvironmentScope(environmentId, AuthProvidersManageScope))
+    if (pending || !name.trim() || !readEnvironmentScope(environmentId, AuthHarnessesManageScope))
       return;
     setPending(true);
-    const id = ProviderInstanceId.make(`codex_${randomUUID()}`);
+    const id = HarnessInstanceId.make(`codex_${randomUUID()}`);
     const result = await update({
       environmentId,
       input: {
         patch: {
-          providerInstances: {
-            ...settings.providerInstances,
+          harnessInstances: {
+            ...settings.harnessInstances,
             [id]: {
               driver: CODEX_DRIVER_KIND,
               displayName,
@@ -101,8 +101,8 @@ export function AddCodexAccountDialog({
         />
         <WizardPanel>
           {instanceId ? (
-            provider?.setup ? (
-              renderSetup(instanceId, provider)
+            harness?.setup ? (
+              renderSetup(instanceId, harness)
             ) : (
               <SettingsRow
                 title={gt("Codex runtime")}
@@ -120,7 +120,7 @@ export function AddCodexAccountDialog({
             >
               <SettingsRow
                 title={gt("Account name")}
-                description={gt("Shown in the provider list and model picker.")}
+                description={gt("Shown in the harness list and model picker.")}
                 control={
                   <Input
                     aria-label={gt("Account name")}
@@ -148,7 +148,7 @@ export function AddCodexAccountDialog({
               <Button
                 type="submit"
                 form="add-codex-account"
-                disabled={pending || !name.trim() || !canManageProviders}
+                disabled={pending || !name.trim() || !canManageHarnesses}
               >
                 {pending ? gt("Adding account…") : gt("Continue")}
               </Button>

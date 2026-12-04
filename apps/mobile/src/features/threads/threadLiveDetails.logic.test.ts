@@ -2,7 +2,7 @@ import {
   EnvironmentId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ScheduledTaskId,
   ThreadId,
@@ -25,7 +25,7 @@ import {
 } from "./threadLiveDetails.logic";
 
 const runId = RunId.make("run-1");
-const instanceId = ProviderInstanceId.make("claude");
+const instanceId = HarnessInstanceId.make("claude");
 
 type ShellState = Pick<
   EnvironmentThreadShell,
@@ -53,8 +53,8 @@ function runtime(
     status,
     activeRunId: status === "idle" ? null : runId,
     activityStartedAt: status === "running" ? "2026-11-17T10:00:05.000Z" : undefined,
-    providerInstanceId: instanceId,
-    providerName: null,
+    harnessInstanceId: instanceId,
+    harnessName: null,
     lastError: null,
     updatedAt: "2026-11-17T10:00:00.000Z",
   };
@@ -142,7 +142,7 @@ describe("threadAutomations", () => {
 describe("compactUnavailableReason", () => {
   const ready = {
     canOperate: true,
-    providerSupportsCompact: true,
+    harnessSupportsCompact: true,
     busy: false,
     compactQueued: false,
   };
@@ -151,7 +151,7 @@ describe("compactUnavailableReason", () => {
     expect(compactUnavailableReason(ready)).toBeNull();
     expect(compactUnavailableReason({ ...ready, busy: true })).not.toBeNull();
     expect(compactUnavailableReason({ ...ready, compactQueued: true })).not.toBeNull();
-    expect(compactUnavailableReason({ ...ready, providerSupportsCompact: false })).not.toBeNull();
+    expect(compactUnavailableReason({ ...ready, harnessSupportsCompact: false })).not.toBeNull();
     expect(compactUnavailableReason({ ...ready, canOperate: false })).not.toBeNull();
   });
 });

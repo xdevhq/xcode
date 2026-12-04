@@ -2,7 +2,7 @@ import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@xcode/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@xcode/client-runtime/state/models";
 import type {
-  ProviderApprovalDecision,
+  HarnessApprovalDecision,
   ResponseContextRecord,
   RuntimeRequestId,
   WorktreeSetupSnapshot,
@@ -13,7 +13,7 @@ import {
   type OrchestrationV2TurnItem,
   type RunAttemptId,
   type ScopedThreadRef,
-  type ServerProviderSkill,
+  type ServerHarnessSkill,
   type RunId,
   ThreadId,
   type TurnItemId,
@@ -51,7 +51,7 @@ export interface TimelineRowSharedState {
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
   canOperateThread: boolean;
   onRespondToApproval:
-    | ((requestId: RuntimeRequestId, decision: ProviderApprovalDecision) => Promise<unknown>)
+    | ((requestId: RuntimeRequestId, decision: HarnessApprovalDecision) => Promise<unknown>)
     | undefined;
   citationRequest: AssistantCitationTarget | null;
   /** Absent hides "Reply", as in the guest view. */
@@ -63,7 +63,7 @@ export interface TimelineRowSharedState {
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;
   onRevertToTurnCount: (targetTurnCount: number, messageId: MessageId) => void;
@@ -125,8 +125,8 @@ export interface TimelineRowActivityState {
   isRevertingCheckpoint: boolean;
   awaitingUser: boolean;
   isPreparingWorktree: boolean;
-  providerStartingLabel: string | null;
-  providerStarting: NonNullable<ThreadRunSummary["providerStarting"]> | null;
+  harnessStartingLabel: string | null;
+  harnessStarting: NonNullable<ThreadRunSummary["harnessStarting"]> | null;
   latestRunId: RunId | null;
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;

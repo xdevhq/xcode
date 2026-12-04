@@ -14,12 +14,12 @@ import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
 } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
+import { useEnvironmentHarnesses, useEnvironments } from "../../state/environments";
 import { firstManagedDenial } from "../../state/managedPolicy";
-import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { EMPTY_SERVER_HARNESSES } from "../../state/server";
 import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolbar.logic";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { PULL_REQUEST_MERGE_METHOD_LABELS } from "../pullRequest/pullRequestDetail.logic";
 import { TraitsPicker } from "../chat/TraitsPicker";
@@ -59,19 +59,19 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const updateSettings = useUpdateScopedSettings();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
-  const providersByEnvironment = useEnvironmentProviders();
+  const harnessesByEnvironment = useEnvironmentHarnesses();
   const representative = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
     : undefined;
-  const providers =
+  const harnesses =
     (representative?.serverConfig
-      ? providersByEnvironment.get(representative.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
-  const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
+      ? harnessesByEnvironment.get(representative.environmentId)
+      : undefined) ?? EMPTY_SERVER_HARNESSES;
+  const entries = harnessInstanceEntriesFor(harnesses, settings, target?.projectId ?? null);
   const presentation = resolveDefaultModelSettingsPresentation(
     {
       entries,
-      providers,
+      harnesses,
       settings,
       projectId: target?.projectId ?? null,
     },
@@ -80,7 +80,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const selection = presentation.selection;
   const modelOptions = getCustomModelOptionsByInstance(
     settings,
-    providers,
+    harnesses,
     selection?.instanceId,
     selection?.model,
   );
@@ -90,7 +90,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     targets.map((candidate) => ({
       projectId: candidate.projectId,
       settings: candidate.settings,
-      providers: providersByEnvironment.get(candidate.environmentId) ?? EMPTY_SERVER_PROVIDERS,
+      harnesses: harnessesByEnvironment.get(candidate.environmentId) ?? EMPTY_SERVER_HARNESSES,
     })),
   );
   const automaticModel =
@@ -101,7 +101,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const fallbackEntry = entries.find((entry) => entry.instanceId === fallbackSelection?.instanceId);
   const fallbackModelOptions = getCustomModelOptionsByInstance(
     settings,
-    providers,
+    harnesses,
     fallbackSelection?.instanceId,
     fallbackSelection?.model,
   );
@@ -157,7 +157,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",
               )
             : gt("Defaults differ. Select one environment or choose a shared model to edit effort.")
-          : (presentation.providerNote ?? effortDisabledReason)
+          : (presentation.harnessNote ?? effortDisabledReason)
       }
       resetAction={
         settings.defaultModelSelection !== null ? (
@@ -170,11 +170,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       control={
         selection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-            <ProviderModelPicker
+            <HarnessModelPicker
               environmentId={representative?.environmentId ?? null}
               activeInstanceId={selection.instanceId}
               model={selection.model}
-              lockedProvider={null}
+              lockedHarness={null}
               instanceEntries={entries}
               modelOptionsByInstance={modelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -186,10 +186,10 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                   }
                 : {})}
               getModelDisabledReason={modelDisabledReason}
-              onOpenProviderSetup={(instanceId) => {
+              onOpenHarnessSetup={(instanceId) => {
                 if (representative)
                   void navigate({
-                    to: "/settings/providers",
+                    to: "/settings/harnesses",
                     search: { environmentId: representative.environmentId, instanceId },
                   });
               }}
@@ -197,9 +197,9 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))
               }
             />
-            {!mixedModel && !presentation.providerNote && !effortDisabledReason && activeEntry ? (
+            {!mixedModel && !presentation.harnessNote && !effortDisabledReason && activeEntry ? (
               <TraitsPicker
-                provider={activeEntry.driverKind}
+                harness={activeEntry.driverKind}
                 models={activeEntry.models}
                 model={selection.model}
                 modelOptions={selection.options ?? []}
@@ -215,7 +215,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           <span className="text-sm text-muted-foreground">
             {mixedModel
               ? gt("Mixed", { $context: "values differ across targets" })
-              : gt("No providers available")}
+              : gt("No harnesses available")}
           </span>
         )
       }
@@ -275,7 +275,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       settingKeys={["fallbackModelSelection"]}
       mixed={mixedFallback}
       {...searchableSetting("fallback-model")}
-      description={gt("Used for new threads when the default model's provider is out of usage.")}
+      description={gt("Used for new threads when the default model's harness is out of usage.")}
       resetAction={
         mixedFallback || settings.fallbackModelSelection !== null ? (
           <SettingResetButton
@@ -287,11 +287,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
       control={
         fallbackSelection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-            <ProviderModelPicker
+            <HarnessModelPicker
               environmentId={representative?.environmentId ?? null}
               activeInstanceId={fallbackSelection.instanceId}
               model={fallbackSelection.model}
-              lockedProvider={null}
+              lockedHarness={null}
               instanceEntries={entries}
               modelOptionsByInstance={fallbackModelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
@@ -323,7 +323,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             />
             {settings.fallbackModelSelection !== null && fallbackEntry && !mixedFallback ? (
               <TraitsPicker
-                provider={fallbackEntry.driverKind}
+                harness={fallbackEntry.driverKind}
                 models={fallbackEntry.models}
                 model={fallbackSelection.model}
                 modelOptions={fallbackSelection.options ?? []}
@@ -343,7 +343,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           </div>
         ) : (
           <span className="text-sm text-muted-foreground">
-            <T>No providers available</T>
+            <T>No harnesses available</T>
           </span>
         )
       }

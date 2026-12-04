@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertSemanticProjectionIntegrity, projectionFor } from "../shared.ts";
 
 export function assertMuseSubagentInterruptOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
@@ -27,7 +27,7 @@ export function assertMuseSubagentInterruptOutput(
     "Stop must reach Muse as turn/interrupt",
   );
   assert.isFalse(projection.turnItems.some((item) => item.status === "running"));
-  assert.deepEqual(projection.providerThreads[0]?.pendingBackgroundTasks ?? [], []);
+  assert.deepEqual(projection.harnessThreads[0]?.pendingBackgroundTasks ?? [], []);
 
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0]!;

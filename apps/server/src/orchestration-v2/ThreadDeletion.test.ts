@@ -7,10 +7,10 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -19,16 +19,16 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { applyToProjection, emptyProjection } from "./ProjectionStore.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 
 const threadId = ThreadId.make("thread:delete-plan");
-const providerInstanceId = ProviderInstanceId.make("codex");
-const driver = ProviderDriverKind.make("codex");
-const providerThreadId = ProviderThreadId.make("provider-thread:delete-plan");
-const modelSelection = { instanceId: providerInstanceId, model: "gpt-5.4" };
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const harnessThreadId = HarnessThreadId.make("harness-thread:delete-plan");
+const modelSelection = { instanceId: harnessInstanceId, model: "gpt-5.4" };
 const createdAt = DateTime.makeUnsafe("2026-09-01T00:00:00.000Z");
 const deletedAt = DateTime.makeUnsafe("2026-09-04T00:00:00.000Z");
 const command = {
@@ -49,13 +49,13 @@ function makeProjection(): OrchestrationV2ThreadProjection {
       creationSource: "web",
       projectId: ProjectId.make("project:delete-plan"),
       title: "Delete the thread",
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: "feature",
       worktreePath: "/workspace/feature",
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt,
@@ -73,9 +73,9 @@ function makeProjection(): OrchestrationV2ThreadProjection {
     id: RunId.make(`run:delete-plan:${status}`),
     threadId,
     ordinal: index + 1,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
-    providerThreadId,
+    harnessThreadId,
     userMessageId: MessageId.make(`message:delete-plan:${status}`),
     rootNodeId: NodeId.make(`node:delete-plan:${status}`),
     activeAttemptId: RunAttemptId.make(`attempt:delete-plan:${status}`),
@@ -95,9 +95,9 @@ function makeProjection(): OrchestrationV2ThreadProjection {
       runId: run.id,
       attemptOrdinal: 1,
       rootNodeId: run.rootNodeId!,
-      providerInstanceId,
-      providerThreadId,
-      providerTurnId: null,
+      harnessInstanceId,
+      harnessThreadId,
+      harnessTurnId: null,
       reason: "initial",
       status: run.status === "completed" ? "completed" : "running",
       startedAt: createdAt,
@@ -112,8 +112,8 @@ function makeProjection(): OrchestrationV2ThreadProjection {
       kind: "root_turn",
       status: run.status === "completed" ? "completed" : "waiting",
       countsForRun: true,
-      providerThreadId,
-      providerTurnId: null,
+      harnessThreadId,
+      harnessTurnId: null,
       nativeItemRef: null,
       runtimeRequestId: null,
       checkpointScopeId: null,
@@ -123,7 +123,7 @@ function makeProjection(): OrchestrationV2ThreadProjection {
     runtimeRequests: ["pending", "resolved"].map((status) => ({
       id: RuntimeRequestId.make(`request:delete-plan:${status}`),
       nodeId: runs[3]!.rootNodeId!,
-      providerTurnId: null,
+      harnessTurnId: null,
       nativeRequestRef: null,
       kind: "user_input",
       status: status === "pending" ? "pending" : "resolved",
@@ -163,8 +163,8 @@ it.effect("cancels active work without reviving a run while disposing delegated 
           origin: "app_owned",
           createdBy: "agent",
           driver,
-          providerInstanceId,
-          providerThreadId: null,
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: "Inspect the project",
@@ -231,14 +231,14 @@ it.effect("queues provider and resource cleanup and preserves an earlier deletio
     const projection: OrchestrationV2ThreadProjection = {
       ...base,
       thread: { ...base.thread, deletedAt: createdAt },
-      providerSessions: ["running", "stopped", "error"].map((status) => ({
-        id: ProviderSessionId.make(`session:delete-plan:${status}`),
+      harnessSessions: ["running", "stopped", "error"].map((status) => ({
+        id: HarnessSessionId.make(`session:delete-plan:${status}`),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: status === "running" ? "running" : status === "stopped" ? "stopped" : "error",
         cwd: "/workspace/feature",
         model: null,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt,
         updatedAt: createdAt,
         lastError: null,
@@ -278,21 +278,21 @@ it.effect("queues provider and resource cleanup and preserves an earlier deletio
     const deleted = plan.events.reduce(applyToProjection, projection);
     assert.deepEqual(deleted.thread.deletedAt, createdAt);
     assert.deepEqual(
-      deleted.providerSessions.map((session) => session.status),
+      deleted.harnessSessions.map((session) => session.status),
       ["stopped"],
     );
     assert.deepEqual(
       plan.effects.map((effect) => effect.request),
       [
         {
-          type: "provider-session.detach",
-          providerSessionId: ProviderSessionId.make("session:delete-plan:running"),
+          type: "harness-session.detach",
+          harnessSessionId: HarnessSessionId.make("session:delete-plan:running"),
           detail: "Thread deleted.",
           revokeMcpCredential: true,
         },
         {
-          type: "provider-session.detach",
-          providerSessionId: ProviderSessionId.make("session:delete-plan:error"),
+          type: "harness-session.detach",
+          harnessSessionId: HarnessSessionId.make("session:delete-plan:error"),
           detail: "Thread deleted.",
           revokeMcpCredential: true,
         },

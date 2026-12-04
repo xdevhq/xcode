@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - Tests kill the server or its helper and watch commands through a FIFO.
-import { isWindowsCommandNotFound } from "@xcode/provider-core/server/snapshotProbe";
+import { isWindowsCommandNotFound } from "@xcode/harness-core/server/snapshotProbe";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeModule from "node:module";
 import * as NodeServices from "@effect/platform-node/NodeServices";

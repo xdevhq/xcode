@@ -1,5 +1,5 @@
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   SecretProviderId,
   SecretProviderKind,
   SecretRequestAnswerInput,
@@ -27,7 +27,7 @@ it("preserves a native prompt's exact value across the answer RPC", () => {
     threadId: ThreadId.make("secret-thread"),
     label: "Passphrase",
     nativeItemRef: {
-      driver: ProviderDriverKind.make("omp"),
+      driver: HarnessDriverKind.make("omp"),
       nativeId: "prompt",
       strength: "strong" as const,
     },

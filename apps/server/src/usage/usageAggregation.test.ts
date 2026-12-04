@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { resolveModelAliases, UsageAggregator } from "./usageAggregation.ts";
 import type { RateTable } from "./usagePricing.ts";
-import type { UsageRecord } from "@xcode/provider-core/server/usage";
+import type { UsageRecord } from "@xcode/harness-core/server/usage";
 
 const rates: RateTable = new Map([
   [
@@ -28,7 +28,7 @@ const rates: RateTable = new Map([
 
 function record(overrides: Partial<UsageRecord> = {}): UsageRecord {
   return {
-    provider: "claude",
+    harness: "claude",
     timestampMs: Date.parse("2026-08-07T04:05:13.944Z"),
     model: "claude-fable-5",
     sessionId: "session-a",
@@ -144,7 +144,7 @@ describe("UsageAggregator", () => {
   it("keeps a live Grok turn over a saved pre-v17 maximum in either source order", () => {
     const turn = (timestampMs: number, outputTokens: number) =>
       record({
-        provider: "grok",
+        harness: "grok",
         model: "grok-4.5",
         timestampMs,
         dedupeKey: `s:p:${timestampMs}:grok-4.5`,
@@ -267,7 +267,7 @@ describe("UsageAggregator", () => {
     const result = aggregate([record({ reportedCostUsd: 1.25 })]);
 
     expect(result.buckets[0]?.costUsd).toBe(1.25);
-    expect(result.buckets[0]?.costSource).toBe("providerReported");
+    expect(result.buckets[0]?.costSource).toBe("harnessReported");
   });
 
   it("folds a mapped model into its target and prices it there", () => {

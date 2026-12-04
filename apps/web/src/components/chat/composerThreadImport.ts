@@ -1,10 +1,10 @@
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
 
 export function remainingComposerAttachmentSlots(
   attachmentCount: number,
   pendingThreadImports: number,
 ) {
-  return Math.max(0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS - attachmentCount - pendingThreadImports);
+  return Math.max(0, HARNESS_SEND_TURN_MAX_ATTACHMENTS - attachmentCount - pendingThreadImports);
 }
 
 export async function importComposerThreadAttachment(input: {
@@ -16,7 +16,7 @@ export async function importComposerThreadAttachment(input: {
   readonly attach: (file: File) => Promise<boolean>;
   readonly onLimitReached: () => void;
 }): Promise<void> {
-  if (input.countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+  if (input.countReservedAttachments() >= HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
     input.onLimitReached();
     return;
   }

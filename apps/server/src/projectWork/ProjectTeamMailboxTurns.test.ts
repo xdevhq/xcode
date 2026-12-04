@@ -74,7 +74,7 @@ const setup = () => {
       attemptId: "attempt",
       memberId: "worker",
       roleRevisionId: "role",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       threadId: "thread",
       runId: "run",
       environmentId: "env",

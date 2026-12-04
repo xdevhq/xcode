@@ -64,7 +64,7 @@ EOF
   remote "mkdir -p '$(dirname "$ROOT")' '$(dirname "$(command -v node)")' \
     && ln -sfn $REMOTE_DIR '$ROOT' && ln -sf /usr/local/bin/node '$(command -v node)'"
   if [ -n "$BACKEND_HOME" ]; then
-    rsync -az -e "ssh ${SSH_OPTS[*]}" --exclude logs --exclude provider-processes \
+    rsync -az -e "ssh ${SSH_OPTS[*]}" --exclude logs --exclude harness-processes \
       "${BACKEND_HOME%/}/" "root@$(droplet_ip):$REMOTE_HOME/"
   fi
 }

@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -17,7 +17,7 @@ const AUTH_FAILURE_TEXT =
 
 export function assertClaudeResultIsErrorOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -36,7 +36,7 @@ export function assertClaudeResultIsErrorOutput(
   const failedRun = projection.runs.find((run) => run.ordinal === 1);
   assert.isDefined(failedRun);
   assert.equal(failedRun?.status, "failed");
-  const failedTurn = projection.providerTurns.find(
+  const failedTurn = projection.harnessTurns.find(
     (turn) => turn.status !== "completed" && turn.status !== "running",
   );
   assert.equal(failedTurn?.status, "failed");
@@ -50,7 +50,7 @@ export function assertClaudeResultIsErrorOutput(
   if (errorItem?.type !== "error") throw new Error("expected error item");
   assert.equal(errorItem.failure.message, AUTH_FAILURE_TEXT);
   assert.equal(errorItem.failure.code, "api_error_401");
-  assert.equal(errorItem.failure.class, "provider_error");
+  assert.equal(errorItem.failure.class, "harness_error");
 
   const run1AssistantTexts = projection.turnItems.flatMap((item) =>
     item.runId === failedRun?.id && item.type === "assistant_message" ? [item.text] : [],

@@ -1,10 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderInstanceId,
-  ProviderSetupError,
-} from "@xcode/contracts";
+import { ANTIGRAVITY_DEFAULT_MODEL, HarnessInstanceId, HarnessSetupError } from "@xcode/contracts";
 import { symlinksSupported } from "@xcode/shared/testing/symlinks";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -20,8 +16,8 @@ import { type AcpError, AcpRequestError } from "effect-acp/errors";
 import type * as AcpSchema from "effect-acp/compat";
 import { expect } from "vite-plus/test";
 
-import type * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import { removeAntigravitySessionFiles } from "../provider/acp/AntigravitySessionFiles.ts";
+import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import { removeAntigravitySessionFiles } from "../harness/acp/AntigravitySessionFiles.ts";
 
 import {
   type AntigravityTextGenerationOptions,
@@ -34,7 +30,7 @@ type TextRuntime = Effect.Success<ReturnType<AntigravityTextGenerationOptions["m
 const requestContext = { requestId: "test-request", method: "test" };
 const SESSION_ID = "047c62f6-607b-44db-bfbe-f83b67e9e8b1";
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("antigravity-test"),
+  instanceId: HarnessInstanceId.make("antigravity-test"),
   model: "gemini-test",
 };
 const encodeMetadata = Schema.encodeEffect(
@@ -104,7 +100,7 @@ const makeFixture = Effect.fn("makeAntigravityTextGenerationFixture")(function* 
   const withProcess: AntigravityTextGenerationOptions["withProcess"] = (stop, task) =>
     Effect.gen(function* () {
       if (options.rejectAdmission) {
-        return yield* new ProviderSetupError({
+        return yield* new HarnessSetupError({
           instanceId: modelSelection.instanceId,
           operation: "launch",
           detail: "Sign in before starting Antigravity.",

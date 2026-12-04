@@ -4,8 +4,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   EnvironmentId,
   PreviewTabId,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  ProviderInstanceId,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HarnessInstanceId,
   ThreadId,
   type PreviewAutomationRequest,
 } from "@xcode/contracts";
@@ -32,11 +32,11 @@ import { PreviewStandardToolkit } from "./tools.ts";
 const withPreviewScope = flow(
   Effect.provideService(McpInvocationContext.McpInvocationContext, {
     environmentId: EnvironmentId.make("environment-1"),
-    requestNamespace: "provider-session-1",
+    requestNamespace: "harness-session-1",
     thread: {
       threadId: ThreadId.make("thread-1"),
-      providerSessionId: "provider-session-1",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: "harness-session-1",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     capabilities: new Set(["preview"] as const),
@@ -140,7 +140,7 @@ it.effect("preview_recording_start reports the recording size limit", () =>
       .pipe(Stream.unwrap, Stream.runCollect);
     expect(results.at(-1)?.result).toEqual({
       ...status,
-      maxSizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+      maxSizeBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES,
     });
   }).pipe(withPreviewScope),
 );

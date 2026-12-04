@@ -19,8 +19,8 @@ import {
   RunId,
   RunAttemptId,
   NodeId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessThreadId,
+  HarnessSessionId,
   type OrchestrationV2ServerCommand,
   ThreadId,
   TurnItemId,
@@ -40,7 +40,7 @@ import * as Tracer from "effect/Tracer";
 import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 
-import * as ProviderSecretInputs from "@xcode/provider-core/server/ProviderSecretInputs";
+import * as HarnessSecretInputs from "@xcode/harness-core/server/HarnessSecretInputs";
 import * as Schema from "effect/Schema";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -54,8 +54,8 @@ const execution: SecretRequests.SecretRequestExecution = {
   runId: RunId.make("run-1"),
   runAttemptId: RunAttemptId.make("attempt-1"),
   nodeId: NodeId.make("node-root"),
-  providerThreadId: ProviderThreadId.make("provider-thread"),
-  providerSessionId: ProviderSessionId.make("native-session"),
+  harnessThreadId: HarnessThreadId.make("harness-thread"),
+  harnessSessionId: HarnessSessionId.make("native-session"),
 };
 
 const decodeSecretInput = Schema.decodeUnknownEffect(OrchestratorMcpRequestSecretInput);
@@ -95,13 +95,13 @@ const withService = <A, E>(
     readonly service: SecretRequests.SecretRequests["Service"];
     readonly stored: Map<string, Uint8Array>;
     readonly dispatched: Array<OrchestrationV2ServerCommand>;
-    readonly inputs: ProviderSecretInputs.ProviderSecretInputs["Service"];
+    readonly inputs: HarnessSecretInputs.HarnessSecretInputs["Service"];
   }) => Effect.Effect<A, E>,
   options: {
     readonly beforeRead?: () => Effect.Effect<void>;
     readonly activeAttemptId?: string;
     readonly currentRunId?: string;
-    readonly providerSessionId?: string;
+    readonly harnessSessionId?: string;
     readonly admissionCheck?: RunAdmission.RunAdmission["Service"]["check"];
     readonly threadId?: ThreadId;
     readonly delivery?: "file";
@@ -128,7 +128,7 @@ const withService = <A, E>(
       }),
       NodeCrypto.layer,
       NodeServices.layer,
-      ProviderSecretInputs.layer,
+      HarnessSecretInputs.layer,
       options.resolver ?? fakeVault().layer,
       Layer.succeed(
         ServerSecretStore.ServerSecretStore,
@@ -193,22 +193,22 @@ const withService = <A, E>(
                   activeAttemptId:
                     (secretStatus === "saved" ? options.activeAttemptId : undefined) ??
                     execution.runAttemptId,
-                  providerThreadId: execution.providerThreadId,
+                  harnessThreadId: execution.harnessThreadId,
                 },
               ],
-              providerThreads: [
+              harnessThreads: [
                 {
-                  id: execution.providerThreadId,
-                  providerSessionId:
-                    (secretStatus === "saved" ? options.providerSessionId : undefined) ??
-                    execution.providerSessionId,
+                  id: execution.harnessThreadId,
+                  harnessSessionId:
+                    (secretStatus === "saved" ? options.harnessSessionId : undefined) ??
+                    execution.harnessSessionId,
                 },
               ],
-              providerSessions: [
+              harnessSessions: [
                 {
                   id:
-                    (secretStatus === "saved" ? options.providerSessionId : undefined) ??
-                    execution.providerSessionId,
+                    (secretStatus === "saved" ? options.harnessSessionId : undefined) ??
+                    execution.harnessSessionId,
                   status: "ready",
                 },
               ],
@@ -218,7 +218,7 @@ const withService = <A, E>(
                   threadId: requestThreadId,
                   runId: "run-1",
                   nodeId: "node-root",
-                  providerThreadId: execution.providerThreadId,
+                  harnessThreadId: execution.harnessThreadId,
                   nativeItemRef: options.native
                     ? { driver: "omp", nativeId: "secret:prompt", strength: "strong" }
                     : null,
@@ -252,7 +252,7 @@ const withService = <A, E>(
     );
     return yield* Effect.gen(function* () {
       const service = yield* SecretRequests.SecretRequests;
-      const inputs = yield* ProviderSecretInputs.ProviderSecretInputs;
+      const inputs = yield* HarnessSecretInputs.HarnessSecretInputs;
       return yield* body({ service, stored, dispatched, inputs });
     }).pipe(Effect.provide(SecretRequests.layer.pipe(Layer.provideMerge(layerDependencies))));
   });
@@ -448,11 +448,11 @@ it.effect("declining stores nothing, and a request is answered once", () =>
 );
 
 const liveReceiver = (
-  owner: Partial<ProviderSecretInputs.ProviderSecretInputOwner> = {},
+  owner: Partial<HarnessSecretInputs.HarnessSecretInputOwner> = {},
   accept = true,
 ) => {
-  const answers: Array<ProviderSecretInputs.ProviderSecretInputAnswer> = [];
-  const receiver: ProviderSecretInputs.ProviderSecretInputReceiver = {
+  const answers: Array<HarnessSecretInputs.HarnessSecretInputAnswer> = [];
+  const receiver: HarnessSecretInputs.HarnessSecretInputReceiver = {
     owner: { threadId, turnItemId, ...execution, ...owner },
     deliver: (answer) => Effect.sync(() => (answers.push(answer), accept)),
   };
@@ -501,7 +501,7 @@ it.effect.each([
   ["no live prompt", undefined, true],
   ["a closed prompt", {}, false],
   ["an older attempt", { runAttemptId: RunAttemptId.make("attempt-0") }, true],
-  ["another provider session", { providerSessionId: ProviderSessionId.make("other") }, true],
+  ["another provider session", { harnessSessionId: HarnessSessionId.make("other") }, true],
   ["another run", { runId: RunId.make("run-2") }, true],
 ] as const)("a native answer for %s is dropped, not stored", ([, owner, accept]) =>
   withService(
@@ -664,12 +664,12 @@ it.effect("uses persisted ownership to withhold a secret after the owned thread 
     const admission = yield* RunAdmission.RunAdmission;
     const timestamp = "2026-01-01T00:00:00.000Z";
     yield* sql`INSERT INTO orchestration_v2_projection_threads (
-      thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+      thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
       created_at, updated_at, archived_at, payload_json
     ) VALUES (${threadId}, ${projectId}, 'Owned', 'codex', 'full-access', 'default',
       ${timestamp}, ${timestamp}, ${timestamp}, '{}')`;
     const configuration = JSON.stringify({
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       model: "model",
       instructionsHash: "hash",
       toolIds: [],
@@ -707,7 +707,7 @@ it.effect("uses persisted ownership to withhold a secret after the owned thread 
 it.effect.each([
   { name: "replacement run", currentRunId: "run-2" },
   { name: "replacement attempt", activeAttemptId: "attempt-2" },
-  { name: "replacement native session", providerSessionId: "native-session-2" },
+  { name: "replacement native session", harnessSessionId: "native-session-2" },
 ])("withholds a saved request from a $name", (replacement) =>
   withService(
     ({ service }) =>
@@ -745,7 +745,7 @@ it.effect("rechecks authority after a gated secret store read before releasing i
           Deferred.succeed(reading, undefined).pipe(Effect.andThen(Deferred.await(release))),
         admissionCheck: (input) => {
           assert.equal(input.runId, execution.runId);
-          assert.equal(input.originSessionId, execution.providerSessionId);
+          assert.equal(input.originSessionId, execution.harnessSessionId);
           return Effect.succeed(
             revoked ? { _tag: "denied", reason: "revoked" } : { _tag: "ordinary" },
           );
@@ -761,7 +761,7 @@ it.effect(
     Effect.gen(function* () {
       const checking = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
-      let currentSession = execution.providerSessionId;
+      let currentSession = execution.harnessSessionId;
       yield* withService(
         ({ service }) =>
           Effect.gen(function* () {
@@ -774,7 +774,7 @@ it.effect(
               .savedRef({ threadId, turnItemId, execution })
               .pipe(Effect.forkChild);
             yield* Deferred.await(checking);
-            currentSession = ProviderSessionId.make("replacement-session-same-attempt");
+            currentSession = HarnessSessionId.make("replacement-session-same-attempt");
             yield* Deferred.succeed(release, undefined);
             assert.isTrue(Option.isNone(yield* Fiber.join(pending)));
           }),
@@ -784,7 +784,7 @@ it.effect(
               Effect.andThen(Deferred.await(release)),
               Effect.map((): RunAdmission.AdmissionResult =>
                 input.nativeTarget !== undefined &&
-                input.nativeTarget.providerSessionId !== currentSession
+                input.nativeTarget.harnessSessionId !== currentSession
                   ? { _tag: "denied", reason: "native-target-stale" }
                   : { _tag: "ordinary" },
               ),
@@ -1067,7 +1067,7 @@ it.effect("a secret the card promised to keep from the agent is never written to
 it.effect.each([
   { name: "replacement run", currentRunId: "run-2" },
   { name: "replacement attempt", activeAttemptId: "attempt-2" },
-  { name: "replacement native session", providerSessionId: "native-session-2" },
+  { name: "replacement native session", harnessSessionId: "native-session-2" },
 ])("withholds a saved file request from a $name", (replacement) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

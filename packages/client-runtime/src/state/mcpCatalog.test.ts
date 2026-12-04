@@ -5,7 +5,7 @@ import {
   EnvironmentId,
   ThreadId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   McpCatalogSessionId,
   McpDefinitionId,
   McpServerId,
@@ -201,7 +201,7 @@ it.effect(
         const materialized: McpCatalogSnapshot = {
           catalogSessionId: McpCatalogSessionId.make("session"),
           threadId,
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessInstanceId: HarnessInstanceId.make("codex"),
           baseline: [],
           desired: [],
           applied: [],
@@ -277,12 +277,12 @@ it.effect(
           },
           {
             ...materialized,
-            providerInstanceId: ProviderInstanceId.make("claude"),
+            harnessInstanceId: HarnessInstanceId.make("claude"),
             desiredRevision: 2,
           },
           {
             ...materialized,
-            providerInstanceId: ProviderInstanceId.make("claude"),
+            harnessInstanceId: HarnessInstanceId.make("claude"),
             desiredRevision: 3,
             desired: [
               {
@@ -293,7 +293,7 @@ it.effect(
                 revision: 3,
                 name: "Remote edit",
                 enabled: true,
-                providerInstanceIds: [],
+                harnessInstanceIds: [],
                 transport: {
                   type: "streamable-http" as const,
                   url: "https://example.test/mcp",

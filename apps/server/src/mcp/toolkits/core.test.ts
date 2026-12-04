@@ -1,6 +1,6 @@
 import * as RunAdmission from "../../orchestration-v2/RunAdmission.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
-import * as DocumentText from "../../provider/DocumentText.ts";
+import * as DocumentText from "../../harness/DocumentText.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -12,8 +12,8 @@ import {
   NodeId,
   OrchestratorMcpThreadReadResult,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   ScheduledTaskError,
   ScheduledTask,
@@ -26,7 +26,7 @@ import {
 } from "@xcode/contracts";
 import { pinOrderKeyBetween } from "@xcode/shared/pinOrderKey";
 import * as DateTime from "effect/DateTime";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -42,12 +42,12 @@ import {
   OrchestratorCommandRejectedError,
   OrchestratorDispatchError,
   OrchestratorProjectionError,
-  OrchestratorProviderSelectionBusyError,
+  OrchestratorHarnessSelectionBusyError,
 } from "../../orchestration-v2/Orchestrator.ts";
 
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
-import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadLaunchService from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
@@ -55,7 +55,7 @@ import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
-import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../harness/HarnessRegistry.ts";
 import * as SecretRequests from "../../secrets/SecretRequests.ts";
 import * as RemoteDelegation from "../../peer/RemoteDelegation.ts";
 import * as ScheduledTaskService from "../../scheduledTasks/ScheduledTaskService.ts";
@@ -97,9 +97,7 @@ const layerThreadToolkit = McpHttpServer.layerThreadToolkit.pipe(
   Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
   Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
   // Tool analytics read the registry whenever one is present.
-  Layer.provide(
-    Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-  ),
+  Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) })),
 );
 
 const threadId = ThreadId.make("mcp-core-thread");
@@ -108,8 +106,8 @@ const scope: McpInvocationContext.McpInvocationScope = {
   requestNamespace: "mcp-core-session",
   thread: {
     threadId,
-    providerSessionId: "mcp-core-session",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: "mcp-core-session",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   issuedAt: 0,
@@ -194,7 +192,7 @@ it.effect("an answered question reports already answered instead of not found", 
                   {
                     id: requestId,
                     nodeId: NodeId.make("root"),
-                    providerTurnId: null,
+                    harnessTurnId: null,
                     nativeRequestRef: null,
                     kind: "user_input",
                     status: "resolved",
@@ -210,8 +208,8 @@ it.effect("an answered question reports already answered instead of not found", 
                     threadId,
                     runId: null,
                     nodeId: null,
-                    providerThreadId: null,
-                    providerTurnId: null,
+                    harnessThreadId: null,
+                    harnessTurnId: null,
                     nativeItemRef: null,
                     parentItemId: null,
                     ordinal: 0,
@@ -270,7 +268,7 @@ it.effect("a pending question read keeps option previews", () => {
                   {
                     id: requestId,
                     nodeId: NodeId.make("root"),
-                    providerTurnId: null,
+                    harnessTurnId: null,
                     nativeRequestRef: null,
                     kind: "user_input",
                     status: "pending",
@@ -285,8 +283,8 @@ it.effect("a pending question read keeps option previews", () => {
                     threadId,
                     runId: null,
                     nodeId: null,
-                    providerThreadId: null,
-                    providerTurnId: null,
+                    harnessThreadId: null,
+                    harnessTurnId: null,
                     nativeItemRef: null,
                     parentItemId: null,
                     ordinal: 0,
@@ -319,7 +317,7 @@ it("bounds public command rejections and redacts internal dispatch causes", () =
       new OrchestratorCommandRejectedError({ ...command, cause: "Run is not queued." }),
     ).message,
   ).toBe("Run is not queued.");
-  const busy = new OrchestratorProviderSelectionBusyError({
+  const busy = new OrchestratorHarnessSelectionBusyError({
     commandId: command.commandId,
     threadId,
   });
@@ -396,7 +394,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
     Effect.provide(
       McpHttpServer.layerHtmlToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provide(McpProviderSessions.layer),
+        Layer.provide(McpHarnessSessions.layer),
         Layer.provide(ThreadViewers.layer),
         Layer.provide(PreviewBrowser.layer),
         Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "xcode-mcp-html-render-" })),
@@ -414,7 +412,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
                 deletedAt: null,
                 archivedAt: null,
                 activeRunId: RunId.make("mcp-core-run"),
-                providerInstanceId: ProviderInstanceId.make("codex"),
+                harnessInstanceId: HarnessInstanceId.make("codex"),
                 runtimeMode: id === fullAccessThreadId ? "full-access" : "approval-required",
                 interactionMode: "default",
               } as OrchestrationV2ThreadShell),
@@ -428,7 +426,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
 it.effect("captures send_to_user results for providers that drop MCP outputs", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
-    const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+    const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
     const draft = "### Status\n\nAll checks passed.";
     const result = yield* server
       .callTool({ name: "send_to_user", arguments: { message: draft } })
@@ -459,7 +457,7 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
     Effect.provide(
       McpHttpServer.layerMessageToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provideMerge(McpProviderSessions.layer),
+        Layer.provideMerge(McpHarnessSessions.layer),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
       ),
     ),
@@ -948,7 +946,7 @@ it.effect("search names the calling thread, so an agent can tell its own match a
   }).pipe(
     Effect.provide(
       McpHttpServer.layerThreadToolkit.pipe(
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
         Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
@@ -1082,7 +1080,7 @@ it.effect("only a full-access client may change a thread's own agent mode", () =
                   thread: {
                     id: ThreadId.make("agent-thread"),
                     projectId: "project",
-                    providerInstanceId: "acp-agent",
+                    harnessInstanceId: "acp-agent",
                     modelSelection: {
                       instanceId: "acp-agent",
                       model: "default",
@@ -1146,8 +1144,8 @@ it.effect("hides act-as-caller tools from a client caller", () =>
         Layer.provide(NodeCrypto.layer),
         Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
         Layer.provide(ServerSettings.layerTest()),
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-        Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+        Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
         Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
         Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
         Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
@@ -1201,8 +1199,8 @@ it.effect("a caller cannot rewrite a scheduled task that runs above its own mode
         Layer.provide(NodeCrypto.layer),
         Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
         Layer.provide(ServerSettings.layerTest()),
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-        Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+        Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
         Layer.provide(
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({
             list: () =>
@@ -1276,7 +1274,7 @@ it.effect.each([
   }).pipe(
     Effect.provide(
       McpHttpServer.layerThreadToolkit.pipe(
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
         Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
@@ -1316,7 +1314,7 @@ it.effect("run_scheduled_task_now reports why a started run failed to dispatch",
   }).pipe(
     Effect.provide(
       McpHttpServer.layerThreadToolkit.pipe(
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
         Layer.provide(NodeCrypto.layer),
         Layer.provide(Layer.mock(ThreadManagement.ThreadManagementService)({})),
@@ -1418,8 +1416,8 @@ it.effect.each(["xcode_thread_interrupt", "xcode_workflow_stop"])(
             }),
           ),
           Layer.provide(ServerSettings.layerTest()),
-          Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-          Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+          Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+          Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
           Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
           Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
           Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
@@ -1469,8 +1467,8 @@ it.effect(
             }),
           ),
           Layer.provide(ServerSettings.layerTest()),
-          Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-          Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+          Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+          Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
           Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
           Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
           Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
@@ -1503,8 +1501,8 @@ it.effect("discovers workflow stop targets and requires orchestration capability
       threadId,
       runId: shell.activeRunId,
       nodeId: subagentId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -1515,9 +1513,9 @@ it.effect("discovers workflow stop targets and requires orchestration capability
       updatedAt: shell.updatedAt,
       type: "subagent",
       subagentId,
-      origin: "provider_native",
-      driver: ProviderDriverKind.make("claudeAgent"),
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      origin: "harness_native",
+      driver: HarnessDriverKind.make("claudeAgent"),
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       childThreadId: ThreadId.make("workflow-child"),
       prompt: "Review checkout",
       result: null,
@@ -1572,8 +1570,8 @@ it.effect("discovers workflow stop targets and requires orchestration capability
           }),
         ),
         Layer.provide(ServerSettings.layerTest()),
-        Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-        Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+        Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+        Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
         Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
         Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
         Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
@@ -1784,8 +1782,8 @@ it.effect(
             }),
           ),
           Layer.provide(ServerSettings.layerTest()),
-          Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
-          Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+          Layer.provide(Layer.mock(HarnessRegistry.HarnessRegistry)({})),
+          Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
           Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
           Layer.provide(
             Layer.mock(ProjectService.ProjectService)({

@@ -55,7 +55,7 @@ const summary = (sinceDay: string, costUsd: number) =>
     buckets: [
       {
         day: "2026-11-25",
-        provider: "claude",
+        harness: "claude",
         model: "claude-fable-5",
         totals: {
           uncachedInputTokens: 1000,
@@ -76,7 +76,7 @@ const summary = (sinceDay: string, costUsd: number) =>
       {
         fingerprint: {
           hostId: "host",
-          provider: "claude",
+          harness: "claude",
           resolvedHomePath: "/home",
           volumeId: "",
         },
@@ -136,7 +136,7 @@ describe("UsageModelDialog", () => {
       <UsageModelDialog
         model={{
           model: "claude-sonnet-4-5",
-          provider: "claude",
+          harness: "claude",
           costUsd: 2,
           totalTokens: 1_000_000,
           tokens: {

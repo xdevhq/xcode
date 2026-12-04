@@ -14,7 +14,7 @@ const handler = Effect.gen(function* () {
   const pathIdentity = new URL(webRequest.url).pathname.slice("/mcp/catalog/".length);
   const gateway = yield* Gateway.McpCatalogGateway;
   return HttpServerResponse.fromWeb(
-    yield* gateway.handle(scope.thread.providerSessionId, pathIdentity, webRequest),
+    yield* gateway.handle(scope.thread.harnessSessionId, pathIdentity, webRequest),
   );
 });
 export const layer = HttpRouter.add("*", "/mcp/catalog/:identity", handler);

@@ -28,7 +28,7 @@ describe("toolActivityFaviconUrl", () => {
     );
   });
 
-  it("accepts provider-supplied image URLs but rejects extension URLs", () => {
+  it("accepts harness-supplied image URLs but rejects extension URLs", () => {
     expect(
       toolActivityFaviconUrl(
         { pageUrl: "https://example.com/docs", faviconUrl: "https://example.com/icon.png" },

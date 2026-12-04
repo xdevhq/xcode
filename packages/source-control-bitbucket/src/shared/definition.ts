@@ -1,5 +1,5 @@
 import {
-  makeProviderSettingsSchema,
+  makeHarnessSettingsSchema,
   SettingsSecretValue,
   SourceControlProviderKind,
   TrimmedString,
@@ -67,10 +67,10 @@ const text = (annotations: Schema.Annotations.Key<string>) =>
 const secret = (annotations: Schema.Annotations.Key<SettingsSecretValue>) =>
   SettingsSecretValue.pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
-    Schema.annotateKey({ ...annotations, providerSettingsForm: { control: "password" } }),
+    Schema.annotateKey({ ...annotations, harnessSettingsForm: { control: "password" } }),
   );
 
-export const settings = makeProviderSettingsSchema(
+export const settings = makeHarnessSettingsSchema(
   {
     accessToken: secret({
       title: "Access token",
@@ -80,7 +80,7 @@ export const settings = makeProviderSettingsSchema(
     email: text({
       title: "Atlassian account email",
       description: "With an API token instead of an access token.",
-      providerSettingsForm: { placeholder: "you@example.com" },
+      harnessSettingsForm: { placeholder: "you@example.com" },
     }),
     apiToken: secret({
       title: "API token",

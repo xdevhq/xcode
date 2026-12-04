@@ -53,7 +53,7 @@ const make = Effect.gen(function* () {
   });
   const native = Effect.fn("AssistantMemoryGateway.native")(function* (
     input: { assistantId: AssistantId },
-    caller: { threadId: ThreadId; providerSessionId: string },
+    caller: { threadId: ThreadId; harnessSessionId: string },
   ) {
     const record = yield* repository.findByConversation(caller.threadId);
     if (
@@ -73,7 +73,7 @@ const make = Effect.gen(function* () {
       yield* sql`SELECT project_id FROM projection_projects WHERE project_id=${record.detail.summary.binding.backingProjectId} AND workspace_root=${record.workspaceRoot} AND deleted_at IS NULL`;
     if (projects.length !== 1) return yield* new ProjectMemoryError({ reason: "forbidden" });
     const rows =
-      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id=r.provider_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_provider_sessions s ON s.provider_session_id=p.provider_session_id JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.provider_session_id=${caller.providerSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
+      yield* sql`SELECT r.run_id FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_harness_threads p ON p.harness_thread_id=r.harness_thread_id AND p.thread_id=r.thread_id JOIN orchestration_v2_projection_harness_sessions s ON s.harness_session_id=p.harness_session_id JOIN xcode_workflow_v2_assistant_admissions a ON a.thread_id=r.thread_id AND a.run_id=r.run_id WHERE r.thread_id=${caller.threadId} AND p.harness_session_id=${caller.harnessSessionId} AND a.assistant_id=${input.assistantId} AND r.status IN ('running','waiting') AND s.status NOT IN ('stopped','error') AND json_extract(a.configuration_json,'$.runAttemptId')=json_extract(r.payload_json,'$.activeAttemptId') LIMIT 2`;
     if (rows.length !== 1) return yield* new ProjectMemoryError({ reason: "forbidden" });
   });
   const read = Effect.fn("AssistantMemoryGateway.read")(function* (
@@ -241,7 +241,7 @@ const make = Effect.gen(function* () {
     }),
     readNative: Effect.fn("AssistantMemoryGateway.readNative")(function* (
       input: AssistantMemoryReadInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) {
       if (!["list", "context", "status"].includes(input.operation))
         return yield* new ProjectMemoryError({ reason: "forbidden" });
@@ -249,7 +249,7 @@ const make = Effect.gen(function* () {
     }),
     writeNative: Effect.fn("AssistantMemoryGateway.writeNative")(function* (
       input: AssistantMemoryWriteInput,
-      caller: { threadId: ThreadId; providerSessionId: string },
+      caller: { threadId: ThreadId; harnessSessionId: string },
     ) {
       if (input.operation !== "forget")
         return yield* new ProjectMemoryError({ reason: "forbidden" });

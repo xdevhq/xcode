@@ -3,7 +3,7 @@ import {
   type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
   type ThreadId,
 } from "@xcode/contracts";
@@ -266,7 +266,7 @@ const escalationDenied = (refusal: DispatchModeRefusal) =>
 
 export interface StartedModes {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   /** The linked environment the caller acts for. The thread must carry it. */
   readonly linkOrigin: OrchestrationV2LinkOrigin | undefined;
 }
@@ -279,7 +279,7 @@ export interface StartedModes {
 export const startsThreads = <P, A, E, R>(
   modes: (params: P) => {
     readonly runtimeMode?: RuntimeMode | undefined;
-    readonly interactionMode?: ProviderInteractionMode | undefined;
+    readonly interactionMode?: HarnessInteractionMode | undefined;
   },
   handle: (params: P, modes: StartedModes) => Effect.Effect<A, E, R>,
   linked: "stamped" | { readonly refused: string },

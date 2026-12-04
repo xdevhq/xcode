@@ -1,20 +1,20 @@
 import {
-  isDeliveredProviderTurn,
+  isDeliveredHarnessTurn,
   type NodeId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2RestartCancelledBackgroundWork,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
 } from "@xcode/contracts";
-import { subagentHoldsCompletion } from "@xcode/provider-core/server/subagentProjection";
+import { subagentHoldsCompletion } from "@xcode/harness-core/server/subagentProjection";
 import { backgroundWorkHoldsCompletion } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
-import { latestRootProviderFailure, runRanAfter } from "@xcode/shared/orchestrationV2ThreadError";
+import { latestRootHarnessFailure, runRanAfter } from "@xcode/shared/orchestrationV2ThreadError";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
@@ -39,7 +39,7 @@ function labelWithId(name: unknown, fallback: string, suffix: string): string {
   return `${compactLabel(name, budget) ?? compactLabel(fallback, budget)}${suffix}`;
 }
 
-/** resumeId overrides the item id for native resume, such as Codex's child provider-thread id. */
+/** resumeId overrides the item id for native resume, such as Codex's child harness-thread id. */
 export function cancelledTurnItemWork(
   item: OrchestrationV2TurnItem,
   resumeId?: string,
@@ -47,7 +47,7 @@ export function cancelledTurnItemWork(
   switch (item.type) {
     case "subagent": {
       const nativeId =
-        item.origin === "provider_native" ? (resumeId ?? item.nativeItemRef?.nativeId) : undefined;
+        item.origin === "harness_native" ? (resumeId ?? item.nativeItemRef?.nativeId) : undefined;
       return {
         kind: "subagent",
         label: labelWithId(
@@ -86,14 +86,14 @@ export function cancelledTurnItemWork(
 }
 
 /** Returns the awaiting provider thread; native subagents can run on children while their launching turn awaits them. */
-export function awaitingProviderThreadId(
+export function awaitingHarnessThreadId(
   item: OrchestrationV2TurnItem,
-  runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "providerThreadId">>,
-): OrchestrationV2Run["providerThreadId"] | undefined {
-  const runProviderThreadId = runs.find((run) => run.id === item.runId)?.providerThreadId;
-  return item.type === "subagent" && item.origin === "provider_native"
-    ? (runProviderThreadId ?? item.providerThreadId)
-    : (item.providerThreadId ?? runProviderThreadId);
+  runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "harnessThreadId">>,
+): OrchestrationV2Run["harnessThreadId"] | undefined {
+  const runHarnessThreadId = runs.find((run) => run.id === item.runId)?.harnessThreadId;
+  return item.type === "subagent" && item.origin === "harness_native"
+    ? (runHarnessThreadId ?? item.harnessThreadId)
+    : (item.harnessThreadId ?? runHarnessThreadId);
 }
 
 function restartWorkKind(task: OrchestrationV2PendingBackgroundTask): Work["kind"] {
@@ -136,7 +136,7 @@ export function cancelledRosterTaskWork(task: OrchestrationV2PendingBackgroundTa
 const MAX_NOTE_ENTRIES = 10;
 
 /** Why background work stopped: an X Code server restart, or the provider process exiting under a live server. */
-export type BackgroundWorkLossCause = "server_restart" | "provider_exit";
+export type BackgroundWorkLossCause = "server_restart" | "harness_exit";
 
 /** Bounds entries and labels to protect the context budget. */
 export function restartCancelledBackgroundWorkNote(
@@ -145,7 +145,7 @@ export function restartCancelledBackgroundWorkNote(
 ): string {
   const omitted = work.length - MAX_NOTE_ENTRIES;
   return [
-    `Note: ${cause === "provider_exit" ? "the agent runtime process exited" : "the X Code server restarted"}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
+    `Note: ${cause === "harness_exit" ? "the agent runtime process exited" : "the X Code server restarted"}, and this background work was cancelled before it finished. It will not report back on its own, so resume or restart what you still need and wait for its result:`,
     ...work.slice(0, MAX_NOTE_ENTRIES).map((entry) => `- ${entry.kind}: ${entry.label}`),
     ...(omitted > 0 ? [`- and ${omitted} more`] : []),
   ].join("\n");
@@ -165,21 +165,21 @@ export function cohortWasStopped(run: Pick<OrchestrationV2Run, "delegatedComplet
  * later. A fresh context starts a new provider thread, so it never inherits the note.
  */
 export function pendingStoppedDelegatedTasks(input: {
-  readonly providerThreadId: OrchestrationV2Run["providerThreadId"];
+  readonly harnessThreadId: OrchestrationV2Run["harnessThreadId"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
-  readonly providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>;
+  readonly harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>;
   readonly attempts: ReadonlyArray<Attempt>;
   readonly subagents: ReadonlyArray<OrchestrationV2Subagent>;
   readonly compactionMessageIds: ReadonlySet<string>;
 }): ReadonlyArray<OrchestrationV2Subagent> {
   const stoppedRunIds = new Set(
     input.runs
-      .filter((run) => run.providerThreadId === input.providerThreadId && cohortWasStopped(run))
+      .filter((run) => run.harnessThreadId === input.harnessThreadId && cohortWasStopped(run))
       .map((run) => run.id),
   );
   if (stoppedRunIds.size === 0) return [];
   const completedAttemptIds = new Set(
-    input.providerTurns
+    input.harnessTurns
       .filter((turn) => turn.status === "completed")
       .map((turn) => turn.runAttemptId),
   );
@@ -190,7 +190,7 @@ export function pendingStoppedDelegatedTasks(input: {
   let lastToldRequest = Number.NEGATIVE_INFINITY;
   for (const run of input.runs) {
     if (
-      run.providerThreadId === input.providerThreadId &&
+      run.harnessThreadId === input.harnessThreadId &&
       !input.compactionMessageIds.has(run.userMessageId) &&
       completedRunIds.has(run.id)
     ) {
@@ -228,17 +228,17 @@ export function stoppedDelegatedTasksNote(tasks: ReadonlyArray<OrchestrationV2Su
   ].join("\n");
 }
 
-type ProviderTurnState = Pick<
-  OrchestrationV2ProviderTurn,
-  "runAttemptId" | "providerThreadId" | "status" | "promptDropped"
+type HarnessTurnState = Pick<
+  OrchestrationV2HarnessTurn,
+  "runAttemptId" | "harnessThreadId" | "status" | "promptDropped"
 >;
 
 export function isRestartNoteSource(
   source: Pick<OrchestrationV2Run, "status" | "activeAttemptId" | "restartCancelledBackgroundWork">,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>,
 ): boolean {
   return isNoteSource(source, (attemptId) =>
-    providerTurns.some((turn) => turn.runAttemptId === attemptId && turn.status === "cancelled"),
+    harnessTurns.some((turn) => turn.runAttemptId === attemptId && turn.status === "cancelled"),
   );
 }
 
@@ -277,11 +277,11 @@ export function runOutcome(
 /** The run whose continuation carries a provider thread's lost background work. */
 export function latestStartedRun(
   runs: ReadonlyArray<OrchestrationV2Run>,
-  providerThreadId: OrchestrationV2Run["providerThreadId"],
+  harnessThreadId: OrchestrationV2Run["harnessThreadId"],
 ): OrchestrationV2Run | undefined {
   return runs.reduce<OrchestrationV2Run | undefined>(
     (latest, run) =>
-      run.providerThreadId === providerThreadId &&
+      run.harnessThreadId === harnessThreadId &&
       run.status !== "queued" &&
       run.status !== "rolled_back" &&
       !neverStarted(run) &&
@@ -350,15 +350,15 @@ export function delegatedTaskAwaitsWork(
     readonly subagents: ReadonlyArray<
       Pick<OrchestrationV2Subagent, "runId" | "status" | "completionDelivery">
     >;
-    readonly providerThreads: ReadonlyArray<
-      Pick<OrchestrationV2ProviderThread, "pendingBackgroundTasks">
+    readonly harnessThreads: ReadonlyArray<
+      Pick<OrchestrationV2HarnessThread, "pendingBackgroundTasks">
     >;
   },
 ): boolean {
   const runIds = new Set<string | null>(runs.map((run) => run.id));
   return (
     child.subagents.some((task) => runIds.has(task.runId) && subagentHoldsCompletion(task)) ||
-    child.providerThreads.some((thread) =>
+    child.harnessThreads.some((thread) =>
       backgroundWorkHoldsCompletion(
         (thread.pendingBackgroundTasks ?? []).filter(
           (task) => task.runId !== undefined && runIds.has(task.runId),
@@ -386,13 +386,13 @@ export function delegatedTaskResultRun(
 /** The provider never accepted this continuation's prompt, so starting it again repeats nothing. */
 export function continuationFailedBeforePrompt(
   run: Pick<OrchestrationV2Run, "status" | "activeAttemptId" | "restartContinuationOfRunId">,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "promptDropped">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "promptDropped">>,
 ): boolean {
   return (
     run.status === "failed" &&
     run.restartContinuationOfRunId !== undefined &&
-    !providerTurns.some(
-      (turn) => turn.runAttemptId === run.activeAttemptId && isDeliveredProviderTurn(turn),
+    !harnessTurns.some(
+      (turn) => turn.runAttemptId === run.activeAttemptId && isDeliveredHarnessTurn(turn),
     )
   );
 }
@@ -404,15 +404,13 @@ export function continuationStartRetryDelayMs(
   run: OrchestrationV2Run,
   projection: {
     readonly runs: ReadonlyArray<OrchestrationV2Run>;
-    readonly providerTurns: ReadonlyArray<
-      Pick<ProviderTurnState, "runAttemptId" | "promptDropped">
-    >;
-    readonly turnItems: Parameters<typeof latestRootProviderFailure>[1];
+    readonly harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "promptDropped">>;
+    readonly turnItems: Parameters<typeof latestRootHarnessFailure>[1];
   },
 ): number | undefined {
-  if (!continuationFailedBeforePrompt(run, projection.providerTurns)) return;
+  if (!continuationFailedBeforePrompt(run, projection.harnessTurns)) return;
   // These fail the same way however often they start.
-  const failureClass = latestRootProviderFailure(run, projection.turnItems)?.class;
+  const failureClass = latestRootHarnessFailure(run, projection.turnItems)?.class;
   if (
     failureClass === "usage_limit" ||
     failureClass === "permission_error" ||
@@ -422,7 +420,7 @@ export function continuationStartRetryDelayMs(
   let failedStarts = 0;
   for (
     let current: OrchestrationV2Run | undefined = run;
-    current !== undefined && continuationFailedBeforePrompt(current, projection.providerTurns);
+    current !== undefined && continuationFailedBeforePrompt(current, projection.harnessTurns);
     current = projection.runs.find(
       (candidate) => candidate.id === current?.restartContinuationOfRunId,
     )
@@ -446,9 +444,9 @@ export function latestRestartContinuation(
 
 export function isRestartContinuationSource(
   source: Pick<OrchestrationV2Run, "status" | "activeAttemptId" | "restartCancelledBackgroundWork">,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>,
 ): boolean {
-  return isRestartNoteSource(source, providerTurns)
+  return isRestartNoteSource(source, harnessTurns)
     ? (source.restartCancelledBackgroundWork ?? []).some(isAwaitedWork)
     : source.status === "cancelled";
 }
@@ -456,14 +454,14 @@ export function isRestartContinuationSource(
 /** Built once per call so long threads are read a bounded number of times, not once per run. */
 function continuationLookup(
   runs: ReadonlyArray<OrchestrationV2Run>,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>,
   attempts: ReadonlyArray<Attempt>,
 ) {
   const runsById = new Map<string, OrchestrationV2Run>();
   for (const run of runs) if (!runsById.has(run.id)) runsById.set(run.id, run);
   const completedAttempts = new Set<string | null>();
   const cancelledAttempts = new Set<string | null>();
-  for (const turn of providerTurns) {
+  for (const turn of harnessTurns) {
     if (turn.status === "completed") completedAttempts.add(turn.runAttemptId);
     else if (turn.status === "cancelled") cancelledAttempts.add(turn.runAttemptId);
   }
@@ -479,10 +477,10 @@ type ContinuationLookup = ReturnType<typeof continuationLookup>;
 export function restartContinuationNote(
   source: OrchestrationV2Run,
   runs: ReadonlyArray<OrchestrationV2Run>,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>,
   attempts: ReadonlyArray<Attempt>,
 ): { readonly work: ReadonlyArray<Work>; readonly settled: boolean } {
-  return continuationNote(source, continuationLookup(runs, providerTurns, attempts));
+  return continuationNote(source, continuationLookup(runs, harnessTurns, attempts));
 }
 
 function continuationNote(
@@ -512,12 +510,12 @@ function continuationNote(
 export function isRestartNoteContinuation(
   run: Pick<OrchestrationV2Run, "restartContinuationOfRunId">,
   runs: ReadonlyArray<OrchestrationV2Run>,
-  providerTurns: ReadonlyArray<Pick<ProviderTurnState, "runAttemptId" | "status">>,
+  harnessTurns: ReadonlyArray<Pick<HarnessTurnState, "runAttemptId" | "status">>,
   attempts: ReadonlyArray<Attempt>,
 ): boolean {
   return (
     run.restartContinuationOfRunId !== undefined &&
-    isNoteContinuation(run, continuationLookup(runs, providerTurns, attempts))
+    isNoteContinuation(run, continuationLookup(runs, harnessTurns, attempts))
   );
 }
 
@@ -535,7 +533,7 @@ function isNoteContinuation(
 /** Derive delivery from later completed turns on the same provider thread, excluding compactions, resumes, and rolled-back runs. */
 export function pendingRestartCancelledBackgroundWork(input: {
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
-  readonly providerTurns: ReadonlyArray<ProviderTurnState>;
+  readonly harnessTurns: ReadonlyArray<HarnessTurnState>;
   /** Called only when an earlier run on the provider thread carries restart-note work. */
   readonly compactionMessageIds: () => ReadonlySet<string>;
   readonly run: Pick<
@@ -544,17 +542,17 @@ export function pendingRestartCancelledBackgroundWork(input: {
     | "ordinal"
     | "completedAt"
     | "userMessageId"
-    | "providerThreadId"
+    | "harnessThreadId"
     | "restartContinuationOfRunId"
     | "activeAttemptId"
   >;
 
   readonly attempts: ReadonlyArray<Attempt>;
 }): ReadonlyArray<Work> {
-  if (input.run.providerThreadId === null || input.run.restartContinuationOfRunId !== undefined)
+  if (input.run.harnessThreadId === null || input.run.restartContinuationOfRunId !== undefined)
     return [];
-  const providerThreadId = input.run.providerThreadId;
-  const sameThread = input.runs.filter((run) => run.providerThreadId === providerThreadId);
+  const harnessThreadId = input.run.harnessThreadId;
+  const sameThread = input.runs.filter((run) => run.harnessThreadId === harnessThreadId);
   const sources = sameThread.filter(
     (source) =>
       (source.restartCancelledBackgroundWork?.length ?? 0) > 0 && runRanAfter(input.run, source),
@@ -565,8 +563,8 @@ export function pendingRestartCancelledBackgroundWork(input: {
   const isCompaction = (run: typeof input.run) => compactionMessageIds.has(run.userMessageId);
   if (isCompaction(input.run)) return [];
   const deliveredAttemptIds = new Set(
-    input.providerTurns
-      .filter((turn) => turn.providerThreadId === providerThreadId && turn.status === "completed")
+    input.harnessTurns
+      .filter((turn) => turn.harnessThreadId === harnessThreadId && turn.status === "completed")
       .map((turn) => turn.runAttemptId),
   );
   // Earlier attempts may already have delivered the note; a steer's replacement attempt must not repeat it.
@@ -593,7 +591,7 @@ export function pendingRestartCancelledBackgroundWork(input: {
       (candidate.restartContinuationOfRunId === undefined ||
         isNoteContinuation(
           candidate,
-          (lookup ??= continuationLookup(input.runs, input.providerTurns, input.attempts)),
+          (lookup ??= continuationLookup(input.runs, input.harnessTurns, input.attempts)),
         )) &&
       (latestPrompted === undefined || runRanAfter(candidate, latestPrompted))
     )

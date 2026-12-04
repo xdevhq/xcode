@@ -127,7 +127,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       {!canRespond ? (
         <Text className="font-sans text-sm leading-5 text-foreground-muted">
           <T>
-            The provider process for this request is no longer available. Interrupt or restart the
+            The harness process for this request is no longer available. Interrupt or restart the
             run to continue.
           </T>
         </Text>

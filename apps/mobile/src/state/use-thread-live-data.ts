@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type ContextWindowSnapshot,
   deriveLatestContextWindowSnapshot,
-  latestProviderTurnTokenUsage,
+  latestHarnessTurnTokenUsage,
 } from "@xcode/client-runtime/state/context-window";
 import { latestTodoList, type TodoListPlan } from "@xcode/client-runtime/state/thread-checklist";
 import type { ScopedThreadRef } from "@xcode/contracts";
@@ -40,14 +40,14 @@ export function useThreadContextWindow(ref: ScopedThreadRef | null): ContextWind
   const projection = structure?.projection;
   return useMemo(() => {
     if (projection === undefined) return null;
-    const providerThread = projection.providerThreads.find(
-      (thread) => thread.id === projection.thread.activeProviderThreadId,
+    const harnessThread = projection.harnessThreads.find(
+      (thread) => thread.id === projection.thread.activeHarnessThreadId,
     );
-    const liveUsage = latestProviderTurnTokenUsage(
-      projection.providerTurns,
+    const liveUsage = latestHarnessTurnTokenUsage(
+      projection.harnessTurns,
       projection,
-      providerThread,
+      harnessThread,
     );
-    return deriveLatestContextWindowSnapshot(visibleTurnItems, liveUsage, providerThread);
+    return deriveLatestContextWindowSnapshot(visibleTurnItems, liveUsage, harnessThread);
   }, [projection, visibleTurnItems]);
 }

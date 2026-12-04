@@ -27,8 +27,8 @@ model.
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
   proof-key bound at upgrade. A successful handshake grants no extra authority: every RPC declares
   and checks its required scope in [`RpcAuthorization.ts`](../../apps/server/src/auth/RpcAuthorization.ts).
-- **Secret references need `providers:manage`.** A request that names a secret for the server to
-  read needs `providers:manage` on top of its method's scope, whether the reference is saved in
+- **Secret references need `harnesses:manage`.** A request that names a secret for the server to
+  read needs `harnesses:manage` on top of its method's scope, whether the reference is saved in
   settings or used once, as in a secret request answered with a reference. Typed values need only
   the method's scope. Clients hide the secret provider picker from sessions without it.
 - **Project scripts need `orchestration:operate`.** The host runs a saved project script itself,
@@ -120,7 +120,7 @@ model.
   nothing: the tool fails saying X Code has no approval from the person, and the next call
   asks again. A decline or cancel in the reply pushes nothing whatever the app recorded.
   For a client X Code shows no request for (an outside MCP client that declared elicitation,
-  or a provider whose adapter does not pass on the person's answer), the client's reply is all
+  or a harness whose adapter does not pass on the person's answer), the client's reply is all
   there is and is taken as the person's answer.
   What those files go on to run, such as a package script or a file they source, is not part of
   the digest, so an approval is for the named files and not for everything the push executes.

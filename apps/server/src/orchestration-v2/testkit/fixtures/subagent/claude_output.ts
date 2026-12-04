@@ -1,13 +1,13 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertAssistantTextIncludes,
   assertBaseProjection,
   assertExecutionNodeKinds,
-  assertNoExtraAppRunsForProviderChildren,
-  assertRunProviderTurnCardinality,
+  assertNoExtraAppRunsForHarnessChildren,
+  assertRunHarnessTurnCardinality,
   assertSemanticProjectionIntegrity,
   assertTurnItemTypes,
   assertUserMessagesInclude,
@@ -17,7 +17,7 @@ import {
 
 export function assertClaudeSubagentOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -30,8 +30,8 @@ export function assertClaudeSubagentOutput(
   assertSemanticProjectionIntegrity(projection);
   assertExecutionNodeKinds(projection, ["root_turn", "subagent"]);
   assertTurnItemTypes(projection, ["user_message", "subagent", "assistant_message"]);
-  assertRunProviderTurnCardinality({ projection, rootRunCount: 1 });
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 1 });
+  assertRunHarnessTurnCardinality({ projection, rootRunCount: 1 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 1 });
   assertUserMessagesInclude(projection, [SUBAGENT_PROMPT]);
   assertAssistantTextIncludes(projection, "claude-read-only-fixture");
   assertAssistantTextIncludes(projection, "ES2022");
@@ -70,12 +70,12 @@ export function assertClaudeSubagentOutput(
     const expectedProgress = subagent.prompt.includes("package.json")
       ? "Summarizing package.json"
       : "Reading tsconfig.json";
-    assert.equal(subagent.origin, "provider_native");
+    assert.equal(subagent.origin, "harness_native");
     assert.equal(subagent.createdBy, "agent");
     assert.equal(subagent.driver, "claudeAgent");
     assert.equal(subagent.status, "completed");
     assert.equal(subagent.progress, expectedProgress);
-    assert.isNull(subagent.providerThreadId);
+    assert.isNull(subagent.harnessThreadId);
     assert.isNotNull(subagent.childThreadId);
     assert.isNotNull(subagent.nativeTaskRef);
     assert.isNotNull(subagent.completedAt);
@@ -87,10 +87,10 @@ export function assertClaudeSubagentOutput(
     assert.isDefined(childProjection);
     assert.equal(childProjection.thread.lineage.parentThreadId, projection.thread.id);
     assert.equal(childProjection.thread.lineage.relationshipToParent, "subagent");
-    assert.isNull(childProjection.thread.activeProviderThreadId);
+    assert.isNull(childProjection.thread.activeHarnessThreadId);
     assert.lengthOf(childProjection.runs, 0);
-    assert.lengthOf(childProjection.providerThreads, 0);
-    assert.lengthOf(childProjection.providerTurns, 0);
+    assert.lengthOf(childProjection.harnessThreads, 0);
+    assert.lengthOf(childProjection.harnessTurns, 0);
     assertExecutionNodeKinds(childProjection, ["root_turn", "tool_call"]);
     assertTurnItemTypes(childProjection, ["user_message", "dynamic_tool", "assistant_message"]);
     assertUserMessagesInclude(childProjection, [subagent.prompt]);

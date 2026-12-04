@@ -37,16 +37,16 @@ import {
   type OrchestrationV2ThreadTranscript,
   type OrchestrationV2TurnItem,
   ProjectId,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  ProviderInstanceId,
-  type ProviderSessionId,
-  resolveProjectProviderInstanceEnabled,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HarnessInstanceId,
+  type HarnessSessionId,
+  resolveProjectHarnessInstanceEnabled,
   RunId,
   type ScheduledTaskId,
   ThreadId,
   type TurnItemId,
 } from "@xcode/contracts";
-import { delegatedTaskProgress } from "@xcode/provider-core/server/subagentProjection";
+import { delegatedTaskProgress } from "@xcode/harness-core/server/subagentProjection";
 import { derivePendingBackgroundWork } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
 import { latestUnheldRun } from "@xcode/shared/orchestrationV2ThreadError";
 import { threadTranscriptHeader } from "@xcode/shared/threadTranscript";
@@ -70,7 +70,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { projectedRowEncodedBytes } from "./threadHistoryPaging.ts";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { projectTurnItemForDetail } from "./WireProjection.ts";
@@ -371,11 +371,11 @@ export class ThreadManagementWorktreeRestoreError extends Schema.TaggedError<Thr
   }
 }
 
-export class ThreadManagementProviderInstanceDisabledError extends Schema.TaggedError<ThreadManagementProviderInstanceDisabledError>()(
-  "ThreadManagementProviderInstanceDisabledError",
+export class ThreadManagementHarnessInstanceDisabledError extends Schema.TaggedError<ThreadManagementHarnessInstanceDisabledError>()(
+  "ThreadManagementHarnessInstanceDisabledError",
   {
     projectId: ProjectId,
-    instanceId: ProviderInstanceId,
+    instanceId: HarnessInstanceId,
   },
 ) {
   override get message(): string {
@@ -415,7 +415,7 @@ export const ThreadManagementError = Schema.Union([
   ThreadManagementProjectionLoadError,
   ThreadManagementProjectThreadsListError,
   ThreadManagementDurableRunProjectionError,
-  ThreadManagementProviderInstanceDisabledError,
+  ThreadManagementHarnessInstanceDisabledError,
   ThreadManagementWorktreeRestoreError,
 ]);
 export type ThreadManagementError = typeof ThreadManagementError.Type;
@@ -436,7 +436,7 @@ export interface ThreadManagementServiceShape {
     command: OrchestrationV2ServerCommand,
   ) => Effect.Effect<
     Orchestrator.OrchestratorV2DispatchResult,
-    Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+    Orchestrator.OrchestratorV2Error | ThreadManagementHarnessInstanceDisabledError
   >;
   readonly getThreadHistoryPage: Orchestrator.OrchestratorV2["Service"]["getThreadHistoryPage"];
   readonly getTimelinePage: Orchestrator.OrchestratorV2["Service"]["getTimelinePage"];
@@ -504,14 +504,14 @@ export interface ThreadManagementServiceShape {
     readonly commandId: CommandId;
     readonly json: string;
   }) => Effect.Effect<{ readonly runId: RunId }, ThreadManagementFailure>;
-  readonly assertProviderInstanceEnabled: (input: {
+  readonly assertHarnessInstanceEnabled: (input: {
     readonly projectId: ProjectId;
     readonly commandId: CommandId;
-    readonly instanceId: ProviderInstanceId;
-  }) => Effect.Effect<void, ThreadManagementProviderInstanceDisabledError>;
-  readonly isProviderInstanceEnabledForProject: (input: {
+    readonly instanceId: HarnessInstanceId;
+  }) => Effect.Effect<void, ThreadManagementHarnessInstanceDisabledError>;
+  readonly isHarnessInstanceEnabledForProject: (input: {
     readonly projectId: ProjectId;
-    readonly instanceId: ProviderInstanceId;
+    readonly instanceId: HarnessInstanceId;
   }) => Effect.Effect<boolean>;
   /** Receipt replays start no work; skip enablement checks with the same command id so settings cannot reject accepted retries. */
   readonly hasReceipt: (commandId: CommandId) => Effect.Effect<boolean>;
@@ -531,7 +531,7 @@ export interface ThreadManagementServiceShape {
     readonly byOwnAgent: boolean;
   }) => Effect.Effect<
     { readonly sequence: number } | { readonly settlesWhenTurnEnds: true },
-    Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+    Orchestrator.OrchestratorV2Error | ThreadManagementHarnessInstanceDisabledError
   >;
   readonly interruptThread: (
     input: ThreadManagementInterruptInput,
@@ -565,7 +565,7 @@ export interface ThreadManagementServiceShape {
     readonly reason?: string | undefined;
   }) => Effect.Effect<
     void,
-    Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+    Orchestrator.OrchestratorV2Error | ThreadManagementHarnessInstanceDisabledError
   >;
   readonly getThreadEventSequence: Orchestrator.OrchestratorV2["Service"]["getThreadEventSequence"];
   readonly stopOwnedRun: Orchestrator.OrchestratorV2["Service"]["stopOwnedRun"];
@@ -621,14 +621,14 @@ export function latestActiveRun(
 }
 
 function latestSteerableRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "harnessTurns">,
 ): OrchestrationV2Run | undefined {
   return projection.runs
     .filter(
       (run) =>
         run.status === "running" &&
         run.activeAttemptId !== null &&
-        projection.providerTurns.some(
+        projection.harnessTurns.some(
           (turn) => turn.runAttemptId === run.activeAttemptId && turn.status === "running",
         ),
     )
@@ -643,7 +643,7 @@ const isForceStopThreadError = Schema.is(OrchestrationV2ForceStopThreadError);
 const make = Effect.gen(function* () {
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
   const layerScope = yield* Effect.scope;
   const agentScope = yield* AgentScope;
   const legacyImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
@@ -651,7 +651,7 @@ const make = Effect.gen(function* () {
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
   const worktreeRestore = yield* ThreadWorktreeRestore;
 
-  const assertProviderInstanceEnabled: ThreadManagementServiceShape["assertProviderInstanceEnabled"] =
+  const assertHarnessInstanceEnabled: ThreadManagementServiceShape["assertHarnessInstanceEnabled"] =
     (input) =>
       receipts.getByCommandId(input.commandId).pipe(
         Effect.orElseSucceed(() => Option.none()),
@@ -661,9 +661,9 @@ const make = Effect.gen(function* () {
             : serverSettings.getSettings.pipe(
                 Effect.orDie,
                 Effect.flatMap((current) =>
-                  resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId)
+                  resolveProjectHarnessInstanceEnabled(current, input.projectId, input.instanceId)
                     ? Effect.void
-                    : new ThreadManagementProviderInstanceDisabledError({
+                    : new ThreadManagementHarnessInstanceDisabledError({
                         projectId: input.projectId,
                         instanceId: input.instanceId,
                       }),
@@ -672,12 +672,12 @@ const make = Effect.gen(function* () {
         ),
       );
 
-  const isProviderInstanceEnabledForProject: ThreadManagementServiceShape["isProviderInstanceEnabledForProject"] =
+  const isHarnessInstanceEnabledForProject: ThreadManagementServiceShape["isHarnessInstanceEnabledForProject"] =
     (input) =>
       serverSettings.getSettings.pipe(
         Effect.orDie,
         Effect.map((current) =>
-          resolveProjectProviderInstanceEnabled(current, input.projectId, input.instanceId),
+          resolveProjectHarnessInstanceEnabled(current, input.projectId, input.instanceId),
         ),
       );
 
@@ -752,9 +752,9 @@ const make = Effect.gen(function* () {
       yield* ensureProjectionTranscript(threadId);
       const byteFloor = yield* orchestrator.getTranscriptByteFloor(
         threadId,
-        PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+        HARNESS_SEND_TURN_MAX_FILE_BYTES,
       );
-      if (byteFloor > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+      if (byteFloor > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
         return yield* new ThreadTranscriptTooLargeError({ threadId });
       }
       const { projection } = yield* orchestrator.getThreadSnapshot(threadId);
@@ -769,12 +769,12 @@ const make = Effect.gen(function* () {
         threadTranscriptHeader(yield* environment.getEnvironmentId, transcript),
         "utf8",
       );
-      if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+      if (sizeBytes > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
         return yield* new ThreadTranscriptTooLargeError({ threadId });
       }
       for (const row of transcript.items) {
         sizeBytes += projectedRowEncodedBytes(row) + 1;
-        if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+        if (sizeBytes > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
           return yield* new ThreadTranscriptTooLargeError({ threadId });
         }
       }
@@ -797,7 +797,7 @@ const make = Effect.gen(function* () {
           ? Effect.void
           : orchestrator.getThreadRecords(command.threadId, []).pipe(
               Effect.flatMap((projection) =>
-                assertProviderInstanceEnabled({
+                assertHarnessInstanceEnabled({
                   projectId: projection.thread.projectId,
                   commandId: command.commandId,
                   instanceId: projection.thread.modelSelection.instanceId,
@@ -807,7 +807,7 @@ const make = Effect.gen(function* () {
       case "message.dispatch":
         return orchestrator.getThreadRecords(command.threadId, []).pipe(
           Effect.flatMap((projection) =>
-            assertProviderInstanceEnabled({
+            assertHarnessInstanceEnabled({
               projectId: projection.thread.projectId,
               commandId: command.commandId,
               instanceId: (command.modelSelection ?? projection.thread.modelSelection).instanceId,
@@ -817,7 +817,7 @@ const make = Effect.gen(function* () {
       case "delegated_task.request":
         return orchestrator.getThreadRecords(command.parentThreadId, []).pipe(
           Effect.flatMap((parent) =>
-            assertProviderInstanceEnabled({
+            assertHarnessInstanceEnabled({
               projectId: parent.thread.projectId,
               commandId: command.commandId,
               instanceId: command.modelSelection.instanceId,
@@ -833,10 +833,10 @@ const make = Effect.gen(function* () {
               const run = projection.runs.find((candidate) => candidate.id === command.runId);
               return run === undefined
                 ? Effect.void
-                : assertProviderInstanceEnabled({
+                : assertHarnessInstanceEnabled({
                     projectId: projection.thread.projectId,
                     commandId: command.commandId,
-                    instanceId: run.providerInstanceId,
+                    instanceId: run.harnessInstanceId,
                   });
             }),
           );
@@ -904,7 +904,7 @@ const make = Effect.gen(function* () {
   const sendToThread: ThreadManagementServiceShape["sendToThread"] = Effect.fn(
     "ThreadManagementService.sendToThread",
   )(function* (input) {
-    const target = yield* getProjectThreadRecords(input, ["runs", "providerTurns"]);
+    const target = yield* getProjectThreadRecords(input, ["runs", "harnessTurns"]);
     if (target.thread.archivedAt !== null) {
       return yield* new ThreadManagementThreadArchivedError({
         threadId: input.threadId,
@@ -1164,7 +1164,7 @@ const make = Effect.gen(function* () {
     const delegatedWorkResult = Effect.gen(function* () {
       const records = yield* getProjectThreadRecords(
         input,
-        ["runs", "messages", "subagents", "providerThreads"],
+        ["runs", "messages", "subagents", "harnessThreads"],
         { messageRoles: ["user"], monitorNotificationsOnly: true },
       );
       const progress = delegatedTaskProgress(records);
@@ -1212,7 +1212,7 @@ const make = Effect.gen(function* () {
             // What delegated work reads besides runs: tasks and their
             // deliveries, and a provider thread's background tasks.
             ...(untilDelegatedWorkSettled
-              ? (["subagent.updated", "provider-thread.updated"] as const)
+              ? (["subagent.updated", "harness-thread.updated"] as const)
               : []),
           ] as const
         ).map((eventType) =>
@@ -1400,7 +1400,7 @@ const make = Effect.gen(function* () {
   const interruptThread: ThreadManagementServiceShape["interruptThread"] = Effect.fn(
     "ThreadManagementService.interruptThread",
   )(function* (input) {
-    const target = yield* getProjectThreadRecords(input, ["runs", "providerTurns"]);
+    const target = yield* getProjectThreadRecords(input, ["runs", "harnessTurns"]);
     const explicitRun =
       input.runId === undefined
         ? undefined
@@ -1487,8 +1487,8 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const records = yield* orchestrator.getThreadRecords(input.threadId, [
             "runs",
-            "providerThreads",
-            "providerTurns",
+            "harnessThreads",
+            "harnessTurns",
           ]);
           // The run Force stop acts on: the active one, else the latest that started. Queued
           // follow-ups never ran, so they neither count as targets nor supersede the request.
@@ -1513,9 +1513,9 @@ const make = Effect.gen(function* () {
         }),
       );
       const sessionIds = new Set(
-        records.providerThreads.flatMap((providerThread) =>
-          providerThread.appThreadId === input.threadId && providerThread.providerSessionId !== null
-            ? [providerThread.providerSessionId]
+        records.harnessThreads.flatMap((harnessThread) =>
+          harnessThread.appThreadId === input.threadId && harnessThread.harnessSessionId !== null
+            ? [harnessThread.harnessSessionId]
             : [],
         ),
       );
@@ -1523,16 +1523,16 @@ const make = Effect.gen(function* () {
       const run = target;
       if (run !== undefined) {
         const active = isActiveRun(run);
-        const providerTurn = records.providerTurns.findLast(
+        const harnessTurn = records.harnessTurns.findLast(
           (turn) =>
             turn.runAttemptId === run.activeAttemptId && (!active || turn.status === "running"),
         );
         const commandId = CommandId.make(
           `server:force-stop:${run.id}:${yield* Clock.currentTimeMillis}`,
         );
-        yield* providerTurn === undefined && !active
+        yield* harnessTurn === undefined && !active
           ? Effect.void
-          : providerTurn === undefined
+          : harnessTurn === undefined
             ? orchestrator.dispatch({
                 type: "run.interrupt",
                 commandId,
@@ -1544,24 +1544,24 @@ const make = Effect.gen(function* () {
                 type: "thread.background-work.settle",
                 commandId,
                 threadId: input.threadId,
-                providerThreadId: providerTurn.providerThreadId,
-                providerTurnId: providerTurn.id,
+                harnessThreadId: harnessTurn.harnessThreadId,
+                harnessTurnId: harnessTurn.id,
                 reason: FORCE_STOP_REASON,
               });
       }
-      const ownProviderThreadIds = records.providerThreads.flatMap((providerThread) =>
-        providerThread.appThreadId === input.threadId ? [providerThread.id] : [],
+      const ownHarnessThreadIds = records.harnessThreads.flatMap((harnessThread) =>
+        harnessThread.appThreadId === input.threadId ? [harnessThread.id] : [],
       );
       // Settlement can promote a queued follow-up before or after this check. Keep its session
       // while admission prepares; unreadable state also keeps sessions rather than killing work.
       const throughRunOrdinal = target?.ordinal ?? 0;
       const promotes = target !== undefined && isActiveRun(target);
-      const laterRunActive = (providerSessionId: ProviderSessionId) =>
-        orchestrator.getThreadRecords(input.threadId, ["runs", "providerThreads"]).pipe(
-          Effect.map(({ thread, runs, providerThreads }) => {
+      const laterRunActive = (harnessSessionId: HarnessSessionId) =>
+        orchestrator.getThreadRecords(input.threadId, ["runs", "harnessThreads"]).pipe(
+          Effect.map(({ thread, runs, harnessThreads }) => {
             const onSession = new Set(
-              providerThreads.flatMap((providerThread) =>
-                providerThread.providerSessionId === providerSessionId ? [providerThread.id] : [],
+              harnessThreads.flatMap((harnessThread) =>
+                harnessThread.harnessSessionId === harnessSessionId ? [harnessThread.id] : [],
               ),
             );
             // All adapters switch models in place; a future restart_session policy must revisit this.
@@ -1573,7 +1573,7 @@ const make = Effect.gen(function* () {
               run.queueHeld !== true &&
               run.freshContext !== true;
             const onThisSession = (run: OrchestrationV2Run) =>
-              run.providerThreadId !== null && onSession.has(run.providerThreadId);
+              run.harnessThreadId !== null && onSession.has(run.harnessThreadId);
             if (
               runs.some(
                 (run) => run.ordinal > throughRunOrdinal && isActiveRun(run) && onThisSession(run),
@@ -1584,8 +1584,8 @@ const make = Effect.gen(function* () {
             // could promote next would reuse this session.
             const next = runs.filter((run) => run.status === "queued" && run.queueHeld !== true);
             return (
-              thread.activeProviderThreadId !== null &&
-              onSession.has(thread.activeProviderThreadId) &&
+              thread.activeHarnessThreadId !== null &&
+              onSession.has(thread.activeHarnessThreadId) &&
               next.length > 0 &&
               next.every((run) => promotable(run) && onThisSession(run))
             );
@@ -1593,27 +1593,27 @@ const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => true),
         );
       // A follow-up that started on the session (even one that has since ended) owns it now.
-      const laterRunStarted = (providerSessionId: ProviderSessionId) =>
-        orchestrator.getThreadRecords(input.threadId, ["runs", "providerThreads"]).pipe(
-          Effect.map(({ runs, providerThreads }) => {
+      const laterRunStarted = (harnessSessionId: HarnessSessionId) =>
+        orchestrator.getThreadRecords(input.threadId, ["runs", "harnessThreads"]).pipe(
+          Effect.map(({ runs, harnessThreads }) => {
             const onSession = new Set(
-              providerThreads.flatMap((providerThread) =>
-                providerThread.providerSessionId === providerSessionId ? [providerThread.id] : [],
+              harnessThreads.flatMap((harnessThread) =>
+                harnessThread.harnessSessionId === harnessSessionId ? [harnessThread.id] : [],
               ),
             );
             return runs.some(
               (run) =>
                 run.ordinal > throughRunOrdinal &&
                 (isActiveRun(run) || run.startedAt !== null) &&
-                run.providerThreadId !== null &&
-                onSession.has(run.providerThreadId),
+                run.harnessThreadId !== null &&
+                onSession.has(run.harnessThreadId),
             );
           }),
           Effect.orElseSucceed(() => true),
         );
-      const detach = (providerSessionId: ProviderSessionId) =>
+      const detach = (harnessSessionId: HarnessSessionId) =>
         sessions
-          .detach({ providerSessionId, threadId: input.threadId, detail: FORCE_STOP_REASON })
+          .detach({ harnessSessionId, threadId: input.threadId, detail: FORCE_STOP_REASON })
           .pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("orchestration-v2.force-stop-detach-failed", {
@@ -1626,36 +1626,36 @@ const make = Effect.gen(function* () {
       let shared = false;
       const sharedWith = new Set<ThreadId>();
       const releases: Array<{
-        readonly providerSessionId: ProviderSessionId;
-        readonly fiber: Fiber.Fiber<boolean, ProviderSessionManager.ProviderSessionManagerV2Error>;
+        readonly harnessSessionId: HarnessSessionId;
+        readonly fiber: Fiber.Fiber<boolean, HarnessSessionManager.HarnessSessionManagerV2Error>;
       }> = [];
-      for (const providerSessionId of sessionIds) {
-        if (!(yield* sessions.isLive(providerSessionId))) continue;
+      for (const harnessSessionId of sessionIds) {
+        if (!(yield* sessions.isLive(harnessSessionId))) continue;
         // Decided just before teardown, so the reply matches what happens to the process.
         const others = yield* sessions.otherWorkingThreads({
-          providerSessionId,
+          harnessSessionId,
           threadId: input.threadId,
         });
         for (const threadId of others) sharedWith.add(threadId);
         if (others.length > 0) {
           shared = true;
-          yield* detach(providerSessionId);
+          yield* detach(harnessSessionId);
           continue;
         }
         // The session manager re-checks atomically with turn starts and keeps a session a
         // sibling began using in the meantime.
         const fiber = yield* sessions
           .releaseUnlessBusy({
-            providerSessionId,
-            ownProviderThreadIds,
+            harnessSessionId,
+            ownHarnessThreadIds,
             throughRunOrdinal,
             // A promoted follow-up may not have marked its turn busy yet.
-            keepIf: laterRunActive(providerSessionId),
+            keepIf: laterRunActive(harnessSessionId),
             reason: "manual_shutdown",
             detail: FORCE_STOP_REASON,
           })
           .pipe(Effect.forkIn(layerScope));
-        releases.push({ providerSessionId, fiber });
+        releases.push({ harnessSessionId, fiber });
       }
       // Teardown waits on the provider's own exit paths; past this bound it keeps going on its own.
       let releasing = false;
@@ -1665,25 +1665,25 @@ const make = Effect.gen(function* () {
         );
         if (Option.isNone(released)) {
           releasing = true;
-        } else if (!released.value && !(yield* laterRunActive(release.providerSessionId))) {
+        } else if (!released.value && !(yield* laterRunActive(release.harnessSessionId))) {
           shared = true;
-          yield* detach(release.providerSessionId);
-        } else if (!released.value && !(yield* laterRunStarted(release.providerSessionId))) {
+          yield* detach(release.harnessSessionId);
+        } else if (!released.value && !(yield* laterRunStarted(release.harnessSessionId))) {
           // Kept for a follow-up that had not started yet: if none started by now, Force stop
           // still ends the process instead of leaving it to idle release.
           yield* Effect.sleep(FORCE_STOP_RELEASE_WAIT).pipe(
             Effect.andThen(
               Effect.gen(function* () {
                 const others = yield* sessions.otherWorkingThreads({
-                  providerSessionId: release.providerSessionId,
+                  harnessSessionId: release.harnessSessionId,
                   threadId: input.threadId,
                 });
-                if (others.length > 0) return yield* detach(release.providerSessionId);
+                if (others.length > 0) return yield* detach(release.harnessSessionId);
                 return yield* sessions.releaseUnlessBusy({
-                  providerSessionId: release.providerSessionId,
-                  ownProviderThreadIds,
+                  harnessSessionId: release.harnessSessionId,
+                  ownHarnessThreadIds,
                   throughRunOrdinal,
-                  keepIf: laterRunStarted(release.providerSessionId),
+                  keepIf: laterRunStarted(release.harnessSessionId),
                   reason: "manual_shutdown",
                   detail: FORCE_STOP_REASON,
                 });
@@ -1719,7 +1719,7 @@ const make = Effect.gen(function* () {
   )(
     function* (input) {
       const records = yield* orchestrator
-        .getThreadRecords(input.threadId, ["subagents", "runs", "providerThreads"])
+        .getThreadRecords(input.threadId, ["subagents", "runs", "harnessThreads"])
         .pipe(
           Effect.mapError(
             (cause) =>
@@ -1753,25 +1753,24 @@ const make = Effect.gen(function* () {
       ) {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "not-running" });
       }
-      if (task.origin !== "provider_native" || task.driver !== "claudeAgent") {
+      if (task.origin !== "harness_native" || task.driver !== "claudeAgent") {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "unsupported" });
       }
-      const providerThreadId =
-        task.providerThreadId ??
-        records.runs.find((run) => run.id === task.runId)?.providerThreadId;
-      const providerThread = records.providerThreads.find(
+      const harnessThreadId =
+        task.harnessThreadId ?? records.runs.find((run) => run.id === task.runId)?.harnessThreadId;
+      const harnessThread = records.harnessThreads.find(
         (candidate) =>
-          candidate.id === providerThreadId &&
+          candidate.id === harnessThreadId &&
           candidate.appThreadId === input.threadId &&
-          candidate.providerInstanceId === task.providerInstanceId &&
+          candidate.harnessInstanceId === task.harnessInstanceId &&
           candidate.driver === task.driver,
       );
       const taskId = task.nativeTaskRef?.nativeId;
-      if (providerThread?.providerSessionId == null || taskId == null || taskId.length === 0) {
+      if (harnessThread?.harnessSessionId == null || taskId == null || taskId.length === 0) {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "unavailable" });
       }
       const runtime = yield* sessions
-        .get(providerThread.providerSessionId)
+        .get(harnessThread.harnessSessionId)
         .pipe(
           Effect.mapError(
             (cause) =>
@@ -1785,7 +1784,7 @@ const make = Effect.gen(function* () {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "unsupported" });
       }
       // Bounded so a provider that never answers cannot hold the thread lock.
-      yield* runtime.value.stopTask({ providerThread, taskId }).pipe(
+      yield* runtime.value.stopTask({ harnessThread, taskId }).pipe(
         Effect.timeout("15 seconds"),
         Effect.mapError(
           (cause) =>
@@ -1810,24 +1809,24 @@ const make = Effect.gen(function* () {
         ...(cause === undefined ? {} : { cause }),
       });
     const records = yield* orchestrator
-      .getThreadRecords(input.threadId, ["providerThreads"])
+      .getThreadRecords(input.threadId, ["harnessThreads"])
       .pipe(Effect.mapError((cause) => fail("unavailable", cause)));
-    const providerThread = records.providerThreads.find(
+    const harnessThread = records.harnessThreads.find(
       (candidate) =>
-        candidate.id === records.thread.activeProviderThreadId &&
+        candidate.id === records.thread.activeHarnessThreadId &&
         candidate.appThreadId === input.threadId,
     );
-    if (records.thread.deletedAt !== null || providerThread?.providerSessionId == null) {
+    if (records.thread.deletedAt !== null || harnessThread?.harnessSessionId == null) {
       return yield* fail("unavailable");
     }
     const runtime = yield* sessions
-      .get(providerThread.providerSessionId)
+      .get(harnessThread.harnessSessionId)
       .pipe(Effect.mapError((cause) => fail("unavailable", cause)));
     if (Option.isNone(runtime)) return yield* fail("unavailable");
     if (runtime.value.stopBackgroundTask === undefined) return yield* fail("unsupported");
     // Bounded so a provider that never answers cannot hold the request open.
     const stopped = yield* runtime.value
-      .stopBackgroundTask({ providerThread, taskId: input.taskId })
+      .stopBackgroundTask({ harnessThread, taskId: input.taskId })
       .pipe(
         Effect.timeout("15 seconds"),
         Effect.mapError((cause) => fail("stop-failed", cause)),
@@ -1845,18 +1844,18 @@ const make = Effect.gen(function* () {
         ...(cause === undefined ? {} : { cause }),
       });
     const records = yield* orchestrator
-      .getThreadRecords(input.threadId, ["providerThreads"])
+      .getThreadRecords(input.threadId, ["harnessThreads"])
       .pipe(Effect.mapError(unavailable));
-    const providerThread = records.providerThreads.find(
+    const harnessThread = records.harnessThreads.find(
       (candidate) =>
-        candidate.id === records.thread.activeProviderThreadId &&
+        candidate.id === records.thread.activeHarnessThreadId &&
         candidate.appThreadId === input.threadId,
     );
-    if (records.thread.deletedAt !== null || providerThread?.providerSessionId == null) {
+    if (records.thread.deletedAt !== null || harnessThread?.harnessSessionId == null) {
       return yield* unavailable();
     }
     const runtime = yield* sessions
-      .get(providerThread.providerSessionId)
+      .get(harnessThread.harnessSessionId)
       .pipe(Effect.mapError(unavailable));
     if (Option.isNone(runtime)) {
       return yield* unavailable();
@@ -1868,7 +1867,7 @@ const make = Effect.gen(function* () {
       });
     }
     const { matched } = yield* runtime.value
-      .awaitBackgroundTasks({ providerThread, taskIds: input.taskIds, awaited: input.awaited })
+      .awaitBackgroundTasks({ harnessThread, taskIds: input.taskIds, awaited: input.awaited })
       .pipe(
         Effect.timeout("15 seconds"),
         Effect.mapError(
@@ -1892,7 +1891,7 @@ const make = Effect.gen(function* () {
 
   // Mirrors what Orchestrator's thread.stop would change; a clause missing here leaves that work running.
   const childNeedsStop = (
-    child: ProjectionRecords<"runs" | "providerThreads" | "turnItems" | "subagents">,
+    child: ProjectionRecords<"runs" | "harnessThreads" | "turnItems" | "subagents">,
   ): boolean => {
     if (child.thread.deletedAt !== null) return false;
     const latestRun = child.runs.findLast((run) => run.status !== "queued");
@@ -1913,7 +1912,7 @@ const make = Effect.gen(function* () {
             child.thread.limitRecovery.autoResume !== false)));
     const hasPendingSubagent = child.subagents.some(
       (task) =>
-        (task.origin === "provider_native" &&
+        (task.origin === "harness_native" &&
           task.runId !== null &&
           isOrchestrationV2WorkActive(task.status)) ||
         (task.origin === "app_owned" &&
@@ -1930,9 +1929,9 @@ const make = Effect.gen(function* () {
       (child.thread.pullRequests ?? []).some((link) => link.watch !== undefined) ||
       derivePendingBackgroundWork({
         latestRun,
-        providerThreads: child.providerThreads,
+        harnessThreads: child.harnessThreads,
         turnItems: child.turnItems,
-        activeProviderThreadId: child.thread.activeProviderThreadId,
+        activeHarnessThreadId: child.thread.activeHarnessThreadId,
         runs: child.runs,
       }).length > 0 ||
       child.turnItems.some(
@@ -1947,7 +1946,7 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const { subagents } = yield* orchestrator.getThreadRecords(input.threadId, ["subagents"]);
     const failures: Array<
-      Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
+      Orchestrator.OrchestratorV2Error | ThreadManagementHarnessInstanceDisabledError
     > = [];
     const activeChildThreadIds = new Set(
       subagents.flatMap((task) =>
@@ -2006,7 +2005,7 @@ const make = Effect.gen(function* () {
         if (!shouldStop) {
           const child = yield* orchestrator.getThreadRecords(
             threadId,
-            ["runs", "providerThreads", "turnItems", "subagents"],
+            ["runs", "harnessThreads", "turnItems", "subagents"],
             {
               turnItemTypes: ["command_execution", "dynamic_tool", "subagent", "link_request"],
               turnItemStatuses: ["pending", "running", "waiting"],
@@ -2134,8 +2133,8 @@ const make = Effect.gen(function* () {
     listProjectThreads,
     sendToThread,
     submitRunOutput,
-    assertProviderInstanceEnabled,
-    isProviderInstanceEnabledForProject,
+    assertHarnessInstanceEnabled,
+    isHarnessInstanceEnabledForProject,
     hasReceipt,
     waitForThread,
     settleAfterRun,
@@ -2183,7 +2182,7 @@ export const layer: Layer.Layer<
   ThreadManagementService,
   never,
   | Orchestrator.OrchestratorV2
-  | ProviderSessionManager.ProviderSessionManagerV2
+  | HarnessSessionManager.HarnessSessionManagerV2
   | ServerSettings.ServerSettingsService
   | CommandReceiptStore.CommandReceiptStoreV2
 > = Layer.effect(ThreadManagementService, make).pipe(
@@ -2198,7 +2197,7 @@ export const layerWithLegacyImporter: Layer.Layer<
   | LegacyV1ThreadImporter.LegacyV1ThreadImporter
   | ThreadWorktreeRestore
   | Orchestrator.OrchestratorV2
-  | ProviderSessionManager.ProviderSessionManagerV2
+  | HarnessSessionManager.HarnessSessionManagerV2
   | ServerSettings.ServerSettingsService
   | CommandReceiptStore.CommandReceiptStoreV2
 > = Layer.effect(ThreadManagementService, make).pipe(Layer.provide(ThreadCommandExecutor.layer));

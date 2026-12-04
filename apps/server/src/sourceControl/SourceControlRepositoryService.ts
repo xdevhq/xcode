@@ -24,7 +24,7 @@ import {
 } from "@xcode/contracts";
 
 import * as ServerConfig from "../config.ts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import * as SourceControlRateLimit from "@xcode/source-control-core/server/SourceControlRateLimit";
 import {
   gitLfsDownloadProgressLine,

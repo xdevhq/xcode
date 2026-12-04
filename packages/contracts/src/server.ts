@@ -24,11 +24,11 @@ import {
 } from "./keybindings.ts";
 import { EditorId, FileManagerRevealKind, RemoteOpenTarget } from "./editor.ts";
 import { ManagedPolicySummary } from "./managedPolicy.ts";
-import { ModelCapabilities, ProviderOptionDescriptor } from "./model.ts";
-import { RuntimeMode } from "./providerPolicy.ts";
+import { ModelCapabilities, HarnessOptionDescriptor } from "./model.ts";
+import { RuntimeMode } from "./harnessPolicy.ts";
 import { HostPressure } from "./resourceTelemetry.ts";
-import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
-import { ServerProviderUsageLimits, UsageLimitSourceSnapshots } from "./providerUsageLimits.ts";
+import { HarnessDriverKind, HarnessInstanceId } from "./harnessInstance.ts";
+import { ServerHarnessUsageLimits, UsageLimitSourceSnapshots } from "./harnessUsageLimits.ts";
 import { ServerSettings } from "./settings.ts";
 
 const KeybindingsMalformedConfigIssue = Schema.Struct({
@@ -50,18 +50,18 @@ export type ServerConfigIssue = typeof ServerConfigIssue.Type;
 
 const ServerConfigIssues = ForwardCompatibleArray(ServerConfigIssue);
 
-export const ServerProviderState = Schema.Literals(["ready", "warning", "error", "disabled"]);
-export type ServerProviderState = typeof ServerProviderState.Type;
+export const ServerHarnessState = Schema.Literals(["ready", "warning", "error", "disabled"]);
+export type ServerHarnessState = typeof ServerHarnessState.Type;
 
-export const ServerProviderAuthStatus = Schema.Literals([
+export const ServerHarnessAuthStatus = Schema.Literals([
   "authenticated",
   "unauthenticated",
   "unknown",
 ]);
-export type ServerProviderAuthStatus = typeof ServerProviderAuthStatus.Type;
+export type ServerHarnessAuthStatus = typeof ServerHarnessAuthStatus.Type;
 
-export const ServerProviderAuth = Schema.Struct({
-  status: ServerProviderAuthStatus,
+export const ServerHarnessAuth = Schema.Struct({
+  status: ServerHarnessAuthStatus,
   type: Schema.optional(TrimmedNonEmptyString),
   label: Schema.optional(TrimmedNonEmptyString),
   email: Schema.optional(TrimmedNonEmptyString),
@@ -73,54 +73,55 @@ export const ServerProviderAuth = Schema.Struct({
   /** Origin of the custom endpoint the instance sends its requests to. */
   endpoint: Schema.optional(TrimmedNonEmptyString),
 });
-export type ServerProviderAuth = typeof ServerProviderAuth.Type;
+export type ServerHarnessAuth = typeof ServerHarnessAuth.Type;
 
-export const ServerProviderModel = Schema.Struct({
+export const ServerHarnessModel = Schema.Struct({
   slug: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   shortName: Schema.optional(TrimmedNonEmptyString),
-  subProvider: Schema.optional(TrimmedNonEmptyString),
+  /** The service that serves the model, such as `anthropic`, `openai` or `openrouter`. */
+  provider: TrimmedNonEmptyString,
   aliases: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   badge: Schema.optional(Schema.Literal("new")),
   isCustom: Schema.Boolean,
   isDefault: Schema.optional(Schema.Boolean),
   isLegacy: Schema.optional(Schema.Boolean),
-  // False when the provider can run this model in sessions but not for
+  // False when the harness can run this model in sessions but not for
   // application text generation. Absent means supported.
   supportsTextGeneration: Schema.optional(Schema.Boolean),
   capabilities: Schema.NullOr(ModelCapabilities),
 });
-export type ServerProviderModel = typeof ServerProviderModel.Type;
+export type ServerHarnessModel = typeof ServerHarnessModel.Type;
 
-/** A backend a provider's models run on, such as one of fx's. */
-export const ServerProviderSubProvider = Schema.Struct({
+/** A provider a harness's models run on, such as one of fx's backends. */
+export const ServerHarnessProvider = Schema.Struct({
   name: TrimmedNonEmptyString,
   /** Why none of its models can run now, such as a signed-out backend. */
   unavailableReason: Schema.optional(TrimmedNonEmptyString),
 });
-export type ServerProviderSubProvider = typeof ServerProviderSubProvider.Type;
+export type ServerHarnessProvider = typeof ServerHarnessProvider.Type;
 
-export const ServerProviderUpdateRequiredModel = Schema.Struct({
+export const ServerHarnessUpdateRequiredModel = Schema.Struct({
   slug: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
   badge: Schema.optional(Schema.Literal("new")),
   minVersion: TrimmedNonEmptyString,
 });
-export type ServerProviderUpdateRequiredModel = typeof ServerProviderUpdateRequiredModel.Type;
+export type ServerHarnessUpdateRequiredModel = typeof ServerHarnessUpdateRequiredModel.Type;
 
-export const ServerProviderSlashCommandInput = Schema.Struct({
+export const ServerHarnessSlashCommandInput = Schema.Struct({
   hint: TrimmedNonEmptyString,
 });
-export type ServerProviderSlashCommandInput = typeof ServerProviderSlashCommandInput.Type;
+export type ServerHarnessSlashCommandInput = typeof ServerHarnessSlashCommandInput.Type;
 
-export const ServerProviderSlashCommand = Schema.Struct({
+export const ServerHarnessSlashCommand = Schema.Struct({
   name: TrimmedNonEmptyString,
   description: Schema.optional(TrimmedNonEmptyString),
-  input: Schema.optional(ServerProviderSlashCommandInput),
+  input: Schema.optional(ServerHarnessSlashCommandInput),
 });
-export type ServerProviderSlashCommand = typeof ServerProviderSlashCommand.Type;
+export type ServerHarnessSlashCommand = typeof ServerHarnessSlashCommand.Type;
 
-export const ServerProviderSkill = Schema.Struct({
+export const ServerHarnessSkill = Schema.Struct({
   name: TrimmedNonEmptyString,
   description: Schema.optional(TrimmedNonEmptyString),
   path: TrimmedNonEmptyString,
@@ -133,99 +134,99 @@ export const ServerProviderSkill = Schema.Struct({
   /** Claude user-invocable:false: only agents can invoke; composers must hide the slash command. */
   userInvocable: Schema.optional(Schema.Boolean),
 });
-export type ServerProviderSkill = typeof ServerProviderSkill.Type;
+export type ServerHarnessSkill = typeof ServerHarnessSkill.Type;
 
-export const ServerProviderWorkspaceSnapshot = Schema.Struct({
+export const ServerHarnessWorkspaceSnapshot = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   checkedAt: IsoDateTime,
-  slashCommands: Schema.Array(ServerProviderSlashCommand),
+  slashCommands: Schema.Array(ServerHarnessSlashCommand),
   slashCommandsPending: Schema.optional(Schema.Boolean),
-  skills: Schema.Array(ServerProviderSkill),
-  optionDescriptors: Schema.optional(Schema.Array(ProviderOptionDescriptor)),
+  skills: Schema.Array(ServerHarnessSkill),
+  optionDescriptors: Schema.optional(Schema.Array(HarnessOptionDescriptor)),
   // Absent means the provider's machine `models`, which keeps most snapshots small.
-  models: Schema.optional(Schema.Array(ServerProviderModel)),
+  models: Schema.optional(Schema.Array(ServerHarnessModel)),
   modelsPending: Schema.optional(Schema.Boolean),
 });
-export type ServerProviderWorkspaceSnapshot = typeof ServerProviderWorkspaceSnapshot.Type;
+export type ServerHarnessWorkspaceSnapshot = typeof ServerHarnessWorkspaceSnapshot.Type;
 
-export const PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS = 5 * 60_000;
+export const HARNESS_WORKSPACE_SNAPSHOT_TTL_MS = 5 * 60_000;
 
-export function isProviderWorkspaceSnapshotCurrent(
-  snapshot: Pick<ServerProviderWorkspaceSnapshot, "checkedAt">,
+export function isHarnessWorkspaceSnapshotCurrent(
+  snapshot: Pick<ServerHarnessWorkspaceSnapshot, "checkedAt">,
   nowMs: number,
 ): boolean {
-  return nowMs - Date.parse(snapshot.checkedAt) < PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS;
+  return nowMs - Date.parse(snapshot.checkedAt) < HARNESS_WORKSPACE_SNAPSHOT_TTL_MS;
 }
 
 /** A pending snapshot keeps what it found before and is rescanned before its TTL. */
-export function isProviderWorkspaceSnapshotPending(
-  snapshot: Pick<ServerProviderWorkspaceSnapshot, "slashCommandsPending" | "modelsPending">,
+export function isHarnessWorkspaceSnapshotPending(
+  snapshot: Pick<ServerHarnessWorkspaceSnapshot, "slashCommandsPending" | "modelsPending">,
 ): boolean {
   return snapshot.slashCommandsPending === true || snapshot.modelsPending === true;
 }
 
 /** Whose settings keep a provider from running a mode; "settings" when the source is not known. */
-export const ProviderRuntimeModeLimitReason = Schema.Literals([
+export const HarnessRuntimeModeLimitReason = Schema.Literals([
   "managed-settings",
   "user-settings",
   "project-settings",
   "settings",
 ]);
-export type ProviderRuntimeModeLimitReason = typeof ProviderRuntimeModeLimitReason.Type;
+export type HarnessRuntimeModeLimitReason = typeof HarnessRuntimeModeLimitReason.Type;
 
 /**
  * A mode a provider offers that cannot run in one folder. The mode stays selectable by every
  * caller; clients show it as unavailable with the reason.
  */
-export const ProviderRuntimeModeLimit = Schema.Struct({
+export const HarnessRuntimeModeLimit = Schema.Struct({
   mode: RuntimeMode,
-  reason: ProviderRuntimeModeLimitReason,
+  reason: HarnessRuntimeModeLimitReason,
 });
-export type ProviderRuntimeModeLimit = typeof ProviderRuntimeModeLimit.Type;
+export type HarnessRuntimeModeLimit = typeof HarnessRuntimeModeLimit.Type;
 
-export const ProviderRuntimeModeLimitsInput = Schema.Struct({
-  instanceId: ProviderInstanceId,
+export const HarnessRuntimeModeLimitsInput = Schema.Struct({
+  instanceId: HarnessInstanceId,
   cwd: TrimmedNonEmptyString,
 });
-export const ProviderRuntimeModeLimitsResult = Schema.Struct({
-  limits: ForwardCompatibleArray(ProviderRuntimeModeLimit),
+export const HarnessRuntimeModeLimitsResult = Schema.Struct({
+  limits: ForwardCompatibleArray(HarnessRuntimeModeLimit),
 });
-export type ProviderRuntimeModeLimitsResult = typeof ProviderRuntimeModeLimitsResult.Type;
+export type HarnessRuntimeModeLimitsResult = typeof HarnessRuntimeModeLimitsResult.Type;
 
 /** Unavailable snapshots must set installed and enabled false. */
-export const ServerProviderAvailability = Schema.Literals(["available", "unavailable"]);
-export type ServerProviderAvailability = typeof ServerProviderAvailability.Type;
+export const ServerHarnessAvailability = Schema.Literals(["available", "unavailable"]);
+export type ServerHarnessAvailability = typeof ServerHarnessAvailability.Type;
 
-export const ServerProviderContinuation = Schema.Struct({
+export const ServerHarnessContinuation = Schema.Struct({
   groupKey: TrimmedNonEmptyString,
 });
-export type ServerProviderContinuation = typeof ServerProviderContinuation.Type;
+export type ServerHarnessContinuation = typeof ServerHarnessContinuation.Type;
 
-export const ServerProviderCompatibilityStatus = Schema.Literals([
+export const ServerHarnessCompatibilityStatus = Schema.Literals([
   "unknown",
   "supported",
   "graceful",
   "unsupported",
   "broken",
 ]);
-export const ServerProviderCompatibilityAdvisory = Schema.Struct({
-  status: ServerProviderCompatibilityStatus,
-  latestVersionStatus: Schema.optionalKey(ServerProviderCompatibilityStatus),
+export const ServerHarnessCompatibilityAdvisory = Schema.Struct({
+  status: ServerHarnessCompatibilityStatus,
+  latestVersionStatus: Schema.optionalKey(ServerHarnessCompatibilityStatus),
   message: Schema.NullOr(TrimmedNonEmptyString),
   recommendedVersion: Schema.NullOr(TrimmedNonEmptyString),
   recommendedRange: Schema.NullOr(TrimmedNonEmptyString),
 });
-export type ServerProviderCompatibilityAdvisory = typeof ServerProviderCompatibilityAdvisory.Type;
+export type ServerHarnessCompatibilityAdvisory = typeof ServerHarnessCompatibilityAdvisory.Type;
 
-export const ServerProviderVersionAdvisoryStatus = Schema.Literals([
+export const ServerHarnessVersionAdvisoryStatus = Schema.Literals([
   "unknown",
   "current",
   "behind_latest",
 ]);
-export type ServerProviderVersionAdvisoryStatus = typeof ServerProviderVersionAdvisoryStatus.Type;
+export type ServerHarnessVersionAdvisoryStatus = typeof ServerHarnessVersionAdvisoryStatus.Type;
 
-export const ServerProviderVersionAdvisory = Schema.Struct({
-  status: ServerProviderVersionAdvisoryStatus,
+export const ServerHarnessVersionAdvisory = Schema.Struct({
+  status: ServerHarnessVersionAdvisoryStatus,
   currentVersion: Schema.NullOr(TrimmedNonEmptyString),
   latestVersion: Schema.NullOr(TrimmedNonEmptyString),
   updateCommand: Schema.NullOr(TrimmedNonEmptyString),
@@ -234,9 +235,9 @@ export const ServerProviderVersionAdvisory = Schema.Struct({
   checkedAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(TrimmedNonEmptyString),
 });
-export type ServerProviderVersionAdvisory = typeof ServerProviderVersionAdvisory.Type;
+export type ServerHarnessVersionAdvisory = typeof ServerHarnessVersionAdvisory.Type;
 
-export const ServerProviderUpdateStatus = Schema.Literals([
+export const ServerHarnessUpdateStatus = Schema.Literals([
   "idle",
   "queued",
   "running",
@@ -244,27 +245,27 @@ export const ServerProviderUpdateStatus = Schema.Literals([
   "failed",
   "unchanged",
 ]);
-export type ServerProviderUpdateStatus = typeof ServerProviderUpdateStatus.Type;
+export type ServerHarnessUpdateStatus = typeof ServerHarnessUpdateStatus.Type;
 
-export const ServerProviderUpdateState = Schema.Struct({
-  status: ServerProviderUpdateStatus,
+export const ServerHarnessUpdateState = Schema.Struct({
+  status: ServerHarnessUpdateStatus,
   startedAt: Schema.NullOr(IsoDateTime),
   finishedAt: Schema.NullOr(IsoDateTime),
   message: Schema.NullOr(TrimmedNonEmptyString),
   output: Schema.NullOr(Schema.String.check(Schema.isMaxLength(10_000))),
 });
-export type ServerProviderUpdateState = typeof ServerProviderUpdateState.Type;
+export type ServerHarnessUpdateState = typeof ServerHarnessUpdateState.Type;
 
-export const ServerProvider = Schema.Struct({
+export const ServerHarness = Schema.Struct({
   // Only instanceId is stable enough for provider routing.
-  instanceId: ProviderInstanceId,
-  driver: ProviderDriverKind,
+  instanceId: HarnessInstanceId,
+  driver: HarnessDriverKind,
   displayName: Schema.optional(TrimmedNonEmptyString),
   accentColor: Schema.optional(TrimmedNonEmptyString),
   // Validate driver-supplied remote icons against the driver's trusted origin.
   iconUrl: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2_048))),
   badgeLabel: Schema.optional(TrimmedNonEmptyString),
-  continuation: Schema.optional(ServerProviderContinuation),
+  continuation: Schema.optional(ServerHarnessContinuation),
   showInteractionModeToggle: Schema.optional(Schema.Boolean),
   reportsContextWindow: Schema.optional(Schema.Boolean),
   supportedRuntimeModes: Schema.optional(ForwardCompatibleArray(RuntimeMode)),
@@ -298,35 +299,35 @@ export const ServerProvider = Schema.Struct({
   // Version reported by the installed CLI for a local provider with a separate
   // server. Null means unknown; absence keeps legacy snapshots on `version`.
   installedVersion: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
-  status: ServerProviderState,
-  auth: ServerProviderAuth,
+  status: ServerHarnessState,
+  auth: ServerHarnessAuth,
   checkedAt: IsoDateTime,
   message: Schema.optional(TrimmedNonEmptyString),
-  availability: Schema.optional(ServerProviderAvailability),
+  availability: Schema.optional(ServerHarnessAvailability),
   unavailableReason: Schema.optional(TrimmedNonEmptyString),
-  models: Schema.Array(ServerProviderModel),
-  // Pickers group `models` under these, in order, by `subProvider`.
-  subProviders: Schema.optional(Schema.Array(ServerProviderSubProvider)),
+  models: Schema.Array(ServerHarnessModel),
+  // Pickers group `models` under these, in order, by `provider`.
+  providers: Schema.optional(Schema.Array(ServerHarnessProvider)),
   // Set for the one failed check that follows a ready one: pickers keep offering `models`.
   modelsRetained: Schema.optionalKey(Schema.Boolean),
   // Set by a ready check whose `models` may lack some the provider still offers, so they are kept.
   modelsIncomplete: Schema.optionalKey(Schema.Boolean),
   // Kept apart from `models` so clients that predate it never offer them.
-  updateRequiredModels: Schema.optionalKey(Schema.Array(ServerProviderUpdateRequiredModel)),
-  slashCommands: Schema.Array(ServerProviderSlashCommand).pipe(
+  updateRequiredModels: Schema.optionalKey(Schema.Array(ServerHarnessUpdateRequiredModel)),
+  slashCommands: Schema.Array(ServerHarnessSlashCommand).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
-  skills: Schema.Array(ServerProviderSkill).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  workspaceSnapshots: Schema.optionalKey(Schema.Array(ServerProviderWorkspaceSnapshot)),
+  skills: Schema.Array(ServerHarnessSkill).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  workspaceSnapshots: Schema.optionalKey(Schema.Array(ServerHarnessWorkspaceSnapshot)),
   /**
    * Set when the server rescanned a workspace after a session start and its skills or commands
    * changed. Clients holding fetched workspace snapshots for this provider fetch them again.
    */
   workspaceRescannedAt: Schema.optionalKey(IsoDateTime),
-  usageLimits: Schema.optional(ServerProviderUsageLimits),
-  versionAdvisory: Schema.optionalKey(ServerProviderVersionAdvisory),
-  compatibilityAdvisory: Schema.optionalKey(ServerProviderCompatibilityAdvisory),
-  updateState: Schema.optionalKey(ServerProviderUpdateState),
+  usageLimits: Schema.optional(ServerHarnessUsageLimits),
+  versionAdvisory: Schema.optionalKey(ServerHarnessVersionAdvisory),
+  compatibilityAdvisory: Schema.optionalKey(ServerHarnessCompatibilityAdvisory),
+  updateState: Schema.optionalKey(ServerHarnessUpdateState),
   /**
    * Stands for the machine slash commands and skills, which are then left out. Sent to clients
    * that ask for catalog digests; they load both lists with their next cwd snapshot.
@@ -335,31 +336,31 @@ export const ServerProvider = Schema.Struct({
   /** Set by the client, never sent: the `catalogDigest` its slash commands and skills belong to. */
   loadedCatalogDigest: Schema.optionalKey(TrimmedNonEmptyString),
 });
-export type ServerProvider = typeof ServerProvider.Type;
+export type ServerHarness = typeof ServerHarness.Type;
 
 /** A provider without the lists that equal the ones its reader already holds. */
-export const ServerProviderDelta = ServerProvider.mapFields((fields) => ({
+export const ServerHarnessDelta = ServerHarness.mapFields((fields) => ({
   ...fields,
   models: Schema.optionalKey(fields.models),
   // Declared again without the decoding default, which would read as a change to an empty list.
-  slashCommands: Schema.optionalKey(Schema.Array(ServerProviderSlashCommand)),
-  skills: Schema.optionalKey(Schema.Array(ServerProviderSkill)),
+  slashCommands: Schema.optionalKey(Schema.Array(ServerHarnessSlashCommand)),
+  skills: Schema.optionalKey(Schema.Array(ServerHarnessSkill)),
 }));
-export type ServerProviderDelta = typeof ServerProviderDelta.Type;
+export type ServerHarnessDelta = typeof ServerHarnessDelta.Type;
 
 const sameJson = (left: unknown, right: unknown) =>
   left === right || JSON.stringify(left) === JSON.stringify(right);
 
 /** Leaves each provider's models, slash commands, and skills out when `previous` has the same. */
-export function serverProviderDeltas(
-  previous: ReadonlyArray<ServerProvider>,
-  next: ReadonlyArray<ServerProvider>,
-): ServerProviderDelta[] {
-  const held = new Map(previous.map((provider) => [provider.instanceId, provider]));
-  return next.map((provider) => {
-    const base = held.get(provider.instanceId);
-    if (base === undefined) return provider;
-    const { models, slashCommands, skills, ...rest } = provider;
+export function serverHarnessDeltas(
+  previous: ReadonlyArray<ServerHarness>,
+  next: ReadonlyArray<ServerHarness>,
+): ServerHarnessDelta[] {
+  const held = new Map(previous.map((harness) => [harness.instanceId, harness]));
+  return next.map((harness) => {
+    const base = held.get(harness.instanceId);
+    if (base === undefined) return harness;
+    const { models, slashCommands, skills, ...rest } = harness;
     return {
       ...rest,
       ...(sameJson(base.models, models) ? {} : { models }),
@@ -369,12 +370,12 @@ export function serverProviderDeltas(
   });
 }
 
-/** Rebuilds the provider list `serverProviderDeltas` was made from. */
-export function applyServerProviderDeltas(
-  previous: ReadonlyArray<ServerProvider>,
-  deltas: ReadonlyArray<ServerProviderDelta>,
-): ServerProvider[] {
-  const held = new Map(previous.map((provider) => [provider.instanceId, provider]));
+/** Rebuilds the provider list `serverHarnessDeltas` was made from. */
+export function applyServerHarnessDeltas(
+  previous: ReadonlyArray<ServerHarness>,
+  deltas: ReadonlyArray<ServerHarnessDelta>,
+): ServerHarness[] {
+  const held = new Map(previous.map((harness) => [harness.instanceId, harness]));
   return deltas.flatMap((delta) => {
     const base = held.get(delta.instanceId);
     const models = delta.models ?? base?.models;
@@ -385,14 +386,14 @@ export function applyServerProviderDeltas(
   });
 }
 
-export const ServerProviders = ForwardCompatibleArray(ServerProvider);
-export type ServerProviders = typeof ServerProviders.Type;
+export const ServerHarnesses = ForwardCompatibleArray(ServerHarness);
+export type ServerHarnesses = typeof ServerHarnesses.Type;
 
-export const isProviderAvailable = (snapshot: ServerProvider): boolean =>
+export const isHarnessAvailable = (snapshot: ServerHarness): boolean =>
   snapshot.availability !== "unavailable";
 
 /** Legacy producers omit this field and support text generation. */
-export const isProviderTextGenerationCapable = (snapshot: ServerProvider): boolean =>
+export const isHarnessTextGenerationCapable = (snapshot: ServerHarness): boolean =>
   snapshot.supportsTextGeneration !== false;
 
 /** Drivers whose text generation can look at an image file, for the view image tool. */
@@ -763,7 +764,7 @@ export const ServerConfig = Schema.Struct({
   keybindingsConfigPath: TrimmedNonEmptyString,
   keybindings: ResolvedKeybindingsConfig,
   issues: ServerConfigIssues,
-  providers: ServerProviders,
+  harnesses: ServerHarnesses,
   availableEditors: ForwardCompatibleArray(EditorId),
   remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
   /** Hints only; verify each address answers as this environment. */
@@ -864,7 +865,7 @@ export type ServerRemoveKeybindingResult = typeof ServerRemoveKeybindingResult.T
 
 export const ServerConfigUpdatedPayload = Schema.Struct({
   issues: ServerConfigIssues,
-  providers: ServerProviders,
+  harnesses: ServerHarnesses,
   settings: Schema.optional(ServerSettings),
 });
 export type ServerConfigUpdatedPayload = typeof ServerConfigUpdatedPayload.Type;
@@ -876,17 +877,17 @@ export const ServerConfigKeybindingsUpdatedPayload = Schema.Struct({
 export type ServerConfigKeybindingsUpdatedPayload =
   typeof ServerConfigKeybindingsUpdatedPayload.Type;
 
-export const ServerConfigProviderStatusesPayload = Schema.Struct({
-  providers: ServerProviders,
+export const ServerConfigHarnessStatusesPayload = Schema.Struct({
+  harnesses: ServerHarnesses,
 });
-export type ServerConfigProviderStatusesPayload = typeof ServerConfigProviderStatusesPayload.Type;
+export type ServerConfigHarnessStatusesPayload = typeof ServerConfigHarnessStatusesPayload.Type;
 
-export const ServerConfigProviderStatusDeltasPayload = Schema.Struct({
-  /** Every provider in order, as `serverProviderDeltas` from the list this client last received. */
-  providers: ForwardCompatibleArray(ServerProviderDelta),
+export const ServerConfigHarnessStatusDeltasPayload = Schema.Struct({
+  /** Every provider in order, as `serverHarnessDeltas` from the list this client last received. */
+  harnesses: ForwardCompatibleArray(ServerHarnessDelta),
 });
-export type ServerConfigProviderStatusDeltasPayload =
-  typeof ServerConfigProviderStatusDeltasPayload.Type;
+export type ServerConfigHarnessStatusDeltasPayload =
+  typeof ServerConfigHarnessStatusDeltasPayload.Type;
 
 export const ServerConfigSettingsUpdatedPayload = Schema.Struct({
   settings: ServerSettings,
@@ -908,21 +909,21 @@ export const ServerConfigStreamKeybindingsUpdatedEvent = Schema.Struct({
 export type ServerConfigStreamKeybindingsUpdatedEvent =
   typeof ServerConfigStreamKeybindingsUpdatedEvent.Type;
 
-export const ServerConfigStreamProviderStatusesEvent = Schema.Struct({
+export const ServerConfigStreamHarnessStatusesEvent = Schema.Struct({
   version: Schema.Literal(1),
-  type: Schema.Literal("providerStatuses"),
-  payload: ServerConfigProviderStatusesPayload,
+  type: Schema.Literal("harnessStatuses"),
+  payload: ServerConfigHarnessStatusesPayload,
 });
-export type ServerConfigStreamProviderStatusesEvent =
-  typeof ServerConfigStreamProviderStatusesEvent.Type;
+export type ServerConfigStreamHarnessStatusesEvent =
+  typeof ServerConfigStreamHarnessStatusesEvent.Type;
 
-export const ServerConfigStreamProviderStatusDeltasEvent = Schema.Struct({
+export const ServerConfigStreamHarnessStatusDeltasEvent = Schema.Struct({
   version: Schema.Literal(1),
-  type: Schema.Literal("providerStatusDeltas"),
-  payload: ServerConfigProviderStatusDeltasPayload,
+  type: Schema.Literal("harnessStatusDeltas"),
+  payload: ServerConfigHarnessStatusDeltasPayload,
 });
-export type ServerConfigStreamProviderStatusDeltasEvent =
-  typeof ServerConfigStreamProviderStatusDeltasEvent.Type;
+export type ServerConfigStreamHarnessStatusDeltasEvent =
+  typeof ServerConfigStreamHarnessStatusDeltasEvent.Type;
 
 export const ServerConfigStreamSettingsUpdatedEvent = Schema.Struct({
   version: Schema.Literal(1),
@@ -971,8 +972,8 @@ export type ServerConfigStreamHostPressureUpdatedEvent =
 export const ServerConfigStreamEvent = Schema.Union([
   ServerConfigStreamSnapshotEvent,
   ServerConfigStreamKeybindingsUpdatedEvent,
-  ServerConfigStreamProviderStatusesEvent,
-  ServerConfigStreamProviderStatusDeltasEvent,
+  ServerConfigStreamHarnessStatusesEvent,
+  ServerConfigStreamHarnessStatusDeltasEvent,
   ServerConfigStreamSettingsUpdatedEvent,
   ServerConfigStreamEnvironmentThemesUpdatedEvent,
   ServerConfigStreamUsageLimitSourcesUpdatedEvent,
@@ -1047,28 +1048,28 @@ export const ServerLifecycleStreamEvent = Schema.Union([
 ]);
 export type ServerLifecycleStreamEvent = typeof ServerLifecycleStreamEvent.Type;
 
-export const ServerProviderUpdatedPayload = Schema.Struct({
-  providers: ServerProviders,
+export const ServerHarnessUpdatedPayload = Schema.Struct({
+  harnesses: ServerHarnesses,
 });
-export type ServerProviderUpdatedPayload = typeof ServerProviderUpdatedPayload.Type;
+export type ServerHarnessUpdatedPayload = typeof ServerHarnessUpdatedPayload.Type;
 
-export const ServerProviderUpdateInput = Schema.Struct({
-  provider: ProviderDriverKind,
+export const ServerHarnessUpdateInput = Schema.Struct({
+  harness: HarnessDriverKind,
   targetVersion: Schema.optionalKey(TrimmedNonEmptyString),
-  instanceId: Schema.optionalKey(ProviderInstanceId),
+  instanceId: Schema.optionalKey(HarnessInstanceId),
 });
-export type ServerProviderUpdateInput = typeof ServerProviderUpdateInput.Type;
+export type ServerHarnessUpdateInput = typeof ServerHarnessUpdateInput.Type;
 
-export class ServerProviderUpdateError extends Schema.TaggedError<ServerProviderUpdateError>()(
-  "ServerProviderUpdateError",
+export class ServerHarnessUpdateError extends Schema.TaggedError<ServerHarnessUpdateError>()(
+  "ServerHarnessUpdateError",
   {
-    provider: ProviderDriverKind,
+    harness: HarnessDriverKind,
     reason: TrimmedNonEmptyString,
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
-    return `Provider update failed for ${this.provider}: ${this.reason}`;
+    return `Provider update failed for ${this.harness}: ${this.reason}`;
   }
 }
 

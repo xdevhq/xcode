@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -13,7 +13,7 @@ import { NESTED_SUBAGENT_APPROVAL_PENDING_SHELL_KEY } from "./input.ts";
 
 export function assertSubagentV2NestedApprovalOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
@@ -24,7 +24,7 @@ export function assertSubagentV2NestedApprovalOutput(
 
   assert.lengthOf(projection.subagents, 1);
   const child = projection.subagents[0]!;
-  assert.equal(child.origin, "provider_native");
+  assert.equal(child.origin, "harness_native");
   assert.equal(child.status, "completed");
   assert.equal(child.result, "Written.");
   const childProjection = result.projections.get(child.childThreadId!);
@@ -45,7 +45,7 @@ export function assertSubagentV2NestedApprovalOutput(
   assert.equal(request.status, "resolved");
   assert.equal(request.decision, "accept");
   assert.equal(
-    projection.providerTurns.find((turn) => turn.id === request.providerTurnId)?.runAttemptId,
+    projection.harnessTurns.find((turn) => turn.id === request.harnessTurnId)?.runAttemptId,
     run.activeAttemptId,
     "the request belongs to the top-level provider turn",
   );

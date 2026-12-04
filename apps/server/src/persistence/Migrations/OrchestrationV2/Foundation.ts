@@ -1,100 +1,100 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// Legacy NOT NULL provider columns remain write-through shadows; V2 reads explicit driver/instance columns.
+// Legacy NOT NULL harness columns remain write-through shadows; V2 reads explicit driver/instance columns.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
   yield* sql`ALTER TABLE orchestration_v2_events ADD COLUMN driver TEXT`;
-  yield* sql`ALTER TABLE orchestration_v2_events ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_events ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_events
     SET
-      driver = COALESCE(json_extract(payload_json, '$.driver'), provider),
-      provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.providerInstanceId'),
-        provider
+      driver = COALESCE(json_extract(payload_json, '$.driver'), harness),
+      harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.harnessInstanceId'),
+        harness
       )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_events_instance_sequence_idx ON orchestration_v2_events(provider_instance_id, sequence)`;
+  yield* sql`CREATE INDEX orchestration_v2_events_instance_sequence_idx ON orchestration_v2_events(harness_instance_id, sequence)`;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_threads ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_threads ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_projection_threads
-    SET provider_instance_id = COALESCE(
-      json_extract(payload_json, '$.providerInstanceId'),
-      default_provider
+    SET harness_instance_id = COALESCE(
+      json_extract(payload_json, '$.harnessInstanceId'),
+      default_harness
     )
   `;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_runs ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_runs ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_projection_runs
-    SET provider_instance_id = COALESCE(
-      json_extract(payload_json, '$.providerInstanceId'),
-      provider
+    SET harness_instance_id = COALESCE(
+      json_extract(payload_json, '$.harnessInstanceId'),
+      harness
     )
   `;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_run_attempts ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_run_attempts ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_projection_run_attempts
-    SET provider_instance_id = COALESCE(
-      json_extract(payload_json, '$.providerInstanceId'),
-      provider
+    SET harness_instance_id = COALESCE(
+      json_extract(payload_json, '$.harnessInstanceId'),
+      harness
     )
   `;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_provider_sessions ADD COLUMN driver TEXT`;
-  yield* sql`ALTER TABLE orchestration_v2_projection_provider_sessions ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_harness_sessions ADD COLUMN driver TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_harness_sessions ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
-    UPDATE orchestration_v2_projection_provider_sessions
+    UPDATE orchestration_v2_projection_harness_sessions
     SET
-      driver = COALESCE(json_extract(payload_json, '$.driver'), provider),
-      provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.providerInstanceId'),
-        provider
+      driver = COALESCE(json_extract(payload_json, '$.driver'), harness),
+      harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.harnessInstanceId'),
+        harness
       )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_sessions_instance_status_idx ON orchestration_v2_projection_provider_sessions(provider_instance_id, status)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_sessions_instance_status_idx ON orchestration_v2_projection_harness_sessions(harness_instance_id, status)`;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_provider_threads ADD COLUMN driver TEXT`;
-  yield* sql`ALTER TABLE orchestration_v2_projection_provider_threads ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_harness_threads ADD COLUMN driver TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_harness_threads ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
-    UPDATE orchestration_v2_projection_provider_threads
+    UPDATE orchestration_v2_projection_harness_threads
     SET
-      driver = COALESCE(json_extract(payload_json, '$.driver'), provider),
-      provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.providerInstanceId'),
-        provider
+      driver = COALESCE(json_extract(payload_json, '$.driver'), harness),
+      harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.harnessInstanceId'),
+        harness
       )
   `;
-  yield* sql`CREATE INDEX orchestration_v2_projection_provider_threads_instance_status_idx ON orchestration_v2_projection_provider_threads(provider_instance_id, status)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_harness_threads_instance_status_idx ON orchestration_v2_projection_harness_threads(harness_instance_id, status)`;
 
   yield* sql`ALTER TABLE orchestration_v2_projection_subagents ADD COLUMN driver TEXT`;
-  yield* sql`ALTER TABLE orchestration_v2_projection_subagents ADD COLUMN provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_subagents ADD COLUMN harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_projection_subagents
     SET
       driver = json_extract(payload_json, '$.driver'),
-      provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.providerInstanceId'),
-        provider
+      harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.harnessInstanceId'),
+        harness
       )
   `;
 
-  yield* sql`ALTER TABLE orchestration_v2_projection_context_transfers ADD COLUMN source_provider_instance_id TEXT`;
-  yield* sql`ALTER TABLE orchestration_v2_projection_context_transfers ADD COLUMN target_provider_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_context_transfers ADD COLUMN source_harness_instance_id TEXT`;
+  yield* sql`ALTER TABLE orchestration_v2_projection_context_transfers ADD COLUMN target_harness_instance_id TEXT`;
   yield* sql`
     UPDATE orchestration_v2_projection_context_transfers
     SET
-      source_provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.sourceProviderInstanceId'),
-        source_provider
+      source_harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.sourceHarnessInstanceId'),
+        source_harness
       ),
-      target_provider_instance_id = COALESCE(
-        json_extract(payload_json, '$.targetProviderInstanceId'),
-        target_provider
+      target_harness_instance_id = COALESCE(
+        json_extract(payload_json, '$.targetHarnessInstanceId'),
+        target_harness
       )
   `;
 

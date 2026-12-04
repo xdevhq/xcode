@@ -5,11 +5,11 @@ import {
 } from "@xcode/shared/searchRanking";
 
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
-import { scoreProviderSkill } from "../../providerSkillSearch";
+import { scoreHarnessSkill } from "../../harnessSkillSearch";
 
 type SlashSearchItem = Extract<
   ComposerCommandItem,
-  { type: "slash-command" | "provider-slash-command" | "skill" }
+  { type: "slash-command" | "harness-slash-command" | "skill" }
 >;
 
 /** Provider commands, `/side`, `/btw` and `/clear` work only at the message start. */
@@ -36,7 +36,7 @@ function scoreSlashCommandItem(item: SlashSearchItem, query: string): number | n
       return 0;
     }
     const skillQuery = query.startsWith("skill:") ? query.slice("skill:".length) : query;
-    const skillScore = skillQuery ? scoreProviderSkill(item.skill, skillQuery) : 0;
+    const skillScore = skillQuery ? scoreHarnessSkill(item.skill, skillQuery) : 0;
     if (skillScore !== null) {
       return skillScore;
     }
@@ -104,9 +104,9 @@ export function searchSlashCommandItems(
         tieBreaker:
           item.type === "slash-command"
             ? `0\u0000${item.command}`
-            : item.type === "provider-slash-command"
-              ? `1\u0000${item.command.name}\u0000${item.provider}`
-              : `2\u0000${item.skill.name}\u0000${item.provider}`,
+            : item.type === "harness-slash-command"
+              ? `1\u0000${item.command.name}\u0000${item.harness}`
+              : `2\u0000${item.skill.name}\u0000${item.harness}`,
       },
       Number.POSITIVE_INFINITY,
     );

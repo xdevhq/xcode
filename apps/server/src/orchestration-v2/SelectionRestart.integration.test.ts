@@ -4,16 +4,16 @@ import {
   EventId,
   MessageId,
   type ModelSelection,
-  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2HarnessCapabilities,
   type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   type RunId,
   ThreadId,
   TurnItemId,
@@ -26,46 +26,46 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
-const driver = ProviderDriverKind.make("codex");
-const providerInstanceId = ProviderInstanceId.make("codex-restart-test");
+const driver = HarnessDriverKind.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex-restart-test");
 const initialSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "restart-model-a",
 } satisfies ModelSelection;
 const replacementSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "restart-model-b",
 } satisfies ModelSelection;
 const seedSelection = {
-  instanceId: providerInstanceId,
+  instanceId: harnessInstanceId,
   model: "seed-model",
 } satisfies ModelSelection;
 const modelSwitches = (projection: OrchestrationV2ThreadProjection) =>
   projection.turnItems.flatMap((item) =>
     item.type === "user_message" && item.modelSwitch !== undefined ? [item.modelSwitch] : [],
   );
-const pooledCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
-const exclusiveCapabilities: OrchestrationV2ProviderCapabilities = {
-  ...CodexProviderCapabilitiesV2,
+const pooledCapabilities: OrchestrationV2HarnessCapabilities = CodexHarnessCapabilitiesV2;
+const exclusiveCapabilities: OrchestrationV2HarnessCapabilities = {
+  ...CodexHarnessCapabilitiesV2,
   sessions: {
-    ...CodexProviderCapabilitiesV2.sessions,
-    supportsMultipleProviderThreadsPerSession: false,
+    ...CodexHarnessCapabilitiesV2.sessions,
+    supportsMultipleHarnessThreadsPerSession: false,
     supportsModelSwitchInSession: false,
   },
 };
 
 interface ActiveTurn {
-  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
-  readonly providerTurnId: ProviderTurnId;
+  readonly input: HarnessAdapter.HarnessAdapterV2TurnInput;
+  readonly harnessTurnId: HarnessTurnId;
 }
 
 interface RestartAdapterState {
@@ -85,11 +85,11 @@ interface RestartAdapterState {
 
 function makeRestartAdapter(
   state: Ref.Ref<RestartAdapterState>,
-  sessionCapabilities: OrchestrationV2ProviderCapabilities = pooledCapabilities,
-  providerInstanceId = initialSelection.instanceId,
-): ProviderAdapter.ProviderAdapterV2["Service"] {
+  sessionCapabilities: OrchestrationV2HarnessCapabilities = pooledCapabilities,
+  harnessInstanceId = initialSelection.instanceId,
+): HarnessAdapter.HarnessAdapterV2["Service"] {
   return {
-    instanceId: providerInstanceId,
+    instanceId: harnessInstanceId,
     driver,
     getCapabilities: () => Effect.succeed(sessionCapabilities),
     planSelectionTransition: ({ current, target }) =>
@@ -120,19 +120,19 @@ function makeRestartAdapter(
           ] as const;
         });
         if (failThisOpen) {
-          return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
+          return yield* new HarnessAdapter.HarnessAdapterOpenSessionError({
             driver,
-            providerSessionId: sessionInput.providerSessionId,
+            harnessSessionId: sessionInput.harnessSessionId,
             cause: "simulated replacement open failure",
           });
         }
 
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         const now = yield* DateTime.now;
-        const providerSession: OrchestrationV2ProviderSession = {
-          id: sessionInput.providerSessionId,
+        const harnessSession: OrchestrationV2HarnessSession = {
+          id: sessionInput.harnessSessionId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           status: "ready",
           cwd: sessionInput.runtimePolicy.cwd ?? "/fallback",
           model: sessionInput.modelSelection.model,
@@ -152,19 +152,19 @@ function makeRestartAdapter(
           Effect.gen(function* () {
             const occurredAt = yield* DateTime.now;
             yield* Queue.offer(events, {
-              type: "provider_turn.updated",
+              type: "harness_turn.updated",
               driver,
-              providerTurn: {
-                id: active.providerTurnId,
-                providerThreadId: active.input.providerThread.id,
+              harnessTurn: {
+                id: active.harnessTurnId,
+                harnessThreadId: active.input.harnessThread.id,
                 nodeId: active.input.rootNodeId,
                 runAttemptId: active.input.attemptId,
                 nativeTurnRef: {
                   driver,
-                  nativeId: `native:${active.providerTurnId}`,
+                  nativeId: `native:${active.harnessTurnId}`,
                   strength: "strong",
                 },
-                ordinal: active.input.providerTurnOrdinal,
+                ordinal: active.input.harnessTurnOrdinal,
                 status,
                 startedAt: occurredAt,
                 completedAt: occurredAt,
@@ -173,8 +173,8 @@ function makeRestartAdapter(
             yield* Queue.offer(events, {
               type: "turn.terminal",
               driver,
-              providerThreadId: active.input.providerThread.id,
-              providerTurnId: active.providerTurnId,
+              harnessThreadId: active.input.harnessThread.id,
+              harnessTurnId: active.harnessTurnId,
               runOrdinal: active.input.runOrdinal,
               status,
               failure: null,
@@ -183,19 +183,19 @@ function makeRestartAdapter(
           });
 
         return {
-          instanceId: providerInstanceId,
+          instanceId: harnessInstanceId,
           driver,
-          providerSessionId: sessionInput.providerSessionId,
-          providerSession,
+          harnessSessionId: sessionInput.harnessSessionId,
+          harnessSession,
           events: Stream.fromQueue(events),
           ensureThread: (threadInput) =>
             Effect.gen(function* () {
               const createdAt = yield* DateTime.now;
               return {
-                id: ProviderThreadId.make(`provider-thread:${threadInput.threadId}`),
+                id: HarnessThreadId.make(`harness-thread:${threadInput.threadId}`),
                 driver,
-                providerInstanceId,
-                providerSessionId: sessionInput.providerSessionId,
+                harnessInstanceId,
+                harnessSessionId: sessionInput.harnessSessionId,
                 appThreadId: threadInput.threadId,
                 ownerNodeId: null,
                 nativeThreadRef: {
@@ -211,9 +211,9 @@ function makeRestartAdapter(
                 forkedFrom: null,
                 createdAt,
                 updatedAt: createdAt,
-              } satisfies OrchestrationV2ProviderThread;
+              } satisfies OrchestrationV2HarnessThread;
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (input) =>
             Effect.gen(function* () {
               yield* Ref.update(state, (current) => ({
@@ -229,25 +229,25 @@ function makeRestartAdapter(
               }));
               const active = {
                 input,
-                providerTurnId: ProviderTurnId.make(`provider-turn:${input.attemptId}`),
+                harnessTurnId: HarnessTurnId.make(`harness-turn:${input.attemptId}`),
               } satisfies ActiveTurn;
               if (input.modelSelection.model === initialSelection.model) {
                 const occurredAt = yield* DateTime.now;
                 yield* Ref.update(state, (current) => ({ ...current, activeTurn: active }));
                 yield* Queue.offer(events, {
-                  type: "provider_turn.updated",
+                  type: "harness_turn.updated",
                   driver,
-                  providerTurn: {
-                    id: active.providerTurnId,
-                    providerThreadId: input.providerThread.id,
+                  harnessTurn: {
+                    id: active.harnessTurnId,
+                    harnessThreadId: input.harnessThread.id,
                     nodeId: input.rootNodeId,
                     runAttemptId: input.attemptId,
                     nativeTurnRef: {
                       driver,
-                      nativeId: `native:${active.providerTurnId}`,
+                      nativeId: `native:${active.harnessTurnId}`,
                       strength: "strong",
                     },
-                    ordinal: input.providerTurnOrdinal,
+                    ordinal: input.harnessTurnOrdinal,
                     status: "running",
                     startedAt: occurredAt,
                     completedAt: null,
@@ -264,10 +264,10 @@ function makeRestartAdapter(
               if (active !== null) {
                 const updatedAt = yield* DateTime.now;
                 yield* Queue.offer(events, {
-                  type: "provider_thread.updated",
+                  type: "harness_thread.updated",
                   driver,
-                  providerThread: {
-                    ...active.input.providerThread,
+                  harnessThread: {
+                    ...active.input.harnessThread,
                     status: "idle",
                     updatedAt,
                   },
@@ -296,7 +296,7 @@ it.live("retries a failed selection restart session open before completing", () 
       closedSessionCount: 0,
       failedReplacementOpen: false,
     });
-    const layerRegistry = ProviderAdapterRegistry.layerSingle(makeRestartAdapter(state));
+    const layerRegistry = HarnessAdapterRegistry.layerSingle(makeRestartAdapter(state));
 
     const result = yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -325,7 +325,7 @@ it.live("retries a failed selection restart session open before completing", () 
         .pipe(
           Stream.map((stored) => stored.event),
           Stream.filter(
-            (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+            (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
           ),
           Stream.take(1),
           Stream.runDrain,
@@ -346,7 +346,7 @@ it.live("retries a failed selection restart session open before completing", () 
       yield* Fiber.join(running);
       yield* worker.drain();
       const activeProjection = yield* orchestrator.getThreadProjection(threadId);
-      assert.isTrue(activeProjection.providerTurns.some((turn) => turn.status === "running"));
+      assert.isTrue(activeProjection.harnessTurns.some((turn) => turn.status === "running"));
       const activeRunId = activeProjection.runs[0]?.id;
       if (activeRunId === undefined) {
         return yield* Effect.die("active restart test run is missing");
@@ -386,7 +386,7 @@ it.live("retries a failed selection restart session open before completing", () 
       };
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "selection-restart-lifecycle" },
           layerRegistry,
         ),
@@ -401,7 +401,7 @@ it.live("retries a failed selection restart session open before completing", () 
       ["superseded", "completed"],
     );
     assert.deepEqual(
-      projection.providerTurns.map((turn) => turn.status),
+      projection.harnessTurns.map((turn) => turn.status),
       ["interrupted", "completed"],
     );
     assert.isFalse(
@@ -433,12 +433,12 @@ it.live("retries a failed selection restart session open before completing", () 
       ],
     );
     assert.notEqual(
-      projection.providerSessions[0]?.id,
-      projection.providerThreads[0]?.providerSessionId,
+      projection.harnessSessions[0]?.id,
+      projection.harnessThreads[0]?.harnessSessionId,
     );
     assert.equal(
-      projection.providerThreads[0]?.providerSessionId,
-      projection.providerSessions.find((session) => session.model === replacementSelection.model)
+      projection.harnessThreads[0]?.harnessSessionId,
+      projection.harnessSessions.find((session) => session.model === replacementSelection.model)
         ?.id,
     );
   }),
@@ -466,7 +466,7 @@ it.live.each(["pooled", "exclusive"] as const)(
       const handoffToolId = TurnItemId.make(`turn-item:workspace-handoff:${mode}:tool`);
       // A session that closes on detach is never asked to interrupt: Claude's cannot answer.
       // Its turn is inside the handoff's own tool call, which the closed session never ends.
-      const adapter: ProviderAdapter.ProviderAdapterV2["Service"] =
+      const adapter: HarnessAdapter.HarnessAdapterV2["Service"] =
         mode === "pooled"
           ? base
           : {
@@ -474,8 +474,7 @@ it.live.each(["pooled", "exclusive"] as const)(
               openSession: (input) =>
                 Effect.gen(function* () {
                   const session = yield* base.openSession(input);
-                  const toolEvents =
-                    yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+                  const toolEvents = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
                   return {
                     ...session,
                     events: Stream.merge(session.events, Stream.fromQueue(toolEvents)),
@@ -492,8 +491,8 @@ it.live.each(["pooled", "exclusive"] as const)(
                             threadId: turn.threadId,
                             runId: turn.runId,
                             nodeId: turn.rootNodeId,
-                            providerThreadId: turn.providerThread.id,
-                            providerTurnId: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
+                            harnessThreadId: turn.harnessThread.id,
+                            harnessTurnId: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
                             nativeItemRef: null,
                             parentItemId: null,
                             ordinal: 1,
@@ -512,7 +511,7 @@ it.live.each(["pooled", "exclusive"] as const)(
                   };
                 }),
             };
-      const layerRegistry = ProviderAdapterRegistry.layerSingle(adapter);
+      const layerRegistry = HarnessAdapterRegistry.layerSingle(adapter);
 
       const projection = yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -542,7 +541,7 @@ it.live.each(["pooled", "exclusive"] as const)(
             Stream.map((stored) => stored.event),
             Stream.filter(
               (event) =>
-                event.type === "provider-turn.updated" && event.payload.status === "running",
+                event.type === "harness-turn.updated" && event.payload.status === "running",
             ),
             Stream.take(1),
             Stream.runDrain,
@@ -591,7 +590,7 @@ it.live.each(["pooled", "exclusive"] as const)(
             Stream.map((stored) => stored.event),
             Stream.filter(
               (event) =>
-                event.type === "provider-turn.updated" && event.payload.status === "running",
+                event.type === "harness-turn.updated" && event.payload.status === "running",
             ),
             Stream.take(1),
             Stream.runDrain,
@@ -622,7 +621,7 @@ it.live.each(["pooled", "exclusive"] as const)(
         return yield* orchestrator.getThreadProjection(threadId);
       }).pipe(
         Effect.provide(
-          ProviderReplayHarness.layerWithRegistry(
+          HarnessReplayHarness.layerWithRegistry(
             { name: `workspace-handoff-${mode}` },
             layerRegistry,
           ),
@@ -665,13 +664,13 @@ it.live("Stop during a restart interrupts the turn the restart could not stop", 
     });
     const base = makeRestartAdapter(state);
     // A wedged provider ignores the restart's soft cancel; only Stop ends its turn.
-    const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
+    const adapter: HarnessAdapter.HarnessAdapterV2["Service"] = {
       ...base,
       openSession: (input) =>
         base.openSession(input).pipe(
           Effect.map((session) => ({
             ...session,
-            interruptTurn: (interrupt: ProviderAdapter.ProviderAdapterV2InterruptInput) =>
+            interruptTurn: (interrupt: HarnessAdapter.HarnessAdapterV2InterruptInput) =>
               interrupt.requestRuntimeRestart === true
                 ? session.interruptTurn(interrupt)
                 : Effect.never,
@@ -684,7 +683,7 @@ it.live("Stop during a restart interrupts the turn the restart could not stop", 
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
       const running = yield* orchestrator.streamDomainEvents.pipe(
         Stream.filter(
-          (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+          (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
         ),
         Stream.take(1),
         Stream.runDrain,
@@ -745,9 +744,9 @@ it.live("Stop during a restart interrupts the turn the restart could not stop", 
       };
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerWithRegistry(
+        HarnessReplayHarness.layerWithRegistry(
           { name: "selection-restart-stop" },
-          ProviderAdapterRegistry.layerSingle(adapter),
+          HarnessAdapterRegistry.layerSingle(adapter),
         ),
       ),
     );
@@ -756,7 +755,7 @@ it.live("Stop during a restart interrupts the turn the restart could not stop", 
     assert.lengthOf(result.captured.started, 1);
     assert.equal(result.projection.runs[0]?.status, "interrupted");
     assert.deepEqual(
-      result.projection.providerTurns.map((turn) => turn.status),
+      result.projection.harnessTurns.map((turn) => turn.status),
       ["interrupted"],
     );
   }),
@@ -776,7 +775,7 @@ it.live(
         closedSessionCount: 0,
         failedReplacementOpen: true,
       });
-      const layerRegistry = ProviderAdapterRegistry.layerSingle(
+      const layerRegistry = HarnessAdapterRegistry.layerSingle(
         makeRestartAdapter(state, exclusiveCapabilities),
       );
 
@@ -826,16 +825,16 @@ it.live(
           worktreePath: cwd,
         });
         const first = yield* dispatch("first", seedSelection);
-        const liveSession = first.providerSessions.find(
+        const liveSession = first.harnessSessions.find(
           (session) => session.status !== "stopped" && session.status !== "error",
         );
         assert.isDefined(liveSession);
 
         const deadAt = yield* DateTime.now;
-        const deadSession: OrchestrationV2ProviderSession = {
-          id: ProviderSessionId.make(`session:${name}:dead`),
+        const deadSession: OrchestrationV2HarnessSession = {
+          id: HarnessSessionId.make(`session:${name}:dead`),
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           status: "ready",
           cwd,
           model: seedSelection.model,
@@ -848,19 +847,19 @@ it.live(
           events: [
             {
               id: EventId.make(`event:${name}:dead-attached`),
-              type: "provider-session.attached",
+              type: "harness-session.attached",
               threadId,
               driver,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: deadAt,
               payload: deadSession,
             },
             {
               id: EventId.make(`event:${name}:dead-updated`),
-              type: "provider-session.updated",
+              type: "harness-session.updated",
               threadId,
               driver,
-              providerInstanceId,
+              harnessInstanceId,
               occurredAt: deadAt,
               payload: {
                 ...deadSession,
@@ -884,8 +883,8 @@ it.live(
           .readByCommandId({ commandId: switchCommandId })
           .pipe(Stream.runCollect);
         const detachedSessionIds = [...storedSwitchEvents].flatMap((stored) =>
-          stored.event.type === "provider-session.detached"
-            ? [stored.event.payload.providerSessionId]
+          stored.event.type === "harness-session.detached"
+            ? [stored.event.payload.harnessSessionId]
             : [],
         );
 
@@ -896,7 +895,7 @@ it.live(
           liveSessionId: liveSession.id,
           detachedSessionIds,
         };
-      }).pipe(Effect.provide(ProviderReplayHarness.layerWithRegistry({ name }, layerRegistry)));
+      }).pipe(Effect.provide(HarnessReplayHarness.layerWithRegistry({ name }, layerRegistry)));
 
       const { projection, captured } = result;
       assert.lengthOf(projection.runs, 2);
@@ -914,12 +913,12 @@ it.live(
         captured.started.map((turn) => turn.model),
         [seedSelection.model, replacementSelection.model],
       );
-      const servingSession = projection.providerSessions.find(
+      const servingSession = projection.harnessSessions.find(
         (session) =>
           session.id ===
-          projection.providerThreads.find(
-            (providerThread) => providerThread.id === projection.thread.activeProviderThreadId,
-          )?.providerSessionId,
+          projection.harnessThreads.find(
+            (harnessThread) => harnessThread.id === projection.thread.activeHarnessThreadId,
+          )?.harnessSessionId,
       );
       assert.equal(servingSession?.model, replacementSelection.model);
     }),
@@ -943,7 +942,7 @@ it.live.each(accountSwitchModes)(
       const separateHome = mode === "separate-home" || mode === "active-separate-home";
       const cwd = yield* checkpointWorkspace(name);
       const threadId = ThreadId.make(`thread:${name}`);
-      const targetId = ProviderInstanceId.make("codex-shadow-account");
+      const targetId = HarnessInstanceId.make("codex-shadow-account");
       const state = yield* Ref.make<RestartAdapterState>({
         activeTurn: null,
         opened: [],
@@ -952,12 +951,12 @@ it.live.each(accountSwitchModes)(
         failedReplacementOpen: true,
       });
       const resumes: Array<{
-        instanceId: ProviderInstanceId;
+        instanceId: HarnessInstanceId;
         nativeId: string | null | undefined;
       }> = [];
       const messages: string[] = [];
       const capabilities = mode === "pooled" ? pooledCapabilities : exclusiveCapabilities;
-      const adapters = [providerInstanceId, targetId].map((instanceId) => {
+      const adapters = [harnessInstanceId, targetId].map((instanceId) => {
         const base = makeRestartAdapter(state, capabilities, instanceId);
         return {
           ...base,
@@ -969,7 +968,7 @@ it.live.each(accountSwitchModes)(
                   Effect.gen(function* () {
                     resumes.push({
                       instanceId,
-                      nativeId: input.providerThread.nativeThreadRef?.nativeId,
+                      nativeId: input.harnessThread.nativeThreadRef?.nativeId,
                     });
                     return yield* session.resumeThread(input);
                   }),
@@ -980,12 +979,12 @@ it.live.each(accountSwitchModes)(
                   }),
               })),
             ),
-        } satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+        } satisfies HarnessAdapter.HarnessAdapterV2["Service"];
       });
-      const layerRegistry = Layer.succeed(ProviderAdapterRegistry.ProviderAdapterRegistryV2, {
+      const layerRegistry = Layer.succeed(HarnessAdapterRegistry.HarnessAdapterRegistryV2, {
         get: (instanceId) =>
           Effect.succeed(adapters.find((adapter) => adapter.instanceId === instanceId)!),
-        list: () => Effect.succeed([providerInstanceId, targetId]),
+        list: () => Effect.succeed([harnessInstanceId, targetId]),
         getMetadata: (instanceId) =>
           Effect.succeed({
             driver,
@@ -1020,7 +1019,7 @@ it.live.each(accountSwitchModes)(
             const terminal = yield* orchestrator.streamDomainEvents.pipe(
               Stream.filter((event) =>
                 active && step === "first"
-                  ? event.type === "provider-turn.updated" && event.payload.status === "running"
+                  ? event.type === "harness-turn.updated" && event.payload.status === "running"
                   : event.type === "run.updated" && event.payload.status === "completed",
               ),
               Stream.take(1),
@@ -1048,8 +1047,8 @@ it.live.each(accountSwitchModes)(
             return yield* orchestrator.getThreadProjection(threadId);
           });
         const first = yield* dispatch("first", selection);
-        const originalThread = first.providerThreads.find(
-          (thread) => thread.id === first.thread.activeProviderThreadId,
+        const originalThread = first.harnessThreads.find(
+          (thread) => thread.id === first.thread.activeHarnessThreadId,
         )!;
         const targetSelection = { instanceId: targetId, model: "complete" };
         if (mode === "selection-command") {
@@ -1066,8 +1065,8 @@ it.live.each(accountSwitchModes)(
           targetSelection,
           active ? first.runs[0]!.id : undefined,
         );
-        const targetThread = second.providerThreads.find(
-          (thread) => thread.id === second.thread.activeProviderThreadId,
+        const targetThread = second.harnessThreads.find(
+          (thread) => thread.id === second.thread.activeHarnessThreadId,
         )!;
         if (separateHome) {
           assert.notEqual(targetThread.id, originalThread.id);
@@ -1085,8 +1084,8 @@ it.live.each(accountSwitchModes)(
         }
         assert.equal(targetThread.id, originalThread.id);
         assert.deepEqual(targetThread.nativeThreadRef, originalThread.nativeThreadRef);
-        assert.equal(targetThread.providerInstanceId, targetId);
-        assert.notEqual(targetThread.providerSessionId, originalThread.providerSessionId);
+        assert.equal(targetThread.harnessInstanceId, targetId);
+        assert.notEqual(targetThread.harnessSessionId, originalThread.harnessSessionId);
         assert.isEmpty(second.contextHandoffs);
         assert.isEmpty(second.contextTransfers);
         assert.deepEqual(resumes, [
@@ -1096,20 +1095,20 @@ it.live.each(accountSwitchModes)(
         assert.equal((yield* Ref.get(state)).closedSessionCount, mode === "pooled" ? 0 : 1);
         if (mode === "pooled") {
           assert.isFalse(
-            second.providerSessions.some(
-              (session) => session.id === originalThread.providerSessionId,
+            second.harnessSessions.some(
+              (session) => session.id === originalThread.harnessSessionId,
             ),
           );
         }
         const third = yield* dispatch("third", { ...selection, model: "complete" });
-        const returnedThread = third.providerThreads.find(
-          (thread) => thread.id === third.thread.activeProviderThreadId,
+        const returnedThread = third.harnessThreads.find(
+          (thread) => thread.id === third.thread.activeHarnessThreadId,
         )!;
         assert.equal(returnedThread.id, originalThread.id);
         assert.deepEqual(returnedThread.nativeThreadRef, originalThread.nativeThreadRef);
-        assert.equal(returnedThread.providerInstanceId, providerInstanceId);
+        assert.equal(returnedThread.harnessInstanceId, harnessInstanceId);
         assert.isEmpty(third.contextHandoffs);
         assert.deepEqual(messages, ["first", "second", "third"]);
-      }).pipe(Effect.provide(ProviderReplayHarness.layerWithRegistry({ name }, layerRegistry)));
+      }).pipe(Effect.provide(HarnessReplayHarness.layerWithRegistry({ name }, layerRegistry)));
     }),
 );

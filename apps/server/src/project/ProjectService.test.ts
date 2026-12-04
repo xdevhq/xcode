@@ -11,7 +11,7 @@ import {
   type Project,
   ProjectId,
   type ProjectTrackedFolder,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { symlinksSupported } from "@xcode/shared/testing/symlinks";
@@ -35,7 +35,7 @@ import {
   orchestrationCommandsTotal,
 } from "../observability/Metrics.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
@@ -257,7 +257,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       const service = yield* ProjectService.ProjectService;
       const projectId = ProjectId.make("project:service-test");
       const modelSelection = {
-        instanceId: ProviderInstanceId.make("codex_custom"),
+        instanceId: HarnessInstanceId.make("codex_custom"),
         model: "gpt-5.1-codex",
       } as const;
       yield* TestClock.setTime(Date.parse("2026-06-20T10:00:00.000Z"));
@@ -707,7 +707,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       const settings = yield* ServerSettings.ServerSettingsService;
       const projectId = ProjectId.make("project:default-model");
       const modelSelection = {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
+        instanceId: HarnessInstanceId.make("claudeAgent"),
         model: "claude-sonnet-5-5",
         options: [{ id: "effort", value: "medium" }],
       };

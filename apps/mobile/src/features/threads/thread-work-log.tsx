@@ -1,6 +1,6 @@
 import { mergeOmpEvalDetail } from "@xcode/client-runtime/work-log/omp-eval";
 import { OmpEvalDetail } from "./OmpEvalDetail";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { Button } from "../../components/ui/Button";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import { ProposedPlanCard } from "./ProposedPlanCard";
@@ -1106,10 +1106,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     canSignInToMcp &&
     notice.type === "system_notice" &&
     notice.mcpSignIn !== undefined &&
-    notice.providerThreadId !== null
+    notice.harnessThreadId !== null
       ? {
           threadId: notice.threadId,
-          providerThreadId: notice.providerThreadId,
+          harnessThreadId: notice.harnessThreadId,
           server: notice.mcpSignIn.server,
         }
       : null;
@@ -1693,13 +1693,13 @@ export function ThreadThinkingRow(props: {
   readonly iconSubtleColor: ColorValue;
   readonly label?: string;
   /** Replaces "Thinking" while the provider has not started a turn. */
-  readonly providerStartingLabel?: string | undefined;
+  readonly harnessStartingLabel?: string | undefined;
   /** The starting provider, whose logo replaces the thinking icon. */
-  readonly providerStartingDriver?: string | undefined;
+  readonly harnessStartingDriver?: string | undefined;
 }) {
   const gt = useGT();
-  const label = props.providerStartingLabel ?? props.label ?? gt("Thinking");
-  const driver = props.providerStartingDriver;
+  const label = props.harnessStartingLabel ?? props.label ?? gt("Thinking");
+  const driver = props.harnessStartingDriver;
   return (
     <View
       accessible
@@ -1712,7 +1712,7 @@ export function ThreadThinkingRow(props: {
         iconNode={
           driver === undefined ? undefined : (
             <View style={{ opacity: 0.7 }}>
-              <ProviderIcon provider={driver} size={14} />
+              <HarnessIcon harness={driver} size={14} />
             </View>
           )
         }

@@ -4,7 +4,7 @@ import {
   EnvironmentId,
   ProjectId,
   ProjectWorkTaskId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type AuthMcpClientAccess,
 } from "@xcode/contracts";
@@ -26,8 +26,8 @@ const scope = (access?: AuthMcpClientAccess): Invocation.McpInvocationScope => (
     access === undefined
       ? {
           threadId: ThreadId.make("caller-thread"),
-          providerInstanceId: ProviderInstanceId.make("codex"),
-          providerSessionId: "actual-provider-session",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
+          harnessSessionId: "actual-harness-session",
         }
       : undefined,
   client:
@@ -63,7 +63,7 @@ it.effect("binds a thread tool read to its actual environment, project and sessi
         environmentId: EnvironmentId.make("test-environment"),
         projectId: ProjectId.make("project:mcp-test"),
         actor: { kind: "agent", id: "caller-thread" },
-        source: { kind: "mcp", id: "actual-provider-session" },
+        source: { kind: "mcp", id: "actual-harness-session" },
       },
     ]);
   }),

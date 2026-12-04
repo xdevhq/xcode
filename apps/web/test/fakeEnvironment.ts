@@ -13,7 +13,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_V2_WS_METHODS,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ServerConfig,
@@ -26,7 +26,7 @@ import {
   type OrchestrationProjectShell,
   type OrchestrationV2Command,
   type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2Run,
   type OrchestrationV2ShellStreamItem,
   type OrchestrationV2ThreadProjection,
@@ -56,7 +56,7 @@ import { RpcSchema } from "effect/rpc";
 
 export const ENVIRONMENT_ID = EnvironmentId.make("environment-render");
 export const PROJECT_ID = ProjectId.make("project-render");
-const CODEX = ProviderInstanceId.make("codex");
+const CODEX = HarnessInstanceId.make("codex");
 const MODEL = { instanceId: CODEX, model: "gpt-5.4" };
 const AT = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
 
@@ -81,9 +81,10 @@ const auth = {
   sessionCookieName: "xcode_session",
 };
 
-const readyProvider = (
+const readyHarness = (
   instanceId: string,
   driver: string,
+  provider: string,
   models: ReadonlyArray<{ readonly slug: string; readonly name: string }>,
 ) => ({
   instanceId,
@@ -94,14 +95,14 @@ const readyProvider = (
   status: "ready",
   auth: { status: "authenticated" },
   checkedAt: "2026-03-17T19:12:28.000Z",
-  models: models.map((model) => ({ ...model, isCustom: false, capabilities: null })),
+  models: models.map((model) => ({ ...model, provider, isCustom: false, capabilities: null })),
 });
-export const CODEX_PROVIDER = readyProvider(CODEX, "codex", [
+export const CODEX_HARNESS = readyHarness(CODEX, "codex", "openai", [
   { slug: "gpt-5.4", name: "GPT-5.4" },
   { slug: "gpt-5.5", name: "GPT-5.5" },
 ]);
-export const CLAUDE_PROVIDER = {
-  ...readyProvider("claudeAgent", "claudeAgent", [
+export const CLAUDE_HARNESS = {
+  ...readyHarness("claudeAgent", "claudeAgent", "anthropic", [
     { slug: "claude-opus-4-6", name: "Claude Opus 4.6" },
   ]),
   slashCommands: [{ name: "compact" }],
@@ -109,7 +110,7 @@ export const CLAUDE_PROVIDER = {
 
 const decodeServerConfig = Schema.decodeUnknownSync(ServerConfig);
 const makeServerConfig = (
-  providers: ReadonlyArray<unknown>,
+  harnesses: ReadonlyArray<unknown>,
   supportsIssues = false,
 ): ServerConfig => ({
   ...decodeServerConfig({
@@ -122,7 +123,7 @@ const makeServerConfig = (
     keybindingsConfigPath: "/workspace/.xcode/keybindings.json",
     keybindings: [],
     issues: [],
-    providers,
+    harnesses,
     availableEditors: [],
     observability: {
       logsDirectoryPath: "/workspace/.xcode/logs",
@@ -137,7 +138,7 @@ const makeServerConfig = (
   }),
   keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
 });
-let baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
+let baseServerConfig = makeServerConfig([CODEX_HARNESS]);
 // A server only leaves threads out of the shell when it serves their families.
 const serverConfig = (): ServerConfig =>
   threads.some((thread) => thread.olderSettled)
@@ -160,8 +161,8 @@ const base = (threadId: ThreadId, runId: RunId, id: string, ordinal: number) => 
   threadId,
   runId,
   nodeId: null,
-  providerThreadId: null,
-  providerTurnId: null,
+  harnessThreadId: null,
+  harnessTurnId: null,
   nativeItemRef: null,
   parentItemId: null,
   ordinal,
@@ -214,9 +215,9 @@ function run(
     id,
     threadId,
     ordinal,
-    providerInstanceId: modelSelection.instanceId,
+    harnessInstanceId: modelSelection.instanceId,
     modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(userMessageId),
     rootNodeId: null,
     activeAttemptId: null,
@@ -233,7 +234,7 @@ export interface FakeThread {
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
-  readonly providerSubagentOf?: ThreadId;
+  readonly harnessSubagentOf?: ThreadId;
   /** Makes this an older settled thread the shell leaves out; only its family read returns it. */
   readonly olderSettled?: true;
   readonly id: ThreadId;
@@ -241,7 +242,7 @@ export interface FakeThread {
   /** Defaults to GPT-5.4 on Codex. */
   readonly modelSelection?: ModelSelection;
   /** The first is the thread's active provider thread. */
-  readonly providerThreads?: ReadonlyArray<OrchestrationV2ProviderThread>;
+  readonly harnessThreads?: ReadonlyArray<OrchestrationV2HarnessThread>;
   readonly issues?: OrchestrationV2ThreadShell["issues"];
   readonly pullRequests?: OrchestrationV2ThreadShell["pullRequests"];
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
@@ -305,7 +306,7 @@ export function threadWithQuestion(name: string, question: string): FakeThread {
       {
         id: requestId,
         nodeId: NodeId.make(`${name}-node`),
-        providerTurnId: null,
+        harnessTurnId: null,
         nativeRequestRef: null,
         kind: "user_input",
         status: "pending",
@@ -317,7 +318,7 @@ export function threadWithQuestion(name: string, question: string): FakeThread {
   };
 }
 
-const parentOf = (thread: FakeThread) => thread.sideChatOf ?? thread.providerSubagentOf;
+const parentOf = (thread: FakeThread) => thread.sideChatOf ?? thread.harnessSubagentOf;
 
 function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
   const latest = thread.runs.at(-1);
@@ -326,24 +327,24 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     id: thread.id,
     projectId: PROJECT_ID,
     title: thread.title,
-    providerInstanceId: modelSelection.instanceId,
+    harnessInstanceId: modelSelection.instanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: "main",
     worktreePath: null,
-    activeProviderThreadId: thread.providerThreads?.[0]?.id ?? null,
+    activeHarnessThreadId: thread.harnessThreads?.[0]?.id ?? null,
     ...(thread.issues === undefined ? {} : { issues: thread.issues }),
     ...(thread.pullRequests === undefined ? {} : { pullRequests: thread.pullRequests }),
     lineage: {
       rootThreadId: parentOf(thread) ?? thread.id,
       parentThreadId: parentOf(thread) ?? null,
-      relationshipToParent: thread.providerSubagentOf ? "subagent" : null,
+      relationshipToParent: thread.harnessSubagentOf ? "subagent" : null,
       ...(thread.sideChatOf ? { sideChat: true } : {}),
     },
     forkedFrom: null,
-    createdBy: thread.providerSubagentOf ? "agent" : "user",
-    creationSource: thread.providerSubagentOf ? "provider" : "web",
+    createdBy: thread.harnessSubagentOf ? "agent" : "user",
+    creationSource: thread.harnessSubagentOf ? "harness" : "web",
     latestRunId: latest?.id ?? null,
     activeRunId: null,
     // Idle reads as waiting on the user, which shows a per-second duration in the sidebar.
@@ -380,13 +381,13 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
       id: shell.id,
       projectId: shell.projectId,
       title: shell.title,
-      providerInstanceId: shell.providerInstanceId,
+      harnessInstanceId: shell.harnessInstanceId,
       modelSelection: shell.modelSelection,
       runtimeMode: shell.runtimeMode,
       interactionMode: shell.interactionMode,
       branch: shell.branch,
       worktreePath: shell.worktreePath,
-      activeProviderThreadId: shell.activeProviderThreadId,
+      activeHarnessThreadId: shell.activeHarnessThreadId,
       lineage: shell.lineage,
       forkedFrom: null,
       createdBy: shell.createdBy,
@@ -403,9 +404,9 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [...(thread.providerThreads ?? [])],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [...(thread.harnessThreads ?? [])],
+    harnessTurns: [],
     runtimeRequests: [...(thread.runtimeRequests ?? [])],
     messages: [],
     plans: [],
@@ -615,13 +616,13 @@ export function installFakeEnvironment(
     readonly extraProjects?: ReadonlyArray<Pick<OrchestrationProjectShell, "id" | "title">>;
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
-    readonly providers?: ReadonlyArray<unknown>;
+    readonly harnesses?: ReadonlyArray<unknown>;
   },
 ): Disposable {
   threads = fixtures;
   baseServerConfig = {
     ...makeServerConfig(
-      options?.providers ?? [CODEX_PROVIDER],
+      options?.harnesses ?? [CODEX_HARNESS],
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
@@ -658,7 +659,7 @@ export function installFakeEnvironment(
     [Symbol.dispose]: () => {
       globalThis.fetch = realFetch;
       threads = [];
-      baseServerConfig = makeServerConfig([CODEX_PROVIDER]);
+      baseServerConfig = makeServerConfig([CODEX_HARNESS]);
       dispatched = [];
       acceptCommands = false;
       projects = [project];

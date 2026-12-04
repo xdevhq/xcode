@@ -106,7 +106,7 @@ import { SettingsThreadRowsRouteScreen } from "./features/settings/SettingsThrea
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
-import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
+import { SettingsHarnessAccountsRouteScreen } from "./features/settings/SettingsHarnessAccountsRouteScreen";
 import { SettingsEnvironmentDetailRouteScreen } from "./features/settings/SettingsEnvironmentDetailRouteScreen";
 import {
   SettingsIssueTrackerRouteScreen,
@@ -198,7 +198,7 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   SettingsEnvironmentAgentBehavior: msg("Threads"),
   SettingsWorktrees: msg("Worktrees"),
   SettingsLabs: msg("Labs"),
-  SettingsProviderAccounts: msg("Providers"),
+  SettingsHarnessAccounts: msg("Harnesses"),
   SettingsEnvironmentMaintenance: msg("Maintenance"),
   SettingsNotifications: msg("Notifications"),
   SettingsRelay: msg("Relay"),
@@ -321,9 +321,9 @@ const SETTINGS_SCREENS = {
     linking: "settings/labs",
     options: settingsPage(),
   }),
-  SettingsProviderAccounts: createNativeStackScreen({
-    screen: SettingsProviderAccountsRouteScreen,
-    linking: "settings/provider-accounts",
+  SettingsHarnessAccounts: createNativeStackScreen({
+    screen: SettingsHarnessAccountsRouteScreen,
+    linking: "settings/harness-accounts",
     options: settingsPage(),
   }),
   SettingsEnvironmentMaintenance: createNativeStackScreen({

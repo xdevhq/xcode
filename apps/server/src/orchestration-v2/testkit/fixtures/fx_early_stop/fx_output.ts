@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -14,7 +14,7 @@ import {
 
 export function assertFxEarlyStopOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -31,13 +31,13 @@ export function assertFxEarlyStopOutput(
     projection.attempts.map((attempt) => attempt.status),
     ["interrupted", "completed"],
   );
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.equal(projection.providerThreads.length, 1, "the follow-up must not open a second thread");
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
-  assert.equal(projection.providerTurns[1]?.status, "completed");
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.equal(projection.harnessThreads.length, 1, "the follow-up must not open a second thread");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessTurns[1]?.status, "completed");
   assert.equal(
-    projection.providerTurns[0]?.providerThreadId,
-    projection.providerTurns[1]?.providerThreadId,
+    projection.harnessTurns[0]?.harnessThreadId,
+    projection.harnessTurns[1]?.harnessThreadId,
     "the follow-up must reuse the fx session",
   );
 }

@@ -9,7 +9,7 @@ import {
   canonicalProjectWorkPayload,
   CommandId,
   MessageId,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
   ScheduledTask,
   ScheduledTaskError,
@@ -70,7 +70,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
-import { latestRootProviderFailure } from "@xcode/shared/orchestrationV2ThreadError";
+import { latestRootHarnessFailure } from "@xcode/shared/orchestrationV2ThreadError";
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.ts";
 import {
   redactHeaders,
@@ -1105,7 +1105,7 @@ export const layer = Layer.effect(
         if (removed.length > 0) yield* notifyChanged;
         return;
       }
-      // Only the run's failed errors feed latestRootProviderFailure; a long-lived task
+      // Only the run's failed errors feed latestRootHarnessFailure; a long-lived task
       // thread holds tens of thousands of items.
       const { turnItems, messages } = yield* threadManagement.getProjectThreadRecords(
         thread,
@@ -1124,7 +1124,7 @@ export const layer = Layer.effect(
       )
         return;
       const error =
-        latestRootProviderFailure(run, turnItems)?.message ?? UNSUCCESSFUL_RUN_ERRORS[run.status];
+        latestRootHarnessFailure(run, turnItems)?.message ?? UNSUCCESSFUL_RUN_ERRORS[run.status];
       const updated = yield* sql`
         UPDATE scheduled_tasks
         SET last_run_status = 'failed', last_run_error = ${error}
@@ -2912,7 +2912,7 @@ export const layer = Layer.effect(
           const relayRendered = relay === undefined ? undefined : yield* renderPrompt;
           if (
             relayRendered &&
-            relayRendered.prompt.trim().length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+            relayRendered.prompt.trim().length > HARNESS_SEND_TURN_MAX_INPUT_CHARS
           ) {
             yield* refundRejectionSlot;
             return yield* rejectLongPrompt(relayRendered);
@@ -3008,7 +3008,7 @@ export const layer = Layer.effect(
           }
           const rendered = relayRendered ?? (yield* renderPrompt);
           // Providers trim the prompt before checking the limit.
-          if (rendered.prompt.trim().length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS)
+          if (rendered.prompt.trim().length > HARNESS_SEND_TURN_MAX_INPUT_CHARS)
             return yield* rejectLongPrompt(rendered);
           yield* refundRejectionSlot;
           const admitted = yield* admit(
@@ -3154,7 +3154,7 @@ export const layer = Layer.effect(
                 continue;
               }
               const { task, taskJson, rendered } = prepared.value;
-              if (rendered.prompt.trim().length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) {
+              if (rendered.prompt.trim().length > HARNESS_SEND_TURN_MAX_INPUT_CHARS) {
                 yield* markDeliveryFailed(entry.delivery_id, PROMPT_TOO_LONG);
                 yield* releaseFailedDelivery(entry.delivery_id);
               } else {

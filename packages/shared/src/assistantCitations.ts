@@ -145,7 +145,7 @@ export function assistantCitationsToPlainText(prompt: string): string {
   });
 }
 
-export function expandAssistantCitationsForProvider(prompt: string): string {
+export function expandAssistantCitationsForHarness(prompt: string): string {
   const matches = collectAssistantCitations(prompt);
   if (matches.length === 0) return prompt;
   const citations: { id: string; citation: AssistantCitation }[] = [];

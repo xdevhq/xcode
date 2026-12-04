@@ -1,7 +1,7 @@
 import {
-  resolveProviderSkillSourceKind,
-  type ProviderSkillSourceKind,
-} from "@xcode/client-runtime/providerSkills";
+  resolveHarnessSkillSourceKind,
+  type HarnessSkillSourceKind,
+} from "@xcode/client-runtime/harnessSkills";
 import type {
   IssueSearchEntry,
   ManagedTextResourceSummary,
@@ -10,11 +10,11 @@ import type {
   PullRequestContextMetadata,
   ScopedThreadRef,
   SkillManagedCatalogSummary,
-  ServerProviderSkill,
-  ServerProviderSlashCommand,
+  ServerHarnessSkill,
+  ServerHarnessSlashCommand,
 } from "@xcode/contracts";
 import type { ComposerTriggerKind } from "@xcode/shared/composerTrigger";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import { msg, useMessages } from "gt-react-native";
 import { memo } from "react";
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
@@ -24,7 +24,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { GlassSurface } from "../../components/ui/GlassSurface";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
@@ -69,15 +69,15 @@ export type ComposerCommandItem =
     }
   | {
       readonly id: string;
-      readonly type: "provider-slash-command";
-      readonly command: ServerProviderSlashCommand;
+      readonly type: "harness-slash-command";
+      readonly command: ServerHarnessSlashCommand;
       readonly label: string;
       readonly description: string;
     }
   | {
       readonly id: string;
       readonly type: "skill";
-      readonly skill: ServerProviderSkill;
+      readonly skill: ServerHarnessSkill;
       readonly label: string;
       readonly description: string;
     }
@@ -142,7 +142,7 @@ function PopoverSurface(props: { readonly children: React.ReactNode; readonly st
   );
 }
 
-const SKILL_SOURCE_SYMBOL_BY_KIND: Record<ProviderSkillSourceKind, AppSymbolName> = {
+const SKILL_SOURCE_SYMBOL_BY_KIND: Record<HarnessSkillSourceKind, AppSymbolName> = {
   app: "square.grid.2x2",
   repo: "folder",
   project: "folder",
@@ -156,10 +156,10 @@ function itemIcon(item: ComposerCommandItem): AppSymbolName | null {
     case "pull-request":
       return pullRequestStatus(item.pullRequest).icon;
     case "slash-command":
-    case "provider-slash-command":
+    case "harness-slash-command":
       return "terminal";
     case "skill":
-      return SKILL_SOURCE_SYMBOL_BY_KIND[resolveProviderSkillSourceKind(item.skill)];
+      return SKILL_SOURCE_SYMBOL_BY_KIND[resolveHarnessSkillSourceKind(item.skill)];
     case "path":
     case "model":
       return null;
@@ -242,9 +242,9 @@ const CommandRow = memo(function CommandRow(props: {
       {props.item.type === "path" ? (
         <PierreEntryIcon path={props.item.path} kind={props.item.kind} size={16} />
       ) : props.item.type === "model" ? (
-        <ProviderIcon
-          iconUrl={props.item.option.providerIconUrl}
-          provider={props.item.option.providerDriver}
+        <HarnessIcon
+          iconUrl={props.item.option.harnessIconUrl}
+          harness={props.item.option.harnessDriver}
           size={16}
         />
       ) : iconName ? (
@@ -269,7 +269,7 @@ const CommandRow = memo(function CommandRow(props: {
         {props.isSlashSkill && props.item.type === "skill" ? (
           <>
             <Text className="text-foreground-muted">skill:</Text>
-            {formatProviderSkillDisplayName(props.item.skill)}
+            {formatHarnessSkillDisplayName(props.item.skill)}
           </>
         ) : (
           props.item.label
@@ -294,7 +294,7 @@ const CommandRow = memo(function CommandRow(props: {
             : props.item.entry.kind === "command"
               ? m(msg("Managed"))
               : m(msg("Snippet"))}
-          {props.item.collidesWithNative ? m(msg(" · same name as provider")) : ""}
+          {props.item.collidesWithNative ? m(msg(" · same name as harness")) : ""}
         </Text>
       ) : null}
     </Pressable>

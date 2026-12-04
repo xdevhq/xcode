@@ -1,9 +1,9 @@
 import { describe } from "@effect/vitest";
-import { FX_SUPPORTED_RUNTIME_MODES } from "@xcode/provider-fx/testing";
+import { FX_SUPPORTED_RUNTIME_MODES } from "@xcode/harness-fx/testing";
 
 import { FxOrchestratorReplayHarness } from "../Adapters/FxAdapterV2.testkit.ts";
-import { providerRuntimeMode } from "../RuntimePolicy.ts";
-import { itRunsReplayFixtures, runReplayFixture } from "./ProviderReplayFixtures.ts";
+import { harnessRuntimeMode } from "../RuntimePolicy.ts";
+import { itRunsReplayFixtures, runReplayFixture } from "./HarnessReplayFixtures.ts";
 
 describe("fx replay fixtures", () => {
   // Recorded where fx's snapshot offers no Full access (0.0.13), so a thread
@@ -15,7 +15,7 @@ describe("fx replay fixtures", () => {
         const fixtureInput = input.buildInput();
         return {
           ...fixtureInput,
-          runtimeMode: providerRuntimeMode(
+          runtimeMode: harnessRuntimeMode(
             fixtureInput.runtimeMode ?? "full-access",
             FX_SUPPORTED_RUNTIME_MODES,
           ),

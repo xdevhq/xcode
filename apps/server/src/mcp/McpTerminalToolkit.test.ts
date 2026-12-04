@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, ProjectId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -16,9 +16,9 @@ const threadId = ThreadId.make("thread:terminal-tools");
 const projectId = ProjectId.make("project:mcp-test");
 const handle = { projectId, terminalId: "owned-terminal" };
 
-const harness = (
+const setup = (
   options: {
-    readonly providerInstanceId?: ProviderInstanceId;
+    readonly harnessInstanceId?: HarnessInstanceId;
     readonly runtimeMode?: "full-access" | "approval-required";
     readonly idle?: boolean;
     readonly client?: boolean;
@@ -36,8 +36,8 @@ const harness = (
         ? undefined
         : {
             threadId,
-            providerSessionId: "session:terminal-tools",
-            providerInstanceId: options.providerInstanceId ?? ProviderInstanceId.make("codex"),
+            harnessSessionId: "session:terminal-tools",
+            harnessInstanceId: options.harnessInstanceId ?? HarnessInstanceId.make("codex"),
           },
       client: options.client
         ? { sessionId: "client:test", label: "test", access: "read-only" }
@@ -50,10 +50,10 @@ const harness = (
             ...(options.runtimeMode === undefined ? {} : { runtimeMode: options.runtimeMode }),
             ...(options.idle ? { activeRunId: null } : {}),
           }),
-          ...(options.providerInstanceId
+          ...(options.harnessInstanceId
             ? {
-                providerInstanceId: options.providerInstanceId,
-                modelSelection: { instanceId: options.providerInstanceId, model: "default" },
+                harnessInstanceId: options.harnessInstanceId,
+                modelSelection: { instanceId: options.harnessInstanceId, model: "default" },
               }
             : {}),
         }),
@@ -80,11 +80,11 @@ const harness = (
 
 it.effect.each(["codex", "omp"])(
   "%s native PTY writes cannot escape an approval-required sandbox",
-  (provider) =>
+  (harness) =>
     Effect.gen(function* () {
-      const { dependencies, calls } = harness({
+      const { dependencies, calls } = setup({
         runtimeMode: "approval-required",
-        providerInstanceId: ProviderInstanceId.make(provider),
+        harnessInstanceId: HarnessInstanceId.make(harness),
       });
       const toolkit = yield* TerminalToolkit.pipe(
         Effect.provide(
@@ -106,11 +106,11 @@ it.effect.each(["codex", "omp"])(
 
 it.effect.each(["codex", "omp"])(
   "%s old provider credentials cannot read or control terminals after their run ends",
-  (provider) =>
+  (harness) =>
     Effect.gen(function* () {
-      const { dependencies, calls } = harness({
+      const { dependencies, calls } = setup({
         idle: true,
-        providerInstanceId: ProviderInstanceId.make(provider),
+        harnessInstanceId: HarnessInstanceId.make(harness),
       });
       const toolkit = yield* TerminalToolkit.pipe(
         Effect.provide(
@@ -127,7 +127,7 @@ it.effect.each(["codex", "omp"])(
 
 it.effect("external read-only clients cannot claim a terminal caller thread", () =>
   Effect.gen(function* () {
-    const { dependencies, calls } = harness({ client: true });
+    const { dependencies, calls } = setup({ client: true });
     const toolkit = yield* TerminalToolkit.pipe(
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );
@@ -141,7 +141,7 @@ it.effect("external read-only clients cannot claim a terminal caller thread", ()
 
 it.effect("terminal capability is checked before calling the service", () =>
   Effect.gen(function* () {
-    const { dependencies, calls } = harness({ capability: false });
+    const { dependencies, calls } = setup({ capability: false });
     const toolkit = yield* TerminalToolkit.pipe(
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );
@@ -155,7 +155,7 @@ it.effect("terminal capability is checked before calling the service", () =>
 
 it.effect("an uncertain stop stays uncertain in the actual MCP response", () =>
   Effect.gen(function* () {
-    const { dependencies, calls } = harness();
+    const { dependencies, calls } = setup();
     const toolkit = yield* TerminalToolkit.pipe(
       Effect.provide(Access.HandlersLayer.layer(Handlers.layer).pipe(Layer.provide(dependencies))),
     );

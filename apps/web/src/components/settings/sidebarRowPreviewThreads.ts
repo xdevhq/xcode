@@ -4,7 +4,7 @@ import {
   IssueTrackerKind,
   type OrchestrationV2ThreadShell,
   ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -240,13 +240,13 @@ function previewThread(
   index: number,
   context: {
     readonly environmentId: EnvironmentId;
-    readonly providerInstanceId: ProviderInstanceId;
+    readonly harnessInstanceId: HarnessInstanceId;
     readonly projects: readonly [EnvironmentProject, EnvironmentProject];
     readonly resolve: MessageResolver;
     readonly now: number;
   },
 ): PreviewThread {
-  const { environmentId, providerInstanceId, now } = context;
+  const { environmentId, harnessInstanceId, now } = context;
   const project = context.projects[spec.project];
   const id = ThreadId.make(`preview-thread-${index}`);
   const title = context.resolve(TITLES[spec.title]) ?? "";
@@ -263,13 +263,13 @@ function previewThread(
     id,
     projectId: project.id,
     title: title,
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: "preview" },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: "preview" },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: spec.branch,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
     forkedFrom: null,
     createdBy: "user",
@@ -354,7 +354,7 @@ function previewThread(
 /** Sample threads for the layout editor: the fixed examples, or a random mix when given a seed. */
 export function previewThreads(input: {
   readonly environmentId: EnvironmentId;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly resolve: MessageResolver;
   readonly now: number;
   readonly random: (() => number) | null;

@@ -3,7 +3,7 @@ import {
   ThreadId,
   type CheckpointId,
   type CheckpointScopeId,
-  type ProviderThreadId,
+  type HarnessThreadId,
 } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -43,7 +43,7 @@ type ArchivePreparation = Identity & {
         readonly type: "rollback";
         readonly checkpointId: CheckpointId;
         readonly scopeId: CheckpointScopeId;
-        readonly providerThreadId: ProviderThreadId;
+        readonly harnessThreadId: HarnessThreadId;
         readonly restoreFiles: boolean;
       }
     | {
@@ -124,10 +124,10 @@ const sources = [
   ["runs", "run_id"],
   ["run_attempts", "attempt_id"],
   ["nodes", "node_id"],
-  ["provider_session_bindings", "provider_session_id"],
-  ["provider_sessions", "provider_session_id"],
-  ["provider_threads", "provider_thread_id"],
-  ["provider_turns", "provider_turn_id"],
+  ["harness_session_bindings", "harness_session_id"],
+  ["harness_sessions", "harness_session_id"],
+  ["harness_threads", "harness_thread_id"],
+  ["harness_turns", "harness_turn_id"],
   ["runtime_requests", "runtime_request_id"],
   ["messages", "message_id"],
   ["plans", "plan_id"],
@@ -257,9 +257,9 @@ const make = Effect.gen(function* () {
                       source.throughOrdinal,
                     ];
             const rows = yield* sql.unsafe<Record<string, unknown>>(
-              `SELECT * FROM orchestration_v2_projection_${kind} WHERE (${kind === "context_transfers" ? "source_thread_id=? OR target_thread_id=?" : kind === "provider_sessions" ? "thread_id=? OR provider_session_id IN (SELECT provider_session_id FROM orchestration_v2_projection_provider_session_bindings WHERE thread_id=?)" : "thread_id=?"})${bound} ORDER BY ${identity}`,
+              `SELECT * FROM orchestration_v2_projection_${kind} WHERE (${kind === "context_transfers" ? "source_thread_id=? OR target_thread_id=?" : kind === "harness_sessions" ? "thread_id=? OR harness_session_id IN (SELECT harness_session_id FROM orchestration_v2_projection_harness_session_bindings WHERE thread_id=?)" : "thread_id=?"})${bound} ORDER BY ${identity}`,
               [
-                ...(kind === "context_transfers" || kind === "provider_sessions"
+                ...(kind === "context_transfers" || kind === "harness_sessions"
                   ? [source.threadId, source.threadId]
                   : [source.threadId]),
                 ...boundaryArgs,
@@ -267,7 +267,7 @@ const make = Effect.gen(function* () {
             );
             for (const row of rows) {
               const sourceId =
-                kind === "provider_session_bindings"
+                kind === "harness_session_bindings"
                   ? yield* encodePayload([row[identity], row.thread_id])
                   : String(row[identity]);
               const identityKey = `${kind}:${sourceId}`;

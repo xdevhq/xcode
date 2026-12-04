@@ -40,8 +40,8 @@ import {
   ModelSelection,
   type OrchestrationV2TurnItem,
   type ProjectId,
-  PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
+  HARNESS_DISPLAY_NAMES,
+  HarnessDriverKind,
   type PullRequestDetail,
   type PullRequestRef,
   SourceControlProviderError,
@@ -78,7 +78,7 @@ import {
   historicalMessage,
   renderHistory,
   selectHistory,
-} from "@xcode/provider-core/server/handoffBudget";
+} from "@xcode/harness-core/server/handoffBudget";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import {
   conventionalCommitsTextGenerationPolicy,
@@ -90,7 +90,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -886,7 +886,7 @@ export const make = Effect.gen(function* () {
   const gitCore = yield* GitVcsDriver.GitVcsDriver;
   const sourceControlProviders = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
   const textGeneration = yield* TextGeneration.TextGeneration;
-  const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
+  const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
   const projectSetupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const random = yield* SecureRandom.SecureRandom;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -968,16 +968,16 @@ export const make = Effect.gen(function* () {
       const runSelections = [...runs, ...ancestorRuns.flat()]
         .filter((run) => visibleRunIds.has(run.id) && run.startedAt !== null)
         .map((run) => run.modelSelection);
-      const providers = yield* providerRegistry.getProviders;
+      const harnesses = yield* harnessRegistry.getHarnesses;
       const producedBy = Arr.dedupeWith(
         (runSelections.length > 0 ? runSelections : [thread.modelSelection]).map(
           ({ instanceId, model }) => {
             // The instance's displayName is a user label (often an account), not the harness.
             // Default instances are named after their driver; a removed custom one names nothing.
             const harness =
-              PROVIDER_DISPLAY_NAMES[
-                providers.find((provider) => provider.instanceId === instanceId)?.driver ??
-                  ProviderDriverKind.make(instanceId)
+              HARNESS_DISPLAY_NAMES[
+                harnesses.find((harness) => harness.instanceId === instanceId)?.driver ??
+                  HarnessDriverKind.make(instanceId)
               ];
             return harness === undefined ? { model } : { model, harness };
           },
@@ -1170,10 +1170,10 @@ export const make = Effect.gen(function* () {
         const agentInstructions = yield* readRepositoryInstructions(cwd, "AGENTS.md");
         const isClaudeWriter =
           settings.modelSelection.instanceId === "claudeAgent" ||
-          (yield* providerRegistry.getProviders).some(
-            (provider) =>
-              provider.instanceId === settings.modelSelection.instanceId &&
-              provider.driver === "claudeAgent",
+          (yield* harnessRegistry.getHarnesses).some(
+            (harness) =>
+              harness.instanceId === settings.modelSelection.instanceId &&
+              harness.driver === "claudeAgent",
           );
         const claudeInstructions = isClaudeWriter
           ? yield* readRepositoryInstructions(cwd, "CLAUDE.md")
@@ -4436,11 +4436,11 @@ export const make = Effect.gen(function* () {
                 projectId,
                 style: settings.sourceControlWritingStyle,
               })
-            : providerRegistry.getProviders.pipe(
-                Effect.map((providers) => ({
+            : harnessRegistry.getHarnesses.pipe(
+                Effect.map((harnesses) => ({
                   modelSelection: ServerSettings.resolveSourceControlWriterModelSelection(
                     settings,
-                    providers,
+                    harnesses,
                     projectId,
                   ),
                   projectId,

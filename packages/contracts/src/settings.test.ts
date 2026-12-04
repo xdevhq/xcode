@@ -4,10 +4,10 @@ import * as Schema from "effect/Schema";
 
 import { type CommandId, ProjectId } from "./baseSchemas.ts";
 import {
-  ProviderDriverKind,
-  ProviderInstanceEnvironment,
-  ProviderInstanceId,
-} from "./providerInstance.ts";
+  HarnessDriverKind,
+  HarnessInstanceEnvironment,
+  HarnessInstanceId,
+} from "./harnessInstance.ts";
 import {
   ClientSettingsSchema,
   ClientSettingsPatch,
@@ -20,8 +20,8 @@ import {
   requiredScopesForProjectMutation,
   requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
-  resolveProjectProviderInstanceEnabled,
-  resolveProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
+  resolveHarnessInstanceEnabled,
   ServerSettings,
   ServerSettingsPatch,
   withIdleCompaction,
@@ -31,8 +31,8 @@ const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
-const encodeProviderInstanceEnvironment = Schema.encodeSync(ProviderInstanceEnvironment);
-const decodeProviderInstanceEnvironment = Schema.decodeSync(ProviderInstanceEnvironment);
+const encodeHarnessInstanceEnvironment = Schema.encodeSync(HarnessInstanceEnvironment);
+const decodeHarnessInstanceEnvironment = Schema.decodeSync(HarnessInstanceEnvironment);
 // The environment variable shape builds released before secret references decode.
 const decodeStringOnlyEnvironment = Schema.decodeUnknownSync(
   Schema.Array(
@@ -160,7 +160,7 @@ describe("ServerSettings usage price overrides", () => {
   });
 
   it("ignores an invalid model filter without dropping the other settings", () => {
-    const valid = { include: [{ provider: "newer-provider", model: "orbit-1" }] };
+    const valid = { include: [{ harness: "newer-harness", model: "orbit-1" }] };
     expect(decodeServerSettings({ usageModelFilter: valid }).usageModelFilter).toEqual(valid);
     const settings = decodeServerSettings({
       usageModelFilter: { exclude: [{ model: "" }] },
@@ -219,7 +219,7 @@ describe("ServerSettings secret providers", () => {
   });
 
   it("stores a provider environment secret reference in a layout older builds still decode", () => {
-    const providerInstances = (secret: unknown) => ({
+    const harnessInstances = (secret: unknown) => ({
       codex: {
         driver: "codex",
         environment: [
@@ -229,19 +229,19 @@ describe("ServerSettings secret providers", () => {
       },
     });
     const secret = { provider: "personal", reference: "op://Private/OpenAI/credential" };
-    const environment = decodeServerSettings({ providerInstances: providerInstances(secret) })
-      .providerInstances[ProviderInstanceId.make("codex")]?.environment;
+    const environment = decodeServerSettings({ harnessInstances: harnessInstances(secret) })
+      .harnessInstances[HarnessInstanceId.make("codex")]?.environment;
     expect(environment).toEqual([
       { name: "OPENAI_API_KEY", value: secret, sensitive: true },
       { name: "BASE_URL", value: "https://example.test", sensitive: false },
     ]);
 
-    const encoded = encodeProviderInstanceEnvironment(environment ?? []);
+    const encoded = encodeHarnessInstanceEnvironment(environment ?? []);
     expect(encoded).toEqual([
       { name: "OPENAI_API_KEY", value: "", sensitive: true, secret },
       { name: "BASE_URL", value: "https://example.test", sensitive: false },
     ]);
-    expect(decodeProviderInstanceEnvironment(encoded)).toEqual(environment);
+    expect(decodeHarnessInstanceEnvironment(encoded)).toEqual(environment);
     expect(decodeStringOnlyEnvironment(encoded)).toEqual([
       { name: "OPENAI_API_KEY", value: "", sensitive: true },
       { name: "BASE_URL", value: "https://example.test", sensitive: false },
@@ -253,9 +253,7 @@ describe("ServerSettings secret providers", () => {
       { provider: "personal", reference: "op://Private/OpenAI\n/credential" },
       { provider: "personal", reference: "x".repeat(1025) },
     ]) {
-      expect(() =>
-        decodeServerSettings({ providerInstances: providerInstances(invalid) }),
-      ).toThrow();
+      expect(() => decodeServerSettings({ harnessInstances: harnessInstances(invalid) })).toThrow();
     }
   });
 });
@@ -289,16 +287,14 @@ describe("resolveIdleCompaction", () => {
   it("lets a Claude instance override the global default", () => {
     const settings = decodeServerSettings({
       idleCompaction: "off",
-      providerInstances: {
+      harnessInstances: {
         claude_work: { driver: "claudeAgent", config: { idleCompaction: "onReturn" } },
         claude_personal: { driver: "claudeAgent" },
       },
     });
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe(
-      "onReturn",
-    );
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_personal"))).toBe("off");
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"))).toBe("off");
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_work"))).toBe("onReturn");
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_personal"))).toBe("off");
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claudeAgent"))).toBe("off");
   });
 
   it.each([
@@ -319,29 +315,29 @@ describe("resolveIdleCompaction", () => {
   it.each(modes)("uses the global mode when a Claude instance inherits %s", (mode) => {
     const settings = decodeServerSettings({
       idleCompaction: mode,
-      providerInstances: {
+      harnessInstances: {
         claude_work: { driver: "claudeAgent", config: { idleCompaction: "default" } },
       },
     });
 
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe(mode);
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_work"))).toBe(mode);
   });
 
   it.each(modes)("honors the explicit Claude instance override %s", (mode) => {
     const settings = decodeServerSettings({
       idleCompaction: mode === "off" ? "onReturn" : "off",
-      providerInstances: {
+      harnessInstances: {
         claude_work: { driver: "claudeAgent", config: { idleCompaction: mode } },
       },
     });
 
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_work"))).toBe(mode);
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_work"))).toBe(mode);
   });
 
   it("falls back to the global mode for missing or invalid instance config", () => {
     const settings = decodeServerSettings({
       idleCompaction: "beforeCacheExpires",
-      providerInstances: {
+      harnessInstances: {
         claude_missing_config: { driver: "claudeAgent" },
         claude_invalid_config: {
           driver: "claudeAgent",
@@ -350,13 +346,13 @@ describe("resolveIdleCompaction", () => {
       },
     });
 
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_missing_config"))).toBe(
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_missing_config"))).toBe(
       "beforeCacheExpires",
     );
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_invalid_config"))).toBe(
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_invalid_config"))).toBe(
       "beforeCacheExpires",
     );
-    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claude_unconfigured"))).toBe(
+    expect(resolveIdleCompaction(settings, HarnessInstanceId.make("claude_unconfigured"))).toBe(
       "beforeCacheExpires",
     );
   });
@@ -445,37 +441,33 @@ describe("ClientSettings environment identification", () => {
 
 describe("provider enabled defaults", () => {
   it("resolves instance enabled state with explicit false winning", () => {
-    const cursor = ProviderDriverKind.make("cursor");
-    const codex = ProviderDriverKind.make("codex");
-    expect(resolveProviderInstanceEnabled({ driver: cursor, config: {} })).toBe(false);
+    const cursor = HarnessDriverKind.make("cursor");
+    const codex = HarnessDriverKind.make("codex");
+    expect(resolveHarnessInstanceEnabled({ driver: cursor, config: {} })).toBe(false);
     expect(
-      resolveProviderInstanceEnabled({ driver: ProviderDriverKind.make("omp"), config: {} }),
+      resolveHarnessInstanceEnabled({ driver: HarnessDriverKind.make("omp"), config: {} }),
     ).toBe(false);
-    expect(resolveProviderInstanceEnabled({ driver: codex, config: {} })).toBe(true);
+    expect(resolveHarnessInstanceEnabled({ driver: codex, config: {} })).toBe(true);
     expect(
-      resolveProviderInstanceEnabled({ driver: ProviderDriverKind.make("ollama"), config: {} }),
+      resolveHarnessInstanceEnabled({ driver: HarnessDriverKind.make("ollama"), config: {} }),
     ).toBe(true);
-    expect(resolveProviderInstanceEnabled({ driver: cursor, enabled: true, config: {} })).toBe(
-      true,
-    );
-    expect(resolveProviderInstanceEnabled({ driver: codex, enabled: false, config: {} })).toBe(
+    expect(resolveHarnessInstanceEnabled({ driver: cursor, enabled: true, config: {} })).toBe(true);
+    expect(resolveHarnessInstanceEnabled({ driver: codex, enabled: false, config: {} })).toBe(
       false,
     );
-    expect(resolveProviderInstanceEnabled({ driver: cursor, config: { enabled: true } })).toBe(
-      true,
-    );
+    expect(resolveHarnessInstanceEnabled({ driver: cursor, config: { enabled: true } })).toBe(true);
     expect(
-      resolveProviderInstanceEnabled({ driver: cursor, enabled: true, config: { enabled: false } }),
+      resolveHarnessInstanceEnabled({ driver: cursor, enabled: true, config: { enabled: false } }),
     ).toBe(false);
     expect(
-      resolveProviderInstanceEnabled({ driver: codex, enabled: false, config: { enabled: true } }),
+      resolveHarnessInstanceEnabled({ driver: codex, enabled: false, config: { enabled: true } }),
     ).toBe(false);
   });
 
   it("keeps the retired Grok ACP driver disabled even when explicitly enabled", () => {
     expect(
-      resolveProviderInstanceEnabled({
-        driver: ProviderDriverKind.make("grok"),
+      resolveHarnessInstanceEnabled({
+        driver: HarnessDriverKind.make("grok"),
         enabled: true,
         config: { enabled: true },
       }),
@@ -594,21 +586,21 @@ describe("ServerSettings project overrides across versions", () => {
   });
 });
 
-describe("resolveProjectProviderInstanceEnabled", () => {
+describe("resolveProjectHarnessInstanceEnabled", () => {
   const projectId = "project-a" as ProjectId;
-  const instanceId = ProviderInstanceId.make("codex_work");
+  const instanceId = HarnessInstanceId.make("codex_work");
 
   it("lets a project disable an instance the machine enabled", () => {
     const settings: ServerSettings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
-        [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+      harnessInstances: {
+        [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true },
       },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
       },
     };
-    expect(resolveProjectProviderInstanceEnabled(settings, projectId, instanceId)).toBe(false);
+    expect(resolveProjectHarnessInstanceEnabled(settings, projectId, instanceId)).toBe(false);
   });
 });
 
@@ -675,9 +667,9 @@ describe("server model preferences", () => {
   it("distinguishes unmigrated lists from deliberately cleared lists", () => {
     expect(decodeServerSettings({})).toMatchObject({
       favorites: null,
-      providerModelPreferences: null,
+      harnessModelPreferences: null,
     });
-    const input = { favorites: [], providerModelPreferences: {} };
+    const input = { favorites: [], harnessModelPreferences: {} };
     expect(encodeServerSettings(decodeServerSettings(input))).toMatchObject(input);
     expect(decodeServerSettingsPatch(input)).toEqual(input);
   });

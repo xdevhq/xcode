@@ -98,17 +98,17 @@ export const projectSkillCatalog = (
           ?.get(item.key as ManagedSkillKey)
           ?.some(
             (compatibility) =>
-              compatibility.providerInstanceId === observation.providerInstanceId &&
+              compatibility.harnessInstanceId === observation.harnessInstanceId &&
               compatibility.support !== "unsupported",
           ) === true;
       entries.push({
         origin: "native",
         id: observation.observationId,
-        providerInstanceId: observation.providerInstanceId,
+        harnessInstanceId: observation.harnessInstanceId,
         key: observation.key,
         name: observation.displayName,
-        scope: "provider",
-        scopeId: `${observation.providerInstanceId}:${observation.scopeSummary}`,
+        scope: "harness",
+        scopeId: `${observation.harnessInstanceId}:${observation.scopeSummary}`,
         projectState: "inherit",
         revision: {
           revision: 0,
@@ -118,7 +118,7 @@ export const projectSkillCatalog = (
         effective:
           !managedDeliverySupported &&
           observation.freshness === "fresh" &&
-          observation.providerEnabled !== false &&
+          observation.harnessEnabled !== false &&
           observation.modelAvailable !== false,
         compatibility: [],
         ...(managedDeliverySupported

@@ -1,10 +1,10 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
-  type ServerProvider,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 import {
@@ -18,10 +18,10 @@ import { compactBeforeSendTokens } from "./contextWindow.ts";
 import type { ThreadStructure } from "./models.ts";
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
 
-const claude = ProviderInstanceId.make("claudeAgent");
-const claudeWork = ProviderInstanceId.make("claude_work");
-const claudeOtherHome = ProviderInstanceId.make("claude_other_home");
-const codex = ProviderInstanceId.make("codex");
+const claude = HarnessInstanceId.make("claudeAgent");
+const claudeWork = HarnessInstanceId.make("claude_work");
+const claudeOtherHome = HarnessInstanceId.make("claude_other_home");
+const codex = HarnessInstanceId.make("codex");
 const lastTurnAt = "2026-10-30T14:23:02.000Z";
 const returnedAt = "2026-10-30T23:03:21.000Z";
 
@@ -31,8 +31,8 @@ function sendInput(
     readonly promptCacheTtlMs?: number;
     readonly now?: string;
     readonly settings?: Partial<ServerSettings>;
-    readonly source?: ProviderInstanceId;
-    readonly selected?: ProviderInstanceId;
+    readonly source?: HarnessInstanceId;
+    readonly selected?: HarnessInstanceId;
     readonly onlyEarlierConversationUsage?: boolean;
     readonly unstartedFork?: boolean;
     readonly slashCommands?: ReadonlyArray<string>;
@@ -50,21 +50,21 @@ function sendInput(
     instanceId: source,
     model: source === codex ? "gpt-5.4" : "claude-opus-4-6",
   };
-  const providers = [
+  const harnesses = [
     { instanceId: claude, driver: "claudeAgent", groupKey: "claude:~/.claude" },
     { instanceId: claudeWork, driver: "claudeAgent", groupKey: "claude:~/.claude" },
     { instanceId: claudeOtherHome, driver: "claudeAgent", groupKey: "claude:~/.claude-other" },
     { instanceId: codex, driver: "codex", groupKey: "codex:~/.codex" },
   ].map(({ instanceId, driver, groupKey }) => ({
     instanceId,
-    driver: ProviderDriverKind.make(driver),
+    driver: HarnessDriverKind.make(driver),
     continuation: { groupKey },
     slashCommands: (overrides.slashCommands ?? ["compact"]).map((name) => ({ name })),
-  })) as unknown as ReadonlyArray<ServerProvider>;
-  const providerThread = (id: string) => ({
-    id: ProviderThreadId.make(id),
-    driver: providers.find((provider) => provider.instanceId === source)!.driver,
-    providerInstanceId: source,
+  })) as unknown as ReadonlyArray<ServerHarness>;
+  const harnessThread = (id: string) => ({
+    id: HarnessThreadId.make(id),
+    driver: harnesses.find((harness) => harness.instanceId === source)!.driver,
+    harnessInstanceId: source,
     contextUsage: null,
     updatedAt: DateTime.makeUnsafe(lastTurnAt),
   });
@@ -85,20 +85,20 @@ function sendInput(
     ...v2Projection,
     thread: {
       ...v2Projection.thread,
-      providerInstanceId: source,
+      harnessInstanceId: source,
       modelSelection: sourceSelection,
-      activeProviderThreadId: ProviderThreadId.make("provider-thread-current"),
+      activeHarnessThreadId: HarnessThreadId.make("harness-thread-current"),
     },
-    providerThreads: [
-      providerThread("provider-thread-earlier"),
-      providerThread("provider-thread-current"),
+    harnessThreads: [
+      harnessThread("harness-thread-earlier"),
+      harnessThread("harness-thread-current"),
     ],
-    providerTurns: [
+    harnessTurns: [
       {
-        providerThreadId: ProviderThreadId.make(
+        harnessThreadId: HarnessThreadId.make(
           overrides.onlyEarlierConversationUsage === true
-            ? "provider-thread-earlier"
-            : "provider-thread-current",
+            ? "harness-thread-earlier"
+            : "harness-thread-current",
         ),
         tokenUsage: {
           usedTokens: overrides.usedTokens ?? 293_611,
@@ -113,7 +113,7 @@ function sendInput(
       {
         id: RunId.make("run-1"),
         ordinal: 1,
-        providerInstanceId: source,
+        harnessInstanceId: source,
         modelSelection: sourceSelection,
         status: "completed",
         startedAt: "2026-10-30T14:20:00.000Z",
@@ -146,19 +146,19 @@ function sendInput(
     Object.assign(projection, {
       thread: {
         ...projection.thread,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         forkedFrom: { type: "run", threadId: "source-thread", runId: "source-run" },
       },
       runs: [],
-      providerThreads: [],
-      providerTurns: [],
+      harnessThreads: [],
+      harnessTurns: [],
       contextTransfers: [
         {
           type: "fork",
           targetThreadId: projection.thread.id,
           sourceThreadId: "source-thread",
           sourcePoint: { runId: "source-run" },
-          sourceProviderInstanceId: source,
+          sourceHarnessInstanceId: source,
           status: "pending",
           sourceTokenUsage: { usedTokens: 293_611, updatedAt: lastTurnAt },
         },
@@ -173,7 +173,7 @@ function sendInput(
       instanceId: selected,
       model: selected === codex ? "gpt-5.4" : "claude-opus-4-6",
     },
-    providers,
+    harnesses,
     settings: { ...DEFAULT_SERVER_SETTINGS, ...overrides.settings },
     text: overrides.text ?? "back again",
     threadIdle: overrides.threadIdle ?? true,
@@ -207,9 +207,9 @@ describe("compactBeforeSendTokens", () => {
       name: "with the Claude instance overriding idle compaction to off",
       settings: {
         idleCompaction: "onReturn",
-        providerInstances: {
+        harnessInstances: {
           [claude]: {
-            driver: ProviderDriverKind.make("claudeAgent"),
+            driver: HarnessDriverKind.make("claudeAgent"),
             config: { idleCompaction: "off" },
           },
         },

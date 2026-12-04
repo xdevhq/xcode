@@ -1,4 +1,4 @@
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import type { NativeAppIconReference } from "@xcode/contracts";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
@@ -188,7 +188,7 @@ const resolveNativeAppIconUncached = Effect.fn("NativeAppIconResolver.resolveUnc
       new TextEncoder().encode(`${canonicalAppPath}\0${appVersion}\0${sourceIconPath}`),
     )
     .pipe(Effect.map(Hex.encode), Effect.orDie);
-  const cacheDirectory = path.join(config.providerStatusCacheDir, "native-app-icons");
+  const cacheDirectory = path.join(config.harnessStatusCacheDir, "native-app-icons");
   const cachePath = path.join(cacheDirectory, `${cacheKey}-${ICON_SIZE}.png`);
   if (yield* existingFile(cachePath)) return cachePath;
 

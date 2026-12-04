@@ -1,14 +1,14 @@
 import {
   type ListTextGeneratorModelsInput,
   type ListTextGeneratorModelsResult,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   TextGenerationError,
   type TextGeneratorConfig,
   TextGeneratorError,
   type TextGeneratorModel,
   textGeneratorForSelection,
 } from "@xcode/contracts";
-import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
+import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,7 +33,7 @@ export class TextGenerators extends Context.Service<
   {
     /** The runner for a text generator id, or undefined when the id names no text generator. */
     readonly runner: (
-      id: ProviderInstanceId,
+      id: HarnessInstanceId,
     ) => Effect.Effect<TextGenerationOperations.Runner | undefined>;
     readonly listModels: (
       input: ListTextGeneratorModelsInput,
@@ -61,12 +61,12 @@ export const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const secrets = yield* SecretResolver.SecretResolver;
   const http = yield* HttpClient.HttpClient;
-  const modelCache = yield* Ref.make(new Map<ProviderInstanceId, CachedModels>());
+  const modelCache = yield* Ref.make(new Map<HarnessInstanceId, CachedModels>());
   // Settings already drop saved generators under an allow-list; this stops unsaved ones too.
   const allowListed =
-    settingsService.managedPolicy?.limits?.providers?.allowedDrivers !== undefined;
+    settingsService.managedPolicy?.limits?.harnesses?.allowedDrivers !== undefined;
 
-  const readConfig = Effect.fn("TextGenerators.readConfig")(function* (id: ProviderInstanceId) {
+  const readConfig = Effect.fn("TextGenerators.readConfig")(function* (id: HarnessInstanceId) {
     const settings = yield* settingsService.getSettings.pipe(
       Effect.mapError(
         () =>
@@ -106,7 +106,7 @@ export const make = Effect.gen(function* () {
       );
     };
 
-  const runner = Effect.fn("TextGenerators.runner")(function* (id: ProviderInstanceId) {
+  const runner = Effect.fn("TextGenerators.runner")(function* (id: HarnessInstanceId) {
     const config = yield* readConfig(id).pipe(Effect.orElseSucceed(() => undefined));
     if (config === undefined) return undefined;
     const label = generatorLabel(config);

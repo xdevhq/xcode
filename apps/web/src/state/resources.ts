@@ -7,7 +7,7 @@ import {
   WS_METHODS,
   type EnvironmentId,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ThreadId,
 } from "@xcode/contracts";
 import { Atom } from "effect/reactivity";
@@ -73,7 +73,7 @@ export function useComposerResourceSubscriptions(
   request: {
     readonly target: ResourceTarget;
     readonly kind: "skills" | "text";
-    readonly providerInstanceId?: ProviderInstanceId;
+    readonly harnessInstanceId?: HarnessInstanceId;
   } | null,
 ) {
   useAtomMount(
@@ -82,9 +82,9 @@ export function useComposerResourceSubscriptions(
           environmentId: request.target.environmentId,
           input: {
             ...catalogInput(request.target),
-            ...(request.providerInstanceId === undefined
+            ...(request.harnessInstanceId === undefined
               ? {}
-              : { providerInstanceId: request.providerInstanceId }),
+              : { harnessInstanceId: request.harnessInstanceId }),
           },
         })
       : NO_SUBSCRIPTION,

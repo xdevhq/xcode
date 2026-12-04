@@ -35,7 +35,6 @@ import { Route as ChatSettingsSecretsRouteImport } from './routes/_chat.settings
 import { Route as ChatSettingsScheduledTasksRouteImport } from './routes/_chat.settings.scheduled-tasks'
 import { Route as ChatSettingsResourcesRouteImport } from './routes/_chat.settings.resources'
 import { Route as ChatSettingsRelayRouteImport } from './routes/_chat.settings.relay'
-import { Route as ChatSettingsProvidersRouteImport } from './routes/_chat.settings.providers'
 import { Route as ChatSettingsProjectsRouteImport } from './routes/_chat.settings.projects'
 import { Route as ChatSettingsPluginsRouteImport } from './routes/_chat.settings.plugins'
 import { Route as ChatSettingsOpenSourceLicensesRouteImport } from './routes/_chat.settings.open-source-licenses'
@@ -43,6 +42,7 @@ import { Route as ChatSettingsMaintenanceRouteImport } from './routes/_chat.sett
 import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.labs'
 import { Route as ChatSettingsKeybindingsRouteImport } from './routes/_chat.settings.keybindings'
 import { Route as ChatSettingsIntegrationsRouteImport } from './routes/_chat.settings.integrations'
+import { Route as ChatSettingsHarnessesRouteImport } from './routes/_chat.settings.harnesses'
 import { Route as ChatSettingsGeneralRouteImport } from './routes/_chat.settings.general'
 import { Route as ChatSettingsDiffsRouteImport } from './routes/_chat.settings.diffs'
 import { Route as ChatSettingsDiagnosticsRouteImport } from './routes/_chat.settings.diagnostics'
@@ -195,11 +195,6 @@ const ChatSettingsRelayRoute = ChatSettingsRelayRouteImport.update({
   path: '/relay',
   getParentRoute: () => ChatSettingsRoute,
 } as any)
-const ChatSettingsProvidersRoute = ChatSettingsProvidersRouteImport.update({
-  id: '/providers',
-  path: '/providers',
-  getParentRoute: () => ChatSettingsRoute,
-} as any)
 const ChatSettingsProjectsRoute = ChatSettingsProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
@@ -237,6 +232,11 @@ const ChatSettingsIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => ChatSettingsRoute,
   } as any)
+const ChatSettingsHarnessesRoute = ChatSettingsHarnessesRouteImport.update({
+  id: '/harnesses',
+  path: '/harnesses',
+  getParentRoute: () => ChatSettingsRoute,
+} as any)
 const ChatSettingsGeneralRoute = ChatSettingsGeneralRouteImport.update({
   id: '/general',
   path: '/general',
@@ -368,6 +368,7 @@ export interface FileRoutesByFullPath {
   '/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
   '/settings/diffs': typeof ChatSettingsDiffsRoute
   '/settings/general': typeof ChatSettingsGeneralRoute
+  '/settings/harnesses': typeof ChatSettingsHarnessesRoute
   '/settings/integrations': typeof ChatSettingsIntegrationsRoute
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
@@ -375,7 +376,6 @@ export interface FileRoutesByFullPath {
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/plugins': typeof ChatSettingsPluginsRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
-  '/settings/providers': typeof ChatSettingsProvidersRoute
   '/settings/relay': typeof ChatSettingsRelayRoute
   '/settings/resources': typeof ChatSettingsResourcesRoute
   '/settings/scheduled-tasks': typeof ChatSettingsScheduledTasksRoute
@@ -422,6 +422,7 @@ export interface FileRoutesByTo {
   '/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
   '/settings/diffs': typeof ChatSettingsDiffsRoute
   '/settings/general': typeof ChatSettingsGeneralRoute
+  '/settings/harnesses': typeof ChatSettingsHarnessesRoute
   '/settings/integrations': typeof ChatSettingsIntegrationsRoute
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
@@ -429,7 +430,6 @@ export interface FileRoutesByTo {
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/plugins': typeof ChatSettingsPluginsRoute
   '/settings/projects': typeof ChatSettingsProjectsRoute
-  '/settings/providers': typeof ChatSettingsProvidersRoute
   '/settings/relay': typeof ChatSettingsRelayRoute
   '/settings/resources': typeof ChatSettingsResourcesRoute
   '/settings/scheduled-tasks': typeof ChatSettingsScheduledTasksRoute
@@ -478,6 +478,7 @@ export interface FileRoutesById {
   '/_chat/settings/diagnostics': typeof ChatSettingsDiagnosticsRoute
   '/_chat/settings/diffs': typeof ChatSettingsDiffsRoute
   '/_chat/settings/general': typeof ChatSettingsGeneralRoute
+  '/_chat/settings/harnesses': typeof ChatSettingsHarnessesRoute
   '/_chat/settings/integrations': typeof ChatSettingsIntegrationsRoute
   '/_chat/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/_chat/settings/labs': typeof ChatSettingsLabsRoute
@@ -485,7 +486,6 @@ export interface FileRoutesById {
   '/_chat/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/_chat/settings/plugins': typeof ChatSettingsPluginsRoute
   '/_chat/settings/projects': typeof ChatSettingsProjectsRoute
-  '/_chat/settings/providers': typeof ChatSettingsProvidersRoute
   '/_chat/settings/relay': typeof ChatSettingsRelayRoute
   '/_chat/settings/resources': typeof ChatSettingsResourcesRoute
   '/_chat/settings/scheduled-tasks': typeof ChatSettingsScheduledTasksRoute
@@ -534,6 +534,7 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/diffs'
     | '/settings/general'
+    | '/settings/harnesses'
     | '/settings/integrations'
     | '/settings/keybindings'
     | '/settings/labs'
@@ -541,7 +542,6 @@ export interface FileRouteTypes {
     | '/settings/open-source-licenses'
     | '/settings/plugins'
     | '/settings/projects'
-    | '/settings/providers'
     | '/settings/relay'
     | '/settings/resources'
     | '/settings/scheduled-tasks'
@@ -588,6 +588,7 @@ export interface FileRouteTypes {
     | '/settings/diagnostics'
     | '/settings/diffs'
     | '/settings/general'
+    | '/settings/harnesses'
     | '/settings/integrations'
     | '/settings/keybindings'
     | '/settings/labs'
@@ -595,7 +596,6 @@ export interface FileRouteTypes {
     | '/settings/open-source-licenses'
     | '/settings/plugins'
     | '/settings/projects'
-    | '/settings/providers'
     | '/settings/relay'
     | '/settings/resources'
     | '/settings/scheduled-tasks'
@@ -643,6 +643,7 @@ export interface FileRouteTypes {
     | '/_chat/settings/diagnostics'
     | '/_chat/settings/diffs'
     | '/_chat/settings/general'
+    | '/_chat/settings/harnesses'
     | '/_chat/settings/integrations'
     | '/_chat/settings/keybindings'
     | '/_chat/settings/labs'
@@ -650,7 +651,6 @@ export interface FileRouteTypes {
     | '/_chat/settings/open-source-licenses'
     | '/_chat/settings/plugins'
     | '/_chat/settings/projects'
-    | '/_chat/settings/providers'
     | '/_chat/settings/relay'
     | '/_chat/settings/resources'
     | '/_chat/settings/scheduled-tasks'
@@ -865,13 +865,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsRelayRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
-    '/_chat/settings/providers': {
-      id: '/_chat/settings/providers'
-      path: '/providers'
-      fullPath: '/settings/providers'
-      preLoaderRoute: typeof ChatSettingsProvidersRouteImport
-      parentRoute: typeof ChatSettingsRoute
-    }
     '/_chat/settings/projects': {
       id: '/_chat/settings/projects'
       path: '/projects'
@@ -919,6 +912,13 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/settings/integrations'
       preLoaderRoute: typeof ChatSettingsIntegrationsRouteImport
+      parentRoute: typeof ChatSettingsRoute
+    }
+    '/_chat/settings/harnesses': {
+      id: '/_chat/settings/harnesses'
+      path: '/harnesses'
+      fullPath: '/settings/harnesses'
+      preLoaderRoute: typeof ChatSettingsHarnessesRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
     '/_chat/settings/general': {
@@ -1070,6 +1070,7 @@ interface ChatSettingsRouteChildren {
   ChatSettingsDiagnosticsRoute: typeof ChatSettingsDiagnosticsRoute
   ChatSettingsDiffsRoute: typeof ChatSettingsDiffsRoute
   ChatSettingsGeneralRoute: typeof ChatSettingsGeneralRoute
+  ChatSettingsHarnessesRoute: typeof ChatSettingsHarnessesRoute
   ChatSettingsIntegrationsRoute: typeof ChatSettingsIntegrationsRoute
   ChatSettingsKeybindingsRoute: typeof ChatSettingsKeybindingsRoute
   ChatSettingsLabsRoute: typeof ChatSettingsLabsRoute
@@ -1077,7 +1078,6 @@ interface ChatSettingsRouteChildren {
   ChatSettingsOpenSourceLicensesRoute: typeof ChatSettingsOpenSourceLicensesRoute
   ChatSettingsPluginsRoute: typeof ChatSettingsPluginsRoute
   ChatSettingsProjectsRoute: typeof ChatSettingsProjectsRoute
-  ChatSettingsProvidersRoute: typeof ChatSettingsProvidersRoute
   ChatSettingsRelayRoute: typeof ChatSettingsRelayRoute
   ChatSettingsResourcesRoute: typeof ChatSettingsResourcesRoute
   ChatSettingsScheduledTasksRoute: typeof ChatSettingsScheduledTasksRoute
@@ -1103,6 +1103,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
   ChatSettingsDiagnosticsRoute: ChatSettingsDiagnosticsRoute,
   ChatSettingsDiffsRoute: ChatSettingsDiffsRoute,
   ChatSettingsGeneralRoute: ChatSettingsGeneralRoute,
+  ChatSettingsHarnessesRoute: ChatSettingsHarnessesRoute,
   ChatSettingsIntegrationsRoute: ChatSettingsIntegrationsRoute,
   ChatSettingsKeybindingsRoute: ChatSettingsKeybindingsRoute,
   ChatSettingsLabsRoute: ChatSettingsLabsRoute,
@@ -1110,7 +1111,6 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
   ChatSettingsOpenSourceLicensesRoute: ChatSettingsOpenSourceLicensesRoute,
   ChatSettingsPluginsRoute: ChatSettingsPluginsRoute,
   ChatSettingsProjectsRoute: ChatSettingsProjectsRoute,
-  ChatSettingsProvidersRoute: ChatSettingsProvidersRoute,
   ChatSettingsRelayRoute: ChatSettingsRelayRoute,
   ChatSettingsResourcesRoute: ChatSettingsResourcesRoute,
   ChatSettingsScheduledTasksRoute: ChatSettingsScheduledTasksRoute,

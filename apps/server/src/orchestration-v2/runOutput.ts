@@ -29,7 +29,7 @@ const outputSchemaProblem = (schema: OutputSchema): string | null =>
       : null;
 
 /** Whether a message is a command its provider runs itself, which takes no appended instructions. */
-export const isProviderCommand = (message: {
+export const isHarnessCommand = (message: {
   readonly text: string;
   readonly attachments?: ReadonlyArray<unknown> | undefined;
 }): boolean =>
@@ -42,7 +42,7 @@ export const outputRequestProblem = (
   schema: OutputSchema,
   message: { readonly text: string; readonly attachments?: ReadonlyArray<unknown> | undefined },
 ): string | null =>
-  isProviderCommand(message)
+  isHarnessCommand(message)
     ? "A command cannot be asked for a result. Ask for it in a message."
     : outputSchemaProblem(schema);
 

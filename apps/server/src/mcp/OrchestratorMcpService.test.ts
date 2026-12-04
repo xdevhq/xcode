@@ -27,23 +27,23 @@ import {
   type ScheduledTaskUpsertInput,
   ScheduledTaskId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   RunAttemptId,
-  ProviderSessionId,
+  HarnessSessionId,
   SecretRef,
   TurnItemId,
   ThreadId,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
-  type ServerProvider,
+  type ServerHarness,
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@xcode/contracts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import { formatThreadLink, threadUrl } from "@xcode/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -59,12 +59,12 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import {
   DispatchModeLimit,
@@ -75,13 +75,13 @@ import {
   OrchestratorProjectionError,
   OrchestratorThreadAboveModeLimitError,
 } from "../orchestration-v2/Orchestrator.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ServerConfig from "../config.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
-import { buildUnavailableProviderSnapshot } from "../provider/unavailableProviderSnapshot.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
+import { buildUnavailableHarnessSnapshot } from "../harness/unavailableHarnessSnapshot.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -92,7 +92,7 @@ import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.t
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import type { ProjectionRecordFilter } from "../orchestration-v2/ProjectionStore.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 const decodeTarget = Schema.decodeUnknownEffect(OrchestratorMcpTarget);
 
@@ -168,8 +168,8 @@ describe("OrchestratorMcpService", () => {
         ],
         turnItems: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
       } as unknown as OrchestrationV2ThreadProjection;
       let hasNestedWork = true;
@@ -222,8 +222,8 @@ describe("OrchestratorMcpService", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -233,11 +233,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-ack"),
-        requestNamespace: "provider-session:mcp-ack",
+        requestNamespace: "harness-session:mcp-ack",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-ack",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-ack",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -323,8 +323,8 @@ describe("OrchestratorMcpService", () => {
         contextTransfers: [],
         messages: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
         turnItems: [],
       } as unknown as OrchestrationV2ThreadProjection;
@@ -346,8 +346,8 @@ describe("OrchestratorMcpService", () => {
           dispatch: () => Ref.update(dispatched, (count) => count + 1).pipe(Effect.as({} as never)),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -357,11 +357,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-restart"),
-        requestNamespace: "provider-session:mcp-restart",
+        requestNamespace: "harness-session:mcp-restart",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-restart",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-restart",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -463,7 +463,7 @@ describe("OrchestratorMcpService", () => {
           },
         ],
       } as unknown as OrchestrationV2ThreadProjection;
-      let providerStarted = false;
+      let harnessStarted = false;
       const childProjection = () =>
         ({
           thread: { id: childThreadId, title: "Child task" },
@@ -471,16 +471,16 @@ describe("OrchestratorMcpService", () => {
             {
               id: childRunId,
               ordinal: 1,
-              status: providerStarted ? "running" : "starting",
-              startedAt: providerStarted ? DateTime.makeUnsafe("2026-10-24T10:00:00Z") : null,
+              status: harnessStarted ? "running" : "starting",
+              startedAt: harnessStarted ? DateTime.makeUnsafe("2026-10-24T10:00:00Z") : null,
               delegatedTaskId: taskId,
             },
           ],
           contextTransfers: [],
           messages: [],
           subagents: [],
-          providerThreads: [{ status: "not_loaded", pendingBackgroundTasks: [] }],
-          providerTurns: [],
+          harnessThreads: [{ status: "not_loaded", pendingBackgroundTasks: [] }],
+          harnessTurns: [],
           runtimeRequests: [],
           turnItems: [],
         }) as unknown as OrchestrationV2ThreadProjection;
@@ -492,8 +492,8 @@ describe("OrchestratorMcpService", () => {
             Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection()),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -503,11 +503,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-starting"),
-        requestNamespace: "provider-session:mcp-starting",
+        requestNamespace: "harness-session:mcp-starting",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-starting",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-starting",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -520,7 +520,7 @@ describe("OrchestratorMcpService", () => {
         assert.equal(waiting.status, "starting");
         assert.equal(waiting.workState, "working");
         assert.equal(waiting.childRunId, childRunId);
-        providerStarted = true;
+        harnessStarted = true;
         const started = yield* service.taskStatus(scope, taskId);
         assert.equal(started.status, "running");
         assert.equal(started.workState, "working");
@@ -576,8 +576,8 @@ describe("OrchestratorMcpService", () => {
             updatedAt: runs[ordinal - 1]!.completedAt,
           })),
           subagents: [],
-          providerThreads: [],
-          providerTurns: [],
+          harnessThreads: [],
+          harnessTurns: [],
           runtimeRequests: [],
           turnItems: [],
         }) as unknown as OrchestrationV2ThreadProjection;
@@ -591,8 +591,8 @@ describe("OrchestratorMcpService", () => {
           dispatch: () => Effect.succeed({} as never),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -602,11 +602,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-report"),
-        requestNamespace: "provider-session:mcp-report",
+        requestNamespace: "harness-session:mcp-report",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-report",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-report",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -679,8 +679,8 @@ describe("OrchestratorMcpService", () => {
           contextTransfers: [],
           messages: [],
           subagents: [],
-          providerThreads: [],
-          providerTurns: [],
+          harnessThreads: [],
+          harnessTurns: [],
           runtimeRequests:
             pendingRequest === null
               ? []
@@ -711,8 +711,8 @@ describe("OrchestratorMcpService", () => {
           dispatch: () => Effect.succeed({} as never),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -722,11 +722,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-next"),
-        requestNamespace: "provider-session:mcp-next",
+        requestNamespace: "harness-session:mcp-next",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-next",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-next",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -804,8 +804,8 @@ describe("OrchestratorMcpService", () => {
         contextTransfers: [],
         messages: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
       } as unknown as OrchestrationV2ThreadProjection;
       const layerDependencies = Layer.mergeAll(
@@ -822,8 +822,8 @@ describe("OrchestratorMcpService", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -833,11 +833,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-cancel"),
-        requestNamespace: "provider-session:mcp-cancel",
+        requestNamespace: "harness-session:mcp-cancel",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-cancel",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-cancel",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -895,8 +895,8 @@ describe("OrchestratorMcpService", () => {
           contextTransfers: [],
           messages: [],
           subagents: [],
-          providerThreads: [],
-          providerTurns: [],
+          harnessThreads: [],
+          harnessTurns: [],
           runtimeRequests: [],
           turnItems: [],
         } as unknown as OrchestrationV2ThreadProjection;
@@ -924,8 +924,8 @@ describe("OrchestratorMcpService", () => {
               ),
           }),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
             list: () => Effect.succeed([]),
           }),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -935,11 +935,11 @@ describe("OrchestratorMcpService", () => {
         );
         const scope: McpInvocationScope = {
           environmentId: EnvironmentId.make("environment:mcp-orphan"),
-          requestNamespace: "provider-session:mcp-orphan",
+          requestNamespace: "harness-session:mcp-orphan",
           thread: {
             threadId: parentThreadId,
-            providerSessionId: "provider-session:mcp-orphan",
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            harnessSessionId: "harness-session:mcp-orphan",
+            harnessInstanceId: HarnessInstanceId.make("codex"),
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -1001,8 +1001,8 @@ describe("OrchestratorMcpService", () => {
         contextTransfers: [],
         messages: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
       } as unknown as OrchestrationV2ThreadProjection;
       const layerDependencies = Layer.mergeAll(
@@ -1033,8 +1033,8 @@ describe("OrchestratorMcpService", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1044,11 +1044,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-cancel-failed"),
-        requestNamespace: "provider-session:mcp-cancel-failed",
+        requestNamespace: "harness-session:mcp-cancel-failed",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-cancel-failed",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-cancel-failed",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1103,8 +1103,8 @@ describe("OrchestratorMcpService", () => {
         contextTransfers: [],
         messages: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
       } as unknown as OrchestrationV2ThreadProjection;
       const layerDependencies = Layer.mergeAll(
@@ -1130,8 +1130,8 @@ describe("OrchestratorMcpService", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1141,11 +1141,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-cancel-dispose-failed"),
-        requestNamespace: "provider-session:mcp-cancel-dispose-failed",
+        requestNamespace: "harness-session:mcp-cancel-dispose-failed",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-cancel-dispose-failed",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-cancel-dispose-failed",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1198,8 +1198,8 @@ describe("OrchestratorMcpService", () => {
           contextTransfers: [],
           messages: [],
           subagents: [],
-          providerThreads: [],
-          providerTurns: [],
+          harnessThreads: [],
+          harnessTurns: [],
           runtimeRequests: [],
         } as unknown as OrchestrationV2ThreadProjection;
         const layerDependencies = Layer.mergeAll(
@@ -1224,8 +1224,8 @@ describe("OrchestratorMcpService", () => {
                 : Effect.succeed({} as never),
           }),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
             list: () => Effect.succeed([]),
           }),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1235,11 +1235,11 @@ describe("OrchestratorMcpService", () => {
         );
         const scope: McpInvocationScope = {
           environmentId: EnvironmentId.make("environment:mcp-cancel-dispose-cause"),
-          requestNamespace: "provider-session:mcp-cancel-dispose-cause",
+          requestNamespace: "harness-session:mcp-cancel-dispose-cause",
           thread: {
             threadId: parentThreadId,
-            providerSessionId: "provider-session:mcp-cancel-dispose-cause",
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            harnessSessionId: "harness-session:mcp-cancel-dispose-cause",
+            harnessInstanceId: HarnessInstanceId.make("codex"),
           },
           client: undefined,
           capabilities: new Set(["orchestration"]),
@@ -1289,8 +1289,8 @@ describe("OrchestratorMcpService", () => {
         contextTransfers: [],
         messages: [],
         subagents: [],
-        providerThreads: [],
-        providerTurns: [],
+        harnessThreads: [],
+        harnessTurns: [],
         runtimeRequests: [],
       } as unknown as OrchestrationV2ThreadProjection;
       const layerDependencies = Layer.mergeAll(
@@ -1316,8 +1316,8 @@ describe("OrchestratorMcpService", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1327,11 +1327,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-cancel-dispose-failed"),
-        requestNamespace: "provider-session:mcp-cancel-dispose-failed",
+        requestNamespace: "harness-session:mcp-cancel-dispose-failed",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-cancel-dispose-failed",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-cancel-dispose-failed",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1417,8 +1417,8 @@ describe("OrchestratorMcpService", () => {
               ),
               appOwnedTask("node:mcp-cancel-grandchild-below", childThreadId, grandchildThreadId),
             ],
-            providerThreads: [],
-            providerTurns: [],
+            harnessThreads: [],
+            harnessTurns: [],
             runtimeRequests: [],
           },
         ],
@@ -1430,7 +1430,7 @@ describe("OrchestratorMcpService", () => {
             contextTransfers: [],
             messages: [],
             subagents: [],
-            providerThreads: [],
+            harnessThreads: [],
             runtimeRequests: [],
           },
         ],
@@ -1442,8 +1442,8 @@ describe("OrchestratorMcpService", () => {
             contextTransfers: [],
             messages: [],
             subagents: [],
-            providerThreads: [],
-            providerTurns: [],
+            harnessThreads: [],
+            harnessTurns: [],
             runtimeRequests: [],
           },
         ],
@@ -1506,8 +1506,8 @@ describe("OrchestratorMcpService", () => {
             }),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1517,11 +1517,11 @@ describe("OrchestratorMcpService", () => {
       );
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:mcp-cancel-grandchild"),
-        requestNamespace: "provider-session:mcp-cancel-grandchild",
+        requestNamespace: "harness-session:mcp-cancel-grandchild",
         thread: {
           threadId: parentThreadId,
-          providerSessionId: "provider-session:mcp-cancel-grandchild",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session:mcp-cancel-grandchild",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -1577,34 +1577,34 @@ describe("OrchestratorMcpService", () => {
 });
 
 describe("OrchestratorMcpService provider resolution", () => {
-  const parentThreadId = ThreadId.make("thread:mcp-providers-parent");
-  const childThreadId = ThreadId.make("thread:mcp-providers-child");
-  const parentRunId = RunId.make("run:mcp-providers-parent");
-  const parentNodeId = NodeId.make("node:mcp-providers-root");
-  const taskId = NodeId.make("node:mcp-providers-task");
-  const projectId = ProjectId.make("project:mcp-providers");
-  const codexInstanceId = ProviderInstanceId.make("codex");
-  const antigravityInstanceId = ProviderInstanceId.make("antigravity");
+  const parentThreadId = ThreadId.make("thread:mcp-harnesses-parent");
+  const childThreadId = ThreadId.make("thread:mcp-harnesses-child");
+  const parentRunId = RunId.make("run:mcp-harnesses-parent");
+  const parentNodeId = NodeId.make("node:mcp-harnesses-root");
+  const taskId = NodeId.make("node:mcp-harnesses-task");
+  const projectId = ProjectId.make("project:mcp-harnesses");
+  const codexInstanceId = HarnessInstanceId.make("codex");
+  const antigravityInstanceId = HarnessInstanceId.make("antigravity");
 
   const scope: McpInvocationScope = {
-    environmentId: EnvironmentId.make("environment:mcp-providers"),
-    requestNamespace: "provider-session:mcp-providers",
+    environmentId: EnvironmentId.make("environment:mcp-harnesses"),
+    requestNamespace: "harness-session:mcp-harnesses",
     thread: {
       threadId: parentThreadId,
-      providerSessionId: "provider-session:mcp-providers",
-      providerInstanceId: codexInstanceId,
+      harnessSessionId: "harness-session:mcp-harnesses",
+      harnessInstanceId: codexInstanceId,
     },
     client: undefined,
     capabilities: new Set(["orchestration"]),
     issuedAt: 1,
   };
 
-  const providerSnapshot = (input: {
-    readonly instanceId: ProviderInstanceId;
-    readonly driver: ProviderDriverKind;
+  const harnessSnapshot = (input: {
+    readonly instanceId: HarnessInstanceId;
+    readonly driver: HarnessDriverKind;
     readonly model?: string;
     readonly enabled?: boolean;
-  }): ServerProvider => ({
+  }): ServerHarness => ({
     instanceId: input.instanceId,
     driver: input.driver,
     enabled: input.enabled ?? true,
@@ -1617,29 +1617,37 @@ describe("OrchestratorMcpService provider resolution", () => {
     models:
       input.model === undefined
         ? []
-        : [{ slug: input.model, name: input.model, isCustom: false, capabilities: null }],
+        : [
+            {
+              slug: input.model,
+              name: input.model,
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            },
+          ],
     slashCommands: [],
     skills: [],
   });
 
-  const providerRegistryLayer = (providers: ReadonlyArray<ServerProvider>) =>
-    Layer.mock(ProviderRegistry.ProviderRegistry)({
-      getProviders: Effect.succeed(providers),
-      refreshInstance: () => Effect.succeed(providers),
+  const harnessRegistryLayer = (harnesses: ReadonlyArray<ServerHarness>) =>
+    Layer.mock(HarnessRegistry.HarnessRegistry)({
+      getHarnesses: Effect.succeed(harnesses),
+      refreshInstance: () => Effect.succeed(harnesses),
     });
 
-  const adapterRegistryLayer = (instanceIds: ReadonlyArray<ProviderInstanceId>) =>
+  const adapterRegistryLayer = (instanceIds: ReadonlyArray<HarnessInstanceId>) =>
     Layer.succeed(
-      ProviderAdapterRegistry.ProviderAdapterRegistryV2,
-      ProviderAdapterRegistry.ProviderAdapterRegistryV2.of({
+      HarnessAdapterRegistry.HarnessAdapterRegistryV2,
+      HarnessAdapterRegistry.HarnessAdapterRegistryV2.of({
         list: () => Effect.succeed(instanceIds),
         get: (instanceId) =>
           instanceIds.includes(instanceId)
             ? Effect.succeed({
                 instanceId,
-              } as unknown as ProviderAdapter.ProviderAdapterV2["Service"])
+              } as unknown as HarnessAdapter.HarnessAdapterV2["Service"])
             : Effect.fail(
-                new ProviderAdapterRegistry.ProviderAdapterRegistryLookupError({ instanceId }),
+                new HarnessAdapterRegistry.HarnessAdapterRegistryLookupError({ instanceId }),
               ),
       }),
     );
@@ -1647,7 +1655,7 @@ describe("OrchestratorMcpService provider resolution", () => {
   const parentProjection = (
     subagents: ReadonlyArray<unknown>,
     modelSelection: {
-      readonly instanceId: ProviderInstanceId;
+      readonly instanceId: HarnessInstanceId;
       readonly model: string;
       readonly options?: ReadonlyArray<{ readonly id: string; readonly value: unknown }>;
     } = { instanceId: codexInstanceId, model: "gpt-5.4" },
@@ -1669,7 +1677,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           ordinal: 1,
           status: "running",
           rootNodeId: parentNodeId,
-          providerInstanceId: codexInstanceId,
+          harnessInstanceId: codexInstanceId,
           modelSelection,
         },
       ],
@@ -1683,8 +1691,8 @@ describe("OrchestratorMcpService provider resolution", () => {
     contextTransfers: [],
     messages: [],
     subagents: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     turnItems: [],
   } as unknown as OrchestrationV2ThreadProjection;
@@ -1718,7 +1726,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         runId: parentRunId,
         parentNodeId,
         origin: "app_owned",
-        providerInstanceId: codexInstanceId,
+        harnessInstanceId: codexInstanceId,
         driver: "codex",
         childThreadId,
         model: "gpt-5.4",
@@ -1762,8 +1770,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
-          isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+          assertHarnessInstanceEnabled: () => Effect.void,
+          isHarnessInstanceEnabledForProject: () => Effect.succeed(true),
           getThreadRecords: (threadId) =>
             Effect.sync(() => (threadId === parentThreadId ? parentProjection([task()]) : child())),
           getThreadEventSequence: () => Effect.succeed(0),
@@ -1782,10 +1790,10 @@ describe("OrchestratorMcpService provider resolution", () => {
             } as never),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -1874,7 +1882,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         runId: parentRunId,
         parentNodeId,
         origin: "app_owned",
-        providerInstanceId: codexInstanceId,
+        harnessInstanceId: codexInstanceId,
         driver: "codex",
         childThreadId,
         model: "gpt-5.4",
@@ -1886,8 +1894,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
-          isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+          assertHarnessInstanceEnabled: () => Effect.void,
+          isHarnessInstanceEnabledForProject: () => Effect.succeed(true),
           getThreadRecords: (threadId) =>
             Effect.succeed(
               threadId === parentThreadId ? parentProjection([task]) : childProjection,
@@ -1912,10 +1920,10 @@ describe("OrchestratorMcpService provider resolution", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -1963,7 +1971,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         runId: parentRunId,
         parentNodeId,
         origin: "app_owned",
-        providerInstanceId: codexInstanceId,
+        harnessInstanceId: codexInstanceId,
         driver: "codex",
         childThreadId,
         model: "gpt-5.4",
@@ -1975,8 +1983,8 @@ describe("OrchestratorMcpService provider resolution", () => {
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
-          isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+          assertHarnessInstanceEnabled: () => Effect.void,
+          isHarnessInstanceEnabledForProject: () => Effect.succeed(true),
           getThreadRecords: (threadId) =>
             Effect.sync(() =>
               threadId === parentThreadId ? parentProjection([task]) : childProjection,
@@ -2004,10 +2012,10 @@ describe("OrchestratorMcpService provider resolution", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -2054,7 +2062,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             return Effect.succeed({
               ...parent,
               thread: { ...parent.thread, archivedAt: null },
-              providerThreads: [],
+              harnessThreads: [],
               turnItems: [],
             });
           },
@@ -2067,7 +2075,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           },
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([]),
+        harnessRegistryLayer([]),
         adapterRegistryLayer([]),
         Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
         Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2119,7 +2127,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   thread: { ...projection.thread, archivedAt: null },
                   runs: projection.runs.map((run) => ({ ...run, id })),
                   turnItems: [],
-                  providerThreads: [],
+                  harnessThreads: [],
                 };
               }),
             ),
@@ -2136,7 +2144,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           },
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([]),
+        harnessRegistryLayer([]),
         adapterRegistryLayer([]),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2162,7 +2170,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
         const first = yield* ask;
         assert.deepEqual(yield* ask, first);
-        yield* Ref.set(runId, RunId.make("run:mcp-providers-parent-later"));
+        yield* Ref.set(runId, RunId.make("run:mcp-harnesses-parent-later"));
         const later = yield* ask;
         assert.notEqual(later.commandId, first.commandId);
         assert.notEqual(later.turnItemId, first.turnItemId);
@@ -2174,57 +2182,57 @@ describe("OrchestratorMcpService provider resolution", () => {
     "advertises orchestration capability from registered adapters rather than a driver allowlist",
     () =>
       Effect.gen(function* () {
-        const disabledAntigravityInstanceId = ProviderInstanceId.make("antigravity-alt");
-        const disabledWithoutAdapterInstanceId = ProviderInstanceId.make("codex-without-adapter");
-        const projectDisabledInstanceId = ProviderInstanceId.make("codex-project-off");
-        const forkOnlyInstanceId = ProviderInstanceId.make("forkOnly");
-        const forkShadow = yield* buildUnavailableProviderSnapshot({
+        const disabledAntigravityInstanceId = HarnessInstanceId.make("antigravity-alt");
+        const disabledWithoutAdapterInstanceId = HarnessInstanceId.make("codex-without-adapter");
+        const projectDisabledInstanceId = HarnessInstanceId.make("codex-project-off");
+        const forkOnlyInstanceId = HarnessInstanceId.make("forkOnly");
+        const forkShadow = yield* buildUnavailableHarnessSnapshot({
           driverKind: "forkOnly",
           instanceId: forkOnlyInstanceId,
           reason: "Driver 'forkOnly' is not registered in this build.",
           checkedAt: "2026-09-13T00:00:00.000Z",
         });
-        let providers: ReadonlyArray<ServerProvider> = [
-          providerSnapshot({
+        let harnesses: ReadonlyArray<ServerHarness> = [
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
-          providerSnapshot({
-            instanceId: ProviderInstanceId.make("claudeAgent"),
-            driver: ProviderDriverKind.make("claudeAgent"),
+          harnessSnapshot({
+            instanceId: HarnessInstanceId.make("claudeAgent"),
+            driver: HarnessDriverKind.make("claudeAgent"),
             model: "claude-sonnet-4-6",
           }),
-          providerSnapshot({
-            instanceId: ProviderInstanceId.make("pi"),
-            driver: ProviderDriverKind.make("pi"),
+          harnessSnapshot({
+            instanceId: HarnessInstanceId.make("pi"),
+            driver: HarnessDriverKind.make("pi"),
             model: "pi-model",
           }),
-          providerSnapshot({
-            instanceId: ProviderInstanceId.make("acpRegistry"),
-            driver: ProviderDriverKind.make("acpRegistry"),
+          harnessSnapshot({
+            instanceId: HarnessInstanceId.make("acpRegistry"),
+            driver: HarnessDriverKind.make("acpRegistry"),
             model: "acp-model",
           }),
-          providerSnapshot({
+          harnessSnapshot({
             instanceId: antigravityInstanceId,
-            driver: ProviderDriverKind.make("antigravity"),
+            driver: HarnessDriverKind.make("antigravity"),
             model: "ant-model",
           }),
-          providerSnapshot({
+          harnessSnapshot({
             instanceId: disabledAntigravityInstanceId,
-            driver: ProviderDriverKind.make("antigravity"),
+            driver: HarnessDriverKind.make("antigravity"),
             model: "ant-model",
             enabled: false,
           }),
-          providerSnapshot({
+          harnessSnapshot({
             instanceId: disabledWithoutAdapterInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
             enabled: false,
           }),
-          providerSnapshot({
+          harnessSnapshot({
             instanceId: projectDisabledInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
           forkShadow,
@@ -2236,36 +2244,36 @@ describe("OrchestratorMcpService provider resolution", () => {
             getThreadRecords: () => Effect.succeed(parentProjection([])),
           }),
           ServerSettings.layerTest({
-            providerInstances: {
-              [ProviderInstanceId.make("pi")]: {
-                driver: ProviderDriverKind.make("pi"),
+            harnessInstances: {
+              [HarnessInstanceId.make("pi")]: {
+                driver: HarnessDriverKind.make("pi"),
                 enabled: true,
               },
-              [ProviderInstanceId.make("acpRegistry")]: {
-                driver: ProviderDriverKind.make("acpRegistry"),
+              [HarnessInstanceId.make("acpRegistry")]: {
+                driver: HarnessDriverKind.make("acpRegistry"),
                 enabled: true,
               },
               [antigravityInstanceId]: {
-                driver: ProviderDriverKind.make("antigravity"),
+                driver: HarnessDriverKind.make("antigravity"),
                 enabled: true,
               },
-              [projectDisabledInstanceId]: { driver: ProviderDriverKind.make("codex") },
+              [projectDisabledInstanceId]: { driver: HarnessDriverKind.make("codex") },
             },
             projectSettingsOverrides: {
               [projectId]: {
-                providerInstances: { [projectDisabledInstanceId]: { enabled: false } },
+                harnessInstances: { [projectDisabledInstanceId]: { enabled: false } },
               },
             },
           }),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({
-            getProviders: Effect.sync(() => providers),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({
+            getHarnesses: Effect.sync(() => harnesses),
           }),
           adapterRegistryLayer([
             codexInstanceId,
             projectDisabledInstanceId,
-            ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
-            ProviderInstanceId.make("acpRegistry"),
+            HarnessInstanceId.make("claudeAgent"),
+            HarnessInstanceId.make("pi"),
+            HarnessInstanceId.make("acpRegistry"),
             antigravityInstanceId,
             disabledAntigravityInstanceId,
           ]),
@@ -2279,42 +2287,43 @@ describe("OrchestratorMcpService provider resolution", () => {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const capabilities = yield* service.capabilities(scope);
           const byId = new Map(
-            capabilities.providers.map((provider) => [provider.providerInstanceId, provider]),
+            capabilities.harnesses.map((harness) => [harness.harnessInstanceId, harness]),
           );
-          for (const provider of providers) {
+          for (const harness of harnesses) {
             assert.deepEqual(
-              byId.get(provider.instanceId)?.models.map((model) => model.id),
-              provider.models.map((model) => model.slug),
+              byId.get(harness.instanceId)?.models.map((model) => model.id),
+              harness.models.map((model) => model.slug),
             );
           }
 
-          providers = providers.map((provider) => ({
-            ...provider,
+          harnesses = harnesses.map((harness) => ({
+            ...harness,
             models: [
-              ...provider.models,
+              ...harness.models,
               {
-                slug: `${provider.driver}/custom-model-after-refresh`,
+                slug: `${harness.driver}/custom-model-after-refresh`,
                 name: "Custom model",
+                provider: "test",
                 isCustom: true,
                 capabilities: null,
               },
             ],
           }));
           const refreshed = yield* service.capabilities(scope);
-          for (const provider of providers) {
+          for (const harness of harnesses) {
             assert.deepEqual(
-              refreshed.providers
-                .find((entry) => entry.providerInstanceId === provider.instanceId)
+              refreshed.harnesses
+                .find((entry) => entry.harnessInstanceId === harness.instanceId)
                 ?.models.map((model) => model.id),
-              provider.models.map((model) => model.slug),
+              harness.models.map((model) => model.slug),
             );
           }
 
           for (const instanceId of [
             codexInstanceId,
-            ProviderInstanceId.make("claudeAgent"),
-            ProviderInstanceId.make("pi"),
-            ProviderInstanceId.make("acpRegistry"),
+            HarnessInstanceId.make("claudeAgent"),
+            HarnessInstanceId.make("pi"),
+            HarnessInstanceId.make("acpRegistry"),
             antigravityInstanceId,
           ]) {
             const entry = byId.get(instanceId);
@@ -2323,14 +2332,14 @@ describe("OrchestratorMcpService provider resolution", () => {
               entry!.canRunChildTask,
               `expected ${instanceId} to advertise canRunChildTask`,
             );
-            assert.isTrue(entry!.canRunCrossProviderChildTask);
+            assert.isTrue(entry!.canRunCrossHarnessChildTask);
             assert.deepEqual(entry!.constraints, []);
           }
 
           const disabled = byId.get(disabledAntigravityInstanceId);
           assert.isDefined(disabled);
           assert.isFalse(disabled!.canRunChildTask);
-          assert.isFalse(disabled!.canRunCrossProviderChildTask);
+          assert.isFalse(disabled!.canRunCrossHarnessChildTask);
           assert.deepEqual(disabled!.constraints, ["Provider instance is disabled."]);
 
           const projectDisabled = byId.get(projectDisabledInstanceId);
@@ -2341,7 +2350,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const disabledWithoutAdapter = byId.get(disabledWithoutAdapterInstanceId);
           assert.isDefined(disabledWithoutAdapter);
           assert.isFalse(disabledWithoutAdapter!.canRunChildTask);
-          assert.isFalse(disabledWithoutAdapter!.canRunCrossProviderChildTask);
+          assert.isFalse(disabledWithoutAdapter!.canRunCrossHarnessChildTask);
           assert.deepEqual(disabledWithoutAdapter!.constraints, [
             "No V2 provider adapter is registered.",
             "Provider instance is disabled.",
@@ -2350,7 +2359,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const fork = byId.get(forkOnlyInstanceId);
           assert.isDefined(fork);
           assert.isFalse(fork!.canRunChildTask);
-          assert.isFalse(fork!.canRunCrossProviderChildTask);
+          assert.isFalse(fork!.canRunCrossHarnessChildTask);
           assert.deepEqual(fork!.constraints, [
             "No V2 provider adapter is registered.",
             "Driver 'forkOnly' is not registered in this build.",
@@ -2361,10 +2370,11 @@ describe("OrchestratorMcpService provider resolution", () => {
   );
 
   describe("listed models", () => {
-    const opencodeInstanceId = ProviderInstanceId.make("opencode");
-    const model = (slug: string, extra: Partial<ServerProvider["models"][number]> = {}) => ({
+    const opencodeInstanceId = HarnessInstanceId.make("opencode");
+    const model = (slug: string, extra: Partial<ServerHarness["models"][number]> = {}) => ({
       slug,
       name: slug,
+      provider: "test",
       isCustom: false,
       capabilities: null,
       ...extra,
@@ -2373,11 +2383,11 @@ describe("OrchestratorMcpService provider resolution", () => {
       { length: 12 },
       (_, index) => `oc/m${String(index + 1).padStart(2, "0")}`,
     );
-    const catalog: ReadonlyArray<ServerProvider> = [
+    const catalog: ReadonlyArray<ServerHarness> = [
       {
-        ...providerSnapshot({
+        ...harnessSnapshot({
           instanceId: codexInstanceId,
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
         }),
         displayName: "Codex",
         models: [
@@ -2414,9 +2424,9 @@ describe("OrchestratorMcpService provider resolution", () => {
         ],
       },
       {
-        ...providerSnapshot({
+        ...harnessSnapshot({
           instanceId: opencodeInstanceId,
-          driver: ProviderDriverKind.make("opencode"),
+          driver: HarnessDriverKind.make("opencode"),
         }),
         models: [
           ...opencodeSlugs.map((slug) => model(slug, { isLegacy: slug === "oc/m03" })),
@@ -2425,7 +2435,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       },
     ];
 
-    const capabilitiesWith = (search?: string, providers = catalog) =>
+    const capabilitiesWith = (search?: string, harnesses = catalog) =>
       Effect.gen(function* () {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         return yield* service.capabilities(scope, search === undefined ? {} : { search });
@@ -2444,14 +2454,14 @@ describe("OrchestratorMcpService provider resolution", () => {
                 }),
                 ServerSettings.layerTest({
                   favorites: [
-                    { provider: codexInstanceId, model: "gpt-4" },
-                    { provider: opencodeInstanceId, model: "oc/m10" },
+                    { harness: codexInstanceId, model: "gpt-4" },
+                    { harness: opencodeInstanceId, model: "oc/m10" },
                   ],
-                  providerModelPreferences: {
+                  harnessModelPreferences: {
                     [opencodeInstanceId]: { hiddenModels: ["oc/m02"], modelOrder: ["oc/m12"] },
                   },
                 }),
-                providerRegistryLayer(providers),
+                harnessRegistryLayer(harnesses),
                 adapterRegistryLayer([codexInstanceId, opencodeInstanceId]),
                 Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
                 Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2464,10 +2474,10 @@ describe("OrchestratorMcpService provider resolution", () => {
       );
 
     const listing = (capabilities: OrchestratorMcpCapabilitiesResult) =>
-      capabilities.providers.map((provider) => ({
-        id: provider.providerInstanceId,
-        models: provider.models.map((entry) => entry.id),
-        omitted: provider.omittedModels ?? 0,
+      capabilities.harnesses.map((harness) => ({
+        id: harness.harnessInstanceId,
+        models: harness.models.map((entry) => entry.id),
+        omitted: harness.omittedModels ?? 0,
       }));
 
     it.effect(
@@ -2502,7 +2512,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         const named = [
           {
             ...catalog[0]!,
-            instanceId: ProviderInstanceId.make("constructor"),
+            instanceId: HarnessInstanceId.make("constructor"),
             models: [model("gpt-6")],
           },
         ];
@@ -2552,7 +2562,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
     it.effect("describes models by id, distinct label, and option values", () =>
       Effect.gen(function* () {
-        const codex = (yield* capabilitiesWith()).providers[0];
+        const codex = (yield* capabilitiesWith()).harnesses[0];
         assert.deepEqual(codex?.models.slice(0, 4), [
           {
             id: "gpt-6",
@@ -2572,8 +2582,8 @@ describe("OrchestratorMcpService provider resolution", () => {
 
     it.effect("marks which listed models are the user's favorites", () =>
       Effect.gen(function* () {
-        const favorites = (yield* capabilitiesWith()).providers.map((provider) =>
-          provider.models
+        const favorites = (yield* capabilitiesWith()).harnesses.map((harness) =>
+          harness.models
             .filter((entry) => "favorite" in entry && entry.favorite === true)
             .map((entry) => entry.id),
         );
@@ -2587,22 +2597,22 @@ describe("OrchestratorMcpService provider resolution", () => {
     "rechecks a delegated model that is %s",
     (availability) =>
       Effect.gen(function* () {
-        const museInstanceId = ProviderInstanceId.make("muse");
+        const museInstanceId = HarnessInstanceId.make("muse");
         const model = "muse-wonder-1.0";
-        const provider = (advertisedModel: string) =>
-          providerSnapshot({
+        const harness = (advertisedModel: string) =>
+          harnessSnapshot({
             instanceId: museInstanceId,
-            driver: ProviderDriverKind.make("muse"),
+            driver: HarnessDriverKind.make("muse"),
             model: advertisedModel,
           });
         const commands: Array<unknown> = [];
-        const refreshedInstances: Array<ProviderInstanceId> = [];
+        const refreshedInstances: Array<HarnessInstanceId> = [];
         const task = {
           id: taskId,
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: museInstanceId,
+          harnessInstanceId: museInstanceId,
           model,
           status: "running",
           result: null,
@@ -2628,14 +2638,14 @@ describe("OrchestratorMcpService provider resolution", () => {
               }),
           }),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({
-            getProviders: Effect.succeed([
-              provider(availability === "already advertised" ? model : "muse-spark-1.3"),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({
+            getHarnesses: Effect.succeed([
+              harness(availability === "already advertised" ? model : "muse-spark-1.3"),
             ]),
             refreshInstance: (instanceId) =>
               Effect.sync(() => {
                 refreshedInstances.push(instanceId);
-                return [provider(availability === "still unavailable" ? "muse-spark-1.3" : model)];
+                return [harness(availability === "still unavailable" ? "muse-spark-1.3" : model)];
               }),
           }),
           adapterRegistryLayer([museInstanceId]),
@@ -2648,7 +2658,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const delegation = service.delegateTask(scope, {
             task: "Review the change.",
-            target: { providerInstanceId: museInstanceId, model },
+            target: { harnessInstanceId: museInstanceId, model },
             mode: "async",
             clientRequestId: availability,
           });
@@ -2675,16 +2685,22 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("delegates to a model only the parent project's folder config advertises", () =>
     Effect.gen(function* () {
-      const opencodeInstanceId = ProviderInstanceId.make("opencode");
+      const opencodeInstanceId = HarnessInstanceId.make("opencode");
       const workspaceRoot = "/work/uni";
       const model = "uni/medium-local";
       const machineModels = [
-        { slug: "opencode/big-pickle", name: "Big Pickle", isCustom: false, capabilities: null },
+        {
+          slug: "opencode/big-pickle",
+          name: "Big Pickle",
+          provider: "test",
+          isCustom: false,
+          capabilities: null,
+        },
       ];
-      const opencode: ServerProvider = {
-        ...providerSnapshot({
+      const opencode: ServerHarness = {
+        ...harnessSnapshot({
           instanceId: opencodeInstanceId,
-          driver: ProviderDriverKind.make("opencode"),
+          driver: HarnessDriverKind.make("opencode"),
         }),
         models: machineModels,
         workspaceSnapshots: [
@@ -2695,7 +2711,13 @@ describe("OrchestratorMcpService provider resolution", () => {
             skills: [],
             models: [
               ...machineModels,
-              { slug: model, name: "Medium Local", isCustom: false, capabilities: null },
+              {
+                slug: model,
+                name: "Medium Local",
+                provider: "test",
+                isCustom: false,
+                capabilities: null,
+              },
             ],
           },
         ],
@@ -2706,7 +2728,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         threadId: parentThreadId,
         origin: "app_owned",
         childThreadId,
-        providerInstanceId: opencodeInstanceId,
+        harnessInstanceId: opencodeInstanceId,
         model,
         status: "running",
         result: null,
@@ -2732,8 +2754,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             }),
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([opencode]),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([opencode]),
           refreshInstance: () => Effect.succeed([opencode]),
           refreshWorkspaceSnapshot: () => Effect.succeed([opencode]),
         }),
@@ -2749,14 +2771,14 @@ describe("OrchestratorMcpService provider resolution", () => {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         const capabilities = yield* service.capabilities(scope, { search: "local" });
         assert.deepEqual(
-          capabilities.providers
-            .find((provider) => provider.providerInstanceId === opencodeInstanceId)
+          capabilities.harnesses
+            .find((harness) => harness.harnessInstanceId === opencodeInstanceId)
             ?.models.map((listed) => listed.id),
           [model],
         );
         const result = yield* service.delegateTask(scope, {
           task: "Review the change.",
-          target: { providerInstanceId: opencodeInstanceId, model },
+          target: { harnessInstanceId: opencodeInstanceId, model },
           mode: "async",
           clientRequestId: "folder-scoped-model",
         });
@@ -2779,7 +2801,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         threadId: parentThreadId,
         origin: "app_owned",
         childThreadId,
-        providerInstanceId: codexInstanceId,
+        harnessInstanceId: codexInstanceId,
         model: "gpt-5.4",
         status: "running",
         result: null,
@@ -2811,10 +2833,10 @@ describe("OrchestratorMcpService provider resolution", () => {
             }),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -2884,7 +2906,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: codexInstanceId,
+          harnessInstanceId: codexInstanceId,
           model: "gpt-5.4",
           status: "running",
           result: null,
@@ -2920,10 +2942,10 @@ describe("OrchestratorMcpService provider resolution", () => {
               }),
           }),
           ServerSettings.layerTest(),
-          providerRegistryLayer([
-            providerSnapshot({
+          harnessRegistryLayer([
+            harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
           ]),
@@ -3007,7 +3029,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: codexInstanceId,
+          harnessInstanceId: codexInstanceId,
           model: "gpt-5.4",
           status: "running",
           result: null,
@@ -3037,10 +3059,10 @@ describe("OrchestratorMcpService provider resolution", () => {
               }),
           }),
           ServerSettings.layerTest(),
-          providerRegistryLayer([
-            providerSnapshot({
+          harnessRegistryLayer([
+            harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
           ]),
@@ -3099,8 +3121,8 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("rejects delegation to a provider without a registered adapter", () =>
     Effect.gen(function* () {
-      const forkOnlyInstanceId = ProviderInstanceId.make("forkOnly");
-      const forkShadow = yield* buildUnavailableProviderSnapshot({
+      const forkOnlyInstanceId = HarnessInstanceId.make("forkOnly");
+      const forkShadow = yield* buildUnavailableHarnessSnapshot({
         driverKind: "forkOnly",
         instanceId: forkOnlyInstanceId,
         reason: "Driver 'forkOnly' is not registered in this build.",
@@ -3114,10 +3136,10 @@ describe("OrchestratorMcpService provider resolution", () => {
           getThreadRecords: () => Effect.succeed(parentProjection([])),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
           forkShadow,
@@ -3134,23 +3156,23 @@ describe("OrchestratorMcpService provider resolution", () => {
         const byInstance = yield* service
           .delegateTask(scope, {
             task: "Summarize the diff.",
-            target: { providerInstanceId: forkOnlyInstanceId },
+            target: { harnessInstanceId: forkOnlyInstanceId },
             mode: "async",
             clientRequestId: "delegate-fork-1",
           })
           .pipe(Effect.flip);
-        assert.equal(byInstance.code, "provider_unavailable");
+        assert.equal(byInstance.code, "harness_unavailable");
         assert.isTrue(byInstance.message.includes("No V2 provider adapter is registered."));
 
         const byDriver = yield* service
           .delegateTask(scope, {
             task: "Summarize the diff.",
-            target: { driverKind: ProviderDriverKind.make("forkOnly") },
+            target: { driverKind: HarnessDriverKind.make("forkOnly") },
             mode: "async",
             clientRequestId: "delegate-fork-2",
           })
           .pipe(Effect.flip);
-        assert.equal(byDriver.code, "provider_unavailable");
+        assert.equal(byDriver.code, "harness_unavailable");
         assert.isTrue(
           byDriver.message.includes("No V2 provider adapter is registered for driver forkOnly."),
         );
@@ -3176,10 +3198,10 @@ describe("OrchestratorMcpService provider resolution", () => {
             ),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -3215,7 +3237,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     "reports the dispatch cause instead of the generic wrapper when create_threads' $failingType dispatch fails",
     ({ failingType, prefix }) =>
       Effect.gen(function* () {
-        const childThreadId = ThreadId.make("thread:mcp-providers-create-child");
+        const childThreadId = ThreadId.make("thread:mcp-harnesses-create-child");
         const childShell = {
           thread: {
             id: childThreadId,
@@ -3229,7 +3251,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           NodeCrypto.layer,
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             hasReceipt: () => Effect.succeed(false),
-            assertProviderInstanceEnabled: () => Effect.void,
+            assertHarnessInstanceEnabled: () => Effect.void,
             getThreadRecords: (threadId) =>
               Effect.succeed(threadId === parentThreadId ? parentProjection([]) : childShell),
             dispatch: (command) =>
@@ -3244,10 +3266,10 @@ describe("OrchestratorMcpService provider resolution", () => {
                 : Effect.succeed({ storedEvents: [] } as never),
           }),
           ServerSettings.layerTest(),
-          providerRegistryLayer([
-            providerSnapshot({
+          harnessRegistryLayer([
+            harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
           ]),
@@ -3273,9 +3295,9 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("an unadvertised model refusal names advertised slugs to retry with", () =>
     Effect.gen(function* () {
-      const codex = providerSnapshot({
+      const codex = harnessSnapshot({
         instanceId: codexInstanceId,
-        driver: ProviderDriverKind.make("codex"),
+        driver: HarnessDriverKind.make("codex"),
       });
       const layerDependencies = Layer.mergeAll(
         NodeServices.layer,
@@ -3285,13 +3307,19 @@ describe("OrchestratorMcpService provider resolution", () => {
           getThreadRecords: () => Effect.succeed(parentProjection([])),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
+        harnessRegistryLayer([
           {
             ...codex,
             models: [
               { slug: "claude-opus-4-1", isLegacy: true },
               ...Array.from({ length: 9 }, (_, index) => ({ slug: `claude-opus-5-${index + 1}` })),
-            ].map((model) => ({ ...model, name: model.slug, isCustom: false, capabilities: null })),
+            ].map((model) => ({
+              ...model,
+              name: model.slug,
+              provider: "test",
+              isCustom: false,
+              capabilities: null,
+            })),
             version: "2.1.302",
             updateRequiredModels: [
               { slug: "claude-fable-5-2", name: "Claude Fable 5.2", minVersion: "2.1.321" },
@@ -3311,7 +3339,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           service
             .delegateTask(scope, {
               task: "Summarize the diff.",
-              target: { providerInstanceId: codexInstanceId, model },
+              target: { harnessInstanceId: codexInstanceId, model },
               mode: "async",
               clientRequestId: `delegate-unadvertised-${model}`,
             })
@@ -3344,7 +3372,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("driver-only delegation skips an instance the project turned off", () =>
     Effect.gen(function* () {
-      const altInstanceId = ProviderInstanceId.make("codex-alt");
+      const altInstanceId = HarnessInstanceId.make("codex-alt");
       const dispatched = yield* Ref.make<ReadonlyArray<unknown>>([]);
       const task = {
         id: taskId,
@@ -3353,9 +3381,9 @@ describe("OrchestratorMcpService provider resolution", () => {
         parentNodeId,
         origin: "app_owned",
         createdBy: "agent",
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId: altInstanceId,
-        providerThreadId: null,
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId: altInstanceId,
+        harnessThreadId: null,
         childThreadId,
         nativeTaskRef: null,
         prompt: "Summarize the diff.",
@@ -3378,12 +3406,12 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ? parentProjection(delegated ? [task] : [])
                 : childProjection,
             ),
-          isProviderInstanceEnabledForProject: ({ instanceId }) =>
+          isHarnessInstanceEnabledForProject: ({ instanceId }) =>
             Effect.succeed(instanceId !== codexInstanceId),
-          assertProviderInstanceEnabled: ({ projectId, instanceId }) =>
+          assertHarnessInstanceEnabled: ({ projectId, instanceId }) =>
             instanceId === codexInstanceId
               ? Effect.fail(
-                  new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+                  new ThreadManagementService.ThreadManagementHarnessInstanceDisabledError({
                     projectId,
                     instanceId,
                   }),
@@ -3408,15 +3436,15 @@ describe("OrchestratorMcpService provider resolution", () => {
               } as never),
             ),
         }),
-        providerRegistryLayer([
-          providerSnapshot({
+        harnessRegistryLayer([
+          harnessSnapshot({
             instanceId: codexInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
-          providerSnapshot({
+          harnessSnapshot({
             instanceId: altInstanceId,
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             model: "gpt-5.4",
           }),
         ]),
@@ -3432,7 +3460,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         const service = yield* OrchestratorMcpService.OrchestratorMcpService;
         const result = yield* service.delegateTask(scope, {
           task: "Summarize the diff.",
-          target: { driverKind: ProviderDriverKind.make("codex") },
+          target: { driverKind: HarnessDriverKind.make("codex") },
           mode: "async",
           clientRequestId: "delegate-driver-skip-disabled-1",
         });
@@ -3463,9 +3491,9 @@ describe("OrchestratorMcpService provider resolution", () => {
           parentNodeId,
           origin: "app_owned",
           createdBy: "agent",
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId: codexInstanceId,
-          providerThreadId: null,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId: codexInstanceId,
+          harnessThreadId: null,
           childThreadId,
           nativeTaskRef: null,
           prompt: "Summarize the diff.",
@@ -3483,8 +3511,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             hasReceipt: () => Effect.succeed(false),
             getThreadRecords: (threadId) =>
               Effect.succeed(threadId === parentThreadId ? parentProjection([]) : childProjection),
-            isProviderInstanceEnabledForProject: () => Effect.succeed(true),
-            assertProviderInstanceEnabled: () => Effect.void,
+            isHarnessInstanceEnabledForProject: () => Effect.succeed(true),
+            assertHarnessInstanceEnabled: () => Effect.void,
             dispatch: (command) =>
               command.type === "delegated_task.wake-policy"
                 ? Ref.update(wakePolicies, (policies) => [
@@ -3514,10 +3542,10 @@ describe("OrchestratorMcpService provider resolution", () => {
                     } as never),
                   ),
           }),
-          providerRegistryLayer([
-            providerSnapshot({
+          harnessRegistryLayer([
+            harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
           ]),
@@ -3544,7 +3572,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const delegation = yield* Effect.forkChild(
             service.delegateTask(scope, {
               task: "Summarize the diff.",
-              target: { driverKind: ProviderDriverKind.make("codex") },
+              target: { driverKind: HarnessDriverKind.make("codex") },
               mode,
               clientRequestId: `delegate-caller-gone-${mode}`,
             }),
@@ -3563,7 +3591,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     "retrying an accepted driver-only delegation replays even after the project disables every candidate",
     () =>
       Effect.gen(function* () {
-        const altInstanceId = ProviderInstanceId.make("codex-alt");
+        const altInstanceId = HarnessInstanceId.make("codex-alt");
         const dispatched = yield* Ref.make<ReadonlyArray<unknown>>([]);
         const accepted = yield* Ref.make(false);
         const everyCandidateDisabled = yield* Ref.make(false);
@@ -3574,9 +3602,9 @@ describe("OrchestratorMcpService provider resolution", () => {
           parentNodeId,
           origin: "app_owned",
           createdBy: "agent",
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId: codexInstanceId,
-          providerThreadId: null,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId: codexInstanceId,
+          harnessThreadId: null,
           childThreadId,
           nativeTaskRef: null,
           prompt: "Summarize the diff.",
@@ -3600,15 +3628,15 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ),
               ),
             hasReceipt: () => Ref.get(accepted),
-            isProviderInstanceEnabledForProject: () =>
+            isHarnessInstanceEnabledForProject: () =>
               Ref.get(everyCandidateDisabled).pipe(Effect.map((disabled) => !disabled)),
-            assertProviderInstanceEnabled: ({ projectId, instanceId }) =>
+            assertHarnessInstanceEnabled: ({ projectId, instanceId }) =>
               Effect.all([Ref.get(accepted), Ref.get(everyCandidateDisabled)]).pipe(
                 Effect.flatMap(([isAccepted, disabled]) =>
                   isAccepted || !disabled
                     ? Effect.void
                     : Effect.fail(
-                        new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+                        new ThreadManagementService.ThreadManagementHarnessInstanceDisabledError({
                           projectId,
                           instanceId,
                         }),
@@ -3630,15 +3658,15 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never),
               ),
           }),
-          providerRegistryLayer([
-            providerSnapshot({
+          harnessRegistryLayer([
+            harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
-            providerSnapshot({
+            harnessSnapshot({
               instanceId: altInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               model: "gpt-5.4",
             }),
           ]),
@@ -3654,7 +3682,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
           const first = yield* service.delegateTask(scope, {
             task: "Summarize the diff.",
-            target: { driverKind: ProviderDriverKind.make("codex") },
+            target: { driverKind: HarnessDriverKind.make("codex") },
             mode: "async",
             clientRequestId: "delegate-driver-retry-after-disable-1",
           });
@@ -3664,7 +3692,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
           const retry = yield* service.delegateTask(scope, {
             task: "Summarize the diff.",
-            target: { driverKind: ProviderDriverKind.make("codex") },
+            target: { driverKind: HarnessDriverKind.make("codex") },
             mode: "async",
             clientRequestId: "delegate-driver-retry-after-disable-1",
           });
@@ -3687,32 +3715,32 @@ describe("OrchestratorMcpService provider resolution", () => {
     "replays accepted creation on the $name without authorizing new disabled work",
     ({ parentEnabled, model }) =>
       Effect.gen(function* () {
-        const altInstanceId = ProviderInstanceId.make("codex-alt");
-        const driver = ProviderDriverKind.make("codex");
+        const altInstanceId = HarnessInstanceId.make("codex-alt");
+        const driver = HarnessDriverKind.make("codex");
         const cwd = yield* checkpointWorkspace("mcp-create-retry");
-        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(
+        const layerRegistry = HarnessAdapterRegistry.layerFromAdapters(
           [codexInstanceId, altInstanceId].map((instanceId) => ({
             instanceId,
             driver,
-            getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+            getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
             planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
             openSession: () =>
               Effect.die("These tests exercise committed commands before provider execution."),
           })),
         );
         const layerDatabase = SqlitePersistence.layerMemory;
-        const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+        const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
           { name: "mcp-create-retry", runtimePolicyOverride: { cwd } },
           layerRegistry,
           { databaseLayer: layerDatabase, runEffectWorker: false },
         );
         const layerSettings = ServerSettings.layerTest({
-          providerInstances: {
+          harnessInstances: {
             [codexInstanceId]: { driver: "codex", enabled: true },
             [altInstanceId]: { driver: "codex", enabled: true },
           },
           projectSettingsOverrides: {
-            [projectId]: { providerInstances: { [codexInstanceId]: { enabled: parentEnabled } } },
+            [projectId]: { harnessInstances: { [codexInstanceId]: { enabled: parentEnabled } } },
           },
         });
         const layerThreads = ThreadManagementService.layer.pipe(
@@ -3734,9 +3762,9 @@ describe("OrchestratorMcpService provider resolution", () => {
               NodeCrypto.layer,
               layerRegistry,
               layerSettings,
-              providerRegistryLayer([
-                providerSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
-                providerSnapshot({ instanceId: altInstanceId, driver, model: "gpt-5.5" }),
+              harnessRegistryLayer([
+                harnessSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
+                harnessSnapshot({ instanceId: altInstanceId, driver, model: "gpt-5.5" }),
               ]),
               Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
               Layer.mock(SecretRequests.SecretRequests)({}),
@@ -3784,7 +3812,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             ? { instanceId: codexInstanceId, model: "gpt-5.4" }
             : { instanceId: altInstanceId, model: "gpt-5.5" };
           assert.equal(first.threads.length, 1);
-          assert.equal(child.providerInstanceId, selection.instanceId);
+          assert.equal(child.harnessInstanceId, selection.instanceId);
           assert.equal(child.model, selection.model);
           assert.deepEqual(yield* service.createThreads(scope, request), first);
 
@@ -3884,7 +3912,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           yield* settings.updateSettings({
             projectSettingsOverrides: {
               [projectId]: {
-                providerInstances: {
+                harnessInstances: {
                   [codexInstanceId]: { enabled: false },
                   [altInstanceId]: { enabled: false },
                 },
@@ -3903,7 +3931,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               clientRequestId: "fresh",
             })
             .pipe(Effect.flip);
-          assert.equal(freshError.code, "provider_unavailable");
+          assert.equal(freshError.code, "harness_unavailable");
           const promptError = yield* service
             .createThreads(scope, {
               ...withPrompt,
@@ -3923,24 +3951,24 @@ describe("OrchestratorMcpService provider resolution", () => {
     "a blocking %s delegation cancelled mid-wait wakes its parent like an async task",
     (placement) =>
       Effect.gen(function* () {
-        const driver = ProviderDriverKind.make("codex");
-        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
+        const driver = HarnessDriverKind.make("codex");
+        const layerRegistry = HarnessAdapterRegistry.layerFromAdapters([
           {
             instanceId: codexInstanceId,
             driver,
-            getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+            getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
             planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
             openSession: () => Effect.die("The child never starts: the effect worker is off."),
           },
         ]);
         const layerDatabase = SqlitePersistence.layerMemory;
-        const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+        const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
           { name: "mcp-wait-cancelled" },
           layerRegistry,
           { databaseLayer: layerDatabase, runEffectWorker: false },
         );
         const layerSettings = ServerSettings.layerTest({
-          providerInstances: { [codexInstanceId]: { driver: "codex", enabled: true } },
+          harnessInstances: { [codexInstanceId]: { driver: "codex", enabled: true } },
         });
         const layerThreads = ThreadManagementService.layer.pipe(
           Layer.provideMerge(layerOrchestrator),
@@ -3970,8 +3998,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           }),
         ).pipe(Layer.provideMerge(layerThreads));
         const remoteChild = {
-          environmentId: EnvironmentId.make("environment:mcp-providers-box"),
-          threadId: ThreadId.make("thread:mcp-providers-on-the-box"),
+          environmentId: EnvironmentId.make("environment:mcp-harnesses-box"),
+          threadId: ThreadId.make("thread:mcp-harnesses-on-the-box"),
           label: "Box",
         };
         // Records the task as the real delegation does once the linked environment launched it.
@@ -3990,7 +4018,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                     parentNodeId: run.rootNodeId!,
                     task: input.task,
                     ...(input.title === undefined ? {} : { title: input.title }),
-                    driver: ProviderDriverKind.make("remote"),
+                    driver: HarnessDriverKind.make("remote"),
                     modelSelection: run.modelSelection,
                     remoteChild: { ...remoteChild, title: input.title ?? "MCP parent" },
                     completionWake: "settled_only",
@@ -4009,8 +4037,8 @@ describe("OrchestratorMcpService provider resolution", () => {
               NodeServices.layer,
               layerRegistry,
               layerSettings,
-              providerRegistryLayer([
-                providerSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
+              harnessRegistryLayer([
+                harnessSnapshot({ instanceId: codexInstanceId, driver, model: "gpt-5.4" }),
               ]),
               Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
               Layer.mock(SecretRequests.SecretRequests)({}),
@@ -4079,9 +4107,9 @@ describe("OrchestratorMcpService provider resolution", () => {
     "inherits an available parent instance for driver-only targets and otherwise selects a healthy peer",
     () =>
       Effect.gen(function* () {
-        const codexAltInstanceId = ProviderInstanceId.make("codex-alt");
-        const driver = ProviderDriverKind.make("codex");
-        const claudeDriver = ProviderDriverKind.make("claudeAgent");
+        const codexAltInstanceId = HarnessInstanceId.make("codex-alt");
+        const driver = HarnessDriverKind.make("codex");
+        const claudeDriver = HarnessDriverKind.make("claudeAgent");
         const parentModelSelection = {
           instanceId: codexInstanceId,
           model: "gpt-5.4",
@@ -4095,8 +4123,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           origin: "app_owned",
           createdBy: "agent",
           driver,
-          providerInstanceId: codexInstanceId,
-          providerThreadId: null,
+          harnessInstanceId: codexInstanceId,
+          harnessThreadId: null,
           childThreadId,
           nativeTaskRef: null,
           prompt: "Summarize the diff.",
@@ -4182,8 +4210,8 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
               hasReceipt: () => Effect.succeed(false),
-              assertProviderInstanceEnabled: () => Effect.void,
-              isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+              assertHarnessInstanceEnabled: () => Effect.void,
+              isHarnessInstanceEnabledForProject: () => Effect.succeed(true),
               getThreadRecords: (threadId) =>
                 Effect.succeed(
                   threadId === parentThreadId
@@ -4210,14 +4238,14 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ),
             }),
             ServerSettings.layerTest(),
-            providerRegistryLayer([
-              providerSnapshot({
+            harnessRegistryLayer([
+              harnessSnapshot({
                 instanceId: codexInstanceId,
                 driver,
                 model: "gpt-5.4",
                 enabled: testCase.inheritedEnabled,
               }),
-              providerSnapshot({
+              harnessSnapshot({
                 instanceId: codexAltInstanceId,
                 driver: testCase.candidateDriver,
                 model: "codex-alt-model",
@@ -4242,7 +4270,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ? undefined
                 : testCase.explicit
                   ? ({
-                      providerInstanceId:
+                      harnessInstanceId:
                         testCase.selectedInstanceId === null
                           ? codexInstanceId
                           : testCase.selectedInstanceId,
@@ -4257,7 +4285,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   clientRequestId: `delegate-select-${testCase.name}`,
                 })
                 .pipe(Effect.flip);
-              assert.equal(error.code, "provider_unavailable", testCase.name);
+              assert.equal(error.code, "harness_unavailable", testCase.name);
               if (
                 testCase.name === "explicit-unavailable" ||
                 testCase.name === "inherited-unavailable" ||
@@ -4276,7 +4304,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                     clientRequestId: `disabled-threads-${testCase.name}`,
                   })
                   .pipe(Effect.flip);
-                assert.equal(threadError.code, "provider_unavailable");
+                assert.equal(threadError.code, "harness_unavailable");
                 assert.equal(threadError.message, expectedMessage);
               }
               if (testCase.name === "cross-driver-no-available-candidate") {
@@ -4289,7 +4317,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   .pipe(Effect.flip);
                 assert.equal(
                   threadError.code,
-                  "provider_unavailable",
+                  "harness_unavailable",
                   `${testCase.name}-createThreads`,
                 );
                 assert.isTrue(
@@ -4345,7 +4373,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       projectId,
       threadId: null,
       workspaceStrategy: { type: "root" },
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       createdBy: "agent",
@@ -4403,8 +4431,8 @@ describe("OrchestratorMcpService provider resolution", () => {
                 Effect.succeed(threadId === boundThreadId ? boundThread : null),
             }),
             ServerSettings.layerTest(),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-            Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+            Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+            Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
               list: () => Effect.succeed([]),
             }),
             Layer.mock(ProjectService.ProjectService)({
@@ -4610,10 +4638,10 @@ describe("OrchestratorMcpService provider resolution", () => {
                       ),
                   }),
                   ServerSettings.layerTest(),
-                  Layer.mock(ProviderRegistry.ProviderRegistry)({
-                    getProviders: Effect.succeed([]),
+                  Layer.mock(HarnessRegistry.HarnessRegistry)({
+                    getHarnesses: Effect.succeed([]),
                   }),
-                  Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+                  Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
                     list: () => Effect.succeed([]),
                   }),
                   Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -4652,7 +4680,7 @@ describe("OrchestratorMcpService provider resolution", () => {
       projectId,
       threadId: null,
       workspaceStrategy: { type: "root" },
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       createdBy: "agent",
@@ -4703,8 +4731,8 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ? {}
                 : { defaultModelSelection: defaults.environment },
             ),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-            Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+            Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+            Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
               list: () => Effect.succeed([]),
             }),
             Layer.mock(ProjectService.ProjectService)({
@@ -4756,7 +4784,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     it.effect("uses the environment's default model when the project inherits it", () =>
       Effect.gen(function* () {
         const environmentDefault = {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
+          instanceId: HarnessInstanceId.make("claudeAgent"),
           model: "claude-opus-5-5",
         };
         const inputs = yield* Ref.make<ReadonlyArray<ScheduledTaskUpsertInput>>([]);
@@ -5047,7 +5075,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     () =>
       Effect.gen(function* () {
         const runSelection = {
-          instanceId: ProviderInstanceId.make("claudeAgent-personal"),
+          instanceId: HarnessInstanceId.make("claudeAgent-personal"),
           model: "claude-opus-4-6",
           options: [
             { id: "effort", value: "max" },
@@ -5065,7 +5093,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: ProviderInstanceId.make("claudeAgent-work"),
+          harnessInstanceId: HarnessInstanceId.make("claudeAgent-work"),
           model: "claude-sonnet-4-6",
           status: "running",
           result: null,
@@ -5093,7 +5121,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                           ]
                         : [],
                       // Claude ran the requested Opus on Sonnet.
-                      providerTurns: [
+                      harnessTurns: [
                         {
                           runAttemptId: "attempt:mcp-restarted-child",
                           ordinal: 1,
@@ -5104,7 +5132,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               ),
           }),
           ServerSettings.layerTest(),
-          providerRegistryLayer([]),
+          harnessRegistryLayer([]),
           adapterRegistryLayer([]),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
           Layer.mock(SecretRequests.SecretRequests)({}),
@@ -5118,7 +5146,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             [threadSelection, null],
           ] as const) {
             const result = yield* service.taskStatus(scope, taskId);
-            assert.equal(result.providerInstanceId, selection.instanceId);
+            assert.equal(result.harnessInstanceId, selection.instanceId);
             assert.equal(result.model, selection.model);
             assert.deepEqual(result.options, selection.options);
             assert.equal(result.executedModel, executedModel);
@@ -5132,9 +5160,9 @@ describe("OrchestratorMcpService provider resolution", () => {
     "inherits delegated options, merges overrides, and resets on explicit clearing or a new target",
     () =>
       Effect.gen(function* () {
-        const peerId = ProviderInstanceId.make("codex-subscription-2");
-        const antigravityId = ProviderInstanceId.make("antigravity");
-        const driver = ProviderDriverKind.make("codex");
+        const peerId = HarnessInstanceId.make("codex-subscription-2");
+        const antigravityId = HarnessInstanceId.make("antigravity");
+        const driver = HarnessDriverKind.make("codex");
         const inherited = {
           instanceId: codexInstanceId,
           model: "gpt-5.4",
@@ -5178,12 +5206,12 @@ describe("OrchestratorMcpService provider resolution", () => {
           },
           {
             name: "change provider with override",
-            target: { providerInstanceId: peerId, options: { reasoningEffort: "max" } },
+            target: { harnessInstanceId: peerId, options: { reasoningEffort: "max" } },
             expected: { instanceId: peerId, model: inherited.model, options: override },
           },
           {
             name: "Antigravity model with a thinking suffix",
-            target: { providerInstanceId: antigravityId, model: "gemini-4-neon-high" },
+            target: { harnessInstanceId: antigravityId, model: "gemini-4-neon-high" },
             expected: {
               instanceId: antigravityId,
               model: "gemini-4-neon",
@@ -5193,7 +5221,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           {
             name: "explicit Antigravity thinking overrides the suffix",
             target: {
-              providerInstanceId: antigravityId,
+              harnessInstanceId: antigravityId,
               model: "gemini-4-neon-high",
               options: { thought_level: "medium" },
             },
@@ -5205,7 +5233,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           },
           {
             name: "clear Antigravity suffix options",
-            target: { providerInstanceId: antigravityId, model: "gemini-4-neon-high", options: {} },
+            target: { harnessInstanceId: antigravityId, model: "gemini-4-neon-high", options: {} },
             expected: { instanceId: antigravityId, model: "gemini-4-neon", options: [] },
           },
           {
@@ -5228,7 +5256,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             threadId: parentThreadId,
             origin: "app_owned",
             childThreadId,
-            providerInstanceId: testCase.expected.instanceId,
+            harnessInstanceId: testCase.expected.instanceId,
             model: testCase.expected.model,
             status: "running",
             result: null,
@@ -5238,7 +5266,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             NodeCrypto.layer,
             Layer.mock(ThreadManagementService.ThreadManagementService)({
               hasReceipt: () => Effect.succeed(false),
-              assertProviderInstanceEnabled: () => Effect.void,
+              assertHarnessInstanceEnabled: () => Effect.void,
               getThreadRecords: (threadId) =>
                 Effect.succeed(
                   threadId === parentThreadId
@@ -5258,9 +5286,9 @@ describe("OrchestratorMcpService provider resolution", () => {
                 }),
             }),
             ServerSettings.layerTest(),
-            providerRegistryLayer([
+            harnessRegistryLayer([
               {
-                ...providerSnapshot({
+                ...harnessSnapshot({
                   instanceId: codexInstanceId,
                   driver,
                   model: inherited.model,
@@ -5269,6 +5297,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   ...[inherited.model, "other-model"].map((model) => ({
                     slug: model,
                     name: model,
+                    provider: "test",
                     isCustom: false,
                     capabilities: null,
                     ...(model === inherited.model ? { aliases: ["gpt"] } : {}),
@@ -5276,6 +5305,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   {
                     slug: "ultracode-model",
                     name: "ultracode-model",
+                    provider: "test",
                     isCustom: false,
                     capabilities: {
                       optionDescriptors: [
@@ -5294,16 +5324,17 @@ describe("OrchestratorMcpService provider resolution", () => {
                   },
                 ],
               },
-              providerSnapshot({ instanceId: peerId, driver, model: inherited.model }),
+              harnessSnapshot({ instanceId: peerId, driver, model: inherited.model }),
               {
-                ...providerSnapshot({
+                ...harnessSnapshot({
                   instanceId: antigravityId,
-                  driver: ProviderDriverKind.make("antigravity"),
+                  driver: HarnessDriverKind.make("antigravity"),
                 }),
                 models: [
                   {
                     slug: "gemini-4-neon",
                     name: "Gemini 4 Neon",
+                    provider: "test",
                     isCustom: false,
                     capabilities: {
                       optionDescriptors: [
@@ -5351,7 +5382,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   it.effect("a task may pick the agent's own mode only from a full-access parent", () =>
     Effect.gen(function* () {
-      const agentId = ProviderInstanceId.make("acp-agent");
+      const agentId = HarnessInstanceId.make("acp-agent");
       const mode = [{ id: "_xcode/session-mode", value: "yolo" }] as const;
       const delegateFrom = (
         runtimeMode: "approval-required" | "full-access",
@@ -5363,7 +5394,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           threadId: parentThreadId,
           origin: "app_owned",
           childThreadId,
-          providerInstanceId: agentId,
+          harnessInstanceId: agentId,
           model: "default",
           status: "running",
           result: null,
@@ -5379,7 +5410,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           NodeCrypto.layer,
           Layer.mock(ThreadManagementService.ThreadManagementService)({
             hasReceipt: () => Effect.succeed(false),
-            assertProviderInstanceEnabled: () => Effect.void,
+            assertHarnessInstanceEnabled: () => Effect.void,
             getThreadRecords: (threadId) =>
               Effect.succeed(
                 threadId === parentThreadId
@@ -5396,17 +5427,18 @@ describe("OrchestratorMcpService provider resolution", () => {
               }),
           }),
           ServerSettings.layerTest(),
-          providerRegistryLayer([
+          harnessRegistryLayer([
             {
-              ...providerSnapshot({
+              ...harnessSnapshot({
                 instanceId: agentId,
-                driver: ProviderDriverKind.make("acpRegistry"),
+                driver: HarnessDriverKind.make("acpRegistry"),
                 model: "default",
               }),
               models: [
                 {
                   slug: "default",
                   name: "Default",
+                  provider: "test",
                   isCustom: false,
                   capabilities: {
                     optionDescriptors: [
@@ -5482,7 +5514,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         threadId: parentThreadId,
         origin: "app_owned",
         childThreadId,
-        providerInstanceId: codexInstanceId,
+        harnessInstanceId: codexInstanceId,
         model: inherited.model,
         status: "running",
         result: null,
@@ -5492,7 +5524,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
+          assertHarnessInstanceEnabled: () => Effect.void,
           getThreadRecords: (threadId) =>
             Effect.succeed(
               threadId === parentThreadId
@@ -5509,16 +5541,17 @@ describe("OrchestratorMcpService provider resolution", () => {
             }),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
+        harnessRegistryLayer([
           {
-            ...providerSnapshot({
+            ...harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
             }),
             models: [
               {
                 slug: inherited.model,
                 name: inherited.model,
+                provider: "test",
                 isCustom: false,
                 capabilities: {
                   optionDescriptors: [
@@ -5563,23 +5596,24 @@ describe("OrchestratorMcpService provider resolution", () => {
         NodeCrypto.layer,
         Layer.mock(ThreadManagementService.ThreadManagementService)({
           hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
+          assertHarnessInstanceEnabled: () => Effect.void,
           getThreadRecords: (threadId) =>
             Effect.succeed(threadId === parentThreadId ? parentProjection([]) : childProjection),
           dispatch: () => Effect.die("an invalid target must not dispatch"),
         }),
         ServerSettings.layerTest(),
-        providerRegistryLayer([
+        harnessRegistryLayer([
           {
-            ...providerSnapshot({
+            ...harnessSnapshot({
               instanceId: codexInstanceId,
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
             }),
             models: [
               {
                 slug: "gpt-5.4",
                 name: "gpt-5.4",
                 aliases: ["gpt"],
+                provider: "test",
                 isCustom: false,
                 capabilities: {
                   optionDescriptors: [{ id: "fastMode", label: "Fast", type: "boolean" }],
@@ -5628,8 +5662,8 @@ describe("OrchestratorMcpService provider resolution", () => {
               ),
           }),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
             list: () => Effect.succeed([]),
           }),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -5656,7 +5690,7 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   describe("resolveRuntimeMode", () => {
     const muse = {
-      modelSelection: { instanceId: ProviderInstanceId.make("muse"), model: "muse-model" },
+      modelSelection: { instanceId: HarnessInstanceId.make("muse"), model: "muse-model" },
       supportedRuntimeModes: ["approval-required", "full-access"] as const,
     };
 
@@ -5711,11 +5745,11 @@ it.effect.each(["owned", "archived", "revoked"] as const)(
       };
       const scope: McpInvocationScope = {
         environmentId: EnvironmentId.make("environment:owner-escape"),
-        requestNamespace: "provider-session:owned",
+        requestNamespace: "harness-session:owned",
         thread: {
           threadId,
-          providerSessionId: "provider-session:owned",
-          providerInstanceId: shell.providerInstanceId,
+          harnessSessionId: "harness-session:owned",
+          harnessInstanceId: shell.harnessInstanceId,
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -5736,8 +5770,8 @@ it.effect.each(["owned", "archived", "revoked"] as const)(
         }),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(GitVcsDriver.GitVcsDriver)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({
           list: () => Effect.succeed({ tasks: [task] }),
           upsert: (input) => {
@@ -5799,7 +5833,7 @@ it.effect.each([
   "stopped-toolkit",
   "ordinary-toolkit",
   "ordinary-archived-toolkit",
-  "provider-mismatch-toolkit",
+  "harness-mismatch-toolkit",
   "session-race",
 ] as const)(
   "guards the %s secret-tool response for its exact execution and holds inactive outcomes",
@@ -5810,10 +5844,10 @@ it.effect.each([
       const runId = RunId.make("run:secret-response");
       const runAttemptId = RunAttemptId.make("attempt:secret-response");
       const rootNodeId = NodeId.make("node:secret-response");
-      const providerThreadId = ProviderThreadId.make("provider-thread:secret-response");
-      const providerSessionId = ProviderSessionId.make("native-session:secret-response");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:secret-response");
+      const harnessSessionId = HarnessSessionId.make("native-session:secret-response");
       const epoch = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
-      const driver = ProviderDriverKind.make("codex");
+      const driver = HarnessDriverKind.make("codex");
       const base = idleThreadProjection(shell);
       let requestId: TurnItemId | undefined;
       let returned = false;
@@ -5823,7 +5857,7 @@ it.effect.each([
       const throughToolkit = outcome.endsWith("toolkit");
       const checking = yield* Deferred.make<void>();
       const releaseCheck = yield* Deferred.make<void>();
-      let currentNativeSession = providerSessionId;
+      let currentNativeSession = harnessSessionId;
       const stopped =
         yield* Deferred.make<
           Parameters<ThreadManagementService.ThreadManagementService["Service"]["stopExactRun"]>[0]
@@ -5843,9 +5877,9 @@ it.effect.each([
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId: shell.providerInstanceId,
+            harnessInstanceId: shell.harnessInstanceId,
             modelSelection: shell.modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: MessageId.make("message:secret-response"),
             rootNodeId,
             activeAttemptId: runAttemptId,
@@ -5857,12 +5891,12 @@ it.effect.each([
             contextHandoffId: null,
           },
         ],
-        providerThreads: [
+        harnessThreads: [
           {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId: shell.providerInstanceId,
-            providerSessionId,
+            harnessInstanceId: shell.harnessInstanceId,
+            harnessSessionId,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -5880,15 +5914,15 @@ it.effect.each([
             updatedAt: epoch,
           },
         ],
-        providerSessions: [
+        harnessSessions: [
           {
-            id: providerSessionId,
+            id: harnessSessionId,
             driver,
-            providerInstanceId: shell.providerInstanceId,
+            harnessInstanceId: shell.harnessInstanceId,
             status: "running",
             cwd: "/tmp/secret-response",
             model: shell.modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: epoch,
             updatedAt: epoch,
             lastError: null,
@@ -5903,8 +5937,8 @@ it.effect.each([
                   threadId,
                   runId,
                   nodeId: rootNodeId,
-                  providerThreadId,
-                  providerTurnId: null,
+                  harnessThreadId,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: 0,
@@ -5934,11 +5968,11 @@ it.effect.each([
         requestNamespace: "registry:secret-response",
         thread: {
           threadId,
-          providerSessionId: "registry-session-not-native",
-          providerInstanceId:
-            outcome === "provider-mismatch-toolkit"
-              ? ProviderInstanceId.make("prior-provider")
-              : shell.providerInstanceId,
+          harnessSessionId: "registry-session-not-native",
+          harnessInstanceId:
+            outcome === "harness-mismatch-toolkit"
+              ? HarnessInstanceId.make("prior-harness")
+              : shell.harnessInstanceId,
         },
         client: undefined,
         capabilities: new Set(["orchestration"]),
@@ -5951,7 +5985,7 @@ it.effect.each([
         Layer.mock(ThreadMetadataMcpService.ThreadMetadataMcpService)({}),
         Layer.mock(RunAdmission.RunAdmission)({
           check: (input) => {
-            if (outcome === "provider-mismatch-toolkit")
+            if (outcome === "harness-mismatch-toolkit")
               return Deferred.succeed(checkedOrigin, input).pipe(
                 Effect.as<RunAdmission.AdmissionResult>({
                   _tag: "denied",
@@ -5959,12 +5993,12 @@ it.effect.each([
                 }),
               );
             assert.equal(input.runId, runId);
-            assert.equal(input.originSessionId, providerSessionId);
+            assert.equal(input.originSessionId, harnessSessionId);
             if (outcome !== "session-race")
               assert.deepEqual(input.nativeTarget, {
                 runAttemptId,
-                providerThreadId,
-                providerSessionId,
+                harnessThreadId,
+                harnessSessionId,
                 nodeId: rootNodeId,
               });
             const decision = Effect.succeed<RunAdmission.AdmissionResult>(
@@ -5986,7 +6020,7 @@ it.effect.each([
                         runAttemptId,
                         expiresAt: "2099-01-01T00:00:00.000Z",
                         configuration: {
-                          providerInstanceId: shell.providerInstanceId,
+                          harnessInstanceId: shell.harnessInstanceId,
                           model: shell.modelSelection.model,
                           instructionsHash: "hash",
                           toolIds: [],
@@ -6007,7 +6041,7 @@ it.effect.each([
                   Effect.andThen(
                     Effect.suspend(() =>
                       input.nativeTarget !== undefined &&
-                      input.nativeTarget.providerSessionId !== currentNativeSession
+                      input.nativeTarget.harnessSessionId !== currentNativeSession
                         ? Effect.succeed<RunAdmission.AdmissionResult>({
                             _tag: "denied",
                             reason: "native-target-stale",
@@ -6056,8 +6090,8 @@ it.effect.each([
               runId,
               runAttemptId,
               nodeId: rootNodeId,
-              providerThreadId,
-              providerSessionId,
+              harnessThreadId,
+              harnessSessionId,
             });
             return Effect.succeed(
               outcome === "saved-ref-missing"
@@ -6068,8 +6102,8 @@ it.effect.each([
         }),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(GitVcsDriver.GitVcsDriver)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -6120,7 +6154,7 @@ it.effect.each([
           ),
           Effect.forkChild,
         );
-        if (outcome === "provider-mismatch-toolkit") {
+        if (outcome === "harness-mismatch-toolkit") {
           const checked = yield* Deferred.await(checkedOrigin);
           assert.isUndefined(checked.runId);
           assert.isUndefined(checked.nativeTarget);
@@ -6132,7 +6166,7 @@ it.effect.each([
         }
         if (outcome === "session-race") {
           yield* Deferred.await(checking);
-          currentNativeSession = ProviderSessionId.make("replacement-same-attempt");
+          currentNativeSession = HarnessSessionId.make("replacement-same-attempt");
           yield* Deferred.succeed(releaseCheck, undefined);
         }
         if (outcome === "timed_out") {
@@ -6165,8 +6199,8 @@ it.effect.each([
             runId,
             runAttemptId,
             rootNodeId,
-            providerThreadId,
-            providerSessionId,
+            harnessThreadId,
+            harnessSessionId,
           },
         );
         assert.isFalse(returned);
@@ -6205,8 +6239,8 @@ describe("OrchestratorMcpService thread lookup", () => {
             ...overrides,
           }),
           ServerSettings.layerTest(),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+          Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
             list: () => Effect.succeed([]),
           }),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -6395,8 +6429,8 @@ describe("OrchestratorMcpService thread lookup", () => {
             ...client,
             thread: {
               threadId: launched.id,
-              providerSessionId: "provider-session:wait-self",
-              providerInstanceId: ProviderInstanceId.make("codex"),
+              harnessSessionId: "harness-session:wait-self",
+              harnessInstanceId: HarnessInstanceId.make("codex"),
             },
           },
           { threadId: launched.id },
@@ -6450,7 +6484,7 @@ describe("OrchestratorMcpService thread list", () => {
             kind: "subagent" as const,
             description: "Review the diff",
             parentTaskId: "task-parent",
-            providerInstanceId: ProviderInstanceId.make("codex"),
+            harnessInstanceId: HarnessInstanceId.make("codex"),
             childThreadId: ThreadId.make("thread:b-child"),
           },
           { taskId: "task-tests", kind: "command" as const, awaited: true as const },
@@ -6511,8 +6545,8 @@ describe("OrchestratorMcpService thread list", () => {
           },
         }),
         ServerSettings.layerTest(),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({
           list: () => Effect.succeed([]),
         }),
         Layer.mock(ProjectService.ProjectService)({
@@ -6649,8 +6683,8 @@ describe("OrchestratorMcpService thread list", () => {
 });
 
 describe("OrchestratorMcpService thread stop", () => {
-  const driver = ProviderDriverKind.make("codex");
-  const instanceId = ProviderInstanceId.make("codex");
+  const driver = HarnessDriverKind.make("codex");
+  const instanceId = HarnessInstanceId.make("codex");
   const modelSelection = { instanceId, model: "gpt-5.4" };
   const threadId = ThreadId.make("thread:mcp-stop");
   const client: McpInvocationScope = {
@@ -6663,27 +6697,27 @@ describe("OrchestratorMcpService thread stop", () => {
   };
 
   // A provider whose turns run until they are interrupted.
-  const liveAdapter = (cwd: string): ProviderAdapter.ProviderAdapterV2["Service"] => ({
+  const liveAdapter = (cwd: string): HarnessAdapter.HarnessAdapterV2["Service"] => ({
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
         const now = yield* DateTime.now;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         return {
           instanceId,
           driver,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
+          harnessSession: {
+            id: input.harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "ready",
             cwd,
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
@@ -6691,10 +6725,10 @@ describe("OrchestratorMcpService thread stop", () => {
           events: Stream.fromQueue(events),
           ensureThread: ({ threadId: appThreadId }) =>
             Effect.succeed({
-              id: ProviderThreadId.make(`provider-thread:${appThreadId}`),
+              id: HarnessThreadId.make(`harness-thread:${appThreadId}`),
               driver,
-              providerInstanceId: instanceId,
-              providerSessionId: input.providerSessionId,
+              harnessInstanceId: instanceId,
+              harnessSessionId: input.harnessSessionId,
               appThreadId,
               ownerNodeId: null,
               nativeThreadRef: { driver, nativeId: `native:${appThreadId}`, strength: "strong" },
@@ -6707,18 +6741,18 @@ describe("OrchestratorMcpService thread stop", () => {
               createdAt: now,
               updatedAt: now,
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turn) =>
             Queue.offer(events, {
-              type: "provider_turn.updated",
+              type: "harness_turn.updated",
               driver,
-              providerTurn: {
-                id: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
-                providerThreadId: turn.providerThread.id,
+              harnessTurn: {
+                id: HarnessTurnId.make(`harness-turn:${turn.attemptId}`),
+                harnessThreadId: turn.harnessThread.id,
                 nodeId: turn.rootNodeId,
                 runAttemptId: turn.attemptId,
                 nativeTurnRef: null,
-                ordinal: turn.providerTurnOrdinal,
+                ordinal: turn.harnessTurnOrdinal,
                 status: "running",
                 startedAt: now,
                 completedAt: null,
@@ -6748,9 +6782,9 @@ describe("OrchestratorMcpService thread stop", () => {
   ])("xcode_thread_interrupt stop reports the run it interrupted on $name", ({ queued, stop }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("mcp-thread-stop");
-      const layerAdapters = ProviderAdapterRegistry.layerSingle(liveAdapter(cwd));
+      const layerAdapters = HarnessAdapterRegistry.layerSingle(liveAdapter(cwd));
       const layerDatabase = SqlitePersistence.layerMemory;
-      const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+      const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
         { name: "mcp-thread-stop" },
         layerAdapters,
         { databaseLayer: layerDatabase, runEffectWorker: false },
@@ -6768,7 +6802,7 @@ describe("OrchestratorMcpService thread stop", () => {
             NodeCrypto.layer,
             layerAdapters,
             ServerSettings.layerTest(),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+            Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
             Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
             Layer.mock(SecretRequests.SecretRequests)({}),
             Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -6808,7 +6842,7 @@ describe("OrchestratorMcpService thread stop", () => {
         });
         const running = yield* orchestrator.streamDomainEvents.pipe(
           Stream.filter(
-            (event) => event.type === "provider-turn.updated" && event.payload.status === "running",
+            (event) => event.type === "harness-turn.updated" && event.payload.status === "running",
           ),
           Stream.take(1),
           Stream.runDrain,
@@ -6825,7 +6859,7 @@ describe("OrchestratorMcpService thread stop", () => {
         const childRunning = yield* orchestrator.streamDomainEvents.pipe(
           Stream.filter(
             (event) =>
-              event.type === "provider-turn.updated" &&
+              event.type === "harness-turn.updated" &&
               event.threadId !== threadId &&
               event.payload.status === "running",
           ),

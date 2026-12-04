@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
-import { collectUint8StreamText } from "@xcode/provider-core/server/collectStreamText";
+import { collectUint8StreamText } from "@xcode/harness-core/server/collectStreamText";
 import { decodeJsonResult } from "@xcode/shared/schemaJson";
 import { parseGitRemoteHost } from "@xcode/source-control-core/shared/definition";
 import { CURSOR_ORIGIN_GIT_HOST } from "../shared/definition.ts";

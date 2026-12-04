@@ -4,9 +4,9 @@ import {
   RunId,
   RunAttemptId,
   ProjectId,
-  ProviderTurnId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessTurnId,
+  HarnessThreadId,
+  HarnessSessionId,
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
@@ -18,20 +18,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as RunAdmission from "./RunAdmission.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 
 it.effect.each(["expired", "resolved"] as const)(
   "responds only to resolved requests and preserves feedback (%s)",
   (status) => {
     const threadId = ThreadId.make("thread-runtime-request-expired");
-    const providerSessionId = ProviderSessionId.make("provider-session-runtime-request-expired");
+    const harnessSessionId = HarnessSessionId.make("harness-session-runtime-request-expired");
     const requestId = RuntimeRequestId.make("request-expired");
     const respondToRuntimeRequest = vi.fn(
-      (_input: ProviderAdapter.ProviderAdapterV2RuntimeRequestResponseInput) => Effect.void,
+      (_input: HarnessAdapter.HarnessAdapterV2RuntimeRequestResponseInput) => Effect.void,
     );
     const getSession = vi.fn(() =>
       Effect.succeedSome({
@@ -43,13 +43,13 @@ it.effect.each(["expired", "resolved"] as const)(
         {
           id: requestId,
           nodeId: NodeId.make("node-runtime-request-expired"),
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "command",
           status,
           responseCapability: {
             type: "live",
-            providerSessionId,
+            harnessSessionId,
           },
           createdAt: DateTime.makeUnsafe("2026-07-29T00:00:00.000Z"),
           resolvedAt: DateTime.makeUnsafe("2026-07-29T00:00:01.000Z"),
@@ -66,7 +66,7 @@ it.effect.each(["expired", "resolved"] as const)(
                 projection.runtimeRequests.find((request) => request.id === requestId),
               ),
           }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
             get: getSession,
           }),
         ),
@@ -77,7 +77,7 @@ it.effect.each(["expired", "resolved"] as const)(
       const service = yield* RuntimeRequestService.RuntimeRequestServiceV2;
       const response = service.respond({
         threadId,
-        providerSessionId,
+        harnessSessionId,
         requestId,
         decision: "decline",
         feedback: "Use an explicit path.",
@@ -113,7 +113,7 @@ it.effect.each(["ordinary", "revoked"] as const)(
   "checks %s ownership after resolving the live response session",
   (state) => {
     const threadId = ThreadId.make("owned-runtime-request");
-    const providerSessionId = ProviderSessionId.make("owned-runtime-session");
+    const harnessSessionId = HarnessSessionId.make("owned-runtime-session");
     const requestId = RuntimeRequestId.make("owned-runtime-request");
     let revoked = false;
     const respondToRuntimeRequest = vi.fn(() => Effect.void);
@@ -132,10 +132,10 @@ it.effect.each(["ordinary", "revoked"] as const)(
             getRuntimeRequest: () =>
               Effect.succeed({
                 status: "resolved",
-                responseCapability: { type: "live", providerSessionId },
+                responseCapability: { type: "live", harnessSessionId },
               } as never),
           }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
             get: () =>
               Effect.sync(() => {
                 revoked = state === "revoked";
@@ -148,7 +148,7 @@ it.effect.each(["ordinary", "revoked"] as const)(
     return Effect.gen(function* () {
       const service = yield* RuntimeRequestService.RuntimeRequestServiceV2;
       const exit = yield* Effect.exit(
-        service.respond({ threadId, providerSessionId, requestId, decision: "accept" }),
+        service.respond({ threadId, harnessSessionId, requestId, decision: "accept" }),
       );
       assert.equal(exit._tag, state === "revoked" ? "Failure" : "Success");
       assert.equal(respondToRuntimeRequest.mock.calls.length, state === "revoked" ? 0 : 1);
@@ -162,9 +162,9 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
   (replacement) =>
     Effect.gen(function* () {
       const threadId = ThreadId.make("response-race-thread");
-      const providerSessionId = ProviderSessionId.make("response-race-old-session");
-      const providerThreadId = ProviderThreadId.make("response-race-provider-thread");
-      const providerTurnId = ProviderTurnId.make("response-race-old-turn");
+      const harnessSessionId = HarnessSessionId.make("response-race-old-session");
+      const harnessThreadId = HarnessThreadId.make("response-race-harness-thread");
+      const harnessTurnId = HarnessTurnId.make("response-race-old-turn");
       const runId = RunId.make("response-race-run");
       const oldAttempt = RunAttemptId.make("response-race-old-attempt");
       const newAttempt = RunAttemptId.make("response-race-new-attempt");
@@ -177,13 +177,13 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
       let checkCount = 0;
       let lastNativeTarget: RunAdmission.NativeTarget | undefined;
       let attempt = oldAttempt;
-      let currentSession = providerSessionId;
+      let currentSession = harnessSessionId;
       const request = {
         id: requestId,
         nodeId,
-        providerTurnId,
+        harnessTurnId,
         status: "resolved",
-        responseCapability: { type: "live", providerSessionId },
+        responseCapability: { type: "live", harnessSessionId },
       } as const;
       const respondToRuntimeRequest = vi.fn(() => Effect.void);
       const layer = RuntimeRequestService.layer.pipe(
@@ -200,7 +200,7 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
                   lastNativeTarget = checkInput.nativeTarget;
                   if (
                     checkInput.nativeTarget !== undefined &&
-                    checkInput.nativeTarget.providerSessionId !== currentSession
+                    checkInput.nativeTarget.harnessSessionId !== currentSession
                   ) {
                     return { _tag: "denied" as const, reason: "native-target-stale" };
                   }
@@ -217,7 +217,7 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
                       runAttemptId: attempt,
                       expiresAt: "2099-01-01T00:00:00Z",
                       configuration: {
-                        providerInstanceId: "codex",
+                        harnessInstanceId: "codex",
                         model: "gpt-5.4",
                         instructionsHash: "hash",
                         toolIds: [],
@@ -236,17 +236,15 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
               getRuntimeResponseContext: () =>
                 Effect.succeed({
                   request,
-                  node: { id: nodeId, runId, providerTurnId, providerThreadId },
+                  node: { id: nodeId, runId, harnessTurnId, harnessThreadId },
                 } as never),
               getThreadRecords: () =>
                 Effect.succeed({
-                  providerTurns: [
-                    { id: providerTurnId, providerThreadId, runAttemptId: oldAttempt },
-                  ],
-                  providerThreads: [{ id: providerThreadId, providerSessionId: currentSession }],
+                  harnessTurns: [{ id: harnessTurnId, harnessThreadId, runAttemptId: oldAttempt }],
+                  harnessThreads: [{ id: harnessThreadId, harnessSessionId: currentSession }],
                 } as never),
             }),
-            Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
               get: () =>
                 Deferred.succeed(entered, undefined).pipe(
                   Effect.andThen(Deferred.await(release)),
@@ -259,7 +257,7 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
       const operation = Effect.gen(function* () {
         yield* (yield* RuntimeRequestService.RuntimeRequestServiceV2).respond({
           threadId,
-          providerSessionId,
+          harnessSessionId,
           requestId,
           decision: "accept",
         });
@@ -269,11 +267,11 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
       if (replacement === "final-check") {
         yield* Deferred.succeed(release, undefined);
         yield* Deferred.await(finalEntered);
-        currentSession = ProviderSessionId.make("replacement-session");
+        currentSession = HarnessSessionId.make("replacement-session");
         yield* Deferred.succeed(finalRelease, undefined);
       } else {
         if (replacement === "attempt") attempt = newAttempt;
-        else currentSession = ProviderSessionId.make("replacement-session");
+        else currentSession = HarnessSessionId.make("replacement-session");
         yield* Deferred.succeed(release, undefined);
       }
       assert.equal((yield* Fiber.await(fiber))._tag, "Failure");
@@ -281,9 +279,9 @@ it.effect.each(["attempt", "session", "final-check"] as const)(
       if (replacement === "final-check") {
         assert.deepEqual(lastNativeTarget, {
           runAttemptId: oldAttempt,
-          providerThreadId,
-          providerSessionId,
-          providerTurnId,
+          harnessThreadId,
+          harnessSessionId,
+          harnessTurnId,
           nodeId,
         });
       }

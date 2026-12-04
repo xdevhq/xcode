@@ -3,7 +3,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -35,7 +35,7 @@ const creation: QueuedThreadMessage = {
       previewUri: "data:image/png;base64,AAAA",
     },
   ],
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.6-sol" },
   runtimeMode: "full-access",
   creation: {
     projectId: ProjectId.make("project-1"),

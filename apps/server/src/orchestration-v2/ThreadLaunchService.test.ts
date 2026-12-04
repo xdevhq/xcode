@@ -1,6 +1,6 @@
 import * as Fiber from "effect/Fiber";
 import * as RunAdmission from "./RunAdmission.ts";
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
@@ -25,11 +25,11 @@ import {
   MessageId,
   RunId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
-  type ServerProvider,
+  type ServerHarness,
   ThreadId,
   TextGenerationError,
   ServerSettingsError,
@@ -56,20 +56,20 @@ import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+import * as HarnessRegistryMock from "../harness/testUtils/harnessRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { ClaudeHarnessCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import {
   approveLayoutCommands,
@@ -81,24 +81,24 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import { layerRestoredWorktreeSetups } from "../workspace/restoreMissingWorktree.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as AcpRegistrySessions from "../provider/AcpRegistrySessions.ts";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as AcpRegistrySessions from "../harness/AcpRegistrySessions.ts";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 
 const projectId = ProjectId.make("project:launch-test");
 const otherProjectId = ProjectId.make("project:launch-other");
 const encodeThreadProjection = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson);
 const dispatchIntakeCommand = (
   command: Parameters<typeof ThreadMessageIntake.dispatchCommand>[0],
-) => ThreadMessageIntake.dispatchCommand(command, { managesProviders: true });
+) => ThreadMessageIntake.dispatchCommand(command, { managesHarnesses: true });
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.1-codex",
 } as const;
 const project = {
@@ -127,27 +127,27 @@ const otherProject = {
 
 const adapter = {
   instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 const claudeModelSelection = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: HarnessInstanceId.make("claudeAgent"),
   model: "claude-opus-5-5",
 } as const;
 const claudeAdapter = {
   instanceId: claudeModelSelection.instanceId,
-  driver: ProviderDriverKind.make("claudeAgent"),
-  getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("claudeAgent"),
+  getCapabilities: () => Effect.succeed(ClaudeHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 interface HarnessOptions {
   readonly closeTerminal?: TerminalManager.TerminalManager["Service"]["close"];
-  readonly adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapterV2["Service"]>;
+  readonly adapters?: ReadonlyArray<HarnessAdapter.HarnessAdapterV2["Service"]>;
   readonly managedFolders?: Layer.Layer<ManagedProjectFolders.ManagedProjectFolders>;
   /** Defaults to a project that tracks no repository, so worktrees are single checkouts. */
   readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
@@ -161,7 +161,7 @@ interface HarnessOptions {
   readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
   readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
   readonly getLaunchSettings?: ServerSettings.ServerSettingsService["Service"]["getSettings"];
-  readonly providers?: ReadonlyArray<ServerProvider>;
+  readonly harnesses?: ReadonlyArray<ServerHarness>;
   readonly git?: Partial<GitWorkflow.GitWorkflowService["Service"]>;
   readonly dispatch?: (
     command: Parameters<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>[0],
@@ -172,8 +172,8 @@ interface HarnessOptions {
 
 function makeHarness(options: HarnessOptions = {}) {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(options.adapters ?? [adapter]);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdapters(options.adapters ?? [adapter]);
+  const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     { name: "thread-launch" },
     layerRegistry,
     { databaseLayer: layerDatabase, runEffectWorker: false },
@@ -281,7 +281,7 @@ function makeHarness(options: HarnessOptions = {}) {
       generateBranchName,
     }),
     layerServerSettings,
-    ProviderRegistryMock.layer(options.providers),
+    HarnessRegistryMock.layer(options.harnesses),
     options.taskFolders ??
       Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
     options.managedFolders ??
@@ -1138,7 +1138,7 @@ it.effect("a rejected initial message leaves no title change and no new thread",
           title: "Generate a provisional title",
           generateTitle: true,
           modelSelection: {
-            instanceId: ProviderInstanceId.make("missing-provider"),
+            instanceId: HarnessInstanceId.make("missing-harness"),
             model: "missing-model",
           },
         })
@@ -1920,7 +1920,7 @@ it.effect("rejects a preparation retry after the project disables its provider",
     yield* preparationSettled(launched.threadId);
     yield* settings.updateSettings({
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [modelSelection.instanceId]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [modelSelection.instanceId]: { enabled: false } } },
       },
     });
 
@@ -1932,7 +1932,7 @@ it.effect("rejects a preparation retry after the project disables its provider",
       })
       .pipe(Effect.flip);
 
-    assert.equal(error._tag, "ThreadManagementProviderInstanceDisabledError");
+    assert.equal(error._tag, "ThreadManagementHarnessInstanceDisabledError");
     assert.equal((yield* threads.getThreadProjection(launched.threadId)).runs[0]?.status, "failed");
     assert.equal(fetchAttempts, 1);
   }).pipe(Effect.provide(harness.layer));
@@ -1963,7 +1963,7 @@ it.effect("does not release a prepared run after the project disables its provid
       yield* Deferred.await(setupEntered);
       yield* settings.updateSettings({
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [modelSelection.instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [modelSelection.instanceId]: { enabled: false } } },
         },
       });
       yield* Deferred.succeed(allowSetup, undefined);
@@ -1975,7 +1975,7 @@ it.effect("does not release a prepared run after the project disables its provid
       assert.isFalse(
         effects.some(
           (effect) =>
-            effect.request.type === "provider-turn.start" &&
+            effect.request.type === "harness-turn.start" &&
             effect.request.runId === launched.projection.runs[0]?.id,
         ),
       );
@@ -2340,7 +2340,7 @@ it.effect.each(["failed", "interrupted"] as const)(
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
       });
       const wake = (yield* threads.getThreadProjection(launched.threadId)).runs.at(-1)!;
       assert.equal(wake.status, "queued");
@@ -2456,7 +2456,7 @@ it.effect("replays an accepted launch after the project disables the instance", 
 
     yield* settings.updateSettings({
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [modelSelection.instanceId]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [modelSelection.instanceId]: { enabled: false } } },
       },
     });
 
@@ -2473,8 +2473,8 @@ it.effect("replays an accepted launch after the project disables the instance", 
         }),
       )
       .pipe(Effect.flip);
-    if (fresh._tag !== "ThreadManagementProviderInstanceDisabledError") {
-      assert.fail(`expected ThreadManagementProviderInstanceDisabledError, got ${fresh._tag}`);
+    if (fresh._tag !== "ThreadManagementHarnessInstanceDisabledError") {
+      assert.fail(`expected ThreadManagementHarnessInstanceDisabledError, got ${fresh._tag}`);
     }
   }).pipe(Effect.provide(harness.layer));
 });
@@ -2873,7 +2873,7 @@ it.effect("prepares a launch whose caller goes away after its first message comm
   }),
 );
 
-it.effect("creates a strong provider-thread mapping for an imported native session", () => {
+it.effect("creates a strong harness-thread mapping for an imported native session", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
     const launches = yield* ThreadLaunch.ThreadLaunchService;
@@ -2884,7 +2884,7 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
       }),
       importedNativeThread: {
         ref: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           nativeId: "native-session-42",
           strength: "strong" as const,
         },
@@ -2897,44 +2897,44 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
 
     const launched = yield* launches.launch(input);
 
-    assert.deepInclude(launched.projection.providerThreads[0], {
-      id: IdAllocator.deriveProviderThread({
+    assert.deepInclude(launched.projection.harnessThreads[0], {
+      id: IdAllocator.deriveHarnessThread({
         driver: input.importedNativeThread.ref.driver,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         nativeThreadId: input.importedNativeThread.ref.nativeId,
       }),
       driver: input.importedNativeThread.ref.driver,
-      providerInstanceId: modelSelection.instanceId,
+      harnessInstanceId: modelSelection.instanceId,
       appThreadId: input.threadId,
       nativeThreadRef: input.importedNativeThread.ref,
       status: "not_loaded",
       nativeMetadata: input.importedNativeThread.metadata,
     });
     assert.equal(
-      launched.projection.thread.activeProviderThreadId,
-      launched.projection.providerThreads[0]?.id,
+      launched.projection.thread.activeHarnessThreadId,
+      launched.projection.harnessThreads[0]?.id,
     );
   }).pipe(Effect.provide(harness.layer));
 });
 
 it.effect("imports a native ACP session again after its X Code thread is deleted", () => {
-  const instanceId = ProviderInstanceId.make("acpRegistry");
-  const driver = ProviderDriverKind.make("acpRegistry");
+  const instanceId = HarnessInstanceId.make("acpRegistry");
+  const driver = HarnessDriverKind.make("acpRegistry");
   const harness = makeHarness({
     adapters: [{ ...adapter, instanceId, driver }],
-    serverSettings: { providerInstances: { [instanceId]: { driver, enabled: true } } },
+    serverSettings: { harnessInstances: { [instanceId]: { driver, enabled: true } } },
   });
   const instance = {
     driverKind: driver,
     snapshot: { getSnapshot: Effect.succeed({ nativeSessions: { canLoad: true } }) },
     acpSessionManagement: {},
-  } as unknown as ProviderInstance;
+  } as unknown as HarnessInstance;
   const importLayer = AcpRegistrySessions.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         harness.layer,
         NodeCrypto.layer,
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+        Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
           getInstance: () => Effect.succeed(instance),
         }),
         Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
@@ -2974,23 +2974,23 @@ it.effect("imports a native ACP session again after its X Code thread is deleted
 });
 
 it.effect("does not report a native ACP session as imported when its history read fails", () => {
-  const instanceId = ProviderInstanceId.make("acpRegistry");
-  const driver = ProviderDriverKind.make("acpRegistry");
+  const instanceId = HarnessInstanceId.make("acpRegistry");
+  const driver = HarnessDriverKind.make("acpRegistry");
   const harness = makeHarness({
     adapters: [{ ...adapter, instanceId, driver }],
-    serverSettings: { providerInstances: { [instanceId]: { driver, enabled: true } } },
+    serverSettings: { harnessInstances: { [instanceId]: { driver, enabled: true } } },
   });
   const instance = {
     driverKind: driver,
     snapshot: { getSnapshot: Effect.succeed({ nativeSessions: { canLoad: true } }) },
     acpSessionManagement: {},
-  } as unknown as ProviderInstance;
+  } as unknown as HarnessInstance;
   const importLayer = AcpRegistrySessions.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         harness.layer,
         NodeCrypto.layer,
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+        Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
           getInstance: () => Effect.succeed(instance),
         }),
         Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
@@ -4692,7 +4692,7 @@ it.effect("replays an accepted send after the project disables the instance", ()
 
     yield* settings.updateSettings({
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [modelSelection.instanceId]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [modelSelection.instanceId]: { enabled: false } } },
       },
     });
 
@@ -4704,8 +4704,8 @@ it.effect("replays an accepted send after the project disables the instance", ()
       commandId: CommandId.make("command:send:fresh-after-disable"),
       messageId: MessageId.make("message:send:fresh-after-disable"),
     }).pipe(Effect.flip);
-    if (fresh._tag !== "ThreadManagementProviderInstanceDisabledError") {
-      assert.fail(`expected ThreadManagementProviderInstanceDisabledError, got ${fresh._tag}`);
+    if (fresh._tag !== "ThreadManagementHarnessInstanceDisabledError") {
+      assert.fail(`expected ThreadManagementHarnessInstanceDisabledError, got ${fresh._tag}`);
     }
   }).pipe(Effect.provide(Layer.mergeAll(harness.layer, layerFiles)));
 });

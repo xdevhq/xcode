@@ -2,7 +2,7 @@ import {
   USAGE_MERGE_COMPATIBLE_SINCE,
   type EnvironmentId,
   type UsageBucket,
-  type UsageProviderKind,
+  type UsageHarnessKind,
   type UsageSource,
   type UsageSourceFingerprint,
   type UsageSummary,
@@ -15,8 +15,8 @@ export interface EnvironmentUsage {
   readonly summary: UsageSummary;
 }
 
-export interface ProviderTotals {
-  readonly provider: UsageProviderKind;
+export interface HarnessTotals {
+  readonly harness: UsageHarnessKind;
   readonly costUsd: number;
   readonly totalTokens: number;
   readonly records: number;
@@ -27,7 +27,7 @@ export interface ProviderTotals {
 
 export interface ModelTotals {
   readonly model: string;
-  readonly provider: UsageProviderKind;
+  readonly harness: UsageHarnessKind;
   readonly costUsd: number;
   readonly totalTokens: number;
   readonly tokens: UsageTokenTotals;
@@ -47,7 +47,7 @@ export interface DailyTotals {
   readonly day: string;
   readonly costUsd: number;
   readonly totalTokens: number;
-  readonly byProvider: ReadonlyMap<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+  readonly byHarness: ReadonlyMap<UsageHarnessKind, { costUsd: number; totalTokens: number }>;
 }
 
 export interface HourlyTotals {
@@ -55,11 +55,11 @@ export interface HourlyTotals {
   readonly hourStart: string;
   readonly costUsd: number;
   readonly totalTokens: number;
-  readonly byProvider: ReadonlyMap<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+  readonly byHarness: ReadonlyMap<UsageHarnessKind, { costUsd: number; totalTokens: number }>;
 }
 
 export interface CostQuality {
-  readonly providerReportedShare: number;
+  readonly harnessReportedShare: number;
   readonly modelPricedShare: number;
   readonly unpricedShare: number;
   readonly cacheSavingsUsd: number;
@@ -96,7 +96,7 @@ export interface MergedUsage {
   readonly totalTokens: number;
   readonly records: number;
   readonly sessions: number;
-  readonly providers: readonly ProviderTotals[];
+  readonly harnesses: readonly HarnessTotals[];
   readonly models: readonly ModelTotals[];
   readonly daily: readonly DailyTotals[];
   readonly hourly: readonly HourlyTotals[];
@@ -112,7 +112,7 @@ export interface MergedUsage {
 function fingerprintKey(fingerprint: UsageSourceFingerprint): string {
   return [
     fingerprint.hostId,
-    fingerprint.provider,
+    fingerprint.harness,
     fingerprint.resolvedHomePath,
     fingerprint.volumeId,
   ].join(" ");
@@ -135,26 +135,26 @@ export function sourceIdentity(
   for (const fingerprint of fingerprints) {
     if (fingerprint.physicalSourceId === undefined) continue;
     const legacy = find(fingerprintKey(fingerprint));
-    const physical = find(`\u0000${fingerprint.provider}\u0000${fingerprint.physicalSourceId}`);
+    const physical = find(`\u0000${fingerprint.harness}\u0000${fingerprint.physicalSourceId}`);
     if (legacy !== physical) parent.set(legacy, physical);
   }
   return (fingerprint) => find(fingerprintKey(fingerprint));
 }
 
 function bucketsForSource(summary: UsageSummary, source: UsageSource): readonly UsageBucket[] {
-  const providerSources = summary.sources.filter(
-    (entry) => entry.fingerprint.provider === source.fingerprint.provider,
+  const harnessSources = summary.sources.filter(
+    (entry) => entry.fingerprint.harness === source.fingerprint.harness,
   );
   return summary.buckets.filter(
     (bucket) =>
-      bucket.provider === source.fingerprint.provider &&
+      bucket.harness === source.fingerprint.harness &&
       (bucket.sourcePath === source.fingerprint.resolvedHomePath ||
-        (bucket.sourcePath === undefined && providerSources.length === 1)),
+        (bucket.sourcePath === undefined && harnessSources.length === 1)),
   );
 }
 
 function bucketKey(bucket: UsageBucket): string {
-  return JSON.stringify([bucket.day, bucket.hourStart ?? null, bucket.provider, bucket.model]);
+  return JSON.stringify([bucket.day, bucket.hourStart ?? null, bucket.harness, bucket.model]);
 }
 
 function claimSources(
@@ -251,24 +251,24 @@ function ownedContribution(
   sourceKey: (fingerprint: UsageSourceFingerprint) => string,
 ): {
   readonly buckets: readonly UsageBucket[];
-  readonly sessionsByProvider: ReadonlyMap<UsageProviderKind, number>;
+  readonly sessionsByHarness: ReadonlyMap<UsageHarnessKind, number>;
 } {
-  const ownedProviders = new Set<UsageProviderKind>();
+  const ownedHarnesses = new Set<UsageHarnessKind>();
   const ownedSources = new Set<string>();
-  const sessionsByProvider = new Map<UsageProviderKind, number>();
+  const sessionsByHarness = new Map<UsageHarnessKind, number>();
   for (const source of environment.summary.sources) {
     if (source.status === "missing") continue;
     const key = sourceKey(source.fingerprint);
     // By source, not environment: one server can reach a directory through two
     // mounts, and only the winning reading may count.
     if (ownerScanByFingerprint.get(key)?.source === source) {
-      const provider = source.fingerprint.provider;
-      ownedProviders.add(provider);
-      ownedSources.add(`${provider}\u0000${source.fingerprint.resolvedHomePath}`);
+      const harness = source.fingerprint.harness;
+      ownedHarnesses.add(harness);
+      ownedSources.add(`${harness}\u0000${source.fingerprint.resolvedHomePath}`);
       // Count distinct sessions per directory; bucket sums overcount sessions spanning days/models.
-      sessionsByProvider.set(
-        provider,
-        (sessionsByProvider.get(provider) ?? 0) +
+      sessionsByHarness.set(
+        harness,
+        (sessionsByHarness.get(harness) ?? 0) +
           (sessionsByFingerprint.get(key) ?? source.distinctSessions),
       );
     }
@@ -278,10 +278,10 @@ function ownedContribution(
       (bucket) =>
         supplementalBuckets.has(bucket) ||
         (bucket.sourcePath === undefined
-          ? ownedProviders.has(bucket.provider)
-          : ownedSources.has(`${bucket.provider}\u0000${bucket.sourcePath}`)),
+          ? ownedHarnesses.has(bucket.harness)
+          : ownedSources.has(`${bucket.harness}\u0000${bucket.sourcePath}`)),
     ),
-    sessionsByProvider,
+    sessionsByHarness,
   };
 }
 
@@ -309,12 +309,12 @@ const EMPTY_MERGED: MergedUsage = {
   totalTokens: 0,
   records: 0,
   sessions: 0,
-  providers: [],
+  harnesses: [],
   models: [],
   daily: [],
   hourly: [],
   costQuality: {
-    providerReportedShare: 0,
+    harnessReportedShare: 0,
     modelPricedShare: 0,
     unpricedShare: 0,
     cacheSavingsUsd: 0,
@@ -372,19 +372,19 @@ export function mergeUsage(
   let records = 0;
   let sessions = 0;
   let cacheSavingsUsd = 0;
-  let providerReportedRecords = 0;
+  let harnessReportedRecords = 0;
   let unpricedRecords = 0;
   const categoryCost = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
   const speedCost = { fast: 0, ultrafast: 0, premium: 0 };
 
-  const providerAccumulator = new Map<
-    UsageProviderKind,
+  const harnessAccumulator = new Map<
+    UsageHarnessKind,
     { costUsd: number; totalTokens: number; records: number; sessions: number }
   >();
   const modelAccumulator = new Map<
     string,
     {
-      provider: UsageProviderKind;
+      harness: UsageHarnessKind;
       costUsd: number;
       totalTokens: number;
       tokens: UsageTokenTotals;
@@ -398,7 +398,7 @@ export function mergeUsage(
     {
       costUsd: number;
       totalTokens: number;
-      byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+      byHarness: Map<UsageHarnessKind, { costUsd: number; totalTokens: number }>;
     }
   >();
   const hourlyAccumulator = new Map<
@@ -408,13 +408,13 @@ export function mergeUsage(
       hourStart: string;
       costUsd: number;
       totalTokens: number;
-      byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+      byHarness: Map<UsageHarnessKind, { costUsd: number; totalTokens: number }>;
     }
   >();
   const contributingEnvironments: EnvironmentId[] = [];
 
   for (const environment of current) {
-    const { buckets, sessionsByProvider } = ownedContribution(
+    const { buckets, sessionsByHarness } = ownedContribution(
       environment,
       ownerScanByFingerprint,
       supplementalBucketsByEnvironment.get(environment.environmentId) ?? new Set(),
@@ -423,17 +423,17 @@ export function mergeUsage(
     );
     if (buckets.length > 0) contributingEnvironments.push(environment.environmentId);
 
-    for (const [providerKind, providerSessions] of sessionsByProvider) {
-      sessions += providerSessions;
-      if (providerSessions === 0) continue;
-      const provider = providerAccumulator.get(providerKind) ?? {
+    for (const [harnessKind, harnessSessions] of sessionsByHarness) {
+      sessions += harnessSessions;
+      if (harnessSessions === 0) continue;
+      const harness = harnessAccumulator.get(harnessKind) ?? {
         costUsd: 0,
         totalTokens: 0,
         records: 0,
         sessions: 0,
       };
-      provider.sessions += providerSessions;
-      providerAccumulator.set(providerKind, provider);
+      harness.sessions += harnessSessions;
+      harnessAccumulator.set(harnessKind, harness);
     }
 
     for (const bucket of buckets) {
@@ -448,7 +448,7 @@ export function mergeUsage(
       reasoningTokens += bucket.totals.reasoningTokens;
       records += bucket.records;
       unpricedRecords += bucket.unpricedRecords;
-      if (bucket.costSource === "providerReported") providerReportedRecords += bucket.records;
+      if (bucket.costSource === "harnessReported") harnessReportedRecords += bucket.records;
       if (bucket.categoryCostUsd !== undefined) {
         categoryCost.input += bucket.categoryCostUsd.input;
         categoryCost.cacheRead += bucket.categoryCostUsd.cacheRead;
@@ -459,20 +459,20 @@ export function mergeUsage(
       speedCost.ultrafast += bucket.ultrafastCostUsd ?? 0;
       speedCost.premium += bucket.speedPremiumUsd ?? 0;
 
-      const provider = providerAccumulator.get(bucket.provider) ?? {
+      const harness = harnessAccumulator.get(bucket.harness) ?? {
         costUsd: 0,
         totalTokens: 0,
         records: 0,
         sessions: 0,
       };
-      provider.costUsd += bucket.costUsd;
-      provider.totalTokens += tokens;
-      provider.records += bucket.records;
-      providerAccumulator.set(bucket.provider, provider);
+      harness.costUsd += bucket.costUsd;
+      harness.totalTokens += tokens;
+      harness.records += bucket.records;
+      harnessAccumulator.set(bucket.harness, harness);
 
-      const modelKey = `${bucket.provider} ${bucket.model}`;
+      const modelKey = `${bucket.harness} ${bucket.model}`;
       const model = modelAccumulator.get(modelKey) ?? {
-        provider: bucket.provider,
+        harness: bucket.harness,
         costUsd: 0,
         totalTokens: 0,
         tokens: {
@@ -507,14 +507,14 @@ export function mergeUsage(
       const day = dailyAccumulator.get(bucket.day) ?? {
         costUsd: 0,
         totalTokens: 0,
-        byProvider: new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>(),
+        byHarness: new Map<UsageHarnessKind, { costUsd: number; totalTokens: number }>(),
       };
       day.costUsd += bucket.costUsd;
       day.totalTokens += tokens;
-      const dayProvider = day.byProvider.get(bucket.provider) ?? { costUsd: 0, totalTokens: 0 };
-      dayProvider.costUsd += bucket.costUsd;
-      dayProvider.totalTokens += tokens;
-      day.byProvider.set(bucket.provider, dayProvider);
+      const dayHarness = day.byHarness.get(bucket.harness) ?? { costUsd: 0, totalTokens: 0 };
+      dayHarness.costUsd += bucket.costUsd;
+      dayHarness.totalTokens += tokens;
+      day.byHarness.set(bucket.harness, dayHarness);
       dailyAccumulator.set(bucket.day, day);
 
       if (bucket.hourStart !== undefined) {
@@ -523,17 +523,17 @@ export function mergeUsage(
           hourStart: bucket.hourStart,
           costUsd: 0,
           totalTokens: 0,
-          byProvider: new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>(),
+          byHarness: new Map<UsageHarnessKind, { costUsd: number; totalTokens: number }>(),
         };
         hour.costUsd += bucket.costUsd;
         hour.totalTokens += tokens;
-        const hourProvider = hour.byProvider.get(bucket.provider) ?? {
+        const hourHarness = hour.byHarness.get(bucket.harness) ?? {
           costUsd: 0,
           totalTokens: 0,
         };
-        hourProvider.costUsd += bucket.costUsd;
-        hourProvider.totalTokens += tokens;
-        hour.byProvider.set(bucket.provider, hourProvider);
+        hourHarness.costUsd += bucket.costUsd;
+        hourHarness.totalTokens += tokens;
+        hour.byHarness.set(bucket.harness, hourHarness);
         hourlyAccumulator.set(bucket.hourStart, hour);
       }
     }
@@ -541,9 +541,9 @@ export function mergeUsage(
 
   const totalTokens = uncachedInputTokens + cachedInputTokens + cacheCreationTokens + outputTokens;
 
-  const providers: ProviderTotals[] = [...providerAccumulator.entries()]
-    .map(([provider, totals]) => ({
-      provider,
+  const harnesses: HarnessTotals[] = [...harnessAccumulator.entries()]
+    .map(([harness, totals]) => ({
+      harness,
       costUsd: totals.costUsd,
       totalTokens: totals.totalTokens,
       records: totals.records,
@@ -556,7 +556,7 @@ export function mergeUsage(
   const models: ModelTotals[] = [...modelAccumulator.entries()]
     .map(([key, totals]) => ({
       model: key.slice(key.indexOf(" ") + 1),
-      provider: totals.provider,
+      harness: totals.harness,
       costUsd: totals.costUsd,
       totalTokens: totals.totalTokens,
       tokens: totals.tokens,
@@ -573,7 +573,7 @@ export function mergeUsage(
       day,
       costUsd: totals.costUsd,
       totalTokens: totals.totalTokens,
-      byProvider: totals.byProvider,
+      byHarness: totals.byHarness,
     }))
     .sort((a, b) => a.day.localeCompare(b.day));
 
@@ -591,15 +591,15 @@ export function mergeUsage(
     totalTokens,
     records,
     sessions,
-    providers,
+    harnesses,
     models,
     daily,
     hourly,
     costQuality: {
-      providerReportedShare: records === 0 ? 0 : providerReportedRecords / records,
+      harnessReportedShare: records === 0 ? 0 : harnessReportedRecords / records,
       unpricedShare: records === 0 ? 0 : unpricedRecords / records,
       modelPricedShare:
-        records === 0 ? 0 : (records - providerReportedRecords - unpricedRecords) / records,
+        records === 0 ? 0 : (records - harnessReportedRecords - unpricedRecords) / records,
       cacheSavingsUsd,
     },
     categoryCost: {

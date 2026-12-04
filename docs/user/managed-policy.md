@@ -1,6 +1,6 @@
 # Managed policy
 
-A managed policy lets an administrator set defaults, lock settings, and restrict capabilities (such as maximum permission mode, allowed providers, or remote access) for every user on a machine. The X Code server enforces the policy for all connected clients (desktop, web, and mobile).
+A managed policy lets an administrator set defaults, lock settings, and restrict capabilities (such as maximum permission mode, allowed harnesses, or remote access) for every user on a machine. The X Code server enforces the policy for all connected clients (desktop, web, and mobile).
 
 ## Roll out a policy
 
@@ -63,7 +63,7 @@ Key constraints:
 - Lock `worktreeCleanup` together with `storageCleanup` worktree rules.
 - `observability` (OTLP endpoints) cannot be managed by policy.
 - Manage `idleCompaction` (not legacy `compactIdleThreads`).
-- Lock `providerInstances.<id>` as a whole, or pin per-driver fields under [`limits.providers.instances`](#providers).
+- Lock `harnessInstances.<id>` as a whole, or pin per-driver fields under [`limits.harnesses.instances`](#harnesses).
 
 ## Limits
 
@@ -79,7 +79,7 @@ Key constraints:
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
     "telemetry": false,
-    "providers": {
+    "harnesses": {
       "allowedDrivers": ["claudeAgent", "codex"],
       "instances": {
         "claudeAgent": {
@@ -97,7 +97,7 @@ Key constraints:
 
 `maxRuntimeMode` caps all threads (`approval-required`, `auto-accept-edits`, `auto`, or `full-access`). Threads above the cap cannot run until lowered.
 
-When `maxRuntimeMode` is set, users cannot modify provider launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `providers.instances`. Leave `acpRegistry` out of `allowedDrivers` if you don't want users adding arbitrary ACP Registry agents.
+When `maxRuntimeMode` is set, users cannot modify harness launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `harnesses.instances`. Leave `acpRegistry` out of `allowedDrivers` if you don't want users adding arbitrary ACP Registry agents.
 
 ### Clients
 
@@ -113,10 +113,10 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `worktreeLayoutCommands: false`: Disables `xcode.json` `worktreeLayout` `create`/`remove` commands.
 - `telemetry: false`: Disables product usage data and relay tracing for the server, desktop app, and server-opened browsers (does not control mobile).
 
-### Providers
+### Harnesses
 
-- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `antigravity`, `fx`, `kiro`, `pi`, `muse`, `acpRegistry`).
-- `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
+- `harnesses.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `antigravity`, `fx`, `kiro`, `pi`, `muse`, `acpRegistry`).
+- `harnesses.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
 
 ### Updates
 
@@ -125,6 +125,6 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 
 ## What a policy does not cover
 
-- **Provider CLIs**: Restrict underlying CLIs with their own managed settings (e.g., Claude Code managed settings).
+- **Harness CLIs**: Restrict underlying CLIs with their own managed settings (e.g., Claude Code managed settings).
 - **WSL**: Managed Windows desktop disables its WSL environment; a server started manually inside WSL reads `/etc/xcode/policy.json` in that distro.
 - **Local admins / port forwarding**: Administrators can modify policies or X Code binaries, and users can still port-forward loopback sockets with external tools. Use OS/MDM controls for binary integrity and network isolation.

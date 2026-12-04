@@ -4,7 +4,7 @@ import {
   AuthOrchestrationOperateScope,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   type ThreadTitleRegenerationOutcome,
@@ -209,7 +209,7 @@ function makeThread(input: Partial<EnvironmentThreadShell> = {}): EnvironmentThr
     title: "Thread",
     environmentId: primaryEnvironmentId,
     projectId: ProjectId.make("project"),
-    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "model" },
+    modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "model" },
     ...input,
   });
 }
@@ -683,8 +683,8 @@ describe("thread archive guard", () => {
       runtime: {
         status: "running",
         activeRunId: RunId.make("active-run"),
-        providerInstanceId: ProviderInstanceId.make("codex"),
-        providerName: "codex",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
+        harnessName: "codex",
         lastError: null,
         updatedAt: "2026-09-02T00:00:00.000Z",
       },

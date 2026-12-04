@@ -49,7 +49,7 @@ function scope(
     runId: null,
     nodeId: NodeId.make("node"),
     parentScopeId: repository === undefined ? null : rootScopeId,
-    providerThreadId: null,
+    harnessThreadId: null,
     kind: repository === undefined ? "root_run" : "manual",
     ordinalWithinParent: 0,
     advancesAppRunCount: repository === undefined,

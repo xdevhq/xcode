@@ -219,7 +219,7 @@ import {
   ChatGptImportProfileInput,
   ChatGptHandoffInput,
   ChatGptHandoffState,
-} from "./providerSetup.ts";
+} from "./harnessSetup.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
@@ -236,17 +236,17 @@ import {
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
-  ProviderAuthCancelInput,
-  ProviderAuthCompleteInput,
-  ProviderAuthState,
-  ProviderAuthStartInput,
-  ProviderAuthRemoveMethodInput,
-  ProviderAuthRespondInput,
-  ProviderInstallCancelInput,
-  ProviderInstallState,
-  ProviderSetupError,
-  ProviderSetupInput,
-} from "./providerSetup.ts";
+  HarnessAuthCancelInput,
+  HarnessAuthCompleteInput,
+  HarnessAuthState,
+  HarnessAuthStartInput,
+  HarnessAuthRemoveMethodInput,
+  HarnessAuthRespondInput,
+  HarnessInstallCancelInput,
+  HarnessInstallState,
+  HarnessSetupError,
+  HarnessSetupInput,
+} from "./harnessSetup.ts";
 
 import {
   AcpRegistryAcceptUrlAuthInput,
@@ -387,16 +387,16 @@ import {
 import { KeybindingsConfigError } from "./keybindings.ts";
 import { OrchestrationSearchThreadsError } from "./threadSearch.ts";
 import {
-  ProviderMcpSignInCompleteInput,
-  ProviderMcpSignInCompleteResult,
-  ProviderMcpSignInError,
-  ProviderMcpSignInStartInput,
-  ProviderMcpSignInStartResult,
-  ProviderUploadFeedbackError,
-  ProviderUploadFeedbackInput,
-  ProviderUploadFeedbackResult,
-} from "./provider.ts";
-import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
+  HarnessMcpSignInCompleteInput,
+  HarnessMcpSignInCompleteResult,
+  HarnessMcpSignInError,
+  HarnessMcpSignInStartInput,
+  HarnessMcpSignInStartResult,
+  HarnessUploadFeedbackError,
+  HarnessUploadFeedbackInput,
+  HarnessUploadFeedbackResult,
+} from "./harness.ts";
+import { HarnessInstanceId, HarnessInstanceMutation } from "./harnessInstance.ts";
 import {
   IssueCandidates,
   IssueCandidatesInput,
@@ -576,14 +576,14 @@ import {
   ServerPrepareTriageResult,
   OtlpEndpointCheckResult,
   ServerConfig,
-  ServerProviderUpdateError,
-  ServerProviderUpdateInput,
+  ServerHarnessUpdateError,
+  ServerHarnessUpdateInput,
   ServerLifecycleStreamEvent,
   ServerRemoveKeybindingInput,
   ServerRemoveKeybindingResult,
-  ServerProviderUpdatedPayload,
-  ProviderRuntimeModeLimitsInput,
-  ProviderRuntimeModeLimitsResult,
+  ServerHarnessUpdatedPayload,
+  HarnessRuntimeModeLimitsInput,
+  HarnessRuntimeModeLimitsResult,
   ServerSelfUpdateError,
   ServerSelfUpdateInput,
   ServerSelfUpdateProgressEvent,
@@ -606,9 +606,9 @@ import {
 } from "./resourceTelemetry.ts";
 import {
   UsageLimitSourceError,
-  ProviderConsumeResetCreditInput,
-  ProviderConsumeResetCreditResult,
-} from "./providerUsageLimits.ts";
+  HarnessConsumeResetCreditInput,
+  HarnessConsumeResetCreditResult,
+} from "./harnessUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
   StorageCleanupReport,
@@ -791,24 +791,24 @@ export const WS_METHODS = {
   pluginsSubscribe: "plugins.subscribe",
   pluginsResolveReference: "plugins.resolveReference",
 
-  providerUploadFeedback: "provider.uploadFeedback",
-  providerMcpSignInStart: "provider.mcpSignIn.start",
-  providerMcpSignInComplete: "provider.mcpSignIn.complete",
-  providerAuthStart: "provider.auth.start",
-  providerConsumeResetCredit: "provider.consumeResetCredit",
-  providerAuthComplete: "provider.auth.complete",
+  harnessUploadFeedback: "provider.uploadFeedback",
+  harnessMcpSignInStart: "provider.mcpSignIn.start",
+  harnessMcpSignInComplete: "provider.mcpSignIn.complete",
+  harnessAuthStart: "provider.auth.start",
+  harnessConsumeResetCredit: "provider.consumeResetCredit",
+  harnessAuthComplete: "provider.auth.complete",
   chatGptReconnectProfile: "provider.chatgpt.reconnect-profile",
   chatGptImportProfile: "provider.chatgpt.import-profile",
   chatGptHandoffSubscribe: "provider.chatgpt.handoff.subscribe",
-  providerAuthRespond: "provider.auth.respond",
-  providerAuthCancel: "provider.auth.cancel",
-  providerAuthRemoveMethod: "provider.auth.removeMethod",
-  providerAuthLogout: "provider.auth.logout",
-  providerAuthSubscribe: "provider.auth.subscribe",
-  providerInstallStart: "provider.install.start",
-  providerInstallCancel: "provider.install.cancel",
-  providerInstallSubscribe: "provider.install.subscribe",
-  providerInstallRemove: "provider.install.remove",
+  harnessAuthRespond: "provider.auth.respond",
+  harnessAuthCancel: "provider.auth.cancel",
+  harnessAuthRemoveMethod: "provider.auth.removeMethod",
+  harnessAuthLogout: "provider.auth.logout",
+  harnessAuthSubscribe: "provider.auth.subscribe",
+  harnessInstallStart: "provider.install.start",
+  harnessInstallCancel: "provider.install.cancel",
+  harnessInstallSubscribe: "provider.install.subscribe",
+  harnessInstallRemove: "provider.install.remove",
 
   vcsPull: "vcs.pull",
   vcsRefreshStatus: "vcs.refreshStatus",
@@ -903,10 +903,10 @@ export const WS_METHODS = {
 
   serverProbe: "server.probe",
   serverGetConfig: "server.getConfig",
-  serverRefreshProviders: "server.refreshProviders",
+  serverRefreshHarnesses: "server.refreshHarnesses",
   toolsList: "tools.list",
-  serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
-  serverUpdateProvider: "server.updateProvider",
+  serverGetHarnessRuntimeModeLimits: "server.getHarnessRuntimeModeLimits",
+  serverUpdateHarness: "server.updateHarness",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
   serverCommitDesktopUpdate: "server.commitDesktopUpdate",
@@ -1092,9 +1092,9 @@ const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
 });
 
-export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, {
+export const WsServerRefreshHarnessesRpc = Rpc.make(WS_METHODS.serverRefreshHarnesses, {
   payload: Schema.Struct({
-    instanceId: Schema.optional(ProviderInstanceId),
+    instanceId: Schema.optional(HarnessInstanceId),
     cwd: Schema.optional(TrimmedNonEmptyString),
     fresh: Schema.optional(Schema.Boolean),
     /** Bypass model caches; explicit rediscovery may open sessions, background refreshes must not. */
@@ -1121,128 +1121,128 @@ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProv
     /** As on `subscribeServerConfig`: add /usage-limits to the replied snapshot. */
     usageLimitsCommand: Schema.optional(Schema.Boolean),
     /** As on `subscribeServerConfig`: a failed cwd scan replies with the machine catalog as a pending snapshot. */
-    providerCatalogsOnDemand: Schema.optional(Schema.Boolean),
+    harnessCatalogsOnDemand: Schema.optional(Schema.Boolean),
     /**
      * Reply with no providers; the config stream carries the result. For callers that only wait
      * for the refresh. Ignored with `instanceId` and `cwd`, whose reply is the snapshot.
      */
-    omitProviders: Schema.optional(Schema.Boolean),
+    omitHarnesses: Schema.optional(Schema.Boolean),
     /**
-     * With `providerCatalogsOnDemand`, a cwd reply also carries the machine slash command names
+     * With `harnessCatalogsOnDemand`, a cwd reply also carries the machine slash command names
      * and skills with their `catalogDigest`. Sent by a client whose held lists are not current.
      */
     machineCatalog: Schema.optional(Schema.Boolean),
   }),
-  success: ServerProviderUpdatedPayload,
-  error: Schema.Union([EnvironmentAuthorizationError, ProviderSetupError]),
+  success: ServerHarnessUpdatedPayload,
+  error: Schema.Union([EnvironmentAuthorizationError, HarnessSetupError]),
 });
 
-const WsServerGetProviderRuntimeModeLimitsRpc = Rpc.make(
-  WS_METHODS.serverGetProviderRuntimeModeLimits,
+const WsServerGetHarnessRuntimeModeLimitsRpc = Rpc.make(
+  WS_METHODS.serverGetHarnessRuntimeModeLimits,
   {
-    payload: ProviderRuntimeModeLimitsInput,
-    success: ProviderRuntimeModeLimitsResult,
+    payload: HarnessRuntimeModeLimitsInput,
+    success: HarnessRuntimeModeLimitsResult,
     error: EnvironmentAuthorizationError,
   },
 );
 
-const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
-  payload: ServerProviderUpdateInput,
-  success: ServerProviderUpdatedPayload,
-  error: Schema.Union([ServerProviderUpdateError, EnvironmentAuthorizationError]),
+const WsServerUpdateHarnessRpc = Rpc.make(WS_METHODS.serverUpdateHarness, {
+  payload: ServerHarnessUpdateInput,
+  success: ServerHarnessUpdatedPayload,
+  error: Schema.Union([ServerHarnessUpdateError, EnvironmentAuthorizationError]),
 });
 
-const ProviderSetupRpcError = Schema.Union([ProviderSetupError, EnvironmentAuthorizationError]);
+const HarnessSetupRpcError = Schema.Union([HarnessSetupError, EnvironmentAuthorizationError]);
 
-const WsProviderConsumeResetCreditRpc = Rpc.make(WS_METHODS.providerConsumeResetCredit, {
-  payload: ProviderConsumeResetCreditInput,
-  success: ProviderConsumeResetCreditResult,
-  error: Schema.Union([ProviderSetupError, UsageLimitSourceError, EnvironmentAuthorizationError]),
+const WsHarnessConsumeResetCreditRpc = Rpc.make(WS_METHODS.harnessConsumeResetCredit, {
+  payload: HarnessConsumeResetCreditInput,
+  success: HarnessConsumeResetCreditResult,
+  error: Schema.Union([HarnessSetupError, UsageLimitSourceError, EnvironmentAuthorizationError]),
 });
 
-const WsProviderAuthStartRpc = Rpc.make(WS_METHODS.providerAuthStart, {
-  payload: ProviderAuthStartInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthStartRpc = Rpc.make(WS_METHODS.harnessAuthStart, {
+  payload: HarnessAuthStartInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderAuthRespondRpc = Rpc.make(WS_METHODS.providerAuthRespond, {
-  payload: ProviderAuthRespondInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthRespondRpc = Rpc.make(WS_METHODS.harnessAuthRespond, {
+  payload: HarnessAuthRespondInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderAuthCompleteRpc = Rpc.make(WS_METHODS.providerAuthComplete, {
-  payload: ProviderAuthCompleteInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthCompleteRpc = Rpc.make(WS_METHODS.harnessAuthComplete, {
+  payload: HarnessAuthCompleteInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
 const WsChatGptReconnectProfileRpc = Rpc.make(WS_METHODS.chatGptReconnectProfile, {
   payload: ChatGptReconnectProfileInput,
   success: Schema.NullOr(ChatGptReconnectProfile),
-  error: ProviderSetupRpcError,
+  error: HarnessSetupRpcError,
 });
 const WsChatGptImportProfileRpc = Rpc.make(WS_METHODS.chatGptImportProfile, {
   payload: ChatGptImportProfileInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 const WsChatGptHandoffSubscribeRpc = Rpc.make(WS_METHODS.chatGptHandoffSubscribe, {
   payload: ChatGptHandoffInput,
   success: ChatGptHandoffState,
-  error: ProviderSetupRpcError,
+  error: HarnessSetupRpcError,
   stream: true,
 });
 
-const WsProviderAuthCancelRpc = Rpc.make(WS_METHODS.providerAuthCancel, {
-  payload: ProviderAuthCancelInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthCancelRpc = Rpc.make(WS_METHODS.harnessAuthCancel, {
+  payload: HarnessAuthCancelInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderAuthRemoveMethodRpc = Rpc.make(WS_METHODS.providerAuthRemoveMethod, {
-  payload: ProviderAuthRemoveMethodInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthRemoveMethodRpc = Rpc.make(WS_METHODS.harnessAuthRemoveMethod, {
+  payload: HarnessAuthRemoveMethodInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderAuthLogoutRpc = Rpc.make(WS_METHODS.providerAuthLogout, {
-  payload: ProviderSetupInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthLogoutRpc = Rpc.make(WS_METHODS.harnessAuthLogout, {
+  payload: HarnessSetupInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderAuthSubscribeRpc = Rpc.make(WS_METHODS.providerAuthSubscribe, {
-  payload: ProviderSetupInput,
-  success: ProviderAuthState,
-  error: ProviderSetupRpcError,
+const WsHarnessAuthSubscribeRpc = Rpc.make(WS_METHODS.harnessAuthSubscribe, {
+  payload: HarnessSetupInput,
+  success: HarnessAuthState,
+  error: HarnessSetupRpcError,
   stream: true,
 });
 
-const WsProviderInstallStartRpc = Rpc.make(WS_METHODS.providerInstallStart, {
-  payload: ProviderSetupInput,
-  success: ProviderInstallState,
-  error: ProviderSetupRpcError,
+const WsHarnessInstallStartRpc = Rpc.make(WS_METHODS.harnessInstallStart, {
+  payload: HarnessSetupInput,
+  success: HarnessInstallState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderInstallCancelRpc = Rpc.make(WS_METHODS.providerInstallCancel, {
-  payload: ProviderInstallCancelInput,
-  success: ProviderInstallState,
-  error: ProviderSetupRpcError,
+const WsHarnessInstallCancelRpc = Rpc.make(WS_METHODS.harnessInstallCancel, {
+  payload: HarnessInstallCancelInput,
+  success: HarnessInstallState,
+  error: HarnessSetupRpcError,
 });
 
-const WsProviderInstallSubscribeRpc = Rpc.make(WS_METHODS.providerInstallSubscribe, {
-  payload: ProviderSetupInput,
-  success: ProviderInstallState,
-  error: ProviderSetupRpcError,
+const WsHarnessInstallSubscribeRpc = Rpc.make(WS_METHODS.harnessInstallSubscribe, {
+  payload: HarnessSetupInput,
+  success: HarnessInstallState,
+  error: HarnessSetupRpcError,
   stream: true,
 });
 
-const WsProviderInstallRemoveRpc = Rpc.make(WS_METHODS.providerInstallRemove, {
-  payload: ProviderSetupInput,
-  success: ProviderInstallState,
-  error: ProviderSetupRpcError,
+const WsHarnessInstallRemoveRpc = Rpc.make(WS_METHODS.harnessInstallRemove, {
+  payload: HarnessSetupInput,
+  success: HarnessInstallState,
+  error: HarnessSetupRpcError,
 });
 
 const WsServerUpdateServerRpc = Rpc.make(WS_METHODS.serverUpdateServer, {
@@ -1433,7 +1433,7 @@ const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   payload: Schema.Struct({
     patch: ClientServerSettingsPatch,
-    providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+    harnessInstanceMutation: Schema.optionalKey(HarnessInstanceMutation),
   }),
   success: ServerSettings,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
@@ -1496,26 +1496,23 @@ const WsServerDeleteAcpRegistrySessionRpc = Rpc.make(WS_METHODS.serverDeleteAcpR
   error: Schema.Union([AcpRegistryOperationError, EnvironmentAuthorizationError]),
 });
 
-const WsServerListAcpRegistryProvidersRpc = Rpc.make(WS_METHODS.serverListAcpRegistryProviders, {
+const WsServerListAcpRegistryHarnessesRpc = Rpc.make(WS_METHODS.serverListAcpRegistryProviders, {
   payload: AcpRegistryListProvidersInput,
   success: AcpRegistryListProvidersResult,
   error: Schema.Union([AcpRegistryOperationError, EnvironmentAuthorizationError]),
 });
 
-const WsServerSetAcpRegistryProviderRpc = Rpc.make(WS_METHODS.serverSetAcpRegistryProvider, {
+const WsServerSetAcpRegistryHarnessRpc = Rpc.make(WS_METHODS.serverSetAcpRegistryProvider, {
   payload: AcpRegistrySetProviderInput,
   success: AcpRegistrySetProviderResult,
   error: Schema.Union([AcpRegistryOperationError, EnvironmentAuthorizationError]),
 });
 
-const WsServerDisableAcpRegistryProviderRpc = Rpc.make(
-  WS_METHODS.serverDisableAcpRegistryProvider,
-  {
-    payload: AcpRegistryDisableProviderInput,
-    success: AcpRegistryDisableProviderResult,
-    error: Schema.Union([AcpRegistryOperationError, EnvironmentAuthorizationError]),
-  },
-);
+const WsServerDisableAcpRegistryHarnessRpc = Rpc.make(WS_METHODS.serverDisableAcpRegistryProvider, {
+  payload: AcpRegistryDisableProviderInput,
+  success: AcpRegistryDisableProviderResult,
+  error: Schema.Union([AcpRegistryOperationError, EnvironmentAuthorizationError]),
+});
 
 const WsServerLogoutAcpRegistryRpc = Rpc.make(WS_METHODS.serverLogoutAcpRegistry, {
   payload: AcpRegistryLogoutInput,
@@ -2293,22 +2290,22 @@ const WsPluginsResolveReferenceRpc = Rpc.make(WS_METHODS.pluginsResolveReference
   error: PluginRpcError,
 });
 
-const WsProviderUploadFeedbackRpc = Rpc.make(WS_METHODS.providerUploadFeedback, {
-  payload: ProviderUploadFeedbackInput,
-  success: ProviderUploadFeedbackResult,
-  error: Schema.Union([ProviderUploadFeedbackError, EnvironmentAuthorizationError]),
+const WsHarnessUploadFeedbackRpc = Rpc.make(WS_METHODS.harnessUploadFeedback, {
+  payload: HarnessUploadFeedbackInput,
+  success: HarnessUploadFeedbackResult,
+  error: Schema.Union([HarnessUploadFeedbackError, EnvironmentAuthorizationError]),
 });
 
-const WsProviderMcpSignInStartRpc = Rpc.make(WS_METHODS.providerMcpSignInStart, {
-  payload: ProviderMcpSignInStartInput,
-  success: ProviderMcpSignInStartResult,
-  error: Schema.Union([ProviderMcpSignInError, EnvironmentAuthorizationError]),
+const WsHarnessMcpSignInStartRpc = Rpc.make(WS_METHODS.harnessMcpSignInStart, {
+  payload: HarnessMcpSignInStartInput,
+  success: HarnessMcpSignInStartResult,
+  error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
 });
 
-const WsProviderMcpSignInCompleteRpc = Rpc.make(WS_METHODS.providerMcpSignInComplete, {
-  payload: ProviderMcpSignInCompleteInput,
-  success: ProviderMcpSignInCompleteResult,
-  error: Schema.Union([ProviderMcpSignInError, EnvironmentAuthorizationError]),
+const WsHarnessMcpSignInCompleteRpc = Rpc.make(WS_METHODS.harnessMcpSignInComplete, {
+  payload: HarnessMcpSignInCompleteInput,
+  success: HarnessMcpSignInCompleteResult,
+  error: Schema.Union([HarnessMcpSignInError, EnvironmentAuthorizationError]),
 });
 
 const WsSubscribeVcsBranchRpc = Rpc.make(WS_METHODS.subscribeVcsBranch, {
@@ -2852,17 +2849,17 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     hostPressure: Schema.optional(Schema.Boolean),
     /** Advertise client handling before the server offers /usage-limits, or older clients send it as a prompt. */
     usageLimitsCommand: Schema.optional(Schema.Boolean),
-    /** Omit per-cwd provider snapshots; the client fetches its cwd through `server.refreshProviders`. */
+    /** Omit per-cwd provider snapshots; the client fetches its cwd through `server.refreshHarnesses`. */
     workspaceSnapshotsOnDemand: Schema.optional(Schema.Boolean),
     /** With on-demand snapshots, also omit machine slash commands and skills a cwd snapshot replaces. */
-    providerCatalogsOnDemand: Schema.optional(Schema.Boolean),
+    harnessCatalogsOnDemand: Schema.optional(Schema.Boolean),
     /**
      * With on-demand catalogs, send a `catalogDigest` in place of the machine slash command names
      * and skills. The client keeps the lists it holds and loads new ones with a cwd snapshot.
      */
-    providerCatalogDigests: Schema.optional(Schema.Boolean),
-    /** Send provider changes as `providerStatusDeltas`; older clients reject the event type. */
-    providerStatusDeltas: Schema.optional(Schema.Boolean),
+    harnessCatalogDigests: Schema.optional(Schema.Boolean),
+    /** Send provider changes as `harnessStatusDeltas`; older clients reject the event type. */
+    harnessStatusDeltas: Schema.optional(Schema.Boolean),
   }),
   success: ServerConfigStreamEvent,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
@@ -3514,24 +3511,24 @@ export const WsRpcGroup = RpcGroup.make(
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
-  WsServerRefreshProvidersRpc,
+  WsServerRefreshHarnessesRpc,
   WsToolsListRpc,
-  WsServerUpdateProviderRpc,
-  WsProviderConsumeResetCreditRpc,
-  WsProviderAuthStartRpc,
-  WsProviderAuthCompleteRpc,
+  WsServerUpdateHarnessRpc,
+  WsHarnessConsumeResetCreditRpc,
+  WsHarnessAuthStartRpc,
+  WsHarnessAuthCompleteRpc,
   WsChatGptReconnectProfileRpc,
   WsChatGptImportProfileRpc,
   WsChatGptHandoffSubscribeRpc,
-  WsProviderAuthRespondRpc,
-  WsProviderAuthCancelRpc,
-  WsProviderAuthRemoveMethodRpc,
-  WsProviderAuthLogoutRpc,
-  WsProviderAuthSubscribeRpc,
-  WsProviderInstallStartRpc,
-  WsProviderInstallCancelRpc,
-  WsProviderInstallSubscribeRpc,
-  WsProviderInstallRemoveRpc,
+  WsHarnessAuthRespondRpc,
+  WsHarnessAuthCancelRpc,
+  WsHarnessAuthRemoveMethodRpc,
+  WsHarnessAuthLogoutRpc,
+  WsHarnessAuthSubscribeRpc,
+  WsHarnessInstallStartRpc,
+  WsHarnessInstallCancelRpc,
+  WsHarnessInstallSubscribeRpc,
+  WsHarnessInstallRemoveRpc,
   WsServerUpdateServerRpc,
   WsServerUpdateServerWithProgressRpc,
   WsServerCommitDesktopUpdateRpc,
@@ -3569,10 +3566,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerListAcpRegistrySessionsRpc,
   WsServerImportAcpRegistrySessionRpc,
   WsServerDeleteAcpRegistrySessionRpc,
-  WsServerListAcpRegistryProvidersRpc,
-  WsServerGetProviderRuntimeModeLimitsRpc,
-  WsServerSetAcpRegistryProviderRpc,
-  WsServerDisableAcpRegistryProviderRpc,
+  WsServerListAcpRegistryHarnessesRpc,
+  WsServerGetHarnessRuntimeModeLimitsRpc,
+  WsServerSetAcpRegistryHarnessRpc,
+  WsServerDisableAcpRegistryHarnessRpc,
   WsServerLogoutAcpRegistryRpc,
   WsServerGetTraceDiagnosticsRpc,
   WsServerGetProcessDiagnosticsRpc,
@@ -3736,9 +3733,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsPluginsMutateRpc,
   WsPluginsSubscribeRpc,
   WsPluginsResolveReferenceRpc,
-  WsProviderUploadFeedbackRpc,
-  WsProviderMcpSignInStartRpc,
-  WsProviderMcpSignInCompleteRpc,
+  WsHarnessUploadFeedbackRpc,
+  WsHarnessMcpSignInStartRpc,
+  WsHarnessMcpSignInCompleteRpc,
   WsSubscribeVcsStatusRpc,
   WsSubscribeVcsBranchRpc,
   WsVcsRefreshBranchRpc,

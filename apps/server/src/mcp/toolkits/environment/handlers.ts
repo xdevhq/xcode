@@ -25,7 +25,7 @@ export function preferences(settings: ServerSettings) {
   const {
     defaultThreadEnvMode,
     newWorktreesStartFromOrigin,
-    enableProviderUpdateChecks,
+    enableHarnessUpdateChecks,
     backgroundActivity,
     sourceControlWritingStyle,
   } = settings;
@@ -33,7 +33,7 @@ export function preferences(settings: ServerSettings) {
   return {
     defaultThreadEnvMode,
     newWorktreesStartFromOrigin,
-    enableProviderUpdateChecks,
+    enableHarnessUpdateChecks,
     backgroundActivity: { profile: backgroundActivity.profile },
     sourceControlWritingStyle: {
       ...sourceControlWritingStyle,

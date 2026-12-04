@@ -1,5 +1,5 @@
-import type { ProviderDriverKind, ProviderOptionDescriptor } from "@xcode/contracts";
-import { getProviderOptionCurrentValue } from "@xcode/shared/model";
+import type { HarnessDriverKind, HarnessOptionDescriptor } from "@xcode/contracts";
+import { getHarnessOptionCurrentValue } from "@xcode/shared/model";
 import { msg, T } from "gt-react";
 import { ZapIcon } from "lucide-react";
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -8,7 +8,7 @@ import { cn } from "~/lib/utils";
 import { ComposerControlIcon, type ComposerControlSize } from "./ComposerControl";
 
 export function getTraitsSpeedDisplay(
-  descriptor: ProviderOptionDescriptor,
+  descriptor: HarnessOptionDescriptor,
   resolve: MessageResolver = m,
 ): { label: string; speedIcon: "fast" | "ultrafast" | null } | null {
   if (descriptor.id === "fastMode" && descriptor.type === "boolean") {
@@ -23,7 +23,7 @@ export function getTraitsSpeedDisplay(
   if (descriptor.id !== "serviceTier" || descriptor.type !== "select") {
     return null;
   }
-  const currentValue = getProviderOptionCurrentValue(descriptor);
+  const currentValue = getHarnessOptionCurrentValue(descriptor);
   const fastTier = descriptor.options.find(({ label }) => label === "Fast");
   const ultrafastTier = descriptor.options.find(({ label }) => label === "Ultrafast");
   if (
@@ -47,11 +47,11 @@ export function getTraitsSpeedDisplay(
 }
 
 export function TraitsSpeedIcon({
-  provider,
+  harness,
   speedIcon,
   size = "sm",
 }: {
-  provider: ProviderDriverKind;
+  harness: HarnessDriverKind;
   speedIcon: "fast" | "ultrafast";
   size?: ComposerControlSize;
 }) {
@@ -64,7 +64,7 @@ export function TraitsSpeedIcon({
           "fill-current opacity-80",
           size === "xs"
             ? "text-current"
-            : provider === "claudeAgent"
+            : harness === "claudeAgent"
               ? "text-[#d97757]"
               : "text-foreground",
         )}

@@ -1,9 +1,9 @@
 import {
   type EnvironmentId,
   isSecretReference,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type SecretReference,
-  type ServerProvider,
+  type ServerHarness,
   TextGeneratorConfig,
   type TextGeneratorModel,
 } from "@xcode/contracts";
@@ -30,8 +30,8 @@ import {
   textGeneratorDisplayName,
 } from "../../textGenerators";
 import { getTextGenerationModelOptionsByInstance } from "../../modelSelection";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -65,19 +65,19 @@ import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from 
 
 const decodeTextGenerator = Schema.decodeUnknownOption(TextGeneratorConfig);
 
-type Saved = { readonly id: ProviderInstanceId; readonly config: TextGeneratorConfig };
+type Saved = { readonly id: HarnessInstanceId; readonly config: TextGeneratorConfig };
 type Editing = Saved | "new";
 
 /** Rows that list, add, edit, and remove one environment's text generators. */
 export function TextGeneratorsSettings({
   environmentId,
   environmentLabel,
-  providers,
+  harnesses,
   readOnly,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly readOnly: boolean;
 }) {
   const setting = useSearchableSetting();
@@ -86,10 +86,10 @@ export function TextGeneratorsSettings({
   const settings = useEnvironmentSettings(environmentId);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
+  const [removing, setRemoving] = useState<HarnessInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
   const generators = Object.entries(settings.textGenerators) as Array<
-    [ProviderInstanceId, TextGeneratorConfig]
+    [HarnessInstanceId, TextGeneratorConfig]
   >;
   const removingConfig = removing === null ? undefined : settings.textGenerators[removing];
 
@@ -121,7 +121,7 @@ export function TextGeneratorsSettings({
               key={id}
               title={
                 <span className="inline-flex items-center gap-2.5">
-                  <ProviderInstanceIcon
+                  <HarnessInstanceIcon
                     driverKind={textGeneratorBrand(config)}
                     displayName={name}
                     badgeContent="none"
@@ -184,7 +184,7 @@ export function TextGeneratorsSettings({
         <TextGeneratorWizard
           environmentId={environmentId}
           editing={editing}
-          providers={providers}
+          harnesses={harnesses}
           onClose={() => setEditing(null)}
           onSave={(id, config) =>
             updateSettings(
@@ -192,7 +192,7 @@ export function TextGeneratorsSettings({
               { onSaved: () => rereadTextGeneratorModels(environmentId, id) },
             )
           }
-          newId={(preset) => nextTextGeneratorId(preset.id, settings, providers)}
+          newId={(preset) => nextTextGeneratorId(preset.id, settings, harnesses)}
         />
       ) : null}
       {viewing !== null ? (
@@ -266,17 +266,17 @@ const TASKS = [
 function TextGeneratorWizard({
   environmentId,
   editing,
-  providers,
+  harnesses,
   onClose,
   onSave,
   newId,
 }: {
   readonly environmentId: EnvironmentId;
   readonly editing: Editing;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly onClose: () => void;
-  readonly onSave: (id: ProviderInstanceId, config: TextGeneratorConfig) => void;
-  readonly newId: (preset: TextGeneratorPreset) => ProviderInstanceId;
+  readonly onSave: (id: HarnessInstanceId, config: TextGeneratorConfig) => void;
+  readonly newId: (preset: TextGeneratorPreset) => HarnessInstanceId;
 }) {
   const messages = useMessages();
   const gt = useGT();
@@ -295,7 +295,7 @@ function TextGeneratorWizard({
   const [checkError, setCheckError] = useState<string | null>(null);
   const [modelCount, setModelCount] = useState(0);
   // Fixed once saved, so editing the form again after Back updates the same generator.
-  const [savedId, setSavedId] = useState<ProviderInstanceId | null>(
+  const [savedId, setSavedId] = useState<HarnessInstanceId | null>(
     editing === "new" ? null : editing.id,
   );
 
@@ -407,7 +407,7 @@ function TextGeneratorWizard({
                             {candidate.id === "custom" ? (
                               <ServerIcon className="size-5" aria-hidden />
                             ) : (
-                              <ProviderInstanceIcon
+                              <HarnessInstanceIcon
                                 driverKind={textGeneratorBrand(candidate)}
                                 displayName={candidate.label}
                                 badgeContent="none"
@@ -495,7 +495,7 @@ function TextGeneratorWizard({
                   <TextGenerationTaskPicker
                     key={task.key}
                     environmentId={environmentId}
-                    providers={providers}
+                    harnesses={harnesses}
                     settingKey={task.key}
                     label={messages(task.label)}
                   />
@@ -538,12 +538,12 @@ function TextGeneratorWizard({
 /** One text task's model, saved as it changes, with every text generation target to pick from. */
 function TextGenerationTaskPicker({
   environmentId,
-  providers,
+  harnesses,
   settingKey,
   label,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly settingKey: (typeof TASKS)[number]["key"];
   readonly label: string;
 }) {
@@ -555,7 +555,7 @@ function TextGenerationTaskPicker({
   const targets = useTextGenerationTargets({
     environmentId,
     settings,
-    providers: providers.filter((provider) => provider.supportsTextGeneration !== false),
+    harnesses: harnesses.filter((harness) => harness.supportsTextGeneration !== false),
     projectId: null,
     selections: [selection],
   });
@@ -599,15 +599,15 @@ function TextGenerationTaskPicker({
         ) : null}
       </div>
       <div className="justify-self-end">
-        <ProviderModelPicker
+        <HarnessModelPicker
           environmentId={environmentId}
           activeInstanceId={selection.instanceId}
           model={selection.model}
-          lockedProvider={null}
+          lockedHarness={null}
           instanceEntries={targets.entries}
           modelOptionsByInstance={getTextGenerationModelOptionsByInstance(
             settings,
-            targets.providers,
+            targets.harnesses,
             selection.instanceId,
             selection.model,
           )}

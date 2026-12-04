@@ -83,7 +83,7 @@ import {
   ThreadListV2SnoozedShelfHeader,
   ThreadListV2WorkingShelfHeader,
 } from "../threads/thread-list-v2-items";
-import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
+import { useThreadRowHarnessInstanceResolver } from "../threads/thread-harness-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import {
@@ -409,7 +409,7 @@ export function HomeScreen(props: HomeScreenProps) {
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const rowPermissionsByEnvironmentId = useAtomValue(threadRowPermissionsAtom);
   const {
-    providersByEnvironmentId,
+    harnessesByEnvironmentId,
     machineByEnvironmentId,
     settlementEnvironmentIds,
     snoozeEnvironmentIds,
@@ -422,7 +422,7 @@ export function HomeScreen(props: HomeScreenProps) {
   } = listEnvironments;
   const { locale: snoozeMenuLocale, presetsByEnvironment: resolvedSnoozePresets } =
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
-  const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
+  const resolveHarnessInstance = useThreadRowHarnessInstanceResolver(harnessesByEnvironmentId);
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListV2Layout,
@@ -564,8 +564,8 @@ export function HomeScreen(props: HomeScreenProps) {
         timeLabel={item.timeLabel}
         showTrailingDivider={item.showTrailingDivider}
         project={projectByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null}
-        providerInstance={resolveProviderInstance(thread)}
-        providers={providersByEnvironmentId.get(thread.environmentId)}
+        harnessInstance={resolveHarnessInstance(thread)}
+        harnesses={harnessesByEnvironmentId.get(thread.environmentId)}
         environmentLabel={
           Object.keys(props.savedConnectionsById).length > 1
             ? (props.savedConnectionsById[thread.environmentId]?.environmentLabel ?? null)

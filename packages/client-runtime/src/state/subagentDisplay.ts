@@ -3,11 +3,11 @@ import type {
   OrchestrationV2TurnItemStatus,
   OrchestrationV2ThreadShell,
   OrchestrationProjectShell,
-  ServerProvider,
+  ServerHarness,
 } from "@xcode/contracts";
 import { formatModelSlugName, resolveSelectableModel } from "@xcode/shared/model";
 import { fileDisplayName } from "@xcode/shared/path";
-import { resolveModelShortName } from "../providerClients.ts";
+import { resolveModelShortName } from "../harnessClients.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -78,7 +78,7 @@ export function resolveSubagentMetadata(
   input: {
     readonly model: string | null;
     readonly modelSelection?: Pick<ModelSelection, "model"> | undefined;
-    readonly provider?: Pick<ServerProvider, "driver" | "models"> | null | undefined;
+    readonly harness?: Pick<ServerHarness, "driver" | "models"> | null | undefined;
     readonly parentThread?:
       | Pick<OrchestrationV2ThreadShell, "projectId" | "worktreePath">
       | null
@@ -96,16 +96,16 @@ export function resolveSubagentMetadata(
   resolve: MFunctionType = mFallback,
 ) {
   const model = input.model?.trim() || input.modelSelection?.model.trim();
-  const slug = input.provider
-    ? resolveSelectableModel(input.provider.driver, model, input.provider.models)
+  const slug = input.harness
+    ? resolveSelectableModel(input.harness.driver, model, input.harness.models)
     : model;
-  const catalogModel = input.provider?.models.find((candidate) => candidate.slug === slug);
+  const catalogModel = input.harness?.models.find((candidate) => candidate.slug === slug);
   const reportedLabel = catalogModel
-    ? (resolveModelShortName(catalogModel, input.provider?.driver) ?? catalogModel.name)
+    ? (resolveModelShortName(catalogModel, input.harness?.driver) ?? catalogModel.name)
     : model
       ? formatModelSlugName(model)
       : resolve(msg("Not reported"));
-  const qualifier = catalogModel?.subProvider?.trim();
+  const qualifier = catalogModel?.provider?.trim();
   const modelLabel = qualifier
     ? reportedLabel
         .replace(

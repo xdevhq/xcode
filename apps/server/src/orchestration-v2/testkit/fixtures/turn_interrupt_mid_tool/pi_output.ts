@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -18,7 +18,7 @@ function frameType(frame: unknown): unknown {
 
 export function assertTurnInterruptMidToolPiOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const toolStartIndex = transcript.entries.findIndex(
     (entry) => entry.type === "emit_inbound" && frameType(entry.frame) === "tool_execution_start",
@@ -48,12 +48,12 @@ export function assertTurnInterruptMidToolPiOutput(
   const interruptResult = projection.turnItems.find((item) => item.type === "run_interrupt_result");
   assert.equal(interruptResult?.status, "interrupted");
   assert.deepEqual(
-    projection.providerTurns.map((turn) => turn.status),
+    projection.harnessTurns.map((turn) => turn.status),
     ["interrupted"],
   );
-  assert.equal(projection.providerTurns[0]?.nativeTurnRef?.strength, "strong");
+  assert.equal(projection.harnessTurns[0]?.nativeTurnRef?.strength, "strong");
   assert.deepEqual(
-    projection.providerSessions.map((session) => [session.status, session.lastError]),
+    projection.harnessSessions.map((session) => [session.status, session.lastError]),
     [["stopped", null]],
     "Stop-with-restart retires the Pi process without reporting an error",
   );

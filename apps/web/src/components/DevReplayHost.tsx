@@ -3,7 +3,7 @@ import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { squashAtomCommandFailure } from "@xcode/client-runtime/state/runtime";
-import { ProviderInstanceId, type ThreadId } from "@xcode/contracts";
+import { HarnessInstanceId, type ThreadId } from "@xcode/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useState } from "react";
 import { T, useGT, Var } from "gt-react";
@@ -11,7 +11,7 @@ import { T, useGT, Var } from "gt-react";
 import { newMessageId, newThreadId } from "~/lib/utils";
 import { useProjects, useThreadShell } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { primaryServerProvidersAtom } from "../state/server";
+import { primaryServerHarnessesAtom } from "../state/server";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { buildThreadRouteParams, resolveThreadRouteTarget } from "../threadRoutes";
@@ -19,8 +19,8 @@ import { Button } from "./ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "./ui/dialog";
 import { toastManager } from "./ui/toast";
 
-// Dev servers register this free ACP agent; see ProviderInstanceRegistryHydration.ts.
-const DEV_REPLAY_INSTANCE_ID = ProviderInstanceId.make("devReplay");
+// Dev servers register this free ACP agent; see HarnessInstanceRegistryHydration.ts.
+const DEV_REPLAY_INSTANCE_ID = HarnessInstanceId.make("devReplay");
 
 /**
  * Starts free replay threads on the primary environment in dev builds. Ctrl+Alt+Shift+R
@@ -31,16 +31,16 @@ export function DevReplayHost() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const environmentId = usePrimaryEnvironmentId();
-  const providers = useAtomValue(primaryServerProvidersAtom);
+  const harnesses = useAtomValue(primaryServerHarnessesAtom);
   const projects = useProjects();
   const target = resolveThreadRouteTarget(useParams({ strict: false }));
   const routeThread = useThreadShell(target?.kind === "server" ? target.threadRef : null);
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
 
-  const replayProvider = providers.find(
-    (provider) => provider.instanceId === DEV_REPLAY_INSTANCE_ID && provider.enabled,
+  const replayHarness = harnesses.find(
+    (harness) => harness.instanceId === DEV_REPLAY_INSTANCE_ID && harness.enabled,
   );
-  const scenarios = replayProvider?.models ?? [];
+  const scenarios = replayHarness?.models ?? [];
   const environmentProjects = projects.filter((project) => project.environmentId === environmentId);
   const project =
     environmentProjects.find((candidate) => candidate.id === routeThread?.projectId) ??
@@ -49,9 +49,7 @@ export function DevReplayHost() {
   const replay = async (scenario?: string): Promise<ThreadId> => {
     const model = scenario ?? scenarios[0]?.slug;
     if (environmentId === null || project === undefined || model === undefined) {
-      throw new Error(
-        gt("Replay needs a dev server with a project and the Replay (dev) provider."),
-      );
+      throw new Error(gt("Replay needs a dev server with a project and the Replay (dev) harness."));
     }
     if (!scenarios.some((candidate) => candidate.slug === model)) {
       throw new Error(gt('Unknown replay scenario "{model}".', { model }));
@@ -142,7 +140,7 @@ export function DevReplayHost() {
         <DialogPanel>
           {scenarios.length === 0 || project === undefined ? (
             <p className="text-sm text-muted-foreground">
-              <T>Needs a project and the Replay (dev) provider, which dev servers start.</T>
+              <T>Needs a project and the Replay (dev) harness, which dev servers start.</T>
             </p>
           ) : (
             <div className="flex flex-col items-start gap-1">

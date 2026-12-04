@@ -1,8 +1,8 @@
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ProviderOptionSelection,
-  type ServerProviderModel,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type HarnessOptionSelection,
+  type ServerHarnessModel,
 } from "@xcode/contracts";
 import { createModelCapabilities } from "@xcode/shared/model";
 import { useState } from "react";
@@ -14,10 +14,11 @@ import { ComposerEffortColumn, describeComposerEffort } from "./ComposerModelEff
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
 // Shaped like Devin over ACP: its session mode comes first, and its reasoning id is its own.
-const models: ReadonlyArray<ServerProviderModel> = [
+const models: ReadonlyArray<ServerHarnessModel> = [
   {
     slug: "fusion",
     name: "Fusion (Claude Opus 5.5 Medium + SWE-2 High)",
+    provider: "test",
     isCustom: false,
     capabilities: createModelCapabilities({
       optionDescriptors: [
@@ -61,12 +62,12 @@ const models: ReadonlyArray<ServerProviderModel> = [
 ];
 
 function traitsInput(
-  modelOptions: ReadonlyArray<ProviderOptionSelection>,
-  onModelOptionsChange: (next: ReadonlyArray<ProviderOptionSelection> | undefined) => void,
+  modelOptions: ReadonlyArray<HarnessOptionSelection>,
+  onModelOptionsChange: (next: ReadonlyArray<HarnessOptionSelection> | undefined) => void,
 ): TraitsSelectionInput {
   return {
-    provider: ProviderDriverKind.make("acpRegistry"),
-    instanceId: ProviderInstanceId.make("devin"),
+    harness: HarnessDriverKind.make("acpRegistry"),
+    instanceId: HarnessInstanceId.make("devin"),
     models,
     model: "fusion",
     modelOptions,
@@ -75,7 +76,7 @@ function traitsInput(
 }
 
 function Column() {
-  const [options, setOptions] = useState<ReadonlyArray<ProviderOptionSelection>>([]);
+  const [options, setOptions] = useState<ReadonlyArray<HarnessOptionSelection>>([]);
   const traits = traitsInput(options, (next) => setOptions(next ?? []));
   return (
     <>

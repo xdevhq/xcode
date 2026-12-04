@@ -5,15 +5,15 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
-  ProviderSessionId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
+  HarnessSessionId,
   ThreadId,
   type OrchestrationV2InstructionSnapshot,
   type OrchestrationV2Command,
-  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2HarnessCapabilities,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -26,20 +26,20 @@ import * as InstructionDelivery from "./InstructionDelivery.ts";
 import { SkillCatalogService } from "../skills/SkillCatalogService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import { seedOwnedThreadWork } from "./testkit/OwnedRunTestkit.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import { layerWithRegistry } from "./testkit/HarnessReplayHarness.ts";
 import { runOrchestratorV2Scenario } from "./testkit/OrchestratorScenario.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 
-const providers = [
+const harnesses = [
   "codex",
   "claudeAgent",
   "opencode",
@@ -52,16 +52,16 @@ const providers = [
   "antigravity",
 ] as const;
 
-const fallbackCapabilities: OrchestrationV2ProviderCapabilities = {
-  ...CodexProviderCapabilitiesV2,
+const fallbackCapabilities: OrchestrationV2HarnessCapabilities = {
+  ...CodexHarnessCapabilitiesV2,
   instructionDelivery: { mode: "unsupported", supportsSessionReplacement: false },
   tools: {
-    ...CodexProviderCapabilitiesV2.tools,
+    ...CodexHarnessCapabilitiesV2.tools,
     supportsMcpTools: false,
     supportsDynamicToolCallbacks: false,
   },
   context: {
-    ...CodexProviderCapabilitiesV2.context,
+    ...CodexHarnessCapabilitiesV2.context,
     acceptsSystemContext: false,
     acceptsDeveloperContext: false,
     acceptsSyntheticUserContext: false,
@@ -70,34 +70,34 @@ const fallbackCapabilities: OrchestrationV2ProviderCapabilities = {
 
 function makeFallbackAdapter(
   driverName: string,
-  captured: Ref.Ref<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>,
+  captured: Ref.Ref<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>,
   options?: {
-    readonly capabilities: OrchestrationV2ProviderCapabilities;
+    readonly capabilities: OrchestrationV2HarnessCapabilities;
     readonly acknowledge: boolean;
     readonly getterReads: Ref.Ref<number>;
   },
 ) {
-  const driver = ProviderDriverKind.make(driverName);
-  const instanceId = ProviderInstanceId.make(driverName);
+  const driver = HarnessDriverKind.make(driverName);
+  const instanceId = HarnessInstanceId.make(driverName);
   const unused = () => Effect.die("Unexpected native operation in fallback chat");
   const capabilities = options?.capabilities ?? fallbackCapabilities;
-  return ProviderAdapter.ProviderAdapterV2.of({
+  return HarnessAdapter.HarnessAdapterV2.of({
     driver,
     instanceId,
     getCapabilities: () => Effect.succeed(capabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* PubSub.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         const now = yield* DateTime.now;
         return {
           driver,
           instanceId,
-          providerSessionId: input.providerSessionId,
-          providerSession: {
-            id: input.providerSessionId,
+          harnessSessionId: input.harnessSessionId,
+          harnessSession: {
+            id: input.harnessSessionId,
             driver,
-            providerInstanceId: instanceId,
+            harnessInstanceId: instanceId,
             status: "ready",
             cwd: input.runtimePolicy.cwd ?? process.cwd(),
             model: input.modelSelection.model,
@@ -117,10 +117,10 @@ function makeFallbackAdapter(
               }),
           ensureThread: (threadInput) =>
             Effect.succeed({
-              id: ProviderThreadId.make(`native:${threadInput.threadId}`),
+              id: HarnessThreadId.make(`native:${threadInput.threadId}`),
               driver,
-              providerInstanceId: instanceId,
-              providerSessionId: input.providerSessionId,
+              harnessInstanceId: instanceId,
+              harnessSessionId: input.harnessSessionId,
               appThreadId: threadInput.threadId,
               ownerNodeId: null,
               nativeThreadRef: {
@@ -137,7 +137,7 @@ function makeFallbackAdapter(
               createdAt: now,
               updatedAt: now,
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turn) =>
             Effect.gen(function* () {
               yield* Ref.update(captured, (turns) => [...turns, turn]);
@@ -149,13 +149,13 @@ function makeFallbackAdapter(
                 yield* turn.onInstructionsApplied(turn.instructionSnapshot);
               }
               const completedAt = yield* DateTime.now;
-              const providerTurnId = ProviderTurnId.make(`turn:${turn.runId}`);
+              const harnessTurnId = HarnessTurnId.make(`turn:${turn.runId}`);
               yield* PubSub.publish(events, {
-                type: "provider_turn.updated",
+                type: "harness_turn.updated",
                 driver,
-                providerTurn: {
-                  id: providerTurnId,
-                  providerThreadId: turn.providerThread.id,
+                harnessTurn: {
+                  id: harnessTurnId,
+                  harnessThreadId: turn.harnessThread.id,
                   nodeId: turn.rootNodeId,
                   runAttemptId: turn.attemptId,
                   nativeTurnRef: { driver, nativeId: `turn:${turn.runId}`, strength: "strong" },
@@ -168,8 +168,8 @@ function makeFallbackAdapter(
               yield* PubSub.publish(events, {
                 type: "turn.terminal",
                 driver,
-                providerThreadId: turn.providerThread.id,
-                providerTurnId,
+                harnessThreadId: turn.harnessThread.id,
+                harnessTurnId,
                 runOrdinal: turn.runOrdinal,
                 status: "completed",
                 failure: null,
@@ -182,23 +182,21 @@ function makeFallbackAdapter(
           readThreadSnapshot: unused,
           rollbackThread: unused,
           forkThread: unused,
-        } satisfies ProviderAdapter.ProviderAdapterV2SessionRuntime;
+        } satisfies HarnessAdapter.HarnessAdapterV2SessionRuntime;
       }),
   });
 }
 
-it.effect.each(providers)(
+it.effect.each(harnesses)(
   "%s keeps ordinary chat working without instruction, context, tool bridge, or usage support",
-  (provider) =>
+  (harness) =>
     Effect.gen(function* () {
-      const cwd = yield* checkpointWorkspace(`managed-fallback-${provider}`);
-      const captured = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>(
-        [],
-      );
-      const adapter = makeFallbackAdapter(provider, captured);
-      const instanceId = ProviderInstanceId.make(provider);
+      const cwd = yield* checkpointWorkspace(`managed-fallback-${harness}`);
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
+      const adapter = makeFallbackAdapter(harness, captured);
+      const instanceId = HarnessInstanceId.make(harness);
       const modelSelection = { instanceId, model: "test-model" };
-      const threadId = ThreadId.make(`fallback:${provider}`);
+      const threadId = ThreadId.make(`fallback:${harness}`);
       const commands: ReadonlyArray<OrchestrationV2Command> = [
         {
           type: "thread.create",
@@ -228,7 +226,7 @@ it.effect.each(providers)(
         })),
       ];
       const result = yield* runOrchestratorV2Scenario({
-        name: `fallback-${provider}`,
+        name: `fallback-${harness}`,
         commands,
         steps: commands.flatMap((command) => [
           { type: "dispatch" as const, command },
@@ -240,14 +238,14 @@ it.effect.each(providers)(
         Effect.provide(
           layerWithRegistry(
             {
-              name: `fallback-${provider}`,
+              name: `fallback-${harness}`,
               runtimePolicyOverride: {
                 cwd,
                 approvalPolicy: "never",
                 sandboxPolicy: { type: "readOnly" },
               },
             },
-            ProviderAdapterRegistry.layerSingle(adapter),
+            HarnessAdapterRegistry.layerSingle(adapter),
           ),
         ),
       );
@@ -265,9 +263,9 @@ it.effect.each(providers)(
       );
       assert.isTrue(projection.runs.every((run) => run.effectiveInstructions === undefined));
       assert.isTrue(
-        projection.providerSessions.every((session) => session.effectiveInstructions === undefined),
+        projection.harnessSessions.every((session) => session.effectiveInstructions === undefined),
       );
-      assert.isTrue(projection.providerThreads.every((thread) => thread.contextUsage == null));
+      assert.isTrue(projection.harnessThreads.every((thread) => thread.contextUsage == null));
     }).pipe(Effect.scoped),
 );
 
@@ -290,9 +288,7 @@ it.effect.each([false, true])(
   "keeps exact historical receipts without changing a successor runtime=%s",
   (replaceRuntime) =>
     Effect.gen(function* () {
-      const captured = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>(
-        [],
-      );
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
       const adapter = makeFallbackAdapter("test-receipts", captured);
       const cwd = yield* checkpointWorkspace("instruction-receipts");
       const database = SqlitePersistence.layerMemory;
@@ -309,7 +305,7 @@ it.effect.each([false, true])(
             sandboxPolicy: { type: "readOnly" },
           },
         },
-        ProviderAdapterRegistry.layerSingle(adapter),
+        HarnessAdapterRegistry.layerSingle(adapter),
         { databaseLayer: database },
       ).pipe(Layer.provideMerge(catalog));
       const deliveryLayer = InstructionDelivery.layer.pipe(
@@ -370,17 +366,17 @@ it.effect.each([false, true])(
         assert.isDefined(second);
         const delivery = yield* InstructionDelivery.InstructionDelivery;
         const store = yield* ProjectionStore.ProjectionStoreV2;
-        const sessionBefore = (yield* store.getThreadRecords(threadId, ["providerSessions"]))
-          .providerSessions[0]!;
+        const sessionBefore = (yield* store.getThreadRecords(threadId, ["harnessSessions"]))
+          .harnessSessions[0]!;
         const target = (
-          turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turn: HarnessAdapter.HarnessAdapterV2TurnInput,
           snapshot: OrchestrationV2InstructionSnapshot,
         ): InstructionDelivery.InstructionTarget => ({
           threadId,
           runId: turn.runId,
           runAttemptId: turn.attemptId,
-          providerThreadId: turn.providerThread.id,
-          providerSessionId: turn.providerThread.providerSessionId!,
+          harnessThreadId: turn.harnessThread.id,
+          harnessSessionId: turn.harnessThread.harnessSessionId!,
           runOrdinal: turn.runOrdinal,
           ...(sessionBefore.instructionRuntimeId === undefined
             ? {}
@@ -410,11 +406,11 @@ it.effect.each([false, true])(
         if (replaceRuntime) {
           const occurredAt = yield* DateTime.now;
           yield* (yield* EventSink.EventSinkV2).write({
-            advanceProviderSessionRuntime: current.providerSessionId,
+            advanceHarnessSessionRuntime: current.harnessSessionId,
             events: [
               {
                 id: EventId.make("replacement-runtime"),
-                type: "provider-session.attached",
+                type: "harness-session.attached",
                 threadId,
                 occurredAt,
                 payload: {
@@ -437,7 +433,7 @@ it.effect.each([false, true])(
           applied: revisionB,
         });
         yield* delivery.recordApplied(
-          { ...old, providerSessionId: ProviderSessionId.make("wrong-session") },
+          { ...old, harnessSessionId: HarnessSessionId.make("wrong-session") },
           revisionA,
         );
         assert.equal((yield* delivery.query({ runAttemptId: old.runAttemptId }))?.state, "pending");
@@ -449,7 +445,7 @@ it.effect.each([false, true])(
           requested: revisionA,
           applied: revisionA,
         });
-        const projection = yield* store.getThreadRecords(threadId, ["runs", "providerSessions"]);
+        const projection = yield* store.getThreadRecords(threadId, ["runs", "harnessSessions"]);
         assert.deepEqual(
           projection.runs.map((run) => run.effectiveInstructions),
           [
@@ -457,7 +453,7 @@ it.effect.each([false, true])(
             { configurationHash: "config-b", resourceRevision: "resources-b", memoryEpoch: 0 },
           ],
         );
-        assert.deepEqual(projection.providerSessions.at(-1)?.effectiveInstructions, {
+        assert.deepEqual(projection.harnessSessions.at(-1)?.effectiveInstructions, {
           configurationHash: replaceRuntime ? "config-successor" : "config-b",
           resourceRevision: replaceRuntime ? "resources-successor" : "resources-b",
           memoryEpoch: 0,
@@ -465,20 +461,20 @@ it.effect.each([false, true])(
         const restored = yield* InstructionDelivery.InstructionDelivery.pipe(
           Effect.provide(Layer.fresh(InstructionDelivery.layer)),
         );
-        const latestTarget = { threadId, providerThread: second!.providerThread };
+        const latestTarget = { threadId, harnessThread: second!.harnessThread };
         const latestProof = {
-          nativeThreadId: second!.providerThread.nativeThreadRef!.nativeId,
+          nativeThreadId: second!.harnessThread.nativeThreadRef!.nativeId,
           nativeTurnId: `turn:${second!.runId}`,
           snapshot: revisionB,
         };
         assert.deepEqual(yield* restored.latestApplied(latestTarget), latestProof);
         const sql = yield* SqlClient.SqlClient;
         // A newer projected turn the provider never named is skipped, not treated as unreceipted.
-        yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
-          SELECT 'unnamed-later-turn', thread_id, provider_thread_id, node_id, NULL, ordinal + 1,
+        yield* sql`INSERT INTO orchestration_v2_projection_harness_turns
+          SELECT 'unnamed-later-turn', thread_id, harness_thread_id, node_id, NULL, ordinal + 1,
             status, started_at, completed_at, json_remove(payload_json, '$.nativeTurnRef')
-          FROM orchestration_v2_projection_provider_turns
-          WHERE provider_thread_id=${second!.providerThread.id}
+          FROM orchestration_v2_projection_harness_turns
+          WHERE harness_thread_id=${second!.harnessThread.id}
           ORDER BY ordinal DESC LIMIT 1`;
         assert.deepEqual(yield* restored.latestApplied(latestTarget), latestProof);
         assert.isUndefined(
@@ -490,10 +486,10 @@ it.effect.each([false, true])(
         assert.isUndefined(
           yield* restored.latestApplied({
             ...latestTarget,
-            providerThread: {
-              ...second!.providerThread,
+            harnessThread: {
+              ...second!.harnessThread,
               nativeThreadRef: {
-                ...second!.providerThread.nativeThreadRef!,
+                ...second!.harnessThread.nativeThreadRef!,
                 nativeId: "another-native-thread",
               },
             },
@@ -502,9 +498,9 @@ it.effect.each([false, true])(
         assert.isUndefined(
           yield* restored.latestApplied({
             ...latestTarget,
-            providerThread: {
-              ...second!.providerThread,
-              providerInstanceId: ProviderInstanceId.make("another-instance"),
+            harnessThread: {
+              ...second!.harnessThread,
+              harnessInstanceId: HarnessInstanceId.make("another-instance"),
             },
           }),
         );
@@ -557,7 +553,7 @@ it("requires replacement even when only resource selection or epoch changes on a
   ]) {
     assert.equal(
       InstructionDelivery.instructionDeliveryDecision({
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         previousSnapshot: revisionA,
         requestedSnapshot,
         sessionHasOtherThreads: false,
@@ -572,9 +568,7 @@ it.effect.each([true, false])(
   (acknowledge) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace(`managed-native-${acknowledge}`);
-      const captured = yield* Ref.make<ReadonlyArray<ProviderAdapter.ProviderAdapterV2TurnInput>>(
-        [],
-      );
+      const captured = yield* Ref.make<ReadonlyArray<HarnessAdapter.HarnessAdapterV2TurnInput>>([]);
       const getterReads = yield* Ref.make(0);
       const adapter = makeFallbackAdapter("managed-native", captured, {
         capabilities: {
@@ -594,7 +588,7 @@ it.effect.each([true, false])(
             sandboxPolicy: { type: "readOnly" },
           },
         },
-        ProviderAdapterRegistry.layerSingle(adapter),
+        HarnessAdapterRegistry.layerSingle(adapter),
         { databaseLayer: database, runEffectWorker: false },
       );
       yield* Effect.gen(function* () {
@@ -679,7 +673,7 @@ it.effect.each([true, false])(
           });
         } else {
           assert.isUndefined(run.effectiveInstructions);
-          assert.isUndefined(projection.providerSessions[0]?.effectiveInstructions);
+          assert.isUndefined(projection.harnessSessions[0]?.effectiveInstructions);
         }
       }).pipe(
         Effect.provide(

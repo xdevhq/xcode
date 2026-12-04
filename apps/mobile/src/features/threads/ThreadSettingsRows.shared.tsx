@@ -1,7 +1,7 @@
 import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
+import { HarnessIcon, HarnessInstanceIcon } from "../../components/HarnessIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { cn } from "../../lib/cn";
@@ -16,7 +16,7 @@ export type ModelRowProps = {
   readonly onToggleFavorite: () => void;
   readonly onToggleHidden?: () => void;
   readonly hiddenUpdatePending?: boolean;
-  readonly showProvider?: boolean;
+  readonly showHarness?: boolean;
   readonly isFirst: boolean;
   readonly isLast: boolean;
 };
@@ -45,9 +45,9 @@ export function ModelRowContent(
     },
 ) {
   const gt = useGT();
-  const badge = props.option.providerBadge;
-  const providerNameLabel = props.showProvider && badge?.showBadge ? badge.displayName : null;
-  const subtitle = [providerNameLabel, props.option.subtitle].filter(Boolean).join(" · ");
+  const badge = props.option.harnessBadge;
+  const harnessNameLabel = props.showHarness && badge?.showBadge ? badge.displayName : null;
+  const subtitle = [harnessNameLabel, props.option.subtitle].filter(Boolean).join(" · ");
   const surfaceClassName = props.surfaceClassName ?? "border-grouped-card";
   return (
     <View
@@ -62,7 +62,7 @@ export function ModelRowContent(
       <Pressable
         accessibilityLabel={[
           props.option.label,
-          props.showProvider ? props.option.providerLabel : null,
+          props.showHarness ? props.option.harnessLabel : null,
           props.option.subtitle,
         ]
           .filter(Boolean)
@@ -77,12 +77,12 @@ export function ModelRowContent(
         onPress={props.onPress}
       >
         {props.leadingSelection}
-        {props.showProvider ? (
+        {props.showHarness ? (
           <View className="shrink-0">
             {badge?.showBadge ? (
-              <ProviderInstanceIcon
-                iconUrl={props.option.providerIconUrl}
-                provider={props.option.providerDriver}
+              <HarnessInstanceIcon
+                iconUrl={props.option.harnessIconUrl}
+                harness={props.option.harnessDriver}
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
                 showBadge
@@ -90,9 +90,9 @@ export function ModelRowContent(
                 size={16}
               />
             ) : (
-              <ProviderIcon
-                iconUrl={props.option.providerIconUrl}
-                provider={props.option.providerDriver}
+              <HarnessIcon
+                iconUrl={props.option.harnessIconUrl}
+                harness={props.option.harnessDriver}
                 size={16}
               />
             )}
@@ -147,11 +147,11 @@ export function ModelRowContent(
           accessibilityLabel={
             props.option.isHidden
               ? gt("Show model: {provider}, {model}", {
-                  provider: props.option.providerLabel,
+                  provider: props.option.harnessLabel,
                   model: props.option.label,
                 })
               : gt("Hide model: {provider}, {model}", {
-                  provider: props.option.providerLabel,
+                  provider: props.option.harnessLabel,
                   model: props.option.label,
                 })
           }
@@ -173,11 +173,11 @@ export function ModelRowContent(
         accessibilityLabel={
           props.isFavorite
             ? gt("Remove from favorites: {provider}, {model}", {
-                provider: props.option.providerLabel,
+                provider: props.option.harnessLabel,
                 model: props.option.label,
               })
             : gt("Add to favorites: {provider}, {model}", {
-                provider: props.option.providerLabel,
+                provider: props.option.harnessLabel,
                 model: props.option.label,
               })
         }

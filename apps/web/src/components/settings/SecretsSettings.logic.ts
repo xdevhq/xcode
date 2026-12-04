@@ -9,17 +9,17 @@ import {
   TextGeneratorConfig,
   UsageLimitSourceConfig,
 } from "@xcode/contracts";
-import { getProviderClient } from "@xcode/client-runtime/provider-clients";
+import { getHarnessClient } from "@xcode/client-runtime/harness-clients";
 import { sourceControlClients } from "@xcode/client-runtime/source-control-clients";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-import { deriveProviderSettingsFields, type SettingsFormDefinition } from "./ProviderSettingsForm";
+import { deriveHarnessSettingsFields, type SettingsFormDefinition } from "./HarnessSettingsForm";
 
 type SecretUseSettings = Pick<
   ServerSettings,
-  | "providerInstances"
+  | "harnessInstances"
   | "sourceControlHosts"
   | "usageLimitSources"
   | "textGenerators"
@@ -46,7 +46,7 @@ export function secretProviderUses(
     value: unknown,
   ): ReadonlyArray<SecretProviderUse> => {
     const labels = new Map(
-      deriveProviderSettingsFields(definition, undefined, resolve).map(
+      deriveHarnessSettingsFields(definition, undefined, resolve).map(
         (field) => [field.key, field.label] as const,
       ),
     );
@@ -64,8 +64,8 @@ export function secretProviderUses(
   };
 
   return [
-    ...Object.entries(settings.providerInstances).flatMap(([instanceId, instance]) => {
-      const client = getProviderClient(instance.driver);
+    ...Object.entries(settings.harnessInstances).flatMap(([instanceId, instance]) => {
+      const client = getHarnessClient(instance.driver);
       const owner = instance.displayName ?? client?.label ?? instanceId;
       return [
         ...(client ? uses(client, `provider:${instanceId}`, owner, instance.config) : []),

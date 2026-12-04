@@ -1,5 +1,5 @@
 import type { ThreadId } from "@xcode/contracts";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { safeDecodeURIComponent } from "@xcode/shared/markdownLinks";
 import { isNetworkPath } from "@xcode/shared/path";
@@ -459,7 +459,7 @@ const make = Effect.gen(function* () {
   const isServerInternalPath = yield* makeIsServerInternalPath;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
   const threadViewers = yield* ThreadViewers.ThreadViewers;
-  const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+  const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
   const services = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
   >();

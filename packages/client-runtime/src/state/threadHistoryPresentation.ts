@@ -16,7 +16,7 @@ import {
 } from "@xcode/contracts";
 import { historyArchiveAvailability } from "./threadHistory.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./threadExecution.ts";
-import { getProviderOptionStatedValue } from "@xcode/shared/model";
+import { getHarnessOptionStatedValue } from "@xcode/shared/model";
 import { deriveTurnWorkCounts, type TurnWorkCounts } from "@xcode/shared/turnWorkCounts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -188,7 +188,7 @@ export interface ArchiveDetailView {
 export function savedEffortLabel(selection: ModelSelection | null | undefined): string | null {
   if (!selection) return null;
   for (const id of REASONING_EFFORT_OPTION_IDS) {
-    const value = getProviderOptionStatedValue(id, selection);
+    const value = getHarnessOptionStatedValue(id, selection);
     if (typeof value === "string" && value.length > 0) return value;
   }
   return null;

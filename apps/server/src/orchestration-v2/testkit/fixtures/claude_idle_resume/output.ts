@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -12,7 +12,7 @@ import { CLAUDE_IDLE_RESUME_PROMPT_1, CLAUDE_IDLE_RESUME_PROMPT_2 } from "./inpu
 
 export function assertClaudeIdleResumeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -34,7 +34,7 @@ export function assertClaudeIdleResumeOutput(
   ]);
   // This recording's Claude Code restarts a resumed process's ledger at zero; nothing is counted twice.
   assert.deepEqual(
-    projection.providerTurns.map((turn) => [
+    projection.harnessTurns.map((turn) => [
       turn.turnTokenUsage?.outputTokens,
       turn.turnTokenUsage?.otherUsage,
     ]),

@@ -1,14 +1,14 @@
 import {
   ContextHandoffId,
   MessageId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { modelSwitchSince } from "./modelSwitch.ts";
 
-const instanceId = ProviderInstanceId.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const selection = (model: string) => ({ instanceId, model });
 const run = (
   message: string,

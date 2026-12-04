@@ -5,10 +5,10 @@ import {
   CommandId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   RuntimeRequestId,
@@ -38,19 +38,19 @@ import * as OwnerDeadlineControl from "./OwnerDeadlineControl.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
-import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
-import * as ProviderTurnStartService from "./ProviderTurnStartService.ts";
+import * as HarnessTurnControlService from "./HarnessTurnControlService.ts";
+import * as HarnessTurnStartService from "./HarnessTurnStartService.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const threadId = ThreadId.make("thread:effect-worker-restart");
-const oldSessionId = ProviderSessionId.make("provider-session:effect-worker-restart:old");
-const providerThreadId = ProviderThreadId.make("provider-thread:effect-worker-restart");
-const providerTurnId = ProviderTurnId.make("provider-turn:effect-worker-restart");
+const oldSessionId = HarnessSessionId.make("harness-session:effect-worker-restart:old");
+const harnessThreadId = HarnessThreadId.make("harness-thread:effect-worker-restart");
+const harnessTurnId = HarnessTurnId.make("harness-turn:effect-worker-restart");
 const attemptId = RunAttemptId.make("run-attempt:effect-worker-restart");
 const runId = RunId.make("run:effect-worker-restart");
 
@@ -59,7 +59,7 @@ function restartEffect(
   sessionTransition: NonNullable<
     Extract<
       EffectOutbox.OrchestrationEffectV2["request"],
-      { readonly type: "provider-turn.restart" }
+      { readonly type: "harness-turn.restart" }
     >["sessionTransition"]
   >,
 ): EffectOutbox.OrchestrationEffectV2 {
@@ -69,10 +69,10 @@ function restartEffect(
     commandId: CommandId.make(`command:restart:${sessionTransition.type}`),
     threadId,
     request: {
-      type: "provider-turn.restart",
-      providerSessionId: oldSessionId,
-      providerThreadId,
-      providerTurnId,
+      type: "harness-turn.restart",
+      harnessSessionId: oldSessionId,
+      harnessThreadId,
+      harnessTurnId,
       interruptedAttemptId: attemptId,
       runId,
       sessionTransition,
@@ -93,7 +93,7 @@ function layerExecutorFor(input: {
   readonly failFirstStart?: Ref.Ref<boolean>;
   readonly threads?: Partial<ThreadManagementService.ThreadManagementService["Service"]>;
   readonly continueAfterRestart?: boolean;
-  readonly interrupt?: ProviderTurnControlService.ProviderTurnControlServiceV2Shape["interrupt"];
+  readonly interrupt?: HarnessTurnControlService.HarnessTurnControlServiceV2Shape["interrupt"];
   readonly rollback?: CheckpointRollbackService.CheckpointRollbackServiceV2Shape["execute"];
   readonly respond?: RuntimeRequestService.RuntimeRequestServiceV2["Service"]["respond"];
   readonly maintenance?: Partial<ProjectionMaintenance.ProjectionMaintenanceV2["Service"]>;
@@ -102,23 +102,23 @@ function layerExecutorFor(input: {
   const layerDependencies = Layer.mergeAll(
     Layer.mock(OwnerDeadlineControl.OwnerDeadlineControl)({}),
     Layer.succeed(
-      ProviderTurnControlService.ProviderTurnControlServiceV2,
-      ProviderTurnControlService.ProviderTurnControlServiceV2.of({
+      HarnessTurnControlService.HarnessTurnControlServiceV2,
+      HarnessTurnControlService.HarnessTurnControlServiceV2.of({
         interrupt: input.interrupt ?? (() => Effect.void),
         steer: () => Effect.void,
         applyModelSelection: () => Effect.void,
         applyThreadTitle: () => Effect.void,
         interruptAndAwaitTerminal: (request) =>
           record(
-            request.replacementProviderSessionId === undefined
+            request.replacementHarnessSessionId === undefined
               ? "interrupt"
-              : `interrupt:${request.replacementProviderSessionId}`,
+              : `interrupt:${request.replacementHarnessSessionId}`,
           ),
       }),
     ),
     Layer.succeed(
-      ProviderSessionManager.ProviderSessionManagerV2,
-      ProviderSessionManager.ProviderSessionManagerV2.of({
+      HarnessSessionManager.HarnessSessionManagerV2,
+      HarnessSessionManager.HarnessSessionManagerV2.of({
         shutdown: Effect.void,
         checkCompatible: () => Effect.void,
         open: () => Effect.die("unused open"),
@@ -130,13 +130,13 @@ function layerExecutorFor(input: {
         detach: () => record("detach"),
         otherWorkingThreads: () => Effect.succeed([]),
         releaseUnlessBusy: () => Effect.succeed(true),
-        forgetLoadedProviderThread: () => Effect.void,
+        forgetLoadedHarnessThread: () => Effect.void,
         subscribePromptSuggestion: () => Stream.empty,
       }),
     ),
     Layer.succeed(
-      ProviderTurnStartService.ProviderTurnStartServiceV2,
-      ProviderTurnStartService.ProviderTurnStartServiceV2.of({
+      HarnessTurnStartService.HarnessTurnStartServiceV2,
+      HarnessTurnStartService.HarnessTurnStartServiceV2.of({
         failStartingRun: () => Effect.void,
         start: () =>
           Effect.gen(function* () {
@@ -145,7 +145,7 @@ function layerExecutorFor(input: {
               input.failFirstStart !== undefined &&
               (yield* Ref.getAndSet(input.failFirstStart, false))
             ) {
-              return yield* new ProviderTurnStartService.ProviderTurnStartError({
+              return yield* new HarnessTurnStartService.HarnessTurnStartError({
                 runId,
                 cause: "simulated first start failure",
               });
@@ -209,10 +209,10 @@ it.effect.each([
     const layer = layerExecutorFor({
       events,
       interrupt: () =>
-        new ProviderTurnControlService.ProviderTurnControlError({
+        new HarnessTurnControlService.HarnessTurnControlError({
           threadId,
           operation: "interrupt",
-          providerTurnId,
+          harnessTurnId,
           ...(unresponsive ? { unresponsive } : {}),
           cause: unresponsive ? "Timed out." : "Provider turn is not active.",
         }),
@@ -228,10 +228,10 @@ it.effect.each([
       yield* executor.execute({
         ...restartEffect(now, { type: "detach" }),
         request: {
-          type: "provider-turn.interrupt",
-          providerSessionId: oldSessionId,
-          providerThreadId,
-          providerTurnId,
+          type: "harness-turn.interrupt",
+          harnessSessionId: oldSessionId,
+          harnessThreadId,
+          harnessTurnId,
         },
       });
     }).pipe(Effect.provide(layer));
@@ -247,7 +247,7 @@ const restoreFailure = (detail: string) =>
   new CheckpointRollbackService.CheckpointRollbackExecutionError({
     reason: "unexpected-failure",
     threadId,
-    providerThreadId,
+    harnessThreadId,
     checkpointId: rollbackCheckpointId,
     cause: new CheckpointService.CheckpointRestoreError({
       scopeId: rollbackScopeId,
@@ -293,8 +293,8 @@ it.effect.each([
       const rollback: EffectOutbox.OrchestrationEffectV2 = {
         ...restartEffect(now, { type: "detach" }),
         request: {
-          type: "provider-thread.rollback",
-          providerThreadId,
+          type: "harness-thread.rollback",
+          harnessThreadId,
           checkpointId: rollbackCheckpointId,
           scopeId: rollbackScopeId,
           restoreFiles: true,
@@ -389,7 +389,7 @@ it.effect("does not report an answer whose last delivery attempt is interrupted"
             ...restartEffect(now, { type: "detach" }),
             request: {
               type: "runtime-request.respond",
-              providerSessionId: oldSessionId,
+              harnessSessionId: oldSessionId,
               requestId: RuntimeRequestId.make("runtime-request:effect-worker-interrupted"),
               answers: { next: "Ship it" },
             },
@@ -483,7 +483,7 @@ it.effect("keeps requeueing a failed claim while the database is locked", () =>
       id: effectId,
       commandId: CommandId.make("command:worker-requeue-lock-timeout"),
       threadId,
-      request: { type: "provider-runtime.continue", sourceRunId: runId },
+      request: { type: "harness-runtime.continue", sourceRunId: runId },
       status: "running",
       attemptCount: 1,
       availableAt: now,
@@ -524,7 +524,7 @@ it.effect("keeps requeueing a failed claim while the database is locked", () =>
           Effect.fail(
             new EffectWorker.OrchestrationEffectExecutionError({
               effectId,
-              effectType: "provider-runtime.continue",
+              effectType: "harness-runtime.continue",
               cause: "simulated database is locked",
             }),
           ),
@@ -550,8 +550,8 @@ it.effect("keeps requeueing a failed claim while the database is locked", () =>
 );
 
 it.effect.each([
-  { name: "requeue", request: { type: "provider-runtime.continue", sourceRunId: runId } },
-  { name: "terminalize", request: { type: "provider-turn.start", runId } },
+  { name: "requeue", request: { type: "harness-runtime.continue", sourceRunId: runId } },
+  { name: "terminalize", request: { type: "harness-turn.start", runId } },
 ] as const)("interrupts $name settlement retries when the worker shuts down", ({ request }) =>
   Effect.gen(function* () {
     const claimedEffect: EffectOutbox.OrchestrationEffectV2 = {
@@ -680,7 +680,7 @@ it.effect("terminalizes a process-bound claim when success settlement fails", ()
       commandId: CommandId.make("command:worker-process-bound-settlement-failure"),
       threadId: ThreadId.make("thread:worker-process-bound-settlement-failure"),
       request: {
-        type: "provider-turn.start",
+        type: "harness-turn.start",
         runId: RunId.make("run:worker-process-bound-settlement-failure"),
       },
       status: "running",
@@ -756,7 +756,7 @@ it.effect("settles a delegated child once its restart continuation fails for goo
       id: `effect:restart-continuation:${runId}`,
       commandId: CommandId.make("command:restart-continuation-failure"),
       threadId,
-      request: { type: "provider-runtime.continue", sourceRunId: runId },
+      request: { type: "harness-runtime.continue", sourceRunId: runId },
       status: "running",
       attemptCount: 1,
       availableAt: timestamp,
@@ -793,9 +793,9 @@ it.effect.each(["confirmed", "unconfirmed", "failed"] as const)(
           return Ref.update(events, (current) => [...current, "stop-child"]).pipe(
             Effect.andThen(
               outcome === "failed"
-                ? new ProviderTurnControlService.ProviderTurnControlError({
+                ? new HarnessTurnControlService.HarnessTurnControlError({
                     threadId,
-                    providerTurnId,
+                    harnessTurnId,
                     operation: "interrupt",
                     cause: "SDK stop failed",
                   })
@@ -833,10 +833,10 @@ it.effect.each(["confirmed", "unconfirmed", "failed"] as const)(
         yield* executor.execute({
           ...restartEffect(now, { type: "detach" }),
           request: {
-            type: "provider-turn.interrupt",
-            providerSessionId: oldSessionId,
-            providerThreadId,
-            providerTurnId,
+            type: "harness-turn.interrupt",
+            harnessSessionId: oldSessionId,
+            harnessThreadId,
+            harnessTurnId,
             subagent: { id: NodeId.make("subagent"), nativeTaskId: "native-task" },
           },
         });
@@ -854,7 +854,7 @@ it.effect.each([3, 4])(
   (processLossCount) =>
     Effect.gen(function* () {
       const now = yield* DateTime.now;
-      const instanceId = ProviderInstanceId.make("codex");
+      const instanceId = HarnessInstanceId.make("codex");
       const events = yield* Ref.make<ReadonlyArray<string>>([]);
       const layer = layerExecutorFor({
         events,
@@ -865,7 +865,7 @@ it.effect.each([3, 4])(
               thread: {
                 id: threadId,
                 projectId: ProjectId.make("project:executor-recovery"),
-                providerInstanceId: instanceId,
+                harnessInstanceId: instanceId,
                 archivedAt: null,
                 deletedAt: null,
                 lineage: { parentThreadId: null, relationshipToParent: null },
@@ -873,7 +873,7 @@ it.effect.each([3, 4])(
               runs: [
                 {
                   id: runId,
-                  providerInstanceId: instanceId,
+                  harnessInstanceId: instanceId,
                   status: "cancelled",
                   requestedAt: DateTime.subtract(now, { minutes: 22 }),
                   completedAt: now,
@@ -881,7 +881,7 @@ it.effect.each([3, 4])(
                 },
               ],
               messages: [],
-              providerTurns: [],
+              harnessTurns: [],
               runtimeRequests: [],
               turnItems: [],
               attempts: [],
@@ -896,7 +896,7 @@ it.effect.each([3, 4])(
         const executor = yield* EffectWorker.OrchestrationEffectExecutorV2;
         yield* executor.execute({
           ...restartEffect(now, { type: "detach" }),
-          request: { type: "provider-runtime.continue", sourceRunId: runId, processLossCount },
+          request: { type: "harness-runtime.continue", sourceRunId: runId, processLossCount },
         });
       }).pipe(Effect.provide(layer));
       assert.deepEqual(

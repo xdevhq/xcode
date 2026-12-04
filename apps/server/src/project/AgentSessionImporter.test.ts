@@ -5,19 +5,19 @@ import {
   type ServerSettingsError,
   EventId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   MessageId,
   RunId,
   ThreadId,
   type ApplicationStoredEvent,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -39,13 +39,13 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenance.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import {
   CLAUDE_MODEL_SELECTION,
   CODEX_MODEL_SELECTION,
 } from "../orchestration-v2/testkit/fixtures/shared.ts";
-import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
+import * as HarnessSessionRuntime from "../persistence/HarnessSessionRuntime.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionImporter from "./AgentSessionImporter.ts";
@@ -62,24 +62,24 @@ const stores = Layer.mergeAll(
 const persistence = Layer.mergeAll(
   stores,
   EventSink.layer.pipe(Layer.provide(stores)),
-  ProviderSessionRuntime.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+  HarnessSessionRuntime.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
   IdAllocator.layer,
   ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
 );
 
 function candidate(
   modelSelection: typeof CODEX_MODEL_SELECTION,
-  providerSessionId: string,
-  provider: AgentSessionSource = "codex",
+  harnessSessionId: string,
+  harness: AgentSessionSource = "codex",
 ) {
-  const providerInstanceId = modelSelection.instanceId;
+  const harnessInstanceId = modelSelection.instanceId;
   return {
     _tag: "Importable" as const,
     source: {
-      provider,
-      providerInstanceId,
-      providerSessionId,
-      filePath: `/tmp/${providerInstanceId}/${providerSessionId}.jsonl`,
+      harness,
+      harnessInstanceId,
+      harnessSessionId,
+      filePath: `/tmp/${harnessInstanceId}/${harnessSessionId}.jsonl`,
       size: 100,
       mtimeMs: 2,
       device: 3,
@@ -87,9 +87,9 @@ function candidate(
       birthtimeMs: 1,
     },
     thread: {
-      source: provider,
-      providerInstanceId,
-      providerSessionId,
+      source: harness,
+      harnessInstanceId,
+      harnessSessionId,
       title: "Imported thread",
       model: modelSelection.model,
       createdAt: timestamp,
@@ -104,15 +104,15 @@ function candidate(
   } satisfies AgentSessionScanner.AgentSessionRecentThread;
 }
 
-const PI_MODEL_SELECTION = { instanceId: ProviderInstanceId.make("pi"), model: "default" };
+const PI_MODEL_SELECTION = { instanceId: HarnessInstanceId.make("pi"), model: "default" };
 
 // Pi threads are owned by their session file path, not the session UUID.
 const nativeId = ({ source }: ReturnType<typeof candidate>) =>
-  source.provider === "pi" ? source.filePath : source.providerSessionId;
+  source.harness === "pi" ? source.filePath : source.harnessSessionId;
 
 function importId(source: ReturnType<typeof candidate>) {
   return ThreadId.make(
-    `import:${source.source.providerInstanceId}:${source.source.providerSessionId}`,
+    `import:${source.source.harnessInstanceId}:${source.source.harnessSessionId}`,
   );
 }
 
@@ -122,15 +122,15 @@ const seedOwner = Effect.fn(function* (
 ) {
   const sink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
-  const { providerInstanceId, providerSessionId, provider } = source.source;
+  const { harnessInstanceId, harnessSessionId, harness } = source.source;
   const nativeThreadId = nativeId(source);
-  const threadId = ThreadId.make(`owner:${providerInstanceId}:${providerSessionId}`);
-  const driver = ProviderDriverKind.make(provider);
-  const providerThread: OrchestrationV2ProviderThread = {
-    id: ids.derive.providerThread({ driver, nativeThreadId }),
+  const threadId = ThreadId.make(`owner:${harnessInstanceId}:${harnessSessionId}`);
+  const driver = HarnessDriverKind.make(harness);
+  const harnessThread: OrchestrationV2HarnessThread = {
+    id: ids.derive.harnessThread({ driver, nativeThreadId }),
     driver,
-    providerInstanceId,
-    providerSessionId: null,
+    harnessInstanceId,
+    harnessSessionId: null,
     appThreadId: threadId,
     ownerNodeId: null,
     nativeThreadRef: { driver, nativeId: nativeThreadId, strength: "strong" },
@@ -149,13 +149,13 @@ const seedOwner = Effect.fn(function* (
     id: threadId,
     projectId,
     title: "Native thread",
-    providerInstanceId,
-    modelSelection: { instanceId: providerInstanceId, model: source.thread.model },
+    harnessInstanceId,
+    modelSelection: { instanceId: harnessInstanceId, model: source.thread.model },
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: providerThread.id,
+    activeHarnessThreadId: harnessThread.id,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: now,
@@ -177,10 +177,10 @@ const seedOwner = Effect.fn(function* (
       },
       {
         id: EventId.make(`${threadId}:provider`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         occurredAt: now,
-        payload: providerThread,
+        payload: harnessThread,
       },
     ],
   });
@@ -190,7 +190,7 @@ const seedOwner = Effect.fn(function* (
 const makeImporter = Effect.fn(function* (
   candidates: ReadonlyArray<AgentSessionScanner.AgentSessionRecentThread>,
   beforeTransaction: Effect.Effect<void> = Effect.void,
-  getAdapter?: ProviderAdapterRegistry.ProviderAdapterRegistryV2Shape["get"],
+  getAdapter?: HarnessAdapterRegistry.HarnessAdapterRegistryV2Shape["get"],
   threadCommands?: ThreadCommandExecutor.ThreadCommandExecutor["Service"],
   settings: Layer.Layer<
     ServerSettings.ServerSettingsService,
@@ -242,8 +242,8 @@ const makeImporter = Effect.fn(function* (
             yield* ProjectionMaintenance.ProjectionMaintenanceV2,
           ),
           Layer.succeed(
-            ProviderSessionRuntime.ProviderSessionRuntimeRepository,
-            yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository,
+            HarnessSessionRuntime.HarnessSessionRuntimeRepository,
+            yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository,
           ),
           realScan === undefined
             ? Layer.mock(AgentSessionScanner.AgentSessionScanner)({
@@ -273,7 +273,7 @@ const makeImporter = Effect.fn(function* (
                   ),
                 ),
           }),
-          Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)(
+          Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)(
             getAdapter === undefined ? {} : { get: getAdapter },
           ),
           Layer.succeed(
@@ -298,7 +298,7 @@ it.effect(
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const events = yield* EventStore.EventStoreV2;
-      const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+      const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
       const active = candidate(CODEX_MODEL_SELECTION, "active");
       const archived = candidate(
         CLAUDE_MODEL_SELECTION,
@@ -314,11 +314,11 @@ it.effect(
         yield* seedOwner(ownedPi),
       ];
       const before = yield* Effect.forEach(owners, (id) =>
-        projections.getThreadRecords(id, ["providerThreads"]),
+        projections.getThreadRecords(id, ["harnessThreads"]),
       );
       const otherInstance = candidate(
-        { ...CLAUDE_MODEL_SELECTION, instanceId: ProviderInstanceId.make("claude-other") },
-        archived.source.providerSessionId,
+        { ...CLAUDE_MODEL_SELECTION, instanceId: HarnessInstanceId.make("claude-other") },
+        archived.source.harnessSessionId,
         "claudeAgent",
       );
       const unowned = candidate(CODEX_MODEL_SELECTION, "unowned");
@@ -343,9 +343,7 @@ it.effect(
         expect(yield* runtimes.getByThreadId({ threadId })).toEqual(Option.none());
       }
       expect(
-        yield* Effect.forEach(owners, (id) =>
-          projections.getThreadRecords(id, ["providerThreads"]),
-        ),
+        yield* Effect.forEach(owners, (id) => projections.getThreadRecords(id, ["harnessThreads"])),
       ).toEqual(before);
       expect(
         new Set(
@@ -359,7 +357,7 @@ it.effect(
         const records = yield* projections.getThreadRecords(threadId, [
           "messages",
           "turnItems",
-          "providerThreads",
+          "harnessThreads",
         ]);
         expect(records.messages.map((message) => message.text)).toEqual(["Fix it", "Fixed"]);
         const notices = records.turnItems.filter((item) => item.type === "system_notice");
@@ -378,13 +376,13 @@ it.effect(
         expect(records.thread.historyOrigin).toBe("v1_import");
         expect(records.thread.worktreePath).toBe(source.worktree?.path ?? null);
         expect(records.thread.branch).toBe(source.worktree?.branch ?? null);
-        expect(records.thread.activeProviderThreadId).toBe(records.providerThreads[0]?.id);
-        expect(records.providerThreads[0]?.nativeThreadRef?.nativeId).toBe(nativeId(source));
+        expect(records.thread.activeHarnessThreadId).toBe(records.harnessThreads[0]?.id);
+        expect(records.harnessThreads[0]?.nativeThreadRef?.nativeId).toBe(nativeId(source));
         expect(Option.getOrThrow(yield* runtimes.getByThreadId({ threadId }))).toMatchObject({
-          providerInstanceId: source.source.providerInstanceId,
+          harnessInstanceId: source.source.harnessInstanceId,
           resumeCursor:
-            source.source.provider === "claudeAgent"
-              ? { threadId, resume: source.source.providerSessionId }
+            source.source.harness === "claudeAgent"
+              ? { threadId, resume: source.source.harnessSessionId }
               : { threadId: nativeId(source) },
           runtimePayload: {
             cwd: source.worktree?.path ?? "/workspace/project",
@@ -398,13 +396,13 @@ it.effect(
 it.effect("tolerates a missing transcript owner but propagates failed ownership reads", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     const source = candidate(CODEX_MODEL_SELECTION, "ownership-read");
     const threadId = importId(source);
     yield* runtimes.upsert({
       threadId: ThreadId.make("missing-owner"),
-      providerName: "codex",
-      providerInstanceId: source.source.providerInstanceId,
+      harnessName: "codex",
+      harnessInstanceId: source.source.harnessInstanceId,
       adapterKey: "codex",
       runtimeMode: "full-access",
       status: "stopped",
@@ -452,13 +450,13 @@ it.effect("rechecks ownership after the import reaches the commit transaction", 
     expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 0 });
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const events = yield* EventStore.EventStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     expect(yield* Effect.option(projections.getThread(importId(source)))).toEqual(Option.none());
     expect(yield* events.read({ threadId: importId(source) }).pipe(Stream.runCollect)).toEqual([]);
     expect(yield* runtimes.list()).toEqual([]);
     expect(importer.published).toEqual([]);
     expect(
-      (yield* projections.getThreadRecords(ownerId, ["providerThreads"])).providerThreads[0]
+      (yield* projections.getThreadRecords(ownerId, ["harnessThreads"])).harnessThreads[0]
         ?.appThreadId,
     ).toBe(ownerId);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
@@ -471,7 +469,7 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       const events = yield* EventStore.EventStoreV2;
       const projections = yield* ProjectionStore.ProjectionStoreV2;
-      const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+      const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
       const source = candidate(CODEX_MODEL_SELECTION, "retry");
       const threadId = importId(source);
       const importer = yield* makeImporter([source]);
@@ -483,7 +481,7 @@ it.effect(
       expect(importer.published).toEqual([]);
       yield* sql`DROP TRIGGER fail_import`;
 
-      yield* sql`CREATE TEMP TRIGGER fail_runtime BEFORE INSERT ON provider_session_runtime BEGIN SELECT RAISE(ABORT, 'test runtime failure'); END`;
+      yield* sql`CREATE TEMP TRIGGER fail_runtime BEFORE INSERT ON harness_session_runtime BEGIN SELECT RAISE(ABORT, 'test runtime failure'); END`;
       expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 1 });
       const committed = yield* events.read({ threadId }).pipe(Stream.runCollect);
       expect(committed).toHaveLength(6);
@@ -501,8 +499,8 @@ it.effect(
         ),
       ).toEqual(["Fix it", "Fixed"]);
       expect(Option.getOrThrow(yield* runtimes.getByThreadId({ threadId }))).toMatchObject({
-        providerInstanceId: source.source.providerInstanceId,
-        resumeCursor: { threadId: source.source.providerSessionId },
+        harnessInstanceId: source.source.harnessInstanceId,
+        resumeCursor: { threadId: source.source.harnessSessionId },
         runtimePayload: { importedTranscripts: [source.source] },
       });
     }).pipe(Effect.scoped, Effect.provide(persistence)),
@@ -511,7 +509,7 @@ it.effect(
 it.effect("counts only new threads when re-importing cached and recovered transcripts", () =>
   Effect.gen(function* () {
     const events = yield* EventStore.EventStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     const cached = candidate(
       CLAUDE_MODEL_SELECTION,
       "020e7f00-dce6-406b-8ec6-ed90498945d6",
@@ -555,15 +553,15 @@ it.effect("certifies new native history only with its messages after a partial i
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     const original = candidate(CODEX_MODEL_SELECTION, "partial-retry");
     const threadId = importId(original);
     const importer = yield* makeImporter([original]);
-    yield* sql`CREATE TEMP TRIGGER fail_runtime BEFORE INSERT ON provider_session_runtime BEGIN SELECT RAISE(ABORT, 'test runtime failure'); END`;
+    yield* sql`CREATE TEMP TRIGGER fail_runtime BEFORE INSERT ON harness_session_runtime BEGIN SELECT RAISE(ABORT, 'test runtime failure'); END`;
     expect(yield* importer.run).toEqual({ importedCount: 0, skippedCount: 1 });
     yield* sql`DROP TRIGGER fail_runtime`;
     expect(yield* runtimes.list()).toEqual([]);
-    const continued = candidate(CODEX_MODEL_SELECTION, original.source.providerSessionId);
+    const continued = candidate(CODEX_MODEL_SELECTION, original.source.harnessSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -588,7 +586,7 @@ it.effect("certifies new native history only with its messages after a partial i
 it.effect("does not record a changed transcript as imported without its new messages", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     const first = candidate(
       CLAUDE_MODEL_SELECTION,
       "6f1c2a7e-3b4d-4e5f-9a8b-1c2d3e4f5a6b",
@@ -602,7 +600,7 @@ it.effect("does not record a changed transcript as imported without its new mess
 
     const continued = candidate(
       CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
+      first.source.harnessSessionId,
       "claudeAgent",
     );
     continued.source.size = 200;
@@ -640,7 +638,7 @@ it.effect("re-import brings a continued transcript into an import thread with no
 
     const continued = candidate(
       CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
+      first.source.harnessSessionId,
       "claudeAgent",
     );
     continued.source.size = 200;
@@ -677,7 +675,7 @@ it.effect("re-import brings back a deleted import thread with its continued tran
           id: EventId.make(`${threadId}:deleted`),
           type: "thread.deleted",
           threadId,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: now,
           payload: { ...thread, deletedAt: now, updatedAt: now },
         },
@@ -685,7 +683,7 @@ it.effect("re-import brings back a deleted import thread with its continued tran
     });
     const continued = candidate(
       CLAUDE_MODEL_SELECTION,
-      first.source.providerSessionId,
+      first.source.harnessSessionId,
       "claudeAgent",
     );
     continued.source.size = 200;
@@ -727,9 +725,9 @@ it.effect("a purge already under way leaves a re-imported deleted thread its his
             id: RunId.make(`${threadId}:run`),
             threadId,
             ordinal: 1,
-            providerInstanceId: thread.providerInstanceId,
+            harnessInstanceId: thread.harnessInstanceId,
             modelSelection: thread.modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: MessageId.make(`${threadId}:prompt`),
             rootNodeId: null,
             activeAttemptId: null,
@@ -745,7 +743,7 @@ it.effect("a purge already under way leaves a re-imported deleted thread its his
           id: EventId.make(`${threadId}:deleted`),
           type: "thread.deleted",
           threadId,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: now,
           payload: { ...thread, deletedAt: now, updatedAt: now },
         },
@@ -800,7 +798,7 @@ it.effect("re-import waits for a deleted thread's queued teardown before bringin
           id: EventId.make(`${threadId}:deleted`),
           type: "thread.deleted",
           threadId,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           occurredAt: now,
           payload: { ...thread, deletedAt: now, updatedAt: now },
         },
@@ -850,9 +848,9 @@ it.effect("re-import leaves an import thread that has runs at its stored message
             id: RunId.make(`${threadId}:run`),
             threadId,
             ordinal: 1,
-            providerInstanceId: thread.providerInstanceId,
+            harnessInstanceId: thread.harnessInstanceId,
             modelSelection: thread.modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: MessageId.make(`${threadId}:prompt`),
             rootNodeId: null,
             activeAttemptId: null,
@@ -866,7 +864,7 @@ it.effect("re-import leaves an import thread that has runs at its stored message
         },
       ],
     });
-    const continued = candidate(CODEX_MODEL_SELECTION, first.source.providerSessionId);
+    const continued = candidate(CODEX_MODEL_SELECTION, first.source.harnessSessionId);
     continued.source.size = 200;
     continued.source.mtimeMs = 3;
     continued.thread.messages.push(
@@ -890,13 +888,13 @@ it.effect(
       const projections = yield* ProjectionStore.ProjectionStoreV2;
       const source = candidate(CODEX_MODEL_SELECTION, "native-history");
       const threadId = yield* seedOwner(source);
-      const resolved: Array<ProviderInstanceId> = [];
-      const opened: Array<ProviderAdapter.ProviderAdapterV2OpenSessionInput> = [];
+      const resolved: Array<HarnessInstanceId> = [];
+      const opened: Array<HarnessAdapter.HarnessAdapterV2OpenSessionInput> = [];
       let closed = false;
       let failRead = true;
       const replayed = (role: "user" | "assistant", text: string) => ({
         createdBy: role === "user" ? ("user" as const) : ("agent" as const),
-        creationSource: "provider" as const,
+        creationSource: "harness" as const,
         id: MessageId.make(`replayed:${text}`),
         threadId,
         runId: null,
@@ -909,22 +907,22 @@ it.effect(
         updatedAt: now,
       });
       const adapter = {
-        openSession: (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) =>
+        openSession: (input: HarnessAdapter.HarnessAdapterV2OpenSessionInput) =>
           Effect.acquireRelease(
             Effect.sync(() => {
               opened.push(input);
               return {
-                readThreadSnapshot: ({ providerThread }) =>
+                readThreadSnapshot: ({ harnessThread }) =>
                   failRead
                     ? Effect.fail(
-                        new ProviderAdapter.ProviderAdapterReadThreadSnapshotError({
-                          driver: providerThread.driver,
-                          providerThreadId: providerThread.id,
+                        new HarnessAdapter.HarnessAdapterReadThreadSnapshotError({
+                          driver: harnessThread.driver,
+                          harnessThreadId: harnessThread.id,
                         }),
                       )
                     : Effect.succeed({
-                        providerThread,
-                        providerTurns: [],
+                        harnessThread,
+                        harnessTurns: [],
                         runtimeRequests: [],
                         reasoningMessageIds: [MessageId.make("replayed:Check the build log")],
                         messages: [
@@ -934,14 +932,14 @@ it.effect(
                           replayed("assistant", " "),
                         ],
                       }),
-              } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">;
+              } as Pick<HarnessAdapter.HarnessAdapterV2SessionRuntime, "readThreadSnapshot">;
             }),
             () =>
               Effect.sync(() => {
                 closed = true;
               }),
           ),
-      } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+      } as unknown as HarnessAdapter.HarnessAdapterV2["Service"];
       const importer = yield* makeImporter([], Effect.void, (instanceId) =>
         Effect.sync(() => {
           resolved.push(instanceId);
@@ -955,7 +953,7 @@ it.effect(
       });
 
       expect((yield* Effect.flip(importHistory))._tag).toBe(
-        "ProviderAdapterReadThreadSnapshotError",
+        "HarnessAdapterReadThreadSnapshotError",
       );
       expect(closed).toBe(true);
       expect(
@@ -970,7 +968,7 @@ it.effect(
       ]);
       expect(opened[1]).toMatchObject({
         threadId,
-        initialNativeThreadId: source.source.providerSessionId,
+        initialNativeThreadId: source.source.harnessSessionId,
         runtimePolicy: { cwd: "/workspace/project" },
       });
       // Forks keep run-less history only for this origin.
@@ -1016,15 +1014,15 @@ it.effect("releases the ACP import lock when a native session never answers", ()
             );
           }
           return Effect.succeed({
-            readThreadSnapshot: ({ providerThread }) =>
+            readThreadSnapshot: ({ harnessThread }) =>
               Effect.succeed({
-                providerThread,
-                providerTurns: [],
+                harnessThread,
+                harnessTurns: [],
                 runtimeRequests: [],
                 messages: [
                   {
                     createdBy: "user",
-                    creationSource: "provider",
+                    creationSource: "harness",
                     id: MessageId.make("replayed:hang"),
                     threadId,
                     runId: null,
@@ -1038,9 +1036,9 @@ it.effect("releases the ACP import lock when a native session never answers", ()
                   },
                 ],
               }),
-          } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">);
+          } as Pick<HarnessAdapter.HarnessAdapterV2SessionRuntime, "readThreadSnapshot">);
         }),
-    } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+    } as unknown as HarnessAdapter.HarnessAdapterV2["Service"];
     const importer = yield* makeImporter([], Effect.void, () => Effect.succeed(adapter));
     const importHistory = coordinator.withSessionMutation(
       importer.importNativeHistory({ threadId, workspaceRoot: "/workspace/project" }),
@@ -1089,16 +1087,16 @@ const importDuringCommand = Effect.fn(function* (
   const adapter = {
     openSession: () =>
       Effect.succeed({
-        readThreadSnapshot: ({ providerThread }) =>
+        readThreadSnapshot: ({ harnessThread }) =>
           Deferred.await(loaded).pipe(
             Effect.as({
-              providerThread,
-              providerTurns: [],
+              harnessThread,
+              harnessTurns: [],
               runtimeRequests: [],
               messages: [
                 {
                   createdBy: "user" as const,
-                  creationSource: "provider" as const,
+                  creationSource: "harness" as const,
                   id: MessageId.make(`replayed:${name}`),
                   threadId,
                   runId: null,
@@ -1113,8 +1111,8 @@ const importDuringCommand = Effect.fn(function* (
               ],
             }),
           ),
-      } as Pick<ProviderAdapter.ProviderAdapterV2SessionRuntime, "readThreadSnapshot">),
-  } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+      } as Pick<HarnessAdapter.HarnessAdapterV2SessionRuntime, "readThreadSnapshot">),
+  } as unknown as HarnessAdapter.HarnessAdapterV2["Service"];
   const importer = yield* makeImporter(
     [],
     committing.pipe(Effect.andThen(Deferred.await(commandWritten))),
@@ -1176,9 +1174,9 @@ it.effect("skips the native history when a run starts while it loads", () =>
           id: RunId.make(`${thread.id}:run`),
           threadId: thread.id,
           ordinal: 1,
-          providerInstanceId: thread.providerInstanceId,
+          harnessInstanceId: thread.harnessInstanceId,
           modelSelection: thread.modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make(`${thread.id}:prompt`),
           rootNodeId: null,
           activeAttemptId: null,
@@ -1201,7 +1199,7 @@ it.effect("skips the native history when a run starts while it loads", () =>
 it.effect("imports under a policy ceiling in the project's default, kept under the ceiling", () =>
   Effect.gen(function* () {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
-    const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+    const runtimes = yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository;
     const source = candidate(CODEX_MODEL_SELECTION, "ceiling");
     const threadId = importId(source);
     const importer = yield* makeImporter(
@@ -1276,18 +1274,18 @@ it.effect("repeated imports reach linked-worktree sessions behind the scan budge
           Layer.mergeAll(
             ServerConfig.layerTest(claudeHome, { prefix: "xcode-import-budget-config-" }),
             ServerSettings.layerTest({
-              providerInstances: {
-                [ProviderInstanceId.make("claudeAgent")]: {
-                  driver: ProviderDriverKind.make("claudeAgent"),
+              harnessInstances: {
+                [HarnessInstanceId.make("claudeAgent")]: {
+                  driver: HarnessDriverKind.make("claudeAgent"),
                   config: { homePath: claudeHome },
                 },
-                [ProviderInstanceId.make("codex")]: {
-                  driver: ProviderDriverKind.make("codex"),
+                [HarnessInstanceId.make("codex")]: {
+                  driver: HarnessDriverKind.make("codex"),
                   config: { homePath: codexHome },
                 },
                 // Keeps the default Pi instance off the developer's real ~/.pi.
-                [ProviderInstanceId.make("pi")]: {
-                  driver: ProviderDriverKind.make("pi"),
+                [HarnessInstanceId.make("pi")]: {
+                  driver: HarnessDriverKind.make("pi"),
                   enabled: false,
                   config: {},
                 },
@@ -1295,8 +1293,8 @@ it.effect("repeated imports reach linked-worktree sessions behind the scan budge
             }),
             Layer.mock(ProjectStore.ProjectStoreV2)({ listShells: () => Effect.succeed([]) }),
             Layer.succeed(
-              ProviderSessionRuntime.ProviderSessionRuntimeRepository,
-              yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository,
+              HarnessSessionRuntime.HarnessSessionRuntimeRepository,
+              yield* HarnessSessionRuntime.HarnessSessionRuntimeRepository,
             ),
           ),
         ),

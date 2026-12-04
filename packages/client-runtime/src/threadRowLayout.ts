@@ -16,7 +16,7 @@ export const SIDEBAR_ROW_ITEMS = [
   // Stored as "agents" from before it was named; it is the provider running the thread.
   {
     id: "agents",
-    label: msg("Provider", { $context: "the AI provider running a thread, shown as its logo" }),
+    label: msg("Harness", { $context: "the harness running a thread, shown as its logo" }),
   },
   { id: "subagents", label: msg("Running subagents") },
   // A thread's status, such as Working or Done, shows in the time's place.

@@ -14,7 +14,7 @@ import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import { expandAssistantCitationsForHarness } from "./assistantCitations.ts";
 import { replaceThreadLinks, threadLinkCandidates } from "./threadLinks.ts";
 
 const CONTEXT_PROTOCOL = "xcode-context:";
@@ -290,7 +290,7 @@ function cleanMarkerText(text: string): string {
   );
 }
 
-function formatComposerContextProviderMarker(
+function formatComposerContextHarnessMarker(
   kind: ComposerContextKind,
   record: ComposerContextRecord | undefined,
   label: string,
@@ -348,7 +348,7 @@ function formatElementDetails(element: ElementContextDetails): string[] {
   return lines;
 }
 
-function formatComposerContextProviderPayload(record: KnownComposerContextRecord): string {
+function formatComposerContextHarnessPayload(record: KnownComposerContextRecord): string {
   switch (record.kind) {
     case "image":
     case "file":
@@ -458,23 +458,23 @@ function formatEnvelopeEntry(
   const body =
     "payload" in record
       ? JSON.stringify(record.payload)
-      : formatComposerContextProviderPayload(record);
+      : formatComposerContextHarnessPayload(record);
   return `${open}${attributes}>\n${escapeComposerContextPayloadText(body)}\n</${CONTEXT_ENTRY_TAG}>`;
 }
 
-export function projectComposerContextForProvider(input: {
+export function projectComposerContextForHarness(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
 }): string {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
+  if (occurrences.length === 0) return expandAssistantCitationsForHarness(input.text);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
   }
-  const body = expandAssistantCitationsForProvider(
+  const body = expandAssistantCitationsForHarness(
     replaceComposerContextReferences(input.text, (occurrence) =>
-      formatComposerContextProviderMarker(
+      formatComposerContextHarnessMarker(
         occurrence.kind,
         recordsById.get(occurrence.contextId),
         occurrence.label,
@@ -500,7 +500,7 @@ export function projectComposerContextForProvider(input: {
 }
 
 const ENVELOPE_CLOSE = `</${CONTEXT_ENVELOPE_TAG}>`;
-const PROVIDER_MARKER = /\[([A-Z][^[\]:;\n]*): ((?:&lt;|[^[\];\n])*); ref=([^[\]\s]+)\]/g;
+const HARNESS_MARKER = /\[([A-Z][^[\]:;\n]*): ((?:&lt;|[^[\];\n])*); ref=([^[\]\s]+)\]/g;
 const ESCAPED_ENVELOPE_TAG = new RegExp(
   String.raw`&lt;(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`,
   "gi",
@@ -508,13 +508,13 @@ const ESCAPED_ENVELOPE_TAG = new RegExp(
 const MARKER_ENVELOPE_PREFIX = `\n\n<${CONTEXT_ENVELOPE_TAG} version="1">\n<${CONTEXT_ENTRY_TAG} kind="`;
 
 /**
- * Readable form of a single-reference `projectComposerContextForProvider` output, as question
+ * Readable form of a single-reference `projectComposerContextForHarness` output, as question
  * answers store it. Only an envelope right after its own marker is removed; typed XML stays.
  */
-export function composerContextProviderTextForDisplay(text: string): string {
+export function composerContextHarnessTextForDisplay(text: string): string {
   let result = "";
   let cursor = 0;
-  for (const match of text.matchAll(PROVIDER_MARKER)) {
+  for (const match of text.matchAll(HARNESS_MARKER)) {
     if (match.index < cursor || match[2]!.replace(ESCAPED_ENVELOPE_TAG, "").includes("&lt;")) {
       continue;
     }

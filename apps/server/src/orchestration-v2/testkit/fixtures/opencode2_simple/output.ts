@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -15,7 +15,7 @@ import {
 
 export function assertOpenCode2SimpleOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
@@ -33,9 +33,9 @@ export function assertOpenCode2SimpleOutput(
   const reasoning = projection.turnItems.find((item) => item.type === "reasoning");
   assert.include(reasoning?.type === "reasoning" ? reasoning.text : "", "17×23 = 391");
 
-  const [providerTurn] = projection.providerTurns;
-  assert.equal(providerTurn?.status, "completed");
-  assert.deepInclude(providerTurn?.turnTokenUsage, {
+  const [harnessTurn] = projection.harnessTurns;
+  assert.equal(harnessTurn?.status, "completed");
+  assert.deepInclude(harnessTurn?.turnTokenUsage, {
     usageStatus: "complete",
     inputTokens: 8701 + 489,
     cachedInputTokens: 489,
@@ -43,7 +43,7 @@ export function assertOpenCode2SimpleOutput(
     reasoningTokens: 147,
     models: ["opencode/space-bunny-free"],
   });
-  assert.deepInclude(providerTurn?.tokenUsage, {
+  assert.deepInclude(harnessTurn?.tokenUsage, {
     usedTokens: 8701 + 489 + 113,
     maxTokens: 524288,
   });

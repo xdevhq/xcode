@@ -5,7 +5,7 @@ import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
@@ -40,11 +40,11 @@ it.effect.each([
     const effective = resolveProjectSettings(settings, projectId).settings;
     const scope: McpInvocationContext.McpInvocationScope = {
       environmentId: EnvironmentId.make("preview-controls-environment"),
-      requestNamespace: "preview-controls-provider-session",
+      requestNamespace: "preview-controls-harness-session",
       thread: {
         threadId,
-        providerSessionId: "preview-controls-provider-session",
-        providerInstanceId: ProviderInstanceId.make("codex"),
+        harnessSessionId: "preview-controls-harness-session",
+        harnessInstanceId: HarnessInstanceId.make("codex"),
       },
       client: undefined,
       capabilities: new Set(effective.enableAgentBrowserAccess ? ["preview"] : []),

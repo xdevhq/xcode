@@ -77,8 +77,8 @@ export function SecretProviderDialog({
           </DialogTitle>
           <DialogDescription>
             <T>
-              Provider variables on <Var>{environmentLabel}</Var> can read values from it by name.
-              Values are read with the op CLI on that server when a provider starts.
+              Harness variables on <Var>{environmentLabel}</Var> can read values from it by name.
+              Values are read with the op CLI on that server when a harness starts.
             </T>
           </DialogDescription>
         </DialogHeader>

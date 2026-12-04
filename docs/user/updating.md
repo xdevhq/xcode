@@ -1,10 +1,10 @@
 # Updating X Code
 
-X Code clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or provider is behind, the sidebar update button and **Settings → Environments** handle updates.
+X Code clients and servers can run on different machines and must share a compatible orchestration protocol. When a server or harness is behind, the sidebar update button and **Settings → Environments** handle updates.
 
 ## Update everything at once
 
-Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step.
+Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated harnesses, behind servers, and the desktop app in one step.
 
 - Hover to preview what will update; click while running to view per-machine progress or retry failures.
 - Confirmation dialogs show which machines are skipped (offline or manual-only) and how many active threads will pause/resume.
@@ -28,13 +28,13 @@ Click the **Update** button at the bottom of the sidebar (web or desktop) to upd
 
 Each server checks npm/Homebrew/pnpm using its own local registry and proxy settings.
 
-## Update providers
+## Update harnesses
 
-Open **Settings → Providers** and click **Update now** on individual providers or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Provider update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
+Open **Settings → Harnesses** and click **Update now** on individual harnesses or **Update all** across connected environments. Running chats keep using their current CLI until they end; new sessions and model catalogs refresh automatically. (Harness update checks in **Settings → Maintenance** must be enabled to fetch model catalog updates.)
 
 ## Mobile updates
 
-- Update connected environments and providers from **Settings → Environments** on mobile.
+- Update connected environments and harnesses from **Settings → Environments** on mobile.
 - Update the mobile app by installing a newer build. Builds configured with an update URL also apply over-the-air updates on the next app switch, preserving drafts and queued messages.
 
 ## Troubleshooting

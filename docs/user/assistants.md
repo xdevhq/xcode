@@ -16,7 +16,7 @@ for idle time and merged pull requests. Select the assistant's name in the conve
 for **Configure**, its overview, **Memory**, **Routines** and **New chat**.
 
 The composer's model, effort, speed, permissions and plan mode change only the conversation you are
-in, on the assistant's provider. To change the defaults, use **Configure**; conversations still on
+in, on the assistant's harness. To change the defaults, use **Configure**; conversations still on
 the old defaults follow, and ones you changed keep their choice.
 
 Pin Home to keep the assistant at the top of the Agents list, or pin a chat to keep it at the top of
@@ -32,7 +32,7 @@ With automatic memory enabled, an assistant can retain useful details from its H
 and every chat can use what it learned.
 Memory stays private unless you explicitly share it. Review an item in the assistant's memory, edit it
 to correct it, or forget it to keep it out of future X Code-managed recall and context. Forgetting does
-not remove the source messages from chat history or retract context already sent to a provider.
+not remove the source messages from chat history or retract context already sent to a harness.
 Built-in memory processing keeps recall on the environment by default, and external extraction or
 indexing remains off until enabled.
 

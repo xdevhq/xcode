@@ -2,12 +2,12 @@ import {
   type ChatAttachment,
   CommandId,
   type OrchestrationV2Command,
-  OrchestrationV2ProviderCapabilities,
+  OrchestrationV2HarnessCapabilities,
   type OrchestrationV2GoalCommand,
-  type OrchestrationV2ProviderGoalStatus,
+  type OrchestrationV2HarnessGoalStatus,
   type OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import { isSlashCommand } from "@xcode/shared/composerTrigger";
@@ -42,13 +42,13 @@ export class CommandPolicyCapabilityUnsupportedError extends Schema.TaggedError<
   {
     commandId: CommandId,
     threadId: ThreadId,
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     capability: CommandPolicyCapability,
     detail: Schema.String,
   },
 ) {
   override get message(): string {
-    return `${this.providerInstanceId} cannot satisfy ${this.capability} for command ${this.commandId}: ${this.detail}`;
+    return `${this.harnessInstanceId} cannot satisfy ${this.capability} for command ${this.commandId}: ${this.detail}`;
   }
 }
 
@@ -61,10 +61,10 @@ type MessageDispatchMode = Extract<
 >["dispatchMode"];
 
 /**
- * A message that signs a provider account out at turn start, as `providerAuthLogout` does.
+ * A message that signs a provider account out at turn start, as `harnessAuthLogout` does.
  * With attachments the same text is an ordinary prompt.
  */
-export function isProviderSignOutPrompt(message: {
+export function isHarnessSignOutPrompt(message: {
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
 }): boolean {
@@ -88,7 +88,7 @@ export function isNativeMaintenanceCommand(message: {
  */
 export function goalCommandStopsActiveRun(
   command: OrchestrationV2GoalCommand,
-  goalStatus: OrchestrationV2ProviderGoalStatus | null,
+  goalStatus: OrchestrationV2HarnessGoalStatus | null,
 ): boolean {
   switch (command.type) {
     case "set":
@@ -138,8 +138,8 @@ export function resolveMessageDispatchIntent(
   const turns =
     target === undefined || !isActiveRun(target)
       ? undefined
-      : providerTurnCapabilities(projection, target);
-  return turns !== undefined && !turns.supportsActiveSteering && providerSwitchWaitsForTurn(turns)
+      : harnessTurnCapabilities(projection, target);
+  return turns !== undefined && !turns.supportsActiveSteering && harnessSwitchWaitsForTurn(turns)
     ? { type: "queue_after_active" }
     : mode;
 }
@@ -159,7 +159,7 @@ export function isActiveRun(run: OrchestrationV2Run): boolean {
  * a synthetic or missing boundary would fork the live conversation, including the running turn.
  */
 export function canForkBusySourceNatively(
-  capabilities: OrchestrationV2ProviderCapabilities,
+  capabilities: OrchestrationV2HarnessCapabilities,
   hasNativeTurnBoundary: boolean,
 ): boolean {
   return (
@@ -178,8 +178,8 @@ export function followUpOwnerRun(
 }
 
 /** A provider that cannot restart its turn for new input runs a provider switch after the turn. */
-export function providerSwitchWaitsForTurn(
-  turns: OrchestrationV2ProviderCapabilities["turns"],
+export function harnessSwitchWaitsForTurn(
+  turns: OrchestrationV2HarnessCapabilities["turns"],
 ): boolean {
   return (
     turns.supportsQueuedMessages &&
@@ -187,20 +187,20 @@ export function providerSwitchWaitsForTurn(
   );
 }
 
-export function providerTurnCapabilities(
+export function harnessTurnCapabilities(
   projection: OrchestrationV2ThreadProjection,
   run: OrchestrationV2Run,
 ) {
-  const providerThread = projection.providerThreads.find(
-    (candidate) => candidate.id === run.providerThreadId,
+  const harnessThread = projection.harnessThreads.find(
+    (candidate) => candidate.id === run.harnessThreadId,
   );
-  const providerSession =
-    providerThread?.providerSessionId == null
+  const harnessSession =
+    harnessThread?.harnessSessionId == null
       ? undefined
-      : projection.providerSessions.find(
-          (candidate) => candidate.id === providerThread.providerSessionId,
+      : projection.harnessSessions.find(
+          (candidate) => candidate.id === harnessThread.harnessSessionId,
         );
-  return providerSession?.capabilities.turns;
+  return harnessSession?.capabilities.turns;
 }
 
 function resolveDeliveryIntent(
@@ -223,14 +223,14 @@ function resolveDeliveryIntent(
   if (
     activeRun.status === "preparing" ||
     activeRun.status === "starting" ||
-    !projection.providerTurns.some(
+    !projection.harnessTurns.some(
       (turn) => turn.runAttemptId === activeRun.activeAttemptId && turn.status === "running",
     )
   ) {
     return { type: "queue_after_active" };
   }
 
-  const capabilities = providerTurnCapabilities(projection, activeRun);
+  const capabilities = harnessTurnCapabilities(projection, activeRun);
   if (capabilities?.supportsActiveSteering === true) {
     return { type: "steer_active", targetRunId: activeRun.id };
   }
@@ -246,8 +246,8 @@ function resolveDeliveryIntent(
 interface CapabilityCheckInput {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly capabilities: OrchestrationV2ProviderCapabilities;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly capabilities: OrchestrationV2HarnessCapabilities;
 }
 
 export interface CommandPolicyV2Shape {
@@ -269,7 +269,7 @@ export interface CommandPolicyV2Shape {
   ) => Effect.Effect<void, CommandPolicyV2Error>;
   readonly decideForkExecution: (
     input: CapabilityCheckInput & {
-      readonly sameProvider: boolean;
+      readonly sameHarness: boolean;
       readonly hasStrongNativeSource: boolean;
       readonly hasNativeTurnBoundary: boolean;
       readonly sourceRunStatus: OrchestrationV2Run["status"];
@@ -300,7 +300,7 @@ function unsupported(
   return new CommandPolicyCapabilityUnsupportedError({
     commandId: input.commandId,
     threadId: input.threadId,
-    providerInstanceId: input.providerInstanceId,
+    harnessInstanceId: input.harnessInstanceId,
     capability,
     detail,
   });
@@ -313,7 +313,7 @@ const ensureQueuedMessages: CommandPolicyV2Shape["ensureQueuedMessages"] = (inpu
         unsupported(
           input,
           "queued_messages",
-          "providerInstanceId does not support app-owned queued turns",
+          "harnessInstanceId does not support app-owned queued turns",
         ),
       );
 
@@ -334,8 +334,8 @@ const decideSteeringExecution: CommandPolicyV2Shape["decideSteeringExecution"] =
         ? "interrupt_restart_steering"
         : "active_steering",
       input.forceRestart
-        ? "providerInstanceId cannot satisfy a required interrupt-and-restart"
-        : "providerInstanceId cannot steer active turns directly or by interrupt-and-restart",
+        ? "harnessInstanceId cannot satisfy a required interrupt-and-restart"
+        : "harnessInstanceId cannot steer active turns directly or by interrupt-and-restart",
     ),
   );
 };
@@ -344,13 +344,13 @@ const ensureInterrupt: CommandPolicyV2Shape["ensureInterrupt"] = (input) =>
   input.capabilities.turns.supportsInterrupt
     ? Effect.void
     : Effect.fail(
-        unsupported(input, "interrupt", "providerInstanceId does not support turn interrupts"),
+        unsupported(input, "interrupt", "harnessInstanceId does not support turn interrupts"),
       );
 
 const ensureNativeFork: CommandPolicyV2Shape["ensureNativeFork"] = (input) => {
   if (!input.capabilities.threads.canForkThread) {
     return Effect.fail(
-      unsupported(input, "native_fork", "providerInstanceId does not support native thread forks"),
+      unsupported(input, "native_fork", "harnessInstanceId does not support native thread forks"),
     );
   }
   if (input.fromSpecificTurn && !input.capabilities.threads.canForkFromTurn) {
@@ -358,7 +358,7 @@ const ensureNativeFork: CommandPolicyV2Shape["ensureNativeFork"] = (input) => {
       unsupported(
         input,
         "fork_from_turn",
-        "providerInstanceId cannot fork from a specific completed turn",
+        "harnessInstanceId cannot fork from a specific completed turn",
       ),
     );
   }
@@ -367,7 +367,7 @@ const ensureNativeFork: CommandPolicyV2Shape["ensureNativeFork"] = (input) => {
       unsupported(
         input,
         "native_fork",
-        "providerInstanceId does not expose strong native thread ids",
+        "harnessInstanceId does not expose strong native thread ids",
       ),
     );
   }
@@ -378,19 +378,19 @@ const ensureRollback: CommandPolicyV2Shape["ensureRollback"] = (input) => {
   // Without native truncation, the next turn replays the kept conversation as a handoff.
   if (
     !input.capabilities.threads.canRollbackThread ||
-    (!input.capabilities.checkpointing.providerCanRollbackConversation &&
+    (!input.capabilities.checkpointing.harnessCanRollbackConversation &&
       !input.capabilities.context.canConsumeHandoffSummaries)
   ) {
     return Effect.fail(
-      unsupported(input, "rollback", "providerInstanceId conversation rollback is unavailable"),
+      unsupported(input, "rollback", "harnessInstanceId conversation rollback is unavailable"),
     );
   }
-  if (!input.capabilities.checkpointing.providerRollbackReturnsSnapshot) {
+  if (!input.capabilities.checkpointing.harnessRollbackReturnsSnapshot) {
     return Effect.fail(
       unsupported(
         input,
         "rollback_snapshot",
-        "rollback must return a providerInstanceId thread snapshot",
+        "rollback must return a harnessInstanceId thread snapshot",
       ),
     );
   }
@@ -400,7 +400,7 @@ const ensureRollback: CommandPolicyV2Shape["ensureRollback"] = (input) => {
 const ensureContextHandoff: CommandPolicyV2Shape["ensureContextHandoff"] = (input) => {
   if (!input.capabilities.context.canConsumeHandoffSummaries) {
     return Effect.fail(
-      unsupported(input, "context_handoff", "providerInstanceId cannot consume handoff summaries"),
+      unsupported(input, "context_handoff", "harnessInstanceId cannot consume handoff summaries"),
     );
   }
   if (!input.capabilities.context.acceptsSyntheticUserContext) {
@@ -408,7 +408,7 @@ const ensureContextHandoff: CommandPolicyV2Shape["ensureContextHandoff"] = (inpu
       unsupported(
         input,
         "context_handoff",
-        "providerInstanceId cannot receive synthetic user context",
+        "harnessInstanceId cannot receive synthetic user context",
       ),
     );
   }
@@ -417,7 +417,7 @@ const ensureContextHandoff: CommandPolicyV2Shape["ensureContextHandoff"] = (inpu
     !input.capabilities.context.supportsDeltaHandoff
   ) {
     return Effect.fail(
-      unsupported(input, "context_handoff", "providerInstanceId does not support delta handoff"),
+      unsupported(input, "context_handoff", "harnessInstanceId does not support delta handoff"),
     );
   }
   if (
@@ -428,7 +428,7 @@ const ensureContextHandoff: CommandPolicyV2Shape["ensureContextHandoff"] = (inpu
       unsupported(
         input,
         "context_handoff",
-        "providerInstanceId does not support full-thread handoff",
+        "harnessInstanceId does not support full-thread handoff",
       ),
     );
   }
@@ -439,7 +439,7 @@ const decideForkExecution: CommandPolicyV2Shape["decideForkExecution"] = (input)
   // Unsuccessful runs may lack native cursors; fork bounded transcripts to exclude later turns.
   const canForkNatively =
     (input.sourceRunStatus === "completed" || input.sourceRunStatus === "waiting") &&
-    input.sameProvider &&
+    input.sameHarness &&
     input.hasStrongNativeSource &&
     (!input.sourceBusy ||
       canForkBusySourceNatively(input.capabilities, input.hasNativeTurnBoundary)) &&
@@ -454,7 +454,7 @@ const decideForkExecution: CommandPolicyV2Shape["decideForkExecution"] = (input)
   return ensureContextHandoff({
     commandId: input.commandId,
     threadId: input.threadId,
-    providerInstanceId: input.providerInstanceId,
+    harnessInstanceId: input.harnessInstanceId,
     capabilities: input.capabilities,
     strategy: "full_thread_summary",
   }).pipe(Effect.as("portable_context"));

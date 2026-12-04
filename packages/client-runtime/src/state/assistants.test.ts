@@ -9,7 +9,7 @@ import {
   EnvironmentId,
   MemoryGrantId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   MessageId,
   type AssistantConfiguration,
   ThreadId,
@@ -172,7 +172,7 @@ it("retains reviewed configuration and refuses revision, selection, binding or c
     prompt: "",
     personality: "",
     modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "model",
     },
     runtimeMode: "full-access",

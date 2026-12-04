@@ -1,7 +1,7 @@
 import {
   MessageId,
   type OrchestrationV2Run,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -20,9 +20,9 @@ const run = (
   id,
   threadId: ThreadId.make("thread-1"),
   ordinal,
-  providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-  modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "claude-haiku-4-5" },
-  providerThreadId: null,
+  harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
+  modelSelection: { instanceId: HarnessInstanceId.make("claudeAgent"), model: "claude-haiku-4-5" },
+  harnessThreadId: null,
   userMessageId: MessageId.make(`message-${ordinal}`),
   rootNodeId: null,
   activeAttemptId: null,

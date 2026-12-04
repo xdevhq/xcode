@@ -18,10 +18,10 @@ import {
   ProjectMcpTransportDraft,
   ProjectMcpOAuthStatus,
 } from "./projectMcp.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const MCP_CATALOG_NAME_MAX_LENGTH = 120;
-const MCP_CATALOG_PROVIDER_LIMIT = 50;
+const MCP_CATALOG_HARNESS_LIMIT = 50;
 
 export const McpDefinitionId = TrimmedNonEmptyString.pipe(Schema.brand("McpDefinitionId"));
 export type McpDefinitionId = typeof McpDefinitionId.Type;
@@ -52,11 +52,11 @@ export const McpCatalogDefinition = Schema.Struct({
   name: McpCatalogName,
   transport: ProjectMcpTransport,
   enabled: Schema.Boolean,
-  providerInstanceIds: Schema.Array(ProviderInstanceId).check(
-    Schema.isMaxLength(MCP_CATALOG_PROVIDER_LIMIT),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId).check(
+    Schema.isMaxLength(MCP_CATALOG_HARNESS_LIMIT),
   ),
-  /** Every provider instance, including ones added later; `providerInstanceIds` is then ignored. */
-  allProviders: Schema.optional(Schema.Boolean),
+  /** Every provider instance, including ones added later; `harnessInstanceIds` is then ignored. */
+  allHarnesses: Schema.optional(Schema.Boolean),
   revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 export type McpCatalogDefinition = typeof McpCatalogDefinition.Type;
@@ -70,11 +70,11 @@ export const McpCatalogDefinitionDraft = Schema.Struct({
   name: McpCatalogName,
   transport: ProjectMcpTransportDraft,
   enabled: Schema.Boolean,
-  providerInstanceIds: Schema.Array(ProviderInstanceId).check(
-    Schema.isMaxLength(MCP_CATALOG_PROVIDER_LIMIT),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId).check(
+    Schema.isMaxLength(MCP_CATALOG_HARNESS_LIMIT),
   ),
-  /** Every provider instance, including ones added later; `providerInstanceIds` is then ignored. */
-  allProviders: Schema.optional(Schema.Boolean),
+  /** Every provider instance, including ones added later; `harnessInstanceIds` is then ignored. */
+  allHarnesses: Schema.optional(Schema.Boolean),
 });
 export type McpCatalogDefinitionDraft = typeof McpCatalogDefinitionDraft.Type;
 
@@ -85,11 +85,11 @@ const McpCatalogOverrideFields = Schema.Struct({
   targetId: McpServerId,
   enabled: Schema.optional(Schema.Boolean),
   name: Schema.optional(McpCatalogName),
-  providerInstanceIds: Schema.optional(
-    Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(MCP_CATALOG_PROVIDER_LIMIT)),
+  harnessInstanceIds: Schema.optional(
+    Schema.Array(HarnessInstanceId).check(Schema.isMaxLength(MCP_CATALOG_HARNESS_LIMIT)),
   ),
-  /** Overrides the provider selection together with `providerInstanceIds`. */
-  allProviders: Schema.optional(Schema.Boolean),
+  /** Overrides the provider selection together with `harnessInstanceIds`. */
+  allHarnesses: Schema.optional(Schema.Boolean),
   transport: Schema.optional(ProjectMcpTransport),
   transportDefinitionId: Schema.optional(McpDefinitionId),
 });
@@ -101,11 +101,11 @@ const McpCatalogOverrideDraftFields = Schema.Struct({
   targetId: McpServerId,
   enabled: Schema.optional(Schema.Boolean),
   name: Schema.optional(McpCatalogName),
-  providerInstanceIds: Schema.optional(
-    Schema.Array(ProviderInstanceId).check(Schema.isMaxLength(MCP_CATALOG_PROVIDER_LIMIT)),
+  harnessInstanceIds: Schema.optional(
+    Schema.Array(HarnessInstanceId).check(Schema.isMaxLength(MCP_CATALOG_HARNESS_LIMIT)),
   ),
-  /** Overrides the provider selection together with `providerInstanceIds`. */
-  allProviders: Schema.optional(Schema.Boolean),
+  /** Overrides the provider selection together with `harnessInstanceIds`. */
+  allHarnesses: Schema.optional(Schema.Boolean),
   transport: Schema.optional(ProjectMcpTransportDraft),
   /** Accepted for clients that already send the persisted shape, but replaced
    * by a server-generated id whenever a draft transport is submitted. */
@@ -140,7 +140,7 @@ export const ResolvedMcpCatalogEntry = Schema.Struct({
   transportDefinitionId: McpDefinitionId,
   name: McpCatalogName,
   transport: ProjectMcpTransport,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   scope: McpCatalogScope,
   scopeId: TrimmedNonEmptyString,
 });
@@ -186,7 +186,7 @@ export type McpCatalogApplication = typeof McpCatalogApplication.Type;
 export const McpCatalogSnapshot = Schema.Struct({
   catalogSessionId: McpCatalogSessionId,
   threadId: ThreadId,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
   baseline: Schema.Array(McpCatalogDefinition),
   desired: Schema.Array(McpCatalogDefinition),
   applied: Schema.Array(McpCatalogDefinition).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -206,7 +206,7 @@ export class McpCatalogNameConflictError extends Schema.TaggedError<McpCatalogNa
         name: McpCatalogName,
         scope: McpCatalogScope,
         scopeId: TrimmedNonEmptyString,
-        providerInstanceIds: Schema.Array(ProviderInstanceId),
+        harnessInstanceIds: Schema.Array(HarnessInstanceId),
       }),
     ),
   },
@@ -216,15 +216,15 @@ export class McpCatalogNameConflictError extends Schema.TaggedError<McpCatalogNa
   }
 }
 
-export class McpCatalogProviderLimitExceededError extends Schema.TaggedError<McpCatalogProviderLimitExceededError>()(
-  "McpCatalogProviderLimitExceededError",
+export class McpCatalogHarnessLimitExceededError extends Schema.TaggedError<McpCatalogHarnessLimitExceededError>()(
+  "McpCatalogHarnessLimitExceededError",
   {
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
     limit: Schema.Int,
   },
 ) {
   override get message(): string {
-    return `Provider '${this.providerInstanceId}' cannot expose more than ${this.limit} MCP servers.`;
+    return `Provider '${this.harnessInstanceId}' cannot expose more than ${this.limit} MCP servers.`;
   }
 }
 
@@ -247,10 +247,10 @@ export class McpCatalogStaleSessionError extends Schema.TaggedError<McpCatalogSt
   },
 ) {}
 
-export class McpCatalogUnsupportedProviderError extends Schema.TaggedError<McpCatalogUnsupportedProviderError>()(
-  "McpCatalogUnsupportedProviderError",
+export class McpCatalogUnsupportedHarnessError extends Schema.TaggedError<McpCatalogUnsupportedHarnessError>()(
+  "McpCatalogUnsupportedHarnessError",
   {
-    providerInstanceId: ProviderInstanceId,
+    harnessInstanceId: HarnessInstanceId,
   },
 ) {}
 
@@ -262,7 +262,7 @@ export class McpCatalogOperationError extends Schema.TaggedError<McpCatalogOpera
 export const McpCatalogListInput = Schema.Struct({
   scope: McpCatalogScope,
   scopeId: TrimmedNonEmptyString,
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
 });
 export type McpCatalogListInput = typeof McpCatalogListInput.Type;
 
@@ -290,13 +290,13 @@ const McpCatalogSessionScope = Schema.Struct({
 
 export const McpCatalogGlobalListInput = Schema.Struct({
   ...McpCatalogGlobalScope.fields,
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
 });
 export type McpCatalogGlobalListInput = typeof McpCatalogGlobalListInput.Type;
 
 export const McpCatalogProjectListInput = Schema.Struct({
   ...McpCatalogProjectScope.fields,
-  providerInstanceId: ProviderInstanceId,
+  harnessInstanceId: HarnessInstanceId,
 });
 export type McpCatalogProjectListInput = typeof McpCatalogProjectListInput.Type;
 
@@ -497,10 +497,10 @@ export type McpCatalogSubscriptionInput = typeof McpCatalogSubscriptionInput.Typ
 
 export const McpCatalogMutationError = Schema.Union([
   McpCatalogNameConflictError,
-  McpCatalogProviderLimitExceededError,
+  McpCatalogHarnessLimitExceededError,
   McpCatalogStaleRevisionError,
   McpCatalogStaleSessionError,
-  McpCatalogUnsupportedProviderError,
+  McpCatalogUnsupportedHarnessError,
   McpCatalogOperationError,
 ]);
 export type McpCatalogMutationError = typeof McpCatalogMutationError.Type;
@@ -522,11 +522,11 @@ export const McpCatalogDefinitionInput = Schema.Struct({
   name: McpCatalogName,
   transport: McpCatalogTransportInput,
   enabled: Schema.Boolean,
-  providerInstanceIds: Schema.Array(ProviderInstanceId).check(
-    Schema.isMaxLength(MCP_CATALOG_PROVIDER_LIMIT),
+  harnessInstanceIds: Schema.Array(HarnessInstanceId).check(
+    Schema.isMaxLength(MCP_CATALOG_HARNESS_LIMIT),
   ),
-  /** Every provider instance, including ones added later; `providerInstanceIds` is then ignored. */
-  allProviders: Schema.optional(Schema.Boolean),
+  /** Every provider instance, including ones added later; `harnessInstanceIds` is then ignored. */
+  allHarnesses: Schema.optional(Schema.Boolean),
 });
 export const McpCatalogOverrideInputDraft = Schema.Struct({
   ...McpCatalogOverrideDraftFields.fields,

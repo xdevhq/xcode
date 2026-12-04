@@ -1,7 +1,7 @@
 import {
   EnvironmentId,
-  ProviderInstanceId,
-  ProviderSetupError,
+  HarnessInstanceId,
+  HarnessSetupError,
   UsageDay,
   USAGE_CONTRACT_VERSION,
   type UsageModelFilter,
@@ -128,7 +128,7 @@ describe("manual usage refresh", () => {
   });
 
   it("rescans each environment with its own configured model filter", async () => {
-    const modelFilter = { include: [{ provider: "claude" as const, model: "orbit-1" }] };
+    const modelFilter = { include: [{ harness: "claude" as const, model: "orbit-1" }] };
     const { environments, requested, refresh } = harness(["filtered", "plain"], {
       filtered: modelFilter,
     });
@@ -229,8 +229,8 @@ describe("limits refresh cooldown", () => {
 
 describe("reset credit failure text", () => {
   it("shows the server's reason, falling back only when there is none", () => {
-    const refused = new ProviderSetupError({
-      instanceId: ProviderInstanceId.make("claude"),
+    const refused = new HarnessSetupError({
+      instanceId: HarnessInstanceId.make("claude"),
       operation: "consume-reset-credit",
       detail: "This provider is disabled.",
     });

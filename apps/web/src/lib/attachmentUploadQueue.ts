@@ -2,7 +2,7 @@ import { msg } from "gt-react";
 import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
+  HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
   type ChatAttachment,
   type EnvironmentId,
 } from "@xcode/contracts";
@@ -229,7 +229,7 @@ const uploadJob = Effect.fn("WebAttachmentUploads.upload")(function* (job: Uploa
   const mimeType =
     job.image.type === "file"
       ? job.image.mimeType.toLowerCase()
-      : PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
+      : HARNESS_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES.find(
           (supportedMimeType) => supportedMimeType === job.image.mimeType.toLowerCase(),
         );
   if (!mimeType) return yield* failUpload(job, msg("Unsupported image type"));

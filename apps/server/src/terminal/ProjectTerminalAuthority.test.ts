@@ -1,9 +1,9 @@
 import { assert, it } from "@effect/vitest";
 import {
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -13,23 +13,23 @@ import type { AdmissionResult, CheckInput } from "../orchestration-v2/RunAdmissi
 import { evaluateTerminalAuthority, sameTerminalAuthority } from "./ProjectTerminalAuthority.ts";
 const threadId = ThreadId.make("thread");
 const runId = RunId.make("run");
-const providerSessionId = ProviderSessionId.make("session");
-const providerThreadId = ProviderThreadId.make("provider-thread");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessSessionId = HarnessSessionId.make("session");
+const harnessThreadId = HarnessThreadId.make("harness-thread");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const projection = {
   runs: [
     {
       id: runId,
       activeAttemptId: RunAttemptId.make("attempt"),
-      providerThreadId,
-      providerInstanceId,
+      harnessThreadId,
+      harnessInstanceId,
       status: "running" as const,
     },
   ],
-  providerThreads: [{ id: providerThreadId, providerSessionId }],
+  harnessThreads: [{ id: harnessThreadId, harnessSessionId }],
   turnItems: [],
 };
-const caller = { threadId, providerSessionId, providerInstanceId };
+const caller = { threadId, harnessSessionId, harnessInstanceId };
 const admitted: AdmissionResult = {
   _tag: "admitted",
   owner: {
@@ -42,7 +42,7 @@ const admitted: AdmissionResult = {
     runId,
     expiresAt: "2026-01-01T00:00:00.000Z",
     configuration: {
-      providerInstanceId,
+      harnessInstanceId,
       model: "model",
       instructionsHash: "hash",
       toolIds: [],
@@ -76,7 +76,7 @@ it.effect(
       });
       assert.equal(before.owner?.rootId, "root");
       assert.equal(checks[0]?.nativeTarget?.runAttemptId, projection.runs[0]!.activeAttemptId);
-      assert.equal(checks[0]?.originSessionId, providerSessionId);
+      assert.equal(checks[0]?.originSessionId, harnessSessionId);
       decision = { _tag: "denied", reason: "expired" };
       assert.equal(
         (yield* Effect.result(
@@ -102,7 +102,7 @@ it.effect(
           evaluateTerminalAuthority({
             threadId,
             runId,
-            caller: { ...caller, providerSessionId: "old-session" },
+            caller: { ...caller, harnessSessionId: "old-session" },
             projection,
             admission,
           }),

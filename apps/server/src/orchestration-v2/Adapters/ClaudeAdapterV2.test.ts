@@ -41,16 +41,16 @@ import {
   NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2PendingBackgroundTask,
-  OrchestrationV2ProviderThread,
-  OrchestrationV2ProviderTurnTokenUsage,
+  OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessTurnTokenUsage,
   ProjectId,
-  ProviderInstanceId,
-  type ResolvedProviderInstanceEnvironment,
-  ProviderDriverKind,
-  type ProviderReplayTranscript,
-  type ProviderApprovalDecision,
-  ProviderSessionId,
-  ProviderTurnId,
+  HarnessInstanceId,
+  type ResolvedHarnessInstanceEnvironment,
+  HarnessDriverKind,
+  type HarnessReplayTranscript,
+  type HarnessApprovalDecision,
+  HarnessSessionId,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -89,9 +89,9 @@ import * as PortScanner from "../../preview/PortScanner.ts";
 import { attachmentRelativePath } from "../../attachmentStore.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
 import * as ServerConfig from "../../config.ts";
-import * as McpProviderSession from "@xcode/provider-core/server/mcpSession";
-import { XCODEAPP_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH } from "@xcode/provider-core/server/orchestrationInstructions";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
+import { XCODEAPP_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH } from "@xcode/harness-core/server/orchestrationInstructions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import { PreviewControlsToolkit } from "../../mcp/toolkits/previewControls/tools.ts";
 import { HtmlToolkit } from "../../mcp/toolkits/html/tools.ts";
 import { MessageToolkit } from "../../mcp/toolkits/message/tools.ts";
@@ -101,32 +101,32 @@ import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import { WorktreeToolkit } from "../../mcp/toolkits/worktree/tools.ts";
 import { ThreadToolkit } from "../../mcp/toolkits/thread/tools.ts";
 import { OrchestratorToolkit } from "../../mcp/toolkits/orchestrator/tools.ts";
-import { ClaudeExecutableFileCheck } from "../../provider/Drivers/ClaudeExecutable.ts";
+import { ClaudeExecutableFileCheck } from "../../harness/Drivers/ClaudeExecutable.ts";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   type ClaudeModelCatalog,
   resolveClaudeModelCatalog,
   scopeClaudeModelCatalog,
   withClaudeCodeModelRoutes,
-} from "../../provider/ClaudeModelCatalog.ts";
+} from "../../harness/ClaudeModelCatalog.ts";
 import {
   makeClaudeCodeModelRoutes,
   resolveClaudeModelSettingsKey,
-} from "../../provider/ClaudeCodeModelRoutes.ts";
-import { resolveProviderCatalog } from "../../provider/ModelManifest.ts";
-import * as ProviderEventLoggers from "@xcode/provider-core/server/ProviderEventLoggers";
-import { AGENT_FEEDBACK_INSTRUCTIONS } from "@xcode/provider-core/server/runtimeInstructions";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import type * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import { makeProviderFailure, PROVIDER_RETRY_BUDGET_MS } from "@xcode/provider-core/server/failure";
+} from "../../harness/ClaudeCodeModelRoutes.ts";
+import { resolveHarnessCatalog } from "../../harness/ModelManifest.ts";
+import * as HarnessEventLoggers from "@xcode/harness-core/server/HarnessEventLoggers";
+import { AGENT_FEEDBACK_INSTRUCTIONS } from "@xcode/harness-core/server/runtimeInstructions";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import type * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import { makeHarnessFailure, HARNESS_RETRY_BUDGET_MS } from "@xcode/harness-core/server/failure";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessInstallationGate from "../../harness/HarnessInstallationGate.ts";
 import { ClaudeOrchestratorReplayHarness } from "./ClaudeAdapterV2.testkit.ts";
 import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
 import { runOrchestratorV2Scenario } from "../testkit/OrchestratorScenario.ts";
-import { layerProviderReplay } from "../testkit/ProviderReplayHarness.ts";
+import { layerHarnessReplay } from "../testkit/HarnessReplayHarness.ts";
 import {
   assertBaseProjection,
   assertSemanticProjectionIntegrity,
@@ -198,7 +198,7 @@ const ULTRACODE_CUSTOM_MODEL_CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)
   ],
 });
 const CLAUDE_TEST_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
   model: "claude-sonnet-4-6",
   options: [{ id: "effort", value: "ultrathink" }],
 } satisfies ModelSelection;
@@ -207,7 +207,7 @@ const CLAUDE_TEST_RESTART_MODEL_SELECTION = {
   model: "claude-haiku-4-5-20251001",
   options: [{ id: "thinking", value: false }],
 } satisfies ModelSelection;
-const CLAUDE_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const CLAUDE_TEST_RUNTIME_POLICY = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
@@ -215,7 +215,7 @@ const CLAUDE_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolic
 
 function makeClaudeTestAppThread(input: {
   readonly threadId: ThreadId;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly now: DateTime.Utc;
   readonly title?: string;
 }): OrchestrationV2AppThread {
@@ -225,13 +225,13 @@ function makeClaudeTestAppThread(input: {
     id: input.threadId,
     projectId: ProjectId.make(`project-${input.threadId}`),
     title: input.title ?? "Claude attachment test",
-    providerInstanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+    harnessInstanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
     modelSelection: CLAUDE_TEST_MODEL_SELECTION,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: input.providerThread.id,
+    activeHarnessThreadId: input.harnessThread.id,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -250,31 +250,31 @@ function makeClaudeTestAppThread(input: {
 
 function makeClaudeTestTurnInput(input: {
   readonly threadId: ThreadId;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly now: DateTime.Utc;
   readonly attemptId: RunAttemptId;
   readonly text: string;
-  readonly attachments: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["attachments"];
-  readonly providerTurnOrdinal?: number;
+  readonly attachments: HarnessAdapter.HarnessAdapterV2TurnInput["message"]["attachments"];
+  readonly harnessTurnOrdinal?: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly title?: string;
-  readonly messageCreatedBy?: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["createdBy"];
-  readonly messageCreationSource?: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["creationSource"];
+  readonly messageCreatedBy?: HarnessAdapter.HarnessAdapterV2TurnInput["message"]["createdBy"];
+  readonly messageCreationSource?: HarnessAdapter.HarnessAdapterV2TurnInput["message"]["creationSource"];
   readonly modelSelection?: ModelSelection;
-  readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
-}): ProviderAdapter.ProviderAdapterV2TurnInput {
+  readonly runtimePolicy?: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
+}): HarnessAdapter.HarnessAdapterV2TurnInput {
   return {
     appThread: makeClaudeTestAppThread(input),
     threadId: input.threadId,
     runId: RunId.make(`run-${input.attemptId}`),
     runOrdinal: 1,
-    providerTurnOrdinal: input.providerTurnOrdinal ?? 1,
+    harnessTurnOrdinal: input.harnessTurnOrdinal ?? 1,
     ...(input.nativeThreadHasTurns === undefined
       ? {}
       : { nativeThreadHasTurns: input.nativeThreadHasTurns }),
     attemptId: input.attemptId,
     rootNodeId: NodeId.make(`node-${input.attemptId}`),
-    providerThread: input.providerThread,
+    harnessThread: input.harnessThread,
     message: {
       createdBy: input.messageCreatedBy ?? "user",
       creationSource: input.messageCreationSource ?? "web",
@@ -603,14 +603,12 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
       "Which approach?": "Simple, Safe",
       "Deploy now?": "Yes",
     });
-    assert.isTrue(
-      ClaudeAdapterV2.ClaudeProviderCapabilitiesV2.planning.supportsStructuredQuestions,
-    );
+    assert.isTrue(ClaudeAdapterV2.ClaudeHarnessCapabilitiesV2.planning.supportsStructuredQuestions);
   });
 
   it("maps canonical read-only never policy to Claude dontAsk with read-only tools", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: "/workspace",
@@ -633,7 +631,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
 
   it("does not auto-allow reads for canonical restricted read-only never policy", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: "/workspace",
@@ -659,7 +657,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
 
   it("maps default full-access policy to Claude bypass permissions", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: "/workspace",
@@ -674,7 +672,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
   });
 
   it("keeps approval checks when Full access must fall back to an allowed Claude mode", () => {
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd: "/workspace",
@@ -700,7 +698,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
   it("asks about tools Claude sends back in Auto", () => {
     assert.deepEqual(
       ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-        ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "auto",
           interactionMode: "default",
           cwd: "/workspace",
@@ -712,7 +710,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
 
   it("keeps approval-required mode interactive with danger-full-access sandboxing", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/workspace",
@@ -744,11 +742,11 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
   const mcpSessionFor = (
     threadId: ThreadId,
     authorizationHeader = "Bearer secret-claude-token",
-  ): McpProviderSession.McpProviderSessionConfig => ({
+  ): McpHarnessSession.McpHarnessSessionConfig => ({
     environmentId: EnvironmentId.make(`environment-${threadId}`),
     threadId,
-    providerSessionId: `mcp-session-${threadId}`,
-    providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+    harnessSessionId: `mcp-session-${threadId}`,
+    harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
     endpoint: "http://127.0.0.1:43123/mcp",
     authorizationHeader,
     browserToolsAvailable: true,
@@ -779,7 +777,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
     const threadId = ThreadId.make("thread-claude-mcp-credential-rotation");
     const mcpSession = mcpSessionFor(threadId);
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/workspace",
@@ -821,7 +819,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
 
   it("adds the user's servers and skill switches next to xcode, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
-    const mcpSession: McpProviderSession.McpProviderSessionConfig = {
+    const mcpSession: McpHarnessSession.McpHarnessSessionConfig = {
       ...mcpSessionFor(threadId),
       tools: {
         servers: [
@@ -852,7 +850,7 @@ describe("ClaudeAdapterV2 MCP query overrides", () => {
       },
     };
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
-      ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: "/workspace",
@@ -964,8 +962,8 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
     const mcpSession = {
       environmentId: EnvironmentId.make("environment-claude-mcp"),
       threadId,
-      providerSessionId: "mcp-session-claude",
-      providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+      harnessSessionId: "mcp-session-claude",
+      harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
       endpoint: "http://127.0.0.1:43123/mcp",
       authorizationHeader: "Bearer secret-claude-token",
       browserToolsAvailable: true,
@@ -992,7 +990,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
 
     const options = ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
+        instanceId: HarnessInstanceId.make("claudeAgent"),
         model: "claude-sonnet-4-6",
       },
       nativeThreadId: "native-thread-claude-mcp",
@@ -1040,7 +1038,7 @@ describe("ClaudeAdapterV2 X Code tool instructions", () => {
   }) =>
     ClaudeAdapterV2.makeClaudeQueryOptions({
       modelSelection: {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
+        instanceId: HarnessInstanceId.make("claudeAgent"),
         model: "claude-opus-5-5",
       },
       nativeThreadId: "native-thread-claude-devices",
@@ -1123,11 +1121,11 @@ describe("ClaudeAdapterV2 X Code tool instructions", () => {
   });
 });
 
-const decodeProviderTurnTokenUsage = Schema.decodeSync(OrchestrationV2ProviderTurnTokenUsage);
+const decodeHarnessTurnTokenUsage = Schema.decodeSync(OrchestrationV2HarnessTurnTokenUsage);
 
 describe("ClaudeAdapterV2 context usage", () => {
   it("dates cache expiry from the request start, not the response end", () => {
-    const usage = ClaudeAdapterV2.claudeProviderTurnTokenUsage(
+    const usage = ClaudeAdapterV2.claudeHarnessTurnTokenUsage(
       {
         input_tokens: 1,
         output_tokens: 1,
@@ -1142,7 +1140,7 @@ describe("ClaudeAdapterV2 context usage", () => {
   });
 
   it("counts missing, negative, or non-finite usage fields as zero", () => {
-    const partialUsage = ClaudeAdapterV2.claudeProviderTurnTokenUsage(
+    const partialUsage = ClaudeAdapterV2.claudeHarnessTurnTokenUsage(
       {
         input_tokens: 1_200,
         cache_creation_input_tokens: Number.NaN,
@@ -1152,7 +1150,7 @@ describe("ClaudeAdapterV2 context usage", () => {
       200_000,
       "2026-08-29T00:03:00.000Z",
     );
-    assert.deepEqual(decodeProviderTurnTokenUsage(partialUsage), {
+    assert.deepEqual(decodeHarnessTurnTokenUsage(partialUsage), {
       usedTokens: 1_200,
       maxTokens: 200_000,
       inputTokens: 1_200,
@@ -1176,7 +1174,7 @@ describe("ClaudeAdapterV2 approval presentation", () => {
     });
     assert.deepEqual(presentation, {
       reason: "Dangerous rm on a path built from a variable",
-      fullAccessOverride: "provider_check",
+      fullAccessOverride: "harness_check",
       options: [
         { decision: "decline", label: "Decline" },
         { decision: "accept", label: "Approve" },
@@ -1365,7 +1363,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
           assertComplete: Effect.void,
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "auto-accept-edits",
         interactionMode: "default",
         cwd: "/workspace",
@@ -1373,11 +1371,11 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       const threadId = ThreadId.make("thread-claude-accept-edits");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-accept-edits"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-accept-edits"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
@@ -1386,7 +1384,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-accept-edits"),
           text: "Run node.",
@@ -1438,7 +1436,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1494,7 +1492,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
           assertComplete: Effect.void,
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "auto-accept-edits",
         interactionMode: "default",
         cwd: "/workspace",
@@ -1502,11 +1500,11 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       const threadId = ThreadId.make("thread-claude-approval-unicode");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-approval-unicode"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-approval-unicode"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
@@ -1515,7 +1513,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-approval-unicode"),
           text: "Run the query.",
@@ -1570,7 +1568,7 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1628,18 +1626,18 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
         assertComplete: Effect.void,
       },
     });
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd,
     });
     const threadId = ThreadId.make("thread-claude-append-file");
     if (disabledSkills.length > 0) {
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-claude-append-file"),
         threadId,
-        providerSessionId: "mcp-session-claude-append-file",
-        providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+        harnessSessionId: "mcp-session-claude-append-file",
+        harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer secret-claude-token",
         browserToolsAvailable: true,
@@ -1648,11 +1646,11 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
     }
     const runtime = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make("provider-session-claude-append-file"),
+      harnessSessionId: HarnessSessionId.make("harness-session-claude-append-file"),
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
       runtimePolicy,
     });
-    const providerThread = yield* runtime.ensureThread({
+    const harnessThread = yield* runtime.ensureThread({
       threadId,
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
       runtimePolicy,
@@ -1661,7 +1659,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       .startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-append-file"),
           text: "What is the sentinel?",
@@ -1699,7 +1697,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -1731,7 +1729,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1763,7 +1761,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1797,7 +1795,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
         Effect.provideService(HostProcess.HomeDirectory, home),
       );
       if (Exit.isFailure(exit)) {
-        assert.fail(makeProviderFailure({ cause: exit.cause, class: "provider_error" }).message);
+        assert.fail(makeHarnessFailure({ cause: exit.cause, class: "harness_error" }).message);
       }
       assert.lengthOf(opened, 1);
       assertOptions(opened[0]!);
@@ -1805,7 +1803,7 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1865,14 +1863,14 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
       assert.isTrue(Exit.isFailure(exit));
       if (!Exit.isFailure(exit)) return;
       assert.equal(
-        makeProviderFailure({ cause: exit.cause, class: "provider_error" }).message,
+        makeHarnessFailure({ cause: exit.cause, class: "harness_error" }).message,
         expectedMessage(cwd),
       );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -1896,7 +1894,7 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
         path: yield* Path.Path,
         random: yield* SecureRandom.SecureRandom,
         idAllocator: yield* IdAllocator.IdAllocatorV2,
-        installationGate: ProviderInstallationGate.ProviderInstallationGate.of({
+        installationGate: HarnessInstallationGate.HarnessInstallationGate.of({
           execute: (gatedInstanceId, effect) =>
             Effect.sync(() => log.push(`enter ${gatedInstanceId}`)).pipe(
               Effect.andThen(effect),
@@ -1936,7 +1934,7 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
           assertComplete: Effect.void,
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-claude-gate-cwd-" }),
@@ -1944,23 +1942,23 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
       const threadId = ThreadId.make("thread-claude-gate");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-gate"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-gate"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
       });
       assert.deepStrictEqual(log, []);
       // No CLI runs until a turn launches one, and turn start publishes this record.
-      assert.equal(runtime.providerSession.startupPhase, "launch");
+      assert.equal(runtime.harnessSession.startupPhase, "launch");
 
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-gate"),
           text: "Hello",
@@ -1974,17 +1972,17 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
       const startup = yield* runtime.events.pipe(
         Stream.filter(
           (event) =>
-            event.type === "provider_session.updated" || event.type === "provider_turn.updated",
+            event.type === "harness_session.updated" || event.type === "harness_turn.updated",
         ),
         Stream.take(4),
         Stream.runCollect,
       );
       assert.deepStrictEqual(
         Array.from(startup, (event) =>
-          event.type === "provider_session.updated"
-            ? (event.providerSession.startupPhase ?? null)
-            : event.type === "provider_turn.updated"
-              ? event.providerTurn.status
+          event.type === "harness_session.updated"
+            ? (event.harnessSession.startupPhase ?? null)
+            : event.type === "harness_turn.updated"
+              ? event.harnessTurn.status
               : null,
         ),
         ["launch", "mcp", "launch", "running"],
@@ -1993,7 +1991,7 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2008,7 +2006,7 @@ describe("ClaudeAdapterV2 user tools", () => {
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped({
           prefix: "xcode-claude-user-tools-",
         });
@@ -2057,8 +2055,8 @@ describe("ClaudeAdapterV2 user tools", () => {
         yield* mcpSessions.set({
           environmentId: EnvironmentId.make("environment-claude-user-tools"),
           threadId,
-          providerSessionId: "mcp-session-claude-user-tools",
-          providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+          harnessSessionId: "mcp-session-claude-user-tools",
+          harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer secret-claude-token",
           browserToolsAvailable: true,
@@ -2075,11 +2073,11 @@ describe("ClaudeAdapterV2 user tools", () => {
         });
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-user-tools"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-user-tools"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -2087,7 +2085,7 @@ describe("ClaudeAdapterV2 user tools", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-user-tools"),
             text: "Hello.",
@@ -2107,7 +2105,7 @@ describe("ClaudeAdapterV2 user tools", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -2121,7 +2119,7 @@ describe("ClaudeAdapterV2 approval cancellation", () => {
   it.effect("observes an approval signal that was already aborted", () =>
     Effect.gen(function* () {
       const decision = yield* Deferred.make<{
-        decision: ProviderApprovalDecision;
+        decision: HarnessApprovalDecision;
         feedback?: string;
       }>();
       const result = yield* ClaudeAdapterV2.awaitClaudeApprovalDecision(
@@ -2212,7 +2210,7 @@ describe("ClaudeAdapterV2 MCP elicitation acceptance", () => {
 
 const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(function* (
   binaryPath: string,
-  environment: ResolvedProviderInstanceEnvironment = [],
+  environment: ResolvedHarnessInstanceEnvironment = [],
 ) {
   const executablePaths: Array<string | undefined> = [];
   const taskToolEnvironment: Array<string | undefined> = [];
@@ -2266,11 +2264,11 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
   const threadId = ThreadId.make("thread-claude-binary-path");
   const runtime = yield* adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("provider-session-claude-binary-path"),
+    harnessSessionId: HarnessSessionId.make("harness-session-claude-binary-path"),
     modelSelection: CLAUDE_TEST_MODEL_SELECTION,
     runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
   });
-  const providerThread = yield* runtime.ensureThread({
+  const harnessThread = yield* runtime.ensureThread({
     threadId,
     modelSelection: CLAUDE_TEST_MODEL_SELECTION,
     runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -2278,7 +2276,7 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
   yield* runtime.startTurn(
     makeClaudeTestTurnInput({
       threadId,
-      providerThread,
+      harnessThread,
       now: yield* DateTime.now,
       attemptId: RunAttemptId.make("attempt-claude-binary-path"),
       text: "hello",
@@ -2306,8 +2304,8 @@ describe("ClaudeAdapterV2 executable path", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
-          ProviderInstallationGate.layer,
+          McpHarnessSessions.layer,
+          HarnessInstallationGate.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2361,24 +2359,24 @@ describe("ClaudeAdapterV2 resumeThread", () => {
         const threadId = ThreadId.make("thread-claude-empty-session");
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-empty-session"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-empty-session"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
 
-        const error = yield* Effect.flip(runtime.resumeThread({ providerThread }));
-        assert.equal(error._tag, "ProviderAdapterResumeThreadError");
+        const error = yield* Effect.flip(runtime.resumeThread({ harnessThread }));
+        assert.equal(error._tag, "HarnessAdapterResumeThreadError");
 
         const saved = yield* runtime.resumeThread({
-          providerThread: {
-            ...providerThread,
+          harnessThread: {
+            ...harnessThread,
             nativeThreadRef: {
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              driver: ClaudeAdapterV2.CLAUDE_HARNESS,
               nativeId: "native-thread-saved",
               strength: "strong",
             },
@@ -2387,10 +2385,10 @@ describe("ClaudeAdapterV2 resumeThread", () => {
         assert.equal(saved.nativeThreadRef?.nativeId, "native-thread-saved");
 
         const missing = yield* runtime.resumeThread({
-          providerThread: {
-            ...providerThread,
+          harnessThread: {
+            ...harnessThread,
             nativeThreadRef: {
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              driver: ClaudeAdapterV2.CLAUDE_HARNESS,
               nativeId: "native-thread-missing",
               strength: "strong",
             },
@@ -2401,17 +2399,17 @@ describe("ClaudeAdapterV2 resumeThread", () => {
         // An imported session's history lives only in its transcript.
         const missingImport = yield* Effect.flip(
           runtime.resumeThread({
-            providerThread: { ...missing, id: providerThread.id },
+            harnessThread: { ...missing, id: harnessThread.id },
             importedNativeSession: true,
           }),
         );
-        assert.equal(missingImport._tag, "ProviderAdapterResumeThreadError");
+        assert.equal(missingImport._tag, "HarnessAdapterResumeThreadError");
       }),
     ).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2472,11 +2470,11 @@ describe("ClaudeAdapterV2 resume compaction", () => {
       const threadId = ThreadId.make("thread-claude-resume");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-resume"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-resume"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -2485,7 +2483,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-resume"),
           text: "continue",
@@ -2700,7 +2698,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -2863,14 +2861,14 @@ describe("ClaudeAdapterV2 attachments", () => {
           },
         });
         const threadId = ThreadId.make("thread-claude-attachments");
-        const providerSessionId = ProviderSessionId.make("provider-session-claude-attachments");
+        const harnessSessionId = HarnessSessionId.make("harness-session-claude-attachments");
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId,
+          harnessSessionId,
           modelSelection,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -2910,7 +2908,7 @@ describe("ClaudeAdapterV2 attachments", () => {
         const turnInput = {
           ...makeClaudeTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now,
             attemptId,
             modelSelection,
@@ -2942,9 +2940,9 @@ describe("ClaudeAdapterV2 attachments", () => {
               : runtime.steerTurn({
                   threadId,
                   runId: turnInput.runId,
-                  providerThread,
-                  providerTurnId: idAllocator.derive.providerTurn({
-                    driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                  harnessThread,
+                  harnessTurnId: idAllocator.derive.harnessTurn({
+                    driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                     nativeTurnId: `turn:${attemptId}`,
                   }),
                   message,
@@ -2958,9 +2956,9 @@ describe("ClaudeAdapterV2 attachments", () => {
           cancelAfterQueue = false;
           if (budget === "cancelled-send") {
             yield* runtime.interruptTurn({
-              providerThread,
-              providerTurnId: idAllocator.derive.providerTurn({
-                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              harnessThread,
+              harnessTurnId: idAllocator.derive.harnessTurn({
+                driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                 nativeTurnId: `turn:${attemptId}`,
               }),
             });
@@ -2973,8 +2971,8 @@ describe("ClaudeAdapterV2 attachments", () => {
           return;
         }
         if (budget !== "none") {
-          const providerTurnId = idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          const harnessTurnId = idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           });
           const imagePath = path.join(attachmentsDir, attachmentRelativePath(attachment)!);
@@ -3002,12 +3000,12 @@ describe("ClaudeAdapterV2 attachments", () => {
               '"type":"document"',
             );
             const message = { ...turnInput.message, attachments: [attachment, attachment] };
-            yield* runtime.interruptTurn({ providerThread, providerTurnId });
+            yield* runtime.interruptTurn({ harnessThread, harnessTurnId });
             const laterAttemptId = RunAttemptId.make("attempt-claude-attachments-later");
             yield* runtime.startTurn({
               ...turnInput,
               attemptId: laterAttemptId,
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               nativeThreadHasTurns: true,
               message,
             });
@@ -3021,9 +3019,9 @@ describe("ClaudeAdapterV2 attachments", () => {
             yield* runtime.steerTurn({
               threadId,
               runId: RunId.make("run-claude-attachments"),
-              providerThread,
-              providerTurnId: idAllocator.derive.providerTurn({
-                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              harnessThread,
+              harnessTurnId: idAllocator.derive.harnessTurn({
+                driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                 nativeTurnId: `turn:${laterAttemptId}`,
               }),
               message,
@@ -3077,8 +3075,8 @@ describe("ClaudeAdapterV2 attachments", () => {
           yield* runtime.steerTurn({
             threadId,
             runId: RunId.make("run-claude-attachments"),
-            providerThread,
-            providerTurnId,
+            harnessThread,
+            harnessTurnId,
             message: {
               ...turnInput.message,
               attachments:
@@ -3146,15 +3144,15 @@ describe("ClaudeAdapterV2 attachments", () => {
           : [expectedImageBlock, ...(!resumed ? [expectedDocumentBlock] : []), requestBlock];
         assert.deepEqual(offeredMessages[0]?.message.content, expectedContent);
 
-        const providerTurnId = idAllocator.derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        const harnessTurnId = idAllocator.derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${attemptId}`,
         });
         yield* runtime.steerTurn({
           threadId,
           runId: RunId.make("run-claude-attachments"),
-          providerThread,
-          providerTurnId,
+          harnessThread,
+          harnessTurnId,
           message: {
             createdBy: "user",
             creationSource: "web",
@@ -3274,8 +3272,8 @@ describe("ClaudeAdapterV2 attachments", () => {
           const steering = {
             threadId,
             runId: RunId.make("run-claude-attachments"),
-            providerThread,
-            providerTurnId,
+            harnessThread,
+            harnessTurnId,
             message: {
               createdBy: "user",
               creationSource: "web",
@@ -3283,7 +3281,7 @@ describe("ClaudeAdapterV2 attachments", () => {
               text: "Continue.",
               attachments,
             },
-          } satisfies ProviderAdapter.ProviderAdapterV2SteerInput;
+          } satisfies HarnessAdapter.HarnessAdapterV2SteerInput;
           if (scenario === "delivery-failure") {
             failOffer = true;
             assert.isTrue(Exit.isFailure(yield* runtime.steerTurn(steering).pipe(Effect.exit)));
@@ -3306,7 +3304,7 @@ describe("ClaudeAdapterV2 attachments", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -3357,7 +3355,7 @@ describe("ClaudeAdapterV2 native fork", () => {
           ClaudeAdapterV2.layerQueryRunner.pipe(
             Layer.provide(PortScanner.layerTest),
             Layer.provide(
-              Layer.succeed(ProviderEventLoggers.ProviderEventLoggers, {
+              Layer.succeed(HarnessEventLoggers.HarnessEventLoggers, {
                 native: undefined,
                 canonical: undefined,
               }),
@@ -3411,46 +3409,46 @@ describe("ClaudeAdapterV2 native fork", () => {
           assertComplete: Effect.void,
         },
       });
-      const providerSessionId = ProviderSessionId.make("provider-session-claude-fork");
+      const harnessSessionId = HarnessSessionId.make("harness-session-claude-fork");
       const sourceThreadId = ThreadId.make("thread-claude-fork-source");
       const targetThreadId = ThreadId.make("thread-claude-fork-target");
       const runtime = yield* adapter.openSession({
         threadId: sourceThreadId,
-        providerSessionId,
+        harnessSessionId,
         modelSelection: {
-          instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+          instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
           model: "claude-sonnet-4-6",
         },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: "/workspace",
         }),
       });
-      const sourceProviderThread = yield* runtime.ensureThread({
+      const sourceHarnessThread = yield* runtime.ensureThread({
         threadId: sourceThreadId,
         modelSelection: {
-          instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+          instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
           model: "claude-sonnet-4-6",
         },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: "/workspace",
         }),
       });
       const now = yield* DateTime.now;
-      const providerTurnId = ProviderTurnId.make("provider-turn-claude-source");
-      const forkedProviderThread = yield* runtime.forkThread({
-        sourceProviderThread,
-        sourceProviderTurns: [
+      const harnessTurnId = HarnessTurnId.make("harness-turn-claude-source");
+      const forkedHarnessThread = yield* runtime.forkThread({
+        sourceHarnessThread,
+        sourceHarnessTurns: [
           {
-            id: providerTurnId,
-            providerThreadId: sourceProviderThread.id,
+            id: harnessTurnId,
+            harnessThreadId: sourceHarnessThread.id,
             nodeId: NodeId.make("node-claude-source"),
             runAttemptId: RunAttemptId.make("run-attempt-claude-source"),
             nativeTurnRef: {
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              driver: ClaudeAdapterV2.CLAUDE_HARNESS,
               nativeId: sourceCursor,
               strength: "weak",
             },
@@ -3460,7 +3458,7 @@ describe("ClaudeAdapterV2 native fork", () => {
             completedAt: now,
           },
         ],
-        providerTurnId,
+        harnessTurnId,
         targetThreadId,
       });
 
@@ -3472,18 +3470,18 @@ describe("ClaudeAdapterV2 native fork", () => {
           },
           environment: { CLAUDE_CONFIG_DIR: configDir },
           threadId: targetThreadId,
-          providerSessionId,
+          harnessSessionId,
         },
       ]);
-      const forkedSessionId = forkedProviderThread.nativeThreadRef?.nativeId;
+      const forkedSessionId = forkedHarnessThread.nativeThreadRef?.nativeId;
       assert.isString(forkedSessionId);
       assert.notEqual(forkedSessionId, sourceSessionId);
       const forkedTranscript = yield* fileSystem.readFileString(
         NodePath.join(projectDir, `${forkedSessionId}.jsonl`),
       );
       assert.include(forkedTranscript, "inherited answer");
-      assert.equal(forkedProviderThread.forkedFrom?.providerThreadId, sourceProviderThread.id);
-      assert.equal(forkedProviderThread.forkedFrom?.providerTurnId, providerTurnId);
+      assert.equal(forkedHarnessThread.forkedFrom?.harnessThreadId, sourceHarnessThread.id);
+      assert.equal(forkedHarnessThread.forkedFrom?.harnessTurnId, harnessTurnId);
 
       yield* runtime.startTurn({
         appThread: {
@@ -3492,16 +3490,16 @@ describe("ClaudeAdapterV2 native fork", () => {
           id: targetThreadId,
           projectId: ProjectId.make("project-claude-fork-target"),
           title: "Claude fork target",
-          providerInstanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+          harnessInstanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
           modelSelection: {
-            instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+            instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
             model: "claude-sonnet-4-6",
           },
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: forkedProviderThread.id,
+          activeHarnessThreadId: forkedHarnessThread.id,
           lineage: {
             parentThreadId: sourceThreadId,
             relationshipToParent: "fork",
@@ -3519,10 +3517,10 @@ describe("ClaudeAdapterV2 native fork", () => {
         threadId: targetThreadId,
         runId: RunId.make("run-claude-fork-target"),
         runOrdinal: 1,
-        providerTurnOrdinal: 1,
+        harnessTurnOrdinal: 1,
         attemptId: RunAttemptId.make("run-attempt-claude-fork-target"),
         rootNodeId: NodeId.make("node-claude-fork-target-root"),
-        providerThread: forkedProviderThread,
+        harnessThread: forkedHarnessThread,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -3531,10 +3529,10 @@ describe("ClaudeAdapterV2 native fork", () => {
           attachments: [],
         },
         modelSelection: {
-          instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+          instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
           model: "claude-sonnet-4-6",
         },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: "/workspace",
@@ -3548,7 +3546,7 @@ describe("ClaudeAdapterV2 native fork", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -3628,14 +3626,14 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
   const openWith = (
     cli: ReturnType<typeof makeFakeClaudeCli>,
     catalog?: { readonly onAcknowledged: Effect.Effect<void> },
-    native?: ProviderEventLoggers.EventNdjsonLogger,
+    native?: HarnessEventLoggers.EventNdjsonLogger,
   ) =>
     Effect.gen(function* () {
       const runner = yield* ClaudeAdapterV2.ClaudeAgentSdkQueryRunner;
       return yield* runner.open({
         ...(catalog === undefined ? {} : { onCatalogEndpointAcknowledged: catalog.onAcknowledged }),
         threadId: ThreadId.make("thread-claude-mcp-channel"),
-        providerSessionId: ProviderSessionId.make("provider-session-claude-mcp-channel"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-mcp-channel"),
         options: {
           ...ClaudeAdapterV2.makeClaudeQueryOptions({
             modelSelection: CLAUDE_TEST_MODEL_SELECTION,
@@ -3662,8 +3660,8 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
       });
     }).pipe(
       Effect.provide(ClaudeAdapterV2.layerQueryRunner.pipe(Layer.provide(PortScanner.layerTest))),
-      Effect.provideService(ProviderEventLoggers.ProviderEventLoggers, {
-        ...ProviderEventLoggers.NoOpProviderEventLoggers,
+      Effect.provideService(HarnessEventLoggers.HarnessEventLoggers, {
+        ...HarnessEventLoggers.NoOpHarnessEventLoggers,
         native,
       }),
       Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -3673,12 +3671,12 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
     "acknowledges only an explicitly installed current catalog endpoint (%s)",
     (delivery) =>
       Effect.gen(function* () {
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const config = {
           environmentId: EnvironmentId.make("environment-claude-catalog"),
           threadId: ThreadId.make("thread-claude-mcp-channel"),
-          providerSessionId: "mcp-claude-catalog",
-          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          harnessSessionId: "mcp-claude-catalog",
+          harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
           nativeRuntimeId: "native-claude-runtime",
           endpoint: xcodeMcpServer.url,
           catalogEndpoint: `${xcodeMcpServer.url}/catalog/claude`,
@@ -3716,7 +3714,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
           },
         });
         assert.notInclude(JSON.stringify(cli.spawns), "dummy-mcp-credential");
-      }).pipe(Effect.provide(McpProviderSessions.layer)),
+      }).pipe(Effect.provide(McpHarnessSessions.layer)),
   );
 
   it.effect("commits queued delivery before interruptible protocol logging", () =>
@@ -3769,7 +3767,7 @@ describe("ClaudeAdapterV2 MCP credential channel", () => {
 
 describe("ClaudeAdapterV2 native session identity", () => {
   const openTurnWithOrdinal = (
-    providerTurnOrdinal: number,
+    harnessTurnOrdinal: number,
     nativeThreadHasTurns?: boolean,
     importedNativeThreadId?: string,
   ) =>
@@ -3836,17 +3834,17 @@ describe("ClaudeAdapterV2 native session identity", () => {
           },
         });
         const threadId = ThreadId.make("thread-claude-session-identity");
-        const providerSessionId = ProviderSessionId.make("provider-session-claude-identity");
+        const harnessSessionId = HarnessSessionId.make("harness-session-claude-identity");
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId,
+          harnessSessionId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
         const now = yield* DateTime.now;
         // Mirrors the provider thread a session import records: a strong native
         // ref with no conversation head and no provider turns.
-        const providerThread =
+        const harnessThread =
           importedNativeThreadId === undefined
             ? yield* runtime.ensureThread({
                 threadId,
@@ -3857,19 +3855,19 @@ describe("ClaudeAdapterV2 native session identity", () => {
                 threadId,
                 modelSelection: CLAUDE_TEST_MODEL_SELECTION,
                 runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
-                providerThread: {
-                  id: idAllocator.derive.providerThread({
-                    driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-                    providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+                harnessThread: {
+                  id: idAllocator.derive.harnessThread({
+                    driver: ClaudeAdapterV2.CLAUDE_HARNESS,
+                    harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
                     nativeThreadId: importedNativeThreadId,
                   }),
-                  driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
-                  providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
-                  providerSessionId: null,
+                  driver: ClaudeAdapterV2.CLAUDE_HARNESS,
+                  harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+                  harnessSessionId: null,
                   appThreadId: threadId,
                   ownerNodeId: null,
                   nativeThreadRef: {
-                    driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                    driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                     nativeId: importedNativeThreadId,
                     strength: "strong",
                   },
@@ -3889,12 +3887,12 @@ describe("ClaudeAdapterV2 native session identity", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now,
             attemptId: RunAttemptId.make("run-attempt-claude-session-identity"),
             text: "Respond with identity ok",
             attachments: [],
-            providerTurnOrdinal,
+            harnessTurnOrdinal,
             ...(nativeThreadHasTurns === undefined ? {} : { nativeThreadHasTurns }),
           }),
         );
@@ -3903,7 +3901,7 @@ describe("ClaudeAdapterV2 native session identity", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -3923,7 +3921,7 @@ describe("ClaudeAdapterV2 native session identity", () => {
       }),
   );
 
-  it.effect("creates a fresh native session despite earlier provider-thread turns", () =>
+  it.effect("creates a fresh native session despite earlier harness-thread turns", () =>
     Effect.gen(function* () {
       const openedQueries = yield* openTurnWithOrdinal(4, false);
       assert.equal(openedQueries[0]?.options.sessionId, "native-session-identity");
@@ -3943,9 +3941,9 @@ describe("ClaudeAdapterV2 native session identity", () => {
 });
 
 const encodeJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-const providerThreadJson = Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ProviderThread));
-const encodeProviderThreadJson = Schema.encodeEffect(providerThreadJson);
-const decodeProviderThreadJson = Schema.decodeUnknownEffect(providerThreadJson);
+const harnessThreadJson = Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2HarnessThread));
+const encodeHarnessThreadJson = Schema.encodeEffect(harnessThreadJson);
+const decodeHarnessThreadJson = Schema.decodeUnknownEffect(harnessThreadJson);
 
 describe("ClaudeAdapterV2 background wake turns", () => {
   const WAKE_NATIVE_SESSION = "native-thread-claude-wake";
@@ -4148,7 +4146,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     });
 
   const makeWakeHarnessWithOptions = (options?: {
-    readonly instructionSnapshot?: ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"];
+    readonly instructionSnapshot?: HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"];
     readonly offerFailure?: boolean;
     readonly close?: (sdkMessages: Queue.Queue<SDKMessage>) => Effect.Effect<void>;
     readonly interrupt?: Effect.Effect<void, ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError>;
@@ -4209,33 +4207,33 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const permissionModeChanges: Array<string> = [];
       const renameCalls: Array<string> = [];
       const liveSelectionChanges: Array<unknown> = [];
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       const continuationReceipts =
-        yield* Queue.unbounded<ProviderContinuationRequests.ProviderContinuationRequest>();
+        yield* Queue.unbounded<HarnessContinuationRequests.HarnessContinuationRequest>();
       const terminalReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }>
         >();
       const subagentReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "subagent.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }>
         >();
       const systemNoticeReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn_item.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn_item.updated" }>
         >();
       const runtimeRequestReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "runtime_request.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "runtime_request.updated" }>
         >();
       const planReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "plan.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "plan.updated" }>
         >();
-      const providerThreadReceipts =
+      const harnessThreadReceipts =
         yield* Queue.unbounded<
-          Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "provider_thread.updated" }>
+          Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "harness_thread.updated" }>
         >();
       let openedOptions: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions | undefined;
       let openedQuery: ClaudeAdapterV2.ClaudeAgentSdkQueryOpenInput | undefined;
@@ -4385,7 +4383,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-wake");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-wake"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-wake"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         ...(options?.instructionSnapshot === undefined
@@ -4393,12 +4391,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           : { instructionSnapshot: options.instructionSnapshot }),
         promptSuggestions: Effect.succeed(options?.promptSuggestions === true),
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       yield* runtime.events.pipe(
         Stream.runForEach((event) =>
           Effect.gen(function* () {
@@ -4415,8 +4413,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             if (event.type === "plan.updated") {
               yield* Queue.offer(planReceipts, event);
             }
-            if (event.type === "provider_thread.updated") {
-              yield* Queue.offer(providerThreadReceipts, event);
+            if (event.type === "harness_thread.updated") {
+              yield* Queue.offer(harnessThreadReceipts, event);
             }
             if (event.type === "turn_item.updated" && event.turnItem.type === "system_notice") {
               yield* Queue.offer(systemNoticeReceipts, event);
@@ -4434,14 +4432,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         events.filter(
           (
             event,
-          ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "turn.terminal" }> =>
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "turn.terminal" }> =>
             event.type === "turn.terminal",
         );
       return {
         adapter,
         attachmentsDir,
         runtime,
-        providerThread,
+        harnessThread,
         threadId,
         sdkMessages,
         processQueues,
@@ -4463,7 +4461,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         systemNoticeReceipts,
         runtimeRequestReceipts,
         planReceipts,
-        providerThreadReceipts,
+        harnessThreadReceipts,
         getOpenedOptions: () => openedOptions,
         getOpenedQuery: () => openedQuery,
         terminalEvents,
@@ -4501,18 +4499,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               ClaudeAdapterV2.layerQueryRunner.pipe(Layer.provide(PortScanner.layerTest)),
             ),
             Effect.provideService(
-              ProviderEventLoggers.ProviderEventLoggers,
-              ProviderEventLoggers.NoOpProviderEventLoggers,
+              HarnessEventLoggers.HarnessEventLoggers,
+              HarnessEventLoggers.NoOpHarnessEventLoggers,
             ),
             Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
       });
-      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const sessions = yield* McpHarnessSessions.McpHarnessSessions;
       const config = {
         environmentId: EnvironmentId.make("environment-claude-replacement-catalog"),
         threadId: harness.threadId,
-        providerSessionId: "mcp-claude-replacement-catalog",
-        providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+        harnessSessionId: "mcp-claude-replacement-catalog",
+        harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         nativeRuntimeId: "same-outer-native-runtime",
         endpoint: "http://127.0.0.1:43123/mcp",
         catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/replacement",
@@ -4525,13 +4523,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`attempt-catalog-replacement-${ordinal}`),
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             text: "Read the project",
             attachments: [],
-            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
               runtimeMode: ordinal === 2 ? "approval-required" : "full-access",
               interactionMode: "default",
               cwd: `/workspace-${ordinal}`,
@@ -4567,7 +4565,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4578,12 +4576,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   it.effect("captures the exact MCP catalog config for the native acknowledgement callback", () =>
     Effect.gen(function* () {
       const harness = yield* makeWakeHarness;
-      const sessions = yield* McpProviderSessions.McpProviderSessions;
+      const sessions = yield* McpHarnessSessions.McpHarnessSessions;
       const config = {
         environmentId: EnvironmentId.make("environment-claude-captured-catalog"),
         threadId: harness.threadId,
-        providerSessionId: "mcp-claude-captured-catalog",
-        providerInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+        harnessSessionId: "mcp-claude-captured-catalog",
+        harnessInstanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         nativeRuntimeId: "native-claude-captured-runtime",
         endpoint: "http://127.0.0.1:43123/mcp",
         catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/captured",
@@ -4594,7 +4592,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-captured-catalog"),
           text: "Read the project",
@@ -4621,7 +4619,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -4649,14 +4647,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         };
         const harness = yield* makeWakeHarnessWithOptions({ instructionSnapshot, offerFailure });
         const readApplied = () =>
-          harness.runtime.getAppliedInstructions!({ providerThread: harness.providerThread });
+          harness.runtime.getAppliedInstructions!({ harnessThread: harness.harnessThread });
         assert.isUndefined(yield* readApplied());
-        const receipts: Array<ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"]> =
-          [];
+        const receipts: Array<HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"]> = [];
         const turn = {
           ...makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("managed-attempt"),
             text: "Review parser",
@@ -4664,9 +4661,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
           instructionSnapshot,
           onInstructionsApplied: (
-            snapshot: NonNullable<
-              ProviderAdapter.ProviderAdapterV2TurnInput["instructionSnapshot"]
-            >,
+            snapshot: NonNullable<HarnessAdapter.HarnessAdapterV2TurnInput["instructionSnapshot"]>,
           ) =>
             Effect.sync(() => {
               receipts.push(snapshot);
@@ -4711,7 +4706,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         assert.deepEqual(yield* readApplied(), applied);
         assert.deepEqual(receipts, offerFailure ? [] : [instructionSnapshot]);
-        assert.deepEqual(ClaudeAdapterV2.ClaudeProviderCapabilitiesV2.instructionDelivery, {
+        assert.deepEqual(ClaudeAdapterV2.ClaudeHarnessCapabilitiesV2.instructionDelivery, {
           mode: "session",
           supportsSessionReplacement: true,
         });
@@ -4720,7 +4715,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4736,17 +4731,17 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ordinal: number,
       nativeThreadHasTurns?: boolean,
       runtimeOverride?: TitleSyncHarness["runtime"],
-      providerThreadOverride?: OrchestrationV2ProviderThread,
+      harnessThreadOverride?: OrchestrationV2HarnessThread,
     ) {
       const runtime = runtimeOverride ?? harness.runtime;
-      const providerThread = providerThreadOverride ?? harness.providerThread;
+      const harnessThread = harnessThreadOverride ?? harness.harnessThread;
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread,
+          harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`attempt-title-sync-${ordinal}`),
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
           title,
           text: "What is the sentinel?",
           attachments: [],
@@ -4783,7 +4778,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4827,7 +4822,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4849,7 +4844,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4888,7 +4883,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -4928,7 +4923,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -4937,7 +4932,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     );
 
     it.effect(
-      "preserves the last-applied title across provider-session recreation so a native /rename survives",
+      "preserves the last-applied title across harness-session recreation so a native /rename survives",
       () =>
         Effect.gen(function* () {
           const harness = yield* makeWakeHarnessWithOptions({ freshQueueOnReopen: true });
@@ -4949,16 +4944,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             (
               e,
             ): e is Extract<
-              ProviderAdapter.ProviderAdapterV2Event,
-              { type: "provider_thread.updated" }
-            > => e.type === "provider_thread.updated",
+              HarnessAdapter.HarnessAdapterV2Event,
+              { type: "harness_thread.updated" }
+            > => e.type === "harness_thread.updated",
           );
-          assert.equal(lastEvent?.providerThread.nativeMetadata?.title, "First title");
-          const threadAfterTurn1 = lastEvent!.providerThread;
+          assert.equal(lastEvent?.harnessThread.nativeMetadata?.title, "First title");
+          const threadAfterTurn1 = lastEvent!.harnessThread;
 
           const runtime2 = yield* harness.adapter.openSession({
             threadId: harness.threadId,
-            providerSessionId: ProviderSessionId.make("provider-session-claude-wake-2"),
+            harnessSessionId: HarnessSessionId.make("harness-session-claude-wake-2"),
             modelSelection: CLAUDE_TEST_MODEL_SELECTION,
             runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
           });
@@ -4974,7 +4969,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             Effect.forkScoped,
           );
           const resumedThread = yield* runtime2.resumeThread({
-            providerThread: threadAfterTurn1,
+            harnessThread: threadAfterTurn1,
           });
           assert.equal(resumedThread.nativeMetadata?.title, "First title");
 
@@ -4989,7 +4984,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -5008,12 +5003,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         });
         const input = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: DateTime.makeUnsafe(0),
           attemptId: RunAttemptId.make("native-resume"),
           text: "Initial task",
           attachments: [],
-          providerTurnOrdinal: 1,
+          harnessTurnOrdinal: 1,
         });
         yield* harness.runtime.startTurn(input);
         yield* harness.offerAndWait(turnOneResult);
@@ -5025,13 +5020,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const { message, ...turn } = input;
         yield* harness.runtime.resumeTurn!({
           ...turn,
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageId: message.messageId,
         });
         assert.equal(harness.processQueues.length, 2);
         assert.equal(
           harness.getOpenedOptions()?.resume,
-          harness.providerThread.nativeThreadRef?.nativeId,
+          harness.harnessThread.nativeThreadRef?.nativeId,
         );
         if (buffered) {
           assert.equal(harness.offeredMessages.length, 1);
@@ -5056,7 +5051,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5084,23 +5079,23 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           session_id: WAKE_NATIVE_SESSION,
           uuid,
         });
-      const latest = (): OrchestrationV2ProviderThread => {
+      const latest = (): OrchestrationV2HarnessThread => {
         const event = harness.events.findLast(
-          (candidate) => candidate.type === "provider_thread.updated",
+          (candidate) => candidate.type === "harness_thread.updated",
         );
-        return event?.type === "provider_thread.updated"
-          ? event.providerThread
-          : harness.providerThread;
+        return event?.type === "harness_thread.updated"
+          ? event.harnessThread
+          : harness.harnessThread;
       };
       const turn = (ordinal: number) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: latest(),
+          harnessThread: latest(),
           now: DateTime.makeUnsafe(0),
           attemptId: RunAttemptId.make(`session-init-${ordinal}`),
           text: `Turn ${ordinal}`,
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
         });
       yield* harness.runtime.startTurn(turn(1));
       assert.deepEqual(initCwds, []);
@@ -5117,8 +5112,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.take(harness.terminalReceipts);
       assert.deepEqual(initCwds, ["/workspace"]);
       yield* harness.runtime.interruptTurn({
-        providerThread: latest(),
-        providerTurnId: lastProviderTurn(harness.events).id,
+        harnessThread: latest(),
+        harnessTurnId: lastHarnessTurn(harness.events).id,
         requestRuntimeRestart: true,
       });
       yield* harness.runtime.startTurn(turn(3));
@@ -5130,7 +5125,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5152,28 +5147,28 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           uuid,
           session_id: WAKE_NATIVE_SESSION,
         });
-      const latest = (): OrchestrationV2ProviderThread => {
+      const latest = (): OrchestrationV2HarnessThread => {
         const event = harness.events.findLast(
-          (candidate) => candidate.type === "provider_thread.updated",
+          (candidate) => candidate.type === "harness_thread.updated",
         );
-        return event?.type === "provider_thread.updated"
-          ? event.providerThread
-          : harness.providerThread;
+        return event?.type === "harness_thread.updated"
+          ? event.harnessThread
+          : harness.harnessThread;
       };
       const turn = (ordinal: number) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: latest(),
+          harnessThread: latest(),
           now: DateTime.makeUnsafe(0),
           attemptId: RunAttemptId.make(`connecting-phase-${ordinal}`),
           text: `Turn ${ordinal}`,
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
         });
       const trace = () =>
         harness.events.flatMap((event) =>
-          event.type === "provider_session.updated"
-            ? [`session:${event.providerSession.startupPhase ?? null}`]
+          event.type === "harness_session.updated"
+            ? [`session:${event.harnessSession.startupPhase ?? null}`]
             : event.type === "turn.terminal"
               ? [`terminal:${event.status}`]
               : [],
@@ -5197,14 +5192,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ];
       assert.deepEqual(trace(), turnOne);
       // The next turn reuses the running process, so neither its start nor its request is startup.
-      assert.isUndefined(harness.runtime.providerSession.startupPhase);
+      assert.isUndefined(harness.runtime.harnessSession.startupPhase);
       yield* harness.runtime.startTurn(turn(2));
       yield* harness.offerAndWait(status("00000000-0000-4000-8000-000000000904"));
       assert.equal(harness.processQueues.length, 1);
       // Stop closes the CLI before any answer; only once the turn ends does the next send launch one.
       yield* harness.runtime.interruptTurn({
-        providerThread: latest(),
-        providerTurnId: lastProviderTurn(harness.events).id,
+        harnessThread: latest(),
+        harnessTurnId: lastHarnessTurn(harness.events).id,
       });
       yield* Queue.take(harness.terminalReceipts);
       yield* harness.until(() => trace().length >= 6);
@@ -5238,7 +5233,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5252,17 +5247,17 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         freshQueueOnReopen: true,
         close: (queue) => Queue.shutdown(queue),
       });
-      const turn = (ordinal: number, providerThread: OrchestrationV2ProviderThread) =>
+      const turn = (ordinal: number, harnessThread: OrchestrationV2HarnessThread) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread,
+          harnessThread,
           now: DateTime.makeUnsafe(0),
           attemptId: RunAttemptId.make(`clear-session-${ordinal}`),
           text: ordinal === 1 ? "/clear" : "Continue the cleared conversation",
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
         });
-      yield* harness.runtime.startTurn(turn(1, harness.providerThread));
+      yield* harness.runtime.startTurn(turn(1, harness.harnessThread));
       // Claude Code reports the session /clear started in its next init frame.
       yield* harness.offerAndWait(
         claudeSdkFrame({
@@ -5274,18 +5269,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       yield* harness.offerAndWait(turnOneResult);
       yield* Queue.take(harness.terminalReceipts);
-      const latest = (): OrchestrationV2ProviderThread => {
+      const latest = (): OrchestrationV2HarnessThread => {
         const event = harness.events.findLast(
-          (candidate) => candidate.type === "provider_thread.updated",
+          (candidate) => candidate.type === "harness_thread.updated",
         );
-        return event?.type === "provider_thread.updated"
-          ? event.providerThread
-          : harness.providerThread;
+        return event?.type === "harness_thread.updated"
+          ? event.harnessThread
+          : harness.harnessThread;
       };
       assert.equal(latest().nativeThreadRef?.nativeId, "cleared-native-session");
       yield* harness.runtime.interruptTurn({
-        providerThread: latest(),
-        providerTurnId: lastProviderTurn(harness.events).id,
+        harnessThread: latest(),
+        harnessTurnId: lastHarnessTurn(harness.events).id,
         requestRuntimeRestart: true,
       });
       yield* harness.runtime.startTurn(turn(2, latest()));
@@ -5296,7 +5291,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -5340,7 +5335,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         const input = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("compacting-reservation"),
           text: "Audit with a subagent.",
@@ -5365,9 +5360,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const steer = harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${input.attemptId}`,
           }),
           message: {
@@ -5416,13 +5411,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         yield* Queue.take(harness.terminalReceipts);
         const updates = harness.events.flatMap((event) =>
-          event.type === "provider_thread.updated" ? [event.providerThread] : [],
+          event.type === "harness_thread.updated" ? [event.harnessThread] : [],
         );
         for (const thread of updates) {
-          yield* decodeProviderThreadJson(yield* encodeProviderThreadJson(thread));
+          yield* decodeHarnessThreadJson(yield* encodeHarnessThreadJson(thread));
         }
-        const persisted = yield* decodeProviderThreadJson(
-          yield* encodeProviderThreadJson(updates.at(-1)!),
+        const persisted = yield* decodeHarnessThreadJson(
+          yield* encodeHarnessThreadJson(updates.at(-1)!),
         );
         const usage = persisted.nativeMetadata?.claudeAttachmentBudget;
         const undelivered = outcome === "cancel-after" || outcome === "resume-pending";
@@ -5430,9 +5425,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         if (undelivered) assert.equal(usage?.bytesUsed, 0);
         else assert.isAbove(usage?.bytesUsed ?? 0, 25 * 1024 * 1024);
         const next = outcome === "resume-pending" ? yield* makeWakeHarness : harness;
-        const providerThread =
+        const harnessThread =
           outcome === "resume-pending"
-            ? yield* next.runtime.resumeThread({ providerThread: persisted })
+            ? yield* next.runtime.resumeThread({ harnessThread: persisted })
             : persisted;
         if (outcome === "resume-pending") {
           assert.lengthOf(harness.offeredMessages, 1);
@@ -5444,12 +5439,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* next.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: next.threadId,
-            providerThread,
+            harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("after-compacting-reservation"),
             text: "Read this PDF again.",
             attachments: [document],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             nativeThreadHasTurns: true,
           }),
         );
@@ -5471,7 +5466,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5527,7 +5522,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             yield* harness.runtime.startTurn(
               makeClaudeTestTurnInput({
                 threadId: harness.threadId,
-                providerThread: harness.providerThread,
+                harnessThread: harness.harnessThread,
                 now: yield* DateTime.now,
                 attemptId: RunAttemptId.make("spend-attachment-budget"),
                 text: "Read this PDF.",
@@ -5608,12 +5603,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             );
             yield* Queue.take(harness.terminalReceipts);
             const event = harness.events.findLast(
-              (entry) => entry.type === "provider_thread.updated",
+              (entry) => entry.type === "harness_thread.updated",
             );
-            assert.equal(event?.type, "provider_thread.updated");
-            if (event?.type !== "provider_thread.updated")
+            assert.equal(event?.type, "harness_thread.updated");
+            if (event?.type !== "harness_thread.updated")
               return yield* Effect.die("Missing persisted thread");
-            const budget = event.providerThread.nativeMetadata?.claudeAttachmentBudget;
+            const budget = event.harnessThread.nativeMetadata?.claudeAttachmentBudget;
             assert.isDefined(budget);
             if (outcome === "compacted") assert.deepEqual(budget, { bytesUsed: 0, pagesUsed: 0 });
             else {
@@ -5621,9 +5616,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               assert.isAbove(budget?.bytesUsed ?? 0, 25 * 1024 * 1024);
             }
             // Exercise the same schema boundary as the persisted provider thread.
-            return yield* decodeProviderThreadJson(
-              yield* encodeProviderThreadJson({
-                ...event.providerThread,
+            return yield* decodeHarnessThreadJson(
+              yield* encodeHarnessThreadJson({
+                ...event.harnessThread,
                 ...(outcome === "legacy" ? { nativeMetadata: null } : {}),
               }),
             );
@@ -5643,15 +5638,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                     }),
                 });
                 const forked = yield* harness.runtime.forkThread({
-                  sourceProviderThread: persisted,
+                  sourceHarnessThread: persisted,
                   targetThreadId: harness.threadId,
                 });
-                return yield* decodeProviderThreadJson(yield* encodeProviderThreadJson(forked));
+                return yield* decodeHarnessThreadJson(yield* encodeHarnessThreadJson(forked));
               }),
             )
           : persisted;
         const resumed = yield* makeWakeHarness;
-        const providerThread = yield* resumed.runtime.resumeThread({ providerThread: inherited });
+        const harnessThread = yield* resumed.runtime.resumeThread({ harnessThread: inherited });
         yield* fileSystem.writeFileString(
           path.join(resumed.attachmentsDir, attachmentRelativePath(document)!),
           "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n%%EOF",
@@ -5663,7 +5658,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* resumed.runtime.startTurn({
           ...makeClaudeTestTurnInput({
             threadId: resumed.threadId,
-            providerThread,
+            harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("resume-attachment-budget"),
             text: "Read the PDF and both images.",
@@ -5707,7 +5702,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5738,12 +5733,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               yield* harness.runtime.startTurn(
                 makeClaudeTestTurnInput({
                   threadId: harness.threadId,
-                  providerThread: harness.providerThread,
+                  harnessThread: harness.harnessThread,
                   now: yield* DateTime.now,
                   attemptId: RunAttemptId.make("attempt-cached-managed-policy"),
                   text: "Run git status.",
                   attachments: [],
-                  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                     runtimeMode: "full-access",
                     interactionMode: "default",
                     cwd,
@@ -5807,7 +5802,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5839,12 +5834,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               yield* harness.runtime.startTurn(
                 makeClaudeTestTurnInput({
                   threadId: harness.threadId,
-                  providerThread: harness.providerThread,
+                  harnessThread: harness.harnessThread,
                   now: yield* DateTime.now,
                   attemptId: RunAttemptId.make("attempt-launch-arg-settings"),
                   text: "Run git status.",
                   attachments: [],
-                  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                     runtimeMode: "full-access",
                     interactionMode: "default",
                     cwd,
@@ -5885,7 +5880,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -5984,13 +5979,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make(`attempt-policy-${++ordinal}`),
-              providerTurnOrdinal: ordinal,
+              harnessTurnOrdinal: ordinal,
               text: "Run git status.",
               attachments: [],
-              runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+              runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                 runtimeMode,
                 interactionMode: "default",
                 cwd,
@@ -6229,7 +6224,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -6266,7 +6261,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("attempt-custom-home"),
               text: "Run git status.",
@@ -6283,7 +6278,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -6310,7 +6305,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               yield* harness.runtime.startTurn(
                 makeClaudeTestTurnInput({
                   threadId: harness.threadId,
-                  providerThread: harness.providerThread,
+                  harnessThread: harness.harnessThread,
                   now: yield* DateTime.now,
                   attemptId: RunAttemptId.make("attempt-settings-failure"),
                   text: "Run git status.",
@@ -6343,10 +6338,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             yield* harness.runtime.startTurn(
               makeClaudeTestTurnInput({
                 threadId: harness.threadId,
-                providerThread: harness.providerThread,
+                harnessThread: harness.harnessThread,
                 now: yield* DateTime.now,
                 attemptId: RunAttemptId.make(`attempt-settings-recovery-${ordinal}`),
-                providerTurnOrdinal: ordinal,
+                harnessTurnOrdinal: ordinal,
                 text: "Run git status.",
                 attachments: [],
               }),
@@ -6374,7 +6369,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -6405,12 +6400,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               yield* harness.runtime.startTurn(
                 makeClaudeTestTurnInput({
                   threadId: harness.threadId,
-                  providerThread: harness.providerThread,
+                  harnessThread: harness.harnessThread,
                   now: yield* DateTime.now,
                   attemptId: RunAttemptId.make("attempt-tool-search"),
                   text: "Run git status.",
                   attachments: [],
-                  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                     ...CLAUDE_TEST_RUNTIME_POLICY,
                     cwd,
                   }),
@@ -6494,7 +6489,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -6509,7 +6504,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       approvalPolicy?: "never",
     ) {
       const harness = yield* makeWakeHarness;
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode,
         interactionMode: "plan",
         cwd: "/workspace",
@@ -6517,7 +6512,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       });
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("attempt-claude-plan-write"),
         text: "Investigate before implementing.",
@@ -6601,7 +6596,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -6623,7 +6618,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -6683,7 +6678,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -6717,7 +6712,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -6734,12 +6729,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const harness = yield* makeWakeHarness;
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("attempt-claude-auto-ask"),
         text: "Run git status.",
         attachments: [],
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "auto",
           interactionMode: "default",
           cwd: "/workspace",
@@ -6808,7 +6803,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6816,7 +6811,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
-  const autoModeNotices = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  const autoModeNotices = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     events.flatMap((event) =>
       event.type === "turn_item.updated" && event.turnItem.type === "system_notice"
         ? [event.turnItem.message]
@@ -6825,20 +6820,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   const autoTurnInput = (
     harness: {
       readonly threadId: ThreadId;
-      readonly providerThread: OrchestrationV2ProviderThread;
+      readonly harnessThread: OrchestrationV2HarnessThread;
     },
     ordinal: number,
-    providerThread = harness.providerThread,
+    harnessThread = harness.harnessThread,
   ) => {
     const input = makeClaudeTestTurnInput({
       threadId: harness.threadId,
-      providerThread,
+      harnessThread,
       now: DateTime.makeUnsafe(0),
       attemptId: RunAttemptId.make(`attempt-claude-auto-notice-${ordinal}`),
       text: "Run git status.",
       attachments: [],
-      providerTurnOrdinal: ordinal,
-      runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      harnessTurnOrdinal: ordinal,
+      runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "auto",
         interactionMode: "default",
         cwd: "/workspace",
@@ -6875,7 +6870,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6902,14 +6897,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.offerAndWait(init("auto-adopted-init"));
       yield* harness.offerAndWait(turnOneResult);
       yield* Queue.take(harness.terminalReceipts);
-      const adopted = harness.events.findLast((event) => event.type === "provider_thread.updated");
-      assert.equal(adopted?.providerThread.nativeThreadRef?.nativeId, "adopted-native-session");
+      const adopted = harness.events.findLast((event) => event.type === "harness_thread.updated");
+      assert.equal(adopted?.harnessThread.nativeThreadRef?.nativeId, "adopted-native-session");
       yield* harness.runtime.interruptTurn({
-        providerThread: adopted!.providerThread,
-        providerTurnId: lastProviderTurn(harness.events).id,
+        harnessThread: adopted!.harnessThread,
+        harnessTurnId: lastHarnessTurn(harness.events).id,
         requestRuntimeRestart: true,
       });
-      yield* harness.runtime.startTurn(autoTurnInput(harness, 2, adopted!.providerThread));
+      yield* harness.runtime.startTurn(autoTurnInput(harness, 2, adopted!.harnessThread));
       assert.equal(harness.getOpenedOptions()?.resume, "adopted-native-session");
       yield* harness.offerAndWait(init("auto-adopted-init-resumed"));
       yield* harness.offerAndWait(
@@ -6924,7 +6919,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -6958,7 +6953,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         });
         const input = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("skill-dispatch"),
           text: "$interrogate then $review then $implement the fixes",
@@ -6984,9 +6979,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${input.attemptId}`,
           }),
           message: {
@@ -7007,7 +7002,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -7055,15 +7050,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const firstInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("attempt-claude-unread-steer-1"),
         text: "Run the slow curl in the foreground.",
         attachments: [],
       });
       yield* harness.runtime.startTurn(firstInput);
-      const providerTurnId = idAllocator.derive.providerTurn({
-        driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+      const harnessTurnId = idAllocator.derive.harnessTurn({
+        driver: ClaudeAdapterV2.CLAUDE_HARNESS,
         nativeTurnId: `turn:${firstInput.attemptId}`,
       });
       yield* harness.offerAndWait(
@@ -7107,8 +7102,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.steerTurn({
         threadId: harness.threadId,
         runId: firstInput.runId,
-        providerThread: harness.providerThread,
-        providerTurnId,
+        harnessThread: harness.harnessThread,
+        harnessTurnId,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -7139,8 +7134,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }
       const noticesBefore = harness.events.length;
       yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId,
+        harnessThread: harness.harnessThread,
+        harnessTurnId,
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
 
@@ -7169,7 +7164,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7186,7 +7181,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attemptId = RunAttemptId.make("attempt-steer-waiting");
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId,
         text: "Run the slow build.",
@@ -7197,9 +7192,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           }),
           message: {
@@ -7317,7 +7312,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7334,7 +7329,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attemptId = RunAttemptId.make("attempt-steer-dropped");
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId,
         text: "Run the build.",
@@ -7345,9 +7340,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           }),
           message: {
@@ -7431,7 +7426,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7446,7 +7441,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attemptId = RunAttemptId.make("attempt-steer-result-only");
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId,
         text: "Run the build.",
@@ -7456,9 +7451,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.steerTurn({
         threadId: harness.threadId,
         runId: input.runId,
-        providerThread: harness.providerThread,
-        providerTurnId: idAllocator.derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: harness.harnessThread,
+        harnessTurnId: idAllocator.derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${attemptId}`,
         }),
         message: {
@@ -7502,7 +7497,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7536,7 +7531,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attemptId = RunAttemptId.make("attempt-steer-result");
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId,
         text: "Run the slow build.",
@@ -7546,9 +7541,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.steerTurn({
         threadId: harness.threadId,
         runId: input.runId,
-        providerThread: harness.providerThread,
-        providerTurnId: idAllocator.derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: harness.harnessThread,
+        harnessTurnId: idAllocator.derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${attemptId}`,
         }),
         message: {
@@ -7568,7 +7563,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7596,7 +7591,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn({
         ...makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("skill-handoff"),
           text,
@@ -7617,7 +7612,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7636,7 +7631,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("mcp-presentation"),
           text: "Check the weather",
@@ -7750,7 +7745,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7819,7 +7814,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     yield* harness.runtime.startTurn(
       makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("mcp-app"),
         text: "Show the weather",
@@ -7910,7 +7905,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const mcpApps = harness.runtime.mcpApps;
       if (mcpApps === undefined) throw new Error("Claude runtime must expose MCP Apps.");
       const [tool, appOnlyTool] = yield* mcpApps.listTools({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         server: "probe.server",
       });
       assert.deepInclude(tool, { name: "show_weather", inputSchema: { type: "object" } });
@@ -7919,7 +7914,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         annotations: { readOnlyHint: true, destructiveHint: false },
       });
       const result = yield* mcpApps.callTool({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         server: "probe.server",
         tool: "refresh_weather",
         arguments: {},
@@ -7934,7 +7929,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -7994,7 +7989,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8163,7 +8158,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             : Effect.succeed(testCase.rules),
       });
       const mcpApps = harness.runtime.mcpApps!;
-      const target = { providerThread: harness.providerThread, server };
+      const target = { harnessThread: harness.harnessThread, server };
       const [listed] = yield* mcpApps.listTools(target);
       assert.deepEqual(
         listed?.annotations,
@@ -8184,7 +8179,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8212,7 +8207,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isUndefined(mcpAppFromToolItem(item));
       const callExit = yield* Effect.exit(
         harness.runtime.mcpApps!.callTool({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           server: "probe__server",
           tool: "refresh_weather",
           arguments: {},
@@ -8221,7 +8216,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       // A forged app reference may name either overlapping server.
       const readExit = yield* Effect.exit(
         harness.runtime.mcpApps!.readResource({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           server: "probe",
           uri: "ui://probe/weather.html",
         }),
@@ -8234,7 +8229,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8257,7 +8252,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       });
       const exit = yield* Effect.exit(
         harness.runtime.mcpApps!.callTool({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           server: "probe.server",
           tool: "refresh_weather",
           arguments: {},
@@ -8273,7 +8268,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8297,7 +8292,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8312,7 +8307,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.deepEqual(mcpRequests, []);
       const exit = yield* Effect.exit(
         harness.runtime.mcpApps!.callTool({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           server: "probe.server",
           tool: "refresh_weather",
           arguments: {},
@@ -8325,7 +8320,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8349,7 +8344,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("mcp-sign-in"),
           text: "Plan the sprint",
@@ -8388,7 +8383,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8412,16 +8407,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         });
         const runTurn = Effect.fnUntraced(function* (
           runtime: typeof harness.runtime,
-          providerThread: OrchestrationV2ProviderThread,
+          harnessThread: OrchestrationV2HarnessThread,
           ordinal: number,
         ) {
           yield* runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread,
+              harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make(`mcp-sign-in-once-${ordinal}`),
-              providerTurnOrdinal: ordinal,
+              harnessTurnOrdinal: ordinal,
               nativeThreadHasTurns: ordinal > 1,
               text: "Plan the sprint",
               attachments: [],
@@ -8450,19 +8445,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
         });
 
-        yield* runTurn(harness.runtime, harness.providerThread, 1);
-        const providerThread = harness.events.findLast(
+        yield* runTurn(harness.runtime, harness.harnessThread, 1);
+        const harnessThread = harness.events.findLast(
           (
             event,
           ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "provider_thread.updated" }
-          > => event.type === "provider_thread.updated",
-        )!.providerThread;
+            HarnessAdapter.HarnessAdapterV2Event,
+            { type: "harness_thread.updated" }
+          > => event.type === "harness_thread.updated",
+        )!.harnessThread;
 
         const reopened = yield* harness.adapter.openSession({
           threadId: harness.threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-wake-2"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-wake-2"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
@@ -8477,7 +8472,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
           Effect.forkScoped,
         );
-        const resumed = yield* reopened.resumeThread({ providerThread });
+        const resumed = yield* reopened.resumeThread({ harnessThread });
         yield* runTurn(reopened, resumed, 2);
         linearStatus = "connected";
         yield* runTurn(reopened, resumed, 3);
@@ -8490,7 +8485,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -8510,10 +8505,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn({
           ...makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`mcp-app-context-${ordinal}`),
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             text: "What did the app report?",
             attachments: [],
           }),
@@ -8532,9 +8527,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: RunId.make(`run-${attemptId}`),
-          providerThread: harness.providerThread,
-          providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           }),
           message: {
@@ -8558,9 +8553,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.include(yield* runTurn(0, "Created Jira issue PROJ-42"), "PROJ-42");
       // A turn that does not complete may not have put the note in Claude's history.
       yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: harness.harnessThread,
+        harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: "turn:mcp-app-context-0",
         }),
       });
@@ -8597,7 +8592,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8611,16 +8606,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const note = "Slack draft card: the message was sent.";
       const startTurn = Effect.fnUntraced(function* (
         harness: Effect.Success<ReturnType<typeof makeWakeHarnessWithOptions>>,
-        providerThread: OrchestrationV2ProviderThread,
+        harnessThread: OrchestrationV2HarnessThread,
         ordinal: number,
       ) {
         yield* harness.runtime.startTurn({
           ...makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread,
+            harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`mcp-app-restart-${ordinal}`),
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             text: "Anything new?",
             attachments: [],
           }),
@@ -8636,14 +8631,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         close: (sdkMessages) => Queue.shutdown(sdkMessages),
         freshQueueOnReopen: true,
       });
-      assert.include(yield* startTurn(before, before.providerThread, 0), note);
+      assert.include(yield* startTurn(before, before.harnessThread, 0), note);
       yield* before.offerAndWait(
         makeResultFrame({ uuid: "mcp-app-restart-result-0", result: "Done." }),
       );
       yield* Queue.take(before.terminalReceipts);
       const persisted = before.events
-        .filter((event) => event.type === "provider_thread.updated")
-        .at(-1)?.providerThread;
+        .filter((event) => event.type === "harness_thread.updated")
+        .at(-1)?.harnessThread;
       assert.isDefined(persisted);
 
       // A new adapter resumes the same native session, whose history already holds the note.
@@ -8657,7 +8652,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8688,21 +8683,21 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const turn = (ordinal: number, model: string) =>
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`attempt-reported-model:${ordinal}`),
             text: `Request ${ordinal}`,
             attachments: [],
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             modelSelection: { instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID, model },
           });
         // Models the live manifest delivers after a release, so the bundled catalog lacks them.
         const manifestCatalog = resolveClaudeModelCatalog(
-          resolveProviderCatalog(
+          resolveHarnessCatalog(
             {
               version: 1,
               currentModels: {},
-              providers: {
+              harnesses: {
                 claudeAgent: {
                   profiles: {},
                   models: [
@@ -8712,7 +8707,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 },
               },
             },
-            ProviderDriverKind.make("claudeAgent"),
+            HarnessDriverKind.make("claudeAgent"),
           ) ?? undefined,
         );
         yield* Ref.set(modelCatalog, manifestCatalog);
@@ -8756,7 +8751,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -8783,7 +8778,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         } satisfies ModelSelection;
         const input = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-reported-model-live-change"),
           text: "Run the slow build.",
@@ -8796,9 +8791,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${input.attemptId}`,
           }),
           modelSelection: haiku,
@@ -8814,7 +8809,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.lengthOf(harness.offeredMessages, 2);
 
         yield* harness.runtime.applyModelSelection!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           modelSelection: { ...haiku, options: [{ id: "effort", value: "high" }] },
         });
         assert.deepEqual(harness.liveSelectionChanges, [
@@ -8824,7 +8819,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -8845,7 +8840,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("advisor-result"),
           text: "Check the plan with the advisor",
@@ -8890,7 +8885,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -8952,7 +8947,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               yield* harness.runtime.startTurn(
                 makeClaudeTestTurnInput({
                   threadId: harness.threadId,
-                  providerThread: harness.providerThread,
+                  harnessThread: harness.harnessThread,
                   now: yield* DateTime.now,
                   attemptId: RunAttemptId.make("attempt-reported-model-cwd"),
                   text: "Request",
@@ -8961,7 +8956,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                     instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
                     model: "claude-haiku-4-5",
                   },
-                  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+                  runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
                     runtimeMode: "full-access",
                     interactionMode: "default",
                     cwd,
@@ -9018,7 +9013,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9029,7 +9024,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   describe("MCP elicitations", () => {
     const testLayer = Layer.mergeAll(
       IdAllocator.layer,
-      McpProviderSessions.layer,
+      McpHarnessSessions.layer,
       NodeServices.layer,
       NodeCrypto.layer,
     );
@@ -9048,7 +9043,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-elicitation"),
           text: "Deploy web.",
@@ -9117,7 +9112,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     it.effect("shows what X Code's own tool asks without naming a server", () =>
       Effect.gen(function* () {
         const { harness, elicit, awaitCard } = yield* startElicitationTurn();
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const message = "Push tools and run this repository's hook file .husky/pre-push?";
         const pushHooks = { branch: "tools", files: [".husky/pre-push"], commands: [] };
         yield* sessions.recordApprovalRequest(harness.threadId, { message, pushHooks });
@@ -9156,7 +9151,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     it.effect("asks the person every time X Code's own tool asks", () =>
       Effect.gen(function* () {
         const { harness, elicit, awaitCard } = yield* startElicitationTurn();
-        const sessions = yield* McpProviderSessions.McpProviderSessions;
+        const sessions = yield* McpHarnessSessions.McpHarnessSessions;
         const message = "Push tools and run this repository's hook file .husky/pre-push?";
         const pushHooks = { branch: "tools", files: [".husky/pre-push"], commands: [] };
         const own: ElicitationRequest = {
@@ -9362,12 +9357,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const turn = (ordinal: number, modelSelection: ModelSelection) =>
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`attempt-normal-background:${ordinal}`),
             text: `Request ${ordinal}`,
             attachments: [],
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             modelSelection,
           });
         const settle = Effect.gen(function* () {
@@ -9430,7 +9425,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9449,7 +9444,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       } satisfies ModelSelection;
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("attempt-steer-model-change"),
         text: "Run the slow build.",
@@ -9460,9 +9455,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.steerTurn({
         threadId: harness.threadId,
         runId: input.runId,
-        providerThread: harness.providerThread,
-        providerTurnId: idAllocator.derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: harness.harnessThread,
+        harnessTurnId: idAllocator.derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${input.attemptId}`,
         }),
         modelSelection: { ...opus, model: "claude-sonnet-4-6" },
@@ -9483,7 +9478,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -9504,7 +9499,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       } satisfies ModelSelection;
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("attempt-steer-model-change-race"),
         text: "Run the slow build.",
@@ -9519,9 +9514,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         .steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${input.attemptId}`,
           }),
           modelSelection: { ...opus, model: "claude-sonnet-4-6" },
@@ -9540,7 +9535,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -9572,12 +9567,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const turn = (ordinal: number, modelSelection: ModelSelection) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-failed-live-change:${ordinal}`),
           text: `Request ${ordinal}`,
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
           modelSelection,
         });
       yield* harness.runtime.startTurn(turn(1, opus));
@@ -9601,7 +9596,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -9617,7 +9612,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("reasoning-attempt"),
             text: "Check the plan",
@@ -9738,7 +9733,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9774,7 +9769,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`thinking-before-tool-${model}`),
             text: "Check the file",
@@ -9824,7 +9819,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -9869,12 +9864,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           const turn = (ordinal: number, modelSelection: ModelSelection) =>
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make(`attempt-updated-cli:${ordinal}`),
               text: `Request ${ordinal}`,
               attachments: [],
-              providerTurnOrdinal: ordinal,
+              harnessTurnOrdinal: ordinal,
               modelSelection,
             });
           const settle = Effect.gen(function* () {
@@ -9899,7 +9894,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -9921,12 +9916,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           const turn = (ordinal: number, modelSelection: ModelSelection) =>
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make(`attempt-updated-cli-background:${ordinal}`),
               text: `Request ${ordinal}`,
               attachments: [],
-              providerTurnOrdinal: ordinal,
+              harnessTurnOrdinal: ordinal,
               modelSelection,
             });
           const settle = Effect.gen(function* () {
@@ -9965,7 +9960,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -9982,7 +9977,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("text-stream-attempt"),
           text: "Write two paragraphs",
@@ -10055,7 +10050,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10072,7 +10067,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-tool-non-execution"),
             text: "Run the tool.",
@@ -10135,7 +10130,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -10149,7 +10144,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-resume-dialog"),
           text: "continue",
@@ -10201,7 +10196,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10225,7 +10220,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const attemptId = RunAttemptId.make("attempt-steering-abort");
       const input = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now: yield* DateTime.now,
         attemptId,
         text: "Audit the settings pages.",
@@ -10236,9 +10231,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.steerTurn({
           threadId: harness.threadId,
           runId: input.runId,
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           }),
           message: {
@@ -10348,12 +10343,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 event.turnItem.text === WAKE_ASSISTANT_TEXT,
             ),
           );
-        const completed = harness.events.findLast(
-          (event) => event.type === "provider_turn.updated",
-        );
+        const completed = harness.events.findLast((event) => event.type === "harness_turn.updated");
         assert.deepEqual(
-          completed?.type === "provider_turn.updated"
-            ? completed.providerTurn.turnTokenUsage
+          completed?.type === "harness_turn.updated"
+            ? completed.harnessTurn.turnTokenUsage
             : undefined,
           {
             usageScope: "main_agent",
@@ -10372,7 +10365,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10396,10 +10389,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`attempt-claude-limit-${ordinal}`),
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             text: "Continue.",
             attachments: [],
           }),
@@ -10446,7 +10439,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10460,7 +10453,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-embedded-limit-event"),
           text: "Continue.",
@@ -10506,7 +10499,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10608,7 +10601,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-specific-api-error"),
           text: "Continue.",
@@ -10646,13 +10639,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal(terminal.failure.code, `api_error_${apiErrorStatus}`);
       assert.equal(
         terminal.failure.class,
-        apiErrorStatus === 429 ? "usage_limit" : "provider_error",
+        apiErrorStatus === 429 ? "usage_limit" : "harness_error",
       );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10672,12 +10665,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-auth-failure"),
           text: "Continue.",
           attachments: [],
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode: "default",
             cwd,
@@ -10707,7 +10700,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10722,7 +10715,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-permission-denied"),
           text: "Continue.",
@@ -10755,7 +10748,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10763,12 +10756,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
-  const lastProviderTurn = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) => {
-    const event = events.findLast((candidate) => candidate.type === "provider_turn.updated");
-    if (event?.type !== "provider_turn.updated") {
+  const lastHarnessTurn = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) => {
+    const event = events.findLast((candidate) => candidate.type === "harness_turn.updated");
+    if (event?.type !== "harness_turn.updated") {
       throw new Error("Expected a provider turn update.");
     }
-    return event.providerTurn;
+    return event.harnessTurn;
   };
   const makeRollbackHarness = makeWakeHarnessWithOptions({
     close: (sdkMessages) => Queue.shutdown(sdkMessages),
@@ -10793,22 +10786,22 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ...(headMessageId === undefined ? {} : { headMessageId }),
           }),
       });
-      const providerThread = fork
+      const harnessThread = fork
         ? yield* harness.runtime.forkThread({
-            sourceProviderThread: {
-              ...harness.providerThread,
+            sourceHarnessThread: {
+              ...harness.harnessThread,
               nativeThreadRef: {
-                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                 nativeId: "source-native-session",
                 strength: "strong",
               },
             },
             targetThreadId: harness.threadId,
           })
-        : harness.providerThread;
+        : harness.harnessThread;
       const turnInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread,
+        harnessThread,
         now: yield* DateTime.now,
         attemptId: RunAttemptId.make("first-run"),
         text: "This run will be rolled back.",
@@ -10823,44 +10816,42 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         makeResultFrame({ uuid: "own-run-result", result: "Discard this answer." }),
       );
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
-      const completed = harness.events.findLast(
-        (event) => event.type === "provider_thread.updated",
-      );
-      assert.equal(completed?.type, "provider_thread.updated");
-      if (completed?.type !== "provider_thread.updated") return;
-      assert.equal(completed.providerThread.firstRunOrdinal, 1);
+      const completed = harness.events.findLast((event) => event.type === "harness_thread.updated");
+      assert.equal(completed?.type, "harness_thread.updated");
+      if (completed?.type !== "harness_thread.updated") return;
+      assert.equal(completed.harnessThread.firstRunOrdinal, 1);
 
       const rolledBack = yield* harness.runtime.rollbackThread({
-        providerThread: completed.providerThread,
+        harnessThread: completed.harnessThread,
         target: {
           type: "thread_start",
           checkpointId: CheckpointId.make("checkpoint-before-first-run"),
           appRunOrdinal: 0,
         },
-        providerThreadTurns: [lastProviderTurn(harness.events)],
+        harnessThreadTurns: [lastHarnessTurn(harness.events)],
       });
       assert.equal(
-        rolledBack.providerThread.forkedFrom?.providerThreadId,
-        providerThread.forkedFrom?.providerThreadId,
+        rolledBack.harnessThread.forkedFrom?.harnessThreadId,
+        harnessThread.forkedFrom?.harnessThreadId,
       );
       yield* harness.runtime.startTurn({
         ...turnInput,
         attemptId: RunAttemptId.make("after-rollback"),
-        providerThread: rolledBack.providerThread,
-        providerTurnOrdinal: 2,
+        harnessThread: rolledBack.harnessThread,
+        harnessTurnOrdinal: 2,
         nativeThreadHasTurns: false,
       });
       const options = harness.getOpenedOptions();
       assert.equal(harness.processQueues.length, 2);
       if (headMessageId !== undefined) {
-        assert.equal(rolledBack.providerThread.nativeThreadRef?.nativeId, WAKE_NATIVE_SESSION);
-        assert.equal(rolledBack.providerThread.nativeConversationHeadRef?.nativeId, headMessageId);
+        assert.equal(rolledBack.harnessThread.nativeThreadRef?.nativeId, WAKE_NATIVE_SESSION);
+        assert.equal(rolledBack.harnessThread.nativeConversationHeadRef?.nativeId, headMessageId);
         assert.equal(options?.resume, WAKE_NATIVE_SESSION);
         assert.equal(options?.resumeSessionAt, headMessageId);
         assert.isUndefined(options?.sessionId);
       } else {
-        assert.equal(rolledBack.providerThread.nativeThreadRef?.nativeId, "fresh-native-session");
-        assert.isNull(rolledBack.providerThread.nativeConversationHeadRef);
+        assert.equal(rolledBack.harnessThread.nativeThreadRef?.nativeId, "fresh-native-session");
+        assert.isNull(rolledBack.harnessThread.nativeConversationHeadRef);
         assert.equal(options?.sessionId, "fresh-native-session");
         assert.isUndefined(options?.resume);
         assert.isUndefined(options?.resumeSessionAt);
@@ -10869,7 +10860,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -10887,7 +10878,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-cursor-main"),
             text: "Continue.",
@@ -10910,32 +10901,32 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ]);
         yield* Queue.take(harness.terminalReceipts);
 
-        const providerTurn = lastProviderTurn(harness.events);
-        assert.equal(providerTurn.nativeTurnRef?.nativeId, mainUuid);
-        assert.equal(providerTurn.model, "claude-opus-4-5");
+        const harnessTurn = lastHarnessTurn(harness.events);
+        assert.equal(harnessTurn.nativeTurnRef?.nativeId, mainUuid);
+        assert.equal(harnessTurn.model, "claude-opus-4-5");
         const rolledBack = yield* harness.runtime.rollbackThread({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint-claude-cursor-main"),
             appRunOrdinal: 1,
-            providerTurn,
+            harnessTurn,
           },
-          providerThreadTurns: [
-            providerTurn,
+          harnessThreadTurns: [
+            harnessTurn,
             {
-              ...providerTurn,
-              id: ProviderTurnId.make("provider-turn-claude-cursor-next"),
+              ...harnessTurn,
+              id: HarnessTurnId.make("harness-turn-claude-cursor-next"),
               ordinal: 2,
             },
           ],
         });
-        assert.equal(rolledBack.providerThread.nativeConversationHeadRef?.nativeId, mainUuid);
+        assert.equal(rolledBack.harnessThread.nativeConversationHeadRef?.nativeId, mainUuid);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -10952,21 +10943,21 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const now = yield* DateTime.now;
       const pinnedHead = "00000000-0000-4000-8000-000000025510";
       const pinnedThread = {
-        ...harness.providerThread,
+        ...harness.harnessThread,
         nativeConversationHeadRef: {
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeId: pinnedHead,
           strength: "weak" as const,
         },
       };
       const interruptedInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: pinnedThread,
+        harnessThread: pinnedThread,
         now,
         attemptId: RunAttemptId.make("attempt-claude-interrupt-after-rollback"),
         text: "The secret word is apricot-25510. Then run sleep 60.",
         attachments: [],
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
         nativeThreadHasTurns: true,
       });
       yield* harness.runtime.startTurn(interruptedInput);
@@ -10978,28 +10969,28 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }),
       );
       yield* harness.runtime.interruptTurn({
-        providerThread: pinnedThread,
-        providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: pinnedThread,
+        harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${interruptedInput.attemptId}`,
         }),
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
       const afterInterrupt = harness.events.findLast(
-        (event) => event.type === "provider_thread.updated",
-      )?.providerThread;
+        (event) => event.type === "harness_thread.updated",
+      )?.harnessThread;
       assert.isDefined(afterInterrupt);
       assert.isNull(afterInterrupt.nativeConversationHeadRef);
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: afterInterrupt,
+          harnessThread: afterInterrupt,
           now,
           attemptId: RunAttemptId.make("attempt-claude-after-interrupt"),
           text: "What is the secret word?",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           nativeThreadHasTurns: true,
         }),
       );
@@ -11009,7 +11000,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11026,48 +11017,48 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const now = yield* DateTime.now;
       const pinnedHead = "00000000-0000-4000-8000-000000025510";
       const pinnedThread = {
-        ...harness.providerThread,
+        ...harness.harnessThread,
         nativeConversationHeadRef: {
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeId: pinnedHead,
           strength: "weak" as const,
         },
       };
       const interruptedInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: pinnedThread,
+        harnessThread: pinnedThread,
         now,
         attemptId: RunAttemptId.make("attempt-claude-silent-interrupt-after-rollback"),
         text: "The secret word is apricot-25510. Then run sleep 60.",
         attachments: [],
-        providerTurnOrdinal: 2,
+        harnessTurnOrdinal: 2,
         nativeThreadHasTurns: true,
       });
       yield* harness.runtime.startTurn(interruptedInput);
       assert.equal(harness.getOpenedOptions()?.resumeSessionAt, pinnedHead);
       yield* harness.runtime.interruptTurn({
-        providerThread: pinnedThread,
-        providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        harnessThread: pinnedThread,
+        harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${interruptedInput.attemptId}`,
         }),
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
       const afterInterrupt = harness.events.findLast(
-        (event) => event.type === "provider_thread.updated",
-      )?.providerThread;
+        (event) => event.type === "harness_thread.updated",
+      )?.harnessThread;
       assert.isDefined(afterInterrupt);
       assert.equal(afterInterrupt.nativeConversationHeadRef?.nativeId, pinnedHead);
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: afterInterrupt,
+          harnessThread: afterInterrupt,
           now,
           attemptId: RunAttemptId.make("attempt-claude-after-silent-interrupt"),
           text: "What is the secret word?",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           nativeThreadHasTurns: true,
         }),
       );
@@ -11077,7 +11068,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11102,7 +11093,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-cursor-subagent-only"),
           text: "Background task completed.",
@@ -11119,127 +11110,121 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ]);
       yield* Queue.take(harness.terminalReceipts);
 
-      const providerTurn = lastProviderTurn(harness.events);
-      assert.notEqual(providerTurn.nativeTurnRef?.nativeId, subagentUuid);
+      const harnessTurn = lastHarnessTurn(harness.events);
+      assert.notEqual(harnessTurn.nativeTurnRef?.nativeId, subagentUuid);
       const rollbackTo = (
-        providerThreadTurns: ReadonlyArray<typeof providerTurn>,
+        harnessThreadTurns: ReadonlyArray<typeof harnessTurn>,
         text = "Background task completed.",
-        targetTurn = providerTurn,
+        targetTurn = harnessTurn,
       ) =>
         harness.runtime.rollbackThread({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           target: {
-            type: "provider_turn",
+            type: "harness_turn",
             checkpointId: CheckpointId.make("checkpoint-claude-cursor-subagent-only"),
             appRunOrdinal: 1,
-            providerTurn: targetTurn,
+            harnessTurn: targetTurn,
             message: { role: "user", text, attachments: [] },
           },
-          providerThreadTurns,
+          harnessThreadTurns,
         });
 
-      const latest = yield* rollbackTo([providerTurn]);
-      assert.isNull(latest.providerThread.nativeConversationHeadRef);
+      const latest = yield* rollbackTo([harnessTurn]);
+      assert.isNull(latest.harnessThread.nativeConversationHeadRef);
       const error = yield* rollbackTo([
-        providerTurn,
+        harnessTurn,
         {
-          ...providerTurn,
-          id: ProviderTurnId.make("provider-turn-claude-cursor-next"),
+          ...harnessTurn,
+          id: HarnessTurnId.make("harness-turn-claude-cursor-next"),
           ordinal: 2,
         },
       ]).pipe(Effect.flip);
-      assert.instanceOf(error, ProviderAdapter.ProviderAdapterRollbackThreadError);
+      assert.instanceOf(error, HarnessAdapter.HarnessAdapterRollbackThreadError);
       assert.include(String(error.cause), "no SDK assistant message cursor");
       const earlierCursor = "00000000-0000-4000-8000-000000000648";
       const turnsAcrossSilent = [
         {
-          ...providerTurn,
-          id: ProviderTurnId.make("provider-turn-claude-cursor-earlier"),
-          ordinal: providerTurn.ordinal - 1,
+          ...harnessTurn,
+          id: HarnessTurnId.make("harness-turn-claude-cursor-earlier"),
+          ordinal: harnessTurn.ordinal - 1,
           nativeTurnRef: {
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeId: earlierCursor,
             strength: "weak",
           },
         },
-        providerTurn,
+        harnessTurn,
         {
-          ...providerTurn,
-          id: ProviderTurnId.make("provider-turn-claude-cursor-next"),
-          ordinal: providerTurn.ordinal + 1,
+          ...harnessTurn,
+          id: HarnessTurnId.make("harness-turn-claude-cursor-next"),
+          ordinal: harnessTurn.ordinal + 1,
         },
-      ] satisfies ReadonlyArray<typeof providerTurn>;
+      ] satisfies ReadonlyArray<typeof harnessTurn>;
       const semanticError = yield* rollbackTo(turnsAcrossSilent).pipe(Effect.flip);
-      assert.instanceOf(semanticError, ProviderAdapter.ProviderAdapterRollbackThreadError);
+      assert.instanceOf(semanticError, HarnessAdapter.HarnessAdapterRollbackThreadError);
       const pastSilentTurn = yield* rollbackTo(turnsAcrossSilent, "/compact");
-      assert.equal(
-        pastSilentTurn.providerThread.nativeConversationHeadRef?.nativeId,
-        earlierCursor,
-      );
+      assert.equal(pastSilentTurn.harnessThread.nativeConversationHeadRef?.nativeId, earlierCursor);
       // Forks omit rolled-back turns, which Claude's transcript still holds past the pinned head.
       yield* harness.runtime.forkThread({
-        sourceProviderThread: pastSilentTurn.providerThread,
-        sourceProviderTurns: turnsAcrossSilent.slice(0, 2),
-        providerTurnId: providerTurn.id,
+        sourceHarnessThread: pastSilentTurn.harnessThread,
+        sourceHarnessTurns: turnsAcrossSilent.slice(0, 2),
+        harnessTurnId: harnessTurn.id,
         targetThreadId: ThreadId.make("thread-claude-fork-after-compact-rollback"),
       });
       assert.equal(forkCalls[0]?.options.upToMessageId, earlierCursor);
       // A running later turn writes past the head, so the head cannot bound a fork.
       const busyForkError = yield* harness.runtime
         .forkThread({
-          sourceProviderThread: pastSilentTurn.providerThread,
-          sourceProviderTurns: [
+          sourceHarnessThread: pastSilentTurn.harnessThread,
+          sourceHarnessTurns: [
             ...turnsAcrossSilent.slice(0, 2),
             { ...turnsAcrossSilent[2]!, status: "running", completedAt: null },
           ],
-          providerTurnId: providerTurn.id,
+          harnessTurnId: harnessTurn.id,
           targetThreadId: ThreadId.make("thread-claude-fork-while-source-runs"),
         })
         .pipe(Effect.flip);
-      assert.instanceOf(busyForkError, ProviderAdapter.ProviderAdapterForkThreadError);
+      assert.instanceOf(busyForkError, HarnessAdapter.HarnessAdapterForkThreadError);
       assert.equal(forkCalls.length, 1);
       const interruptedBeforeCompact = yield* rollbackTo(
         [
           {
-            ...providerTurn,
-            id: ProviderTurnId.make("provider-turn-claude-cursor-earlier"),
+            ...harnessTurn,
+            id: HarnessTurnId.make("harness-turn-claude-cursor-earlier"),
             ordinal: 1,
             nativeTurnRef: {
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              driver: ClaudeAdapterV2.CLAUDE_HARNESS,
               nativeId: earlierCursor,
               strength: "weak",
             },
           },
           {
-            ...providerTurn,
-            id: ProviderTurnId.make("provider-turn-claude-interrupted-before-compact"),
+            ...harnessTurn,
+            id: HarnessTurnId.make("harness-turn-claude-interrupted-before-compact"),
             ordinal: 2,
             status: "interrupted",
           },
-          { ...providerTurn, ordinal: 3 },
+          { ...harnessTurn, ordinal: 3 },
           {
-            ...providerTurn,
-            id: ProviderTurnId.make("provider-turn-claude-cursor-next"),
+            ...harnessTurn,
+            id: HarnessTurnId.make("harness-turn-claude-cursor-next"),
             ordinal: 4,
           },
         ],
         "/compact",
-        { ...providerTurn, ordinal: 3 },
+        { ...harnessTurn, ordinal: 3 },
       ).pipe(Effect.flip);
-      assert.instanceOf(
-        interruptedBeforeCompact,
-        ProviderAdapter.ProviderAdapterRollbackThreadError,
-      );
+      assert.instanceOf(interruptedBeforeCompact, HarnessAdapter.HarnessAdapterRollbackThreadError);
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: latest.providerThread,
+          harnessThread: latest.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-cursor-subagent-only-next"),
           text: "Continue.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       const reopenedQueue = harness.processQueues[1];
@@ -11259,7 +11244,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11306,7 +11291,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-claude-compaction-${name}`),
           text: compact ? "/compact" : "Continue.",
@@ -11426,7 +11411,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11441,7 +11426,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-compaction-unreported"),
           text: "/compact",
@@ -11495,7 +11480,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11523,7 +11508,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-claude-retry-${parentErrors.join("-")}`),
           text: "Continue.",
@@ -11564,7 +11549,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "failed");
       if (terminal.status !== "failed") return;
-      assert.equal(terminal.failure.class, expectedLimit ? "usage_limit" : "provider_error");
+      assert.equal(terminal.failure.class, expectedLimit ? "usage_limit" : "harness_error");
       assert.equal(
         terminal.failure.resetAt,
         expectedLimit ? "2026-09-25T01:10:00.000Z" : undefined,
@@ -11579,7 +11564,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11632,7 +11617,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-gateway-limit"),
           text: "Continue.",
@@ -11681,7 +11666,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       if (terminal.status !== "failed") return;
       assert.equal(
         terminal.failure.class,
-        input.seconds > 0 || input.proxy ? "usage_limit" : "provider_error",
+        input.seconds > 0 || input.proxy ? "usage_limit" : "harness_error",
       );
       if (input.seconds > 0) {
         assert.equal(terminal.failure.retryable, true);
@@ -11698,7 +11683,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11740,7 +11725,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-direct-gateway-limit"),
           text: "Continue.",
@@ -11779,7 +11764,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11793,7 +11778,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-limit-context"),
           text: "Continue.",
@@ -11843,8 +11828,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "failed");
       const reportedContext = harness.events.flatMap((event) =>
-        event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-          ? [event.providerTurn.tokenUsage.usedTokens]
+        event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+          ? [event.harnessTurn.tokenUsage.usedTokens]
           : [],
       );
       assert.deepEqual(reportedContext, [2]);
@@ -11852,7 +11837,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -11900,7 +11885,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const turn = (name: string) =>
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(name),
             text: "Continue.",
@@ -11938,22 +11923,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           scenario === "new runtime"
             ? yield* harness.adapter.openSession({
                 threadId: harness.threadId,
-                providerSessionId: ProviderSessionId.make("new-runtime-ledger"),
+                harnessSessionId: HarnessSessionId.make("new-runtime-ledger"),
                 modelSelection: input.modelSelection,
                 runtimePolicy: input.runtimePolicy,
               })
             : harness.runtime;
         const completedInNewRuntime =
           yield* Queue.unbounded<
-            Extract<
-              ProviderAdapter.ProviderAdapterV2Event,
-              { readonly type: "provider_turn.updated" }
-            >
+            Extract<HarnessAdapter.HarnessAdapterV2Event, { readonly type: "harness_turn.updated" }>
           >();
         if (runtime !== harness.runtime) {
           yield* runtime.events.pipe(
             Stream.runForEach((event) =>
-              event.type === "provider_turn.updated" && event.providerTurn.status === "completed"
+              event.type === "harness_turn.updated" && event.harnessTurn.status === "completed"
                 ? Queue.offer(completedInNewRuntime, event)
                 : Effect.void,
             ),
@@ -12000,14 +11982,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const completed = yield* Effect.gen(function* () {
           if (runtime !== harness.runtime) return yield* Queue.take(completedInNewRuntime);
           assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "completed");
-          return harness.events.findLast((event) => event.type === "provider_turn.updated");
+          return harness.events.findLast((event) => event.type === "harness_turn.updated");
         });
-        assert.include(completed?.providerTurn.turnTokenUsage ?? {}, {
+        assert.include(completed?.harnessTurn.turnTokenUsage ?? {}, {
           inputTokens: ownInput,
           outputTokens: ownOutput,
         });
         assert.deepEqual(
-          completed?.providerTurn.turnTokenUsage?.otherUsage,
+          completed?.harnessTurn.turnTokenUsage?.otherUsage,
           {
             reopened: { inputTokens: 90_000, outputTokens: 3000 },
             "new runtime": { inputTokens: 90_000, outputTokens: 3000 },
@@ -12022,7 +12004,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12030,10 +12012,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  const reportedContextTokens = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  const reportedContextTokens = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     events.flatMap((event) =>
-      event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-        ? [event.providerTurn.tokenUsage.usedTokens]
+      event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+        ? [event.harnessTurn.tokenUsage.usedTokens]
         : [],
     );
 
@@ -12043,7 +12025,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-advisor-context"),
           text: "Continue.",
@@ -12099,7 +12081,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12113,7 +12095,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-zero-start-usage"),
           text: "Continue.",
@@ -12162,7 +12144,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12176,7 +12158,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-empty-start-usage"),
           text: "Continue.",
@@ -12224,8 +12206,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "completed");
       const tokenUsages = harness.events.flatMap((event) =>
-        event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-          ? [decodeProviderTurnTokenUsage(event.providerTurn.tokenUsage)]
+        event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+          ? [decodeHarnessTurnTokenUsage(event.harnessTurn.tokenUsage)]
           : [],
       );
       assert.deepEqual(
@@ -12246,7 +12228,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12265,14 +12247,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
         const modelSelection = {
-          instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+          instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
           model,
         } satisfies ModelSelection;
         assert.strictEqual(harness.runtime.getModelContextWindow?.(modelSelection), undefined);
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-reported-context-window"),
             text: "Continue.",
@@ -12304,8 +12286,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const terminal = yield* Queue.take(harness.terminalReceipts);
         assert.equal(terminal.status, "completed");
         const windows = harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.maxTokens]
+          event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+            ? [event.harnessTurn.tokenUsage.maxTokens]
             : [],
         );
         assert.deepEqual(windows, [null, 1_048_576]);
@@ -12314,7 +12296,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12329,7 +12311,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const harness = yield* makeWakeHarnessWithOptions({ promptSuggestions: true });
         const base = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-prompt-suggestion"),
           text: "Add a subtract function.",
@@ -12398,7 +12380,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           [
             {
               type: "prompt_suggestion.updated",
-              driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              driver: ClaudeAdapterV2.CLAUDE_HARNESS,
               threadId: harness.threadId,
               runId: input.runId,
               text: "add tests for subtract",
@@ -12409,7 +12391,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12425,7 +12407,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-merged-stream-usage"),
           text: "Continue.",
@@ -12481,8 +12463,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.deepEqual(reportedContextTokens(harness.events), [1_211, 1_230, 1_075, 400]);
       assert.deepEqual(
         harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+          event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+            ? [event.harnessTurn.tokenUsage.autoCompactThreshold]
             : [],
         ),
         [117_000, 117_000, 117_000, 117_000],
@@ -12491,7 +12473,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12654,13 +12636,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-snapshot-usage-compaction"),
             text: "Continue.",
             attachments: [],
             modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model },
-            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
               ...CLAUDE_TEST_RUNTIME_POLICY,
               cwd: project,
             }),
@@ -12691,8 +12673,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.deepEqual(reportedContextTokens(harness.events), [1_075, 400, 460]);
         assert.deepEqual(
           harness.events.flatMap((event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-              ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+            event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+              ? [event.harnessTurn.tokenUsage.autoCompactThreshold]
               : [],
           ),
           [threshold, threshold, threshold],
@@ -12701,7 +12683,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -12715,7 +12697,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-before-clear"),
           text: "Continue.",
@@ -12739,7 +12721,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-clear"),
           text: "/clear",
@@ -12773,8 +12755,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal(terminal.status, "completed");
 
       const contextReports = harness.events.flatMap((event) =>
-        event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-          ? [{ runAttemptId: event.providerTurn.runAttemptId, ...event.providerTurn.tokenUsage }]
+        event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+          ? [{ runAttemptId: event.harnessTurn.runAttemptId, ...event.harnessTurn.tokenUsage }]
           : [],
       );
       const latest = contextReports.at(-1);
@@ -12788,7 +12770,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12824,13 +12806,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-compact-cwd-${ordinal}`),
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             text: "Continue.",
             attachments: [],
-            runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+            runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
               ...CLAUDE_TEST_RUNTIME_POLICY,
               cwd,
             }),
@@ -12861,8 +12843,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }
       assert.deepEqual(
         harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.autoCompactThreshold]
+          event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+            ? [event.harnessTurn.tokenUsage.autoCompactThreshold]
             : [],
         ),
         [117_000, 117_000],
@@ -12871,7 +12853,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -12936,13 +12918,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ? Effect.provideService(FileSystem.FileSystem, heldFileSystem)
           : (effect) => effect,
       );
-      const providerThread =
+      const harnessThread =
         input.pinnedHead === undefined
-          ? harness.providerThread
+          ? harness.harnessThread
           : {
-              ...harness.providerThread,
+              ...harness.harnessThread,
               nativeConversationHeadRef: {
-                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+                driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                 nativeId: input.pinnedHead,
                 strength: "weak" as const,
               },
@@ -12951,12 +12933,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const turn = (ordinal: number) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-stale-process:${ordinal}`),
           text: `Request ${ordinal}`,
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
         });
       yield* harness.runtime.startTurn(turn(1));
       if (input.backgroundShell === true) yield* harness.offerAndWait(wakeTaskStarted);
@@ -12994,7 +12976,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     });
     const layer = Layer.mergeAll(
       IdAllocator.layer,
-      McpProviderSessions.layer,
+      McpHarnessSessions.layer,
       NodeServices.layer,
       NodeCrypto.layer,
     );
@@ -13099,7 +13081,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("claude-stop-hook-notice-attempt"),
           text: "Continue.",
@@ -13146,7 +13128,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           NodeServices.layer,
           NodeCrypto.layer,
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
         ),
       ),
     ),
@@ -13159,7 +13141,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("claude-hook-dropped-prompt-attempt"),
           text: "Deploy to production",
@@ -13223,7 +13205,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           NodeServices.layer,
           NodeCrypto.layer,
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
         ),
       ),
     ),
@@ -13241,11 +13223,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* compact(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("claude-native-compact-attempt"),
             modelSelection: {
-              instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+              instanceId: HarnessInstanceId.make(ClaudeAdapterV2.CLAUDE_HARNESS),
               model: "gateway-model",
             },
             text: " /COMPACT ",
@@ -13295,22 +13277,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }
         const watermark = harness.events.find(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.tokenUsage?.usedTokens === 400,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.tokenUsage?.usedTokens === 400,
         );
         assert.isDefined(watermark);
         const windows = harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.tokenUsage
-            ? [event.providerTurn.tokenUsage.maxTokens]
+          event.type === "harness_turn.updated" && event.harnessTurn.tokenUsage
+            ? [event.harnessTurn.tokenUsage.maxTokens]
             : [],
         );
         assert.deepEqual(windows, [null, 200_000]);
-        const completed = harness.events.findLast(
-          (event) => event.type === "provider_turn.updated",
-        );
-        assert.equal(completed?.type, "provider_turn.updated");
-        if (completed?.type === "provider_turn.updated") {
-          assert.deepEqual(completed.providerTurn.turnTokenUsage, {
+        const completed = harness.events.findLast((event) => event.type === "harness_turn.updated");
+        assert.equal(completed?.type, "harness_turn.updated");
+        if (completed?.type === "harness_turn.updated") {
+          assert.deepEqual(completed.harnessTurn.turnTokenUsage, {
             usageScope: "main_agent",
             usageStatus: "complete",
             hasSubagents: false,
@@ -13328,7 +13308,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             NodeServices.layer,
             NodeCrypto.layer,
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
           ),
         ),
       ),
@@ -13360,7 +13340,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("claude-auto-compact-attempt"),
           text: "Continue working.",
@@ -13558,7 +13538,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -13591,7 +13571,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId,
             text: "Continue.",
@@ -13613,9 +13593,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           const idAllocator = yield* IdAllocator.IdAllocatorV2;
           const interrupting = yield* harness.runtime
             .interruptTurn({
-              providerThread: harness.providerThread,
-              providerTurnId: idAllocator.derive.providerTurn({
-                driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+              harnessThread: harness.harnessThread,
+              harnessTurnId: idAllocator.derive.harnessTurn({
+                driver: ClaudeAdapterV2.CLAUDE_HARNESS,
                 nativeTurnId: `turn:${attemptId}`,
               }),
             })
@@ -13671,7 +13651,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13685,7 +13665,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-notebook-edit"),
           text: "Fix the notebook",
@@ -13762,7 +13742,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           NodeServices.layer,
           NodeCrypto.layer,
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
         ),
       ),
     ),
@@ -13774,7 +13754,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-webfetch-unicode"),
           text: "Fetch the page",
@@ -13856,7 +13836,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           NodeServices.layer,
           NodeCrypto.layer,
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
         ),
       ),
     ),
@@ -13873,11 +13853,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         };
         const turnInput = {
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attachments: [],
           modelSelection,
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             ...CLAUDE_TEST_RUNTIME_POLICY,
             runtimeMode: "auto",
           }),
@@ -13900,7 +13880,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             ...turnInput,
             modelSelection: { ...modelSelection, model: nextModel },
             attemptId: RunAttemptId.make("attempt-claude-auto-fallback-2"),
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             text: "Continue.",
           }),
         );
@@ -13924,7 +13904,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -13981,7 +13961,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-plan-lifecycle-1"),
           text: "Plan the work.",
@@ -14045,10 +14025,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-plan-lifecycle-2"),
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           text: "Finish the plan.",
           attachments: [],
         }),
@@ -14167,7 +14147,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14272,10 +14252,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-claude-task-tools-${turn}`),
-            providerTurnOrdinal: turn,
+            harnessTurnOrdinal: turn,
             text: "Update the task list.",
             attachments: [],
           }),
@@ -14336,7 +14316,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const nextUuid = () => `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`;
       const prompt = "Track a synthetic task.";
       const transcript = yield* ClaudeOrchestratorReplayHarness.decodeTranscript({
-        provider: "claudeAgent",
+        harness: "claudeAgent",
         protocol: "claude-agent-sdk.query",
         version: "1",
         scenario: "claude_task_tools_inline",
@@ -14373,11 +14353,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             makeResultFrame({ uuid: nextUuid(), result: "Task recorded." }),
           ].map((frame) => ({ type: "emit_inbound" as const, frame })),
         ],
-      } satisfies ProviderReplayTranscript);
+      } satisfies HarnessReplayTranscript);
       const materialized = yield* materializeFixtureInput({
         scenario: transcript.scenario,
         fixtureInput: { steps: [{ type: "message", text: prompt }] },
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: HarnessDriverKind.make("claudeAgent"),
         modelSelection: CLAUDE_MODEL_SELECTION,
       }).pipe(Effect.provide(IdAllocator.layer), provideDeterministicTestRuntime);
       const scenario = { name: transcript.scenario, transcript, ...materialized };
@@ -14397,7 +14377,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           1,
         );
       }).pipe(
-        Effect.provide(layerProviderReplay(scenario, ClaudeOrchestratorReplayHarness)),
+        Effect.provide(layerHarnessReplay(scenario, ClaudeOrchestratorReplayHarness)),
         provideDeterministicTestRuntime,
         Effect.scoped,
       );
@@ -14444,7 +14424,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14480,7 +14460,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14540,7 +14520,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14571,7 +14551,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14618,7 +14598,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14670,7 +14650,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14705,7 +14685,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14726,7 +14706,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14741,7 +14721,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-api-retry"),
           text: "Open github.com.",
@@ -14822,7 +14802,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -14882,7 +14862,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-retry-budget"),
             text: "Summarize the repo.",
@@ -14942,7 +14922,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -14956,7 +14936,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-retry-budget-user-stop"),
           text: "Summarize the repo.",
@@ -14965,16 +14945,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       yield* offerApiRetry(harness, "00000000-0000-4000-8000-000000000212");
       const active = harness.events.find(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
       );
-      if (active?.type !== "provider_turn.updated")
+      if (active?.type !== "harness_turn.updated")
         return yield* Effect.die("Missing running native turn");
       // The CLI has not confirmed the Stop when the budget passes.
       yield* harness.runtime
         .interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: active.providerTurn.id,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: active.harnessTurn.id,
         })
         .pipe(Effect.ignore, Effect.forkScoped);
       yield* TestClock.adjust("10 minutes");
@@ -14986,7 +14965,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -15003,7 +14982,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-structured-terminal-failure"),
             text: "Complete the task.",
@@ -15025,7 +15004,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.equal(terminal.status, "failed");
         if (terminal.status !== "failed") return;
         assert.isNotEmpty(terminal.failure.message);
-        assert.equal(terminal.failure.class, "provider_error");
+        assert.equal(terminal.failure.class, "harness_error");
         assert.isFalse(
           harness.events.some(
             (event) =>
@@ -15041,7 +15020,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15053,7 +15032,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   it.effect.each([
     {
       windowStatus: "allowed",
-      expectedClass: "provider_error",
+      expectedClass: "harness_error",
       expectedMessage: "Claude stopped: the prompt exceeds the model's context window.",
     },
     {
@@ -15069,7 +15048,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-blocking-limit-${windowStatus}`),
             text: "Continue.",
@@ -15102,14 +15081,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.equal(terminal.failure.class, expectedClass);
         assert.include(terminal.failure.message, expectedMessage);
         assert.equal(terminal.failure.code, "blocking_limit");
-        if (expectedClass === "provider_error") {
+        if (expectedClass === "harness_error") {
           assert.include(terminal.failure.message, "/compact");
         }
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15117,16 +15096,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  const providerThreadRosterEvents = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
-  ) =>
+  const harnessThreadRosterEvents = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     events.filter(
       (
         event,
       ): event is Extract<
-        ProviderAdapter.ProviderAdapterV2Event,
-        { type: "provider_thread.updated" }
-      > => event.type === "provider_thread.updated",
+        HarnessAdapter.HarnessAdapterV2Event,
+        { type: "harness_thread.updated" }
+      > => event.type === "harness_thread.updated",
     );
 
   it.effect(
@@ -15146,7 +15123,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-roster-fallback"),
             text: "Run the build in the background.",
@@ -15289,15 +15266,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* Queue.offer(harness.sdkMessages, turnOneResult);
         yield* harness.awaitTerminal(1);
 
-        const afterStart = providerThreadRosterEvents(harness.events).filter(
-          (event) => (event.providerThread.pendingBackgroundTasks?.length ?? 0) > 0,
+        const afterStart = harnessThreadRosterEvents(harness.events).filter(
+          (event) => (event.harnessThread.pendingBackgroundTasks?.length ?? 0) > 0,
         );
         assert.isAtLeast(afterStart.length, 1);
-        const started = (afterStart.at(-1)?.providerThread.pendingBackgroundTasks ?? [])[0];
+        const started = (afterStart.at(-1)?.harnessThread.pendingBackgroundTasks ?? [])[0];
         assert.equal(started?.taskId, WAKE_TASK_ID);
         assert.equal(started?.nativeItemId, WAKE_TOOL_USE_ID);
         assert.deepEqual(
-          (afterStart.at(-1)?.providerThread.pendingBackgroundTasks ?? []).map((task) => [
+          (afterStart.at(-1)?.harnessThread.pendingBackgroundTasks ?? []).map((task) => [
             task.taskId,
             task.awaited === true,
           ]),
@@ -15320,7 +15297,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           command: "python3 audit.py > audit.log 2>&1",
           itemId: command.turnItem.id,
         };
-        assert.deepInclude(afterStart.at(-1)?.providerThread.pendingBackgroundTasks?.[0], details);
+        assert.deepInclude(afterStart.at(-1)?.harnessThread.pendingBackgroundTasks?.[0], details);
         const movedCommand = harness.events.find(
           (event) =>
             event.type === "turn_item.updated" &&
@@ -15328,7 +15305,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         assert.equal(movedCommand?.type, "turn_item.updated");
         if (movedCommand?.type !== "turn_item.updated") return;
-        assert.deepInclude(afterStart.at(-1)?.providerThread.pendingBackgroundTasks?.[1], {
+        assert.deepInclude(afterStart.at(-1)?.harnessThread.pendingBackgroundTasks?.[1], {
           taskId: "moved-build",
           command: "vp run build",
           itemId: movedCommand.turnItem.id,
@@ -15343,7 +15320,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         assert.deepInclude(
-          providerThreadRosterEvents(harness.events).at(-1)?.providerThread
+          harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread
             .pendingBackgroundTasks?.[0],
           details,
         );
@@ -15391,18 +15368,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         yield* harness.until(() =>
-          providerThreadRosterEvents(harness.events).some(
+          harnessThreadRosterEvents(harness.events).some(
             (event) =>
-              event.providerThread.pendingBackgroundTasks?.[0]?.parentTaskId === "agent-1" &&
-              event.providerThread.pendingBackgroundTasks[1]?.nativeItemId === WAKE_TOOL_USE_ID &&
-              event.providerThread.pendingBackgroundTasks[2]?.nativeItemId === "toolu_moved_shell",
+              event.harnessThread.pendingBackgroundTasks?.[0]?.parentTaskId === "agent-1" &&
+              event.harnessThread.pendingBackgroundTasks[1]?.nativeItemId === WAKE_TOOL_USE_ID &&
+              event.harnessThread.pendingBackgroundTasks[2]?.nativeItemId === "toolu_moved_shell",
           ),
         );
 
         yield* harness.offerAndWait(emptyRoster);
         assert.include(
           (
-            providerThreadRosterEvents(harness.events).at(-1)?.providerThread
+            harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread
               .pendingBackgroundTasks ?? []
           ).map((task) => task.taskId),
           WAKE_TASK_ID,
@@ -15412,7 +15389,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15435,7 +15412,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-stop-background-task"),
             text: "Run the tests and the dev server in the background.",
@@ -15457,19 +15434,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         while (true) {
-          const { providerThread } = yield* Queue.take(harness.providerThreadReceipts);
-          if ((providerThread.pendingBackgroundTasks?.length ?? 0) === 2) break;
+          const { harnessThread } = yield* Queue.take(harness.harnessThreadReceipts);
+          if ((harnessThread.pendingBackgroundTasks?.length ?? 0) === 2) break;
         }
 
         assert.isTrue(
           yield* stopBackgroundTask({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             taskId: "dev-server",
           }),
         );
         assert.isFalse(
           yield* stopBackgroundTask({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             taskId: "already-finished",
           }),
         );
@@ -15478,7 +15455,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -15502,7 +15479,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-roster-fallback"),
           text: "Run the build in the background.",
@@ -15539,11 +15516,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.offer(harness.sdkMessages, turnOneResult);
       yield* harness.awaitTerminal(1);
 
-      const afterStart = providerThreadRosterEvents(harness.events).filter(
-        (event) => (event.providerThread.pendingBackgroundTasks?.length ?? 0) > 0,
+      const afterStart = harnessThreadRosterEvents(harness.events).filter(
+        (event) => (event.harnessThread.pendingBackgroundTasks?.length ?? 0) > 0,
       );
       assert.isAtLeast(afterStart.length, 1);
-      const started = (afterStart.at(-1)?.providerThread.pendingBackgroundTasks ?? [])[0];
+      const started = (afterStart.at(-1)?.harnessThread.pendingBackgroundTasks ?? [])[0];
       assert.equal(started?.taskId, WAKE_TASK_ID);
       assert.equal(started?.nativeItemId, WAKE_TOOL_USE_ID);
 
@@ -15559,7 +15536,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         command: "python3 audit.py > audit.log 2>&1",
         itemId: command.turnItem.id,
       };
-      assert.deepInclude(afterStart.at(-1)?.providerThread.pendingBackgroundTasks?.[0], details);
+      assert.deepInclude(afterStart.at(-1)?.harnessThread.pendingBackgroundTasks?.[0], details);
       yield* harness.offerAndWait(
         claudeSdkFrame({
           type: "system",
@@ -15570,8 +15547,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }),
       );
       assert.deepInclude(
-        providerThreadRosterEvents(harness.events).at(-1)?.providerThread
-          .pendingBackgroundTasks?.[0],
+        harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks?.[0],
         details,
       );
 
@@ -15618,19 +15594,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }),
       );
       yield* harness.until(() =>
-        providerThreadRosterEvents(harness.events).some(
+        harnessThreadRosterEvents(harness.events).some(
           (event) =>
-            event.providerThread.pendingBackgroundTasks?.[0]?.parentTaskId === "agent-1" &&
-            event.providerThread.pendingBackgroundTasks[1]?.nativeItemId === WAKE_TOOL_USE_ID &&
-            event.providerThread.pendingBackgroundTasks[2]?.nativeItemId === "toolu_moved_shell",
+            event.harnessThread.pendingBackgroundTasks?.[0]?.parentTaskId === "agent-1" &&
+            event.harnessThread.pendingBackgroundTasks[1]?.nativeItemId === WAKE_TOOL_USE_ID &&
+            event.harnessThread.pendingBackgroundTasks[2]?.nativeItemId === "toolu_moved_shell",
         ),
       );
 
       yield* harness.offerAndWait(emptyRoster);
       assert.include(
         (
-          providerThreadRosterEvents(harness.events).at(-1)?.providerThread
-            .pendingBackgroundTasks ?? []
+          harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks ??
+          []
         ).map((task) => task.taskId),
         WAKE_TASK_ID,
       );
@@ -15639,7 +15615,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -15671,8 +15647,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         matches: (tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>) => boolean,
       ) {
         while (true) {
-          const { providerThread } = yield* Queue.take(harness.providerThreadReceipts);
-          const tasks = providerThread.pendingBackgroundTasks ?? [];
+          const { harnessThread } = yield* Queue.take(harness.harnessThreadReceipts);
+          const tasks = harnessThread.pendingBackgroundTasks ?? [];
           if (matches(tasks)) return tasks;
         }
       });
@@ -15682,7 +15658,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-awaited-roster"),
           text: "Run the tests in the background and the dev server.",
@@ -15696,7 +15672,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* nextRoster((tasks) => tasks.length === 2);
 
       const marked = yield* awaitBackgroundTasks({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskIds: [WAKE_TASK_ID, "already-finished"],
         awaited: true,
       });
@@ -15737,7 +15713,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ]);
 
       yield* awaitBackgroundTasks({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskIds: ["dev-server"],
         awaited: true,
       });
@@ -15749,7 +15725,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ],
       );
       const released = yield* awaitBackgroundTasks({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskIds: ["dev-server"],
         awaited: false,
       });
@@ -15767,7 +15743,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -15857,7 +15833,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-many-monitors"),
           text: "Watch the deploy, then re-arm short watches.",
@@ -15897,7 +15873,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       yield* harness.awaitTerminal(1);
 
-      const roster = providerThreadRosterEvents(harness.events).at(-1)?.providerThread
+      const roster = harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread
         .pendingBackgroundTasks;
       const monitorItem = harness.events.find(
         (event) =>
@@ -15923,7 +15899,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       assert.isDefined(harness.runtime.awaitBackgroundTasks);
       const released = yield* harness.runtime.awaitBackgroundTasks!({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskIds: [longRunning.taskId],
         awaited: false,
       });
@@ -15940,15 +15916,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }),
       );
       assert.equal(
-        providerThreadRosterEvents(harness.events).at(-1)?.providerThread
-          .pendingBackgroundTasks?.[0]?.awaited,
+        harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks?.[0]
+          ?.awaited,
         undefined,
       );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -15976,7 +15952,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-monitor-event"),
             text: "Watch the mutation run and report each survivor.",
@@ -16063,12 +16039,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make(`attempt-claude-monitor-event-user-${settled}`),
               text: "Any survivors yet?",
               attachments: [],
-              providerTurnOrdinal: settled,
+              harnessTurnOrdinal: settled,
             }),
           );
           yield* harness.until(() => harness.offeredMessages.length === settled);
@@ -16110,18 +16086,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               ? [event.message.text]
               : [],
           );
-        const startContinuation = (attempt: string, providerTurnOrdinal: number) =>
+        const startContinuation = (attempt: string, harnessTurnOrdinal: number) =>
           harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make(attempt),
               text: "Background task completed.",
               attachments: [],
-              providerTurnOrdinal,
+              harnessTurnOrdinal,
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
         yield* startContinuation("attempt-claude-monitor-event-2", settled + 1);
@@ -16140,7 +16116,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.include(assistantTexts(), "Scheduled answer.");
         assert.lengthOf(harness.continuationRequests, 2);
         assert.deepInclude(
-          providerThreadRosterEvents(harness.events).at(-1)?.providerThread
+          harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread
             .pendingBackgroundTasks?.[0],
           { taskId, kind: "monitor", awaited: true },
         );
@@ -16148,7 +16124,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -16208,7 +16184,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     yield* harness.runtime.startTurn(
       makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now,
         attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-1"),
         text: "Wake up in a minute.",
@@ -16228,7 +16204,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   });
 
   const publishedRoster = (harness: Effect.Success<typeof makeWakeHarness>) =>
-    providerThreadRosterEvents(harness.events).at(-1)?.providerThread.pendingBackgroundTasks ?? [];
+    harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks ?? [];
 
   it.effect.each([
     { rescheduled: false, firedAfter: "60 seconds" },
@@ -16254,14 +16230,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-2"),
             text: "say WOKE",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         if (rescheduled) {
@@ -16288,7 +16264,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -16304,12 +16280,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-user"),
           text: "What time is it?",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       yield* harness.offerAndWait(wakeTurnInit);
@@ -16327,7 +16303,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -16343,7 +16319,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-mid-turn-notification"),
             text: "Run the sleep in the background, then write the long reply.",
@@ -16379,14 +16355,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-mid-turn-notification-wake"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.offerAndWait(wakeResult);
@@ -16397,7 +16373,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -16411,7 +16387,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-notification-before-tool-round"),
           text: "Run the sleep in the background, then read the file.",
@@ -16463,7 +16439,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -16478,7 +16454,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-task"),
           text: "Run the build in the background and check back in two minutes.",
@@ -16519,14 +16495,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-task-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.offerAndWait(wakeAssistant);
@@ -16542,7 +16518,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -16552,7 +16528,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
   const wakeModelChangeLayer = Layer.mergeAll(
     IdAllocator.layer,
-    McpProviderSessions.layer,
+    McpHarnessSessions.layer,
     NodeServices.layer,
     NodeCrypto.layer,
   );
@@ -16565,15 +16541,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     Effect.map(DateTime.now, (now) =>
       makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now,
         attemptId: RunAttemptId.make(`attempt-claude-wake-model-${name}-${ordinal}`),
         text: ordinal === 2 ? "Background task completed." : `Request ${ordinal}`,
         attachments: [],
-        providerTurnOrdinal: ordinal,
+        harnessTurnOrdinal: ordinal,
         modelSelection: { instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID, model },
         ...(ordinal === 2
-          ? { messageCreatedBy: "agent" as const, messageCreationSource: "provider" as const }
+          ? { messageCreatedBy: "agent" as const, messageCreationSource: "harness" as const }
           : {}),
       }),
     );
@@ -16589,7 +16565,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       if (options.changeDuringTurn !== undefined) {
         yield* harness.runtime.applyModelSelection!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           modelSelection: options.changeDuringTurn,
         });
         // The running turn keeps Opus; the change applies once it settles.
@@ -16618,7 +16594,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.awaitContinuation(1);
     });
   const lastReportedTurnModel = (harness: Effect.Success<typeof makeWakeHarness>) =>
-    harness.events.findLast((event) => event.type === "provider_turn.updated")?.providerTurn.model;
+    harness.events.findLast((event) => event.type === "harness_turn.updated")?.harnessTurn.model;
 
   // regression: #45785 a model changed during a turn never reached the wake that followed it.
   it.effect("a model change made during a turn applies before the wake that follows it", () =>
@@ -16676,7 +16652,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* wakeModelChangeTurn(harness, "in-flight", 1, "claude-opus-5-5"),
       );
       yield* harness.runtime.applyModelSelection!({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         modelSelection: {
           instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
           model: "claude-sonnet-4-6",
@@ -16817,7 +16793,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-notified"),
             text: "Run the build in the background and check back in two minutes.",
@@ -16856,14 +16832,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-notified-2"),
             text: "check the build",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.offerAndWait(
@@ -16883,7 +16859,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -16912,7 +16888,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -16939,7 +16915,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-failed-live-roster"),
           text: "Run the build in the background.",
@@ -16951,14 +16927,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "failed");
 
       assert.deepStrictEqual(
-        providerThreadRosterEvents(harness.events)
+        harnessThreadRosterEvents(harness.events)
           .at(-1)
-          ?.providerThread.pendingBackgroundTasks?.map((task) => task.taskId),
+          ?.harnessThread.pendingBackgroundTasks?.map((task) => task.taskId),
         [WAKE_TASK_ID],
       );
       assert.isTrue(yield* harness.hasPendingBackgroundWork);
       const marked = yield* awaitBackgroundTasks({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskIds: [WAKE_TASK_ID],
         awaited: true,
       });
@@ -16967,7 +16943,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -16981,7 +16957,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-probe-exit"),
           text: "Run the build in the background.",
@@ -16993,9 +16969,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.shutdown(harness.sdkMessages);
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "failed");
       assert.deepStrictEqual(
-        providerThreadRosterEvents(harness.events)
+        harnessThreadRosterEvents(harness.events)
           .at(-1)
-          ?.providerThread.pendingBackgroundTasks?.map((task) => task.taskId) ?? [],
+          ?.harnessThread.pendingBackgroundTasks?.map((task) => task.taskId) ?? [],
         [],
       );
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
@@ -17003,7 +16979,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17017,7 +16993,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-failed-live-wake"),
           text: "Run the build in the background.",
@@ -17038,7 +17014,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17053,7 +17029,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-schedule-wakeup-stop"),
           text: "Schedule a wakeup, then cancel it.",
@@ -17083,7 +17059,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17101,14 +17077,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }).pipe(Effect.andThen(Queue.shutdown(sdkMessages))),
       });
       yield* startScheduleWakeupTurn(harness);
-      const settledThread = providerThreadRosterEvents(harness.events).at(-1)?.providerThread;
+      const settledThread = harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread;
       assert.isTrue(backgroundWorkHoldsCompletion(settledThread?.pendingBackgroundTasks ?? []));
       // The wakeup alone must not refuse a model or mode change.
       assert.isFalse(yield* harness.runtime.hasPendingBackgroundWorkForThread!(settledThread!));
 
       yield* harness.runtime.interruptTurn({
-        providerThread: settledThread ?? harness.providerThread,
-        providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
+        harnessThread: settledThread ?? harness.harnessThread,
+        harnessTurnId: harness.terminalEvents()[0]!.harnessTurnId,
         requestRuntimeRestart: true,
       });
 
@@ -17119,7 +17095,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17162,7 +17138,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-task-output-cwd"),
             text: "Run the build.",
@@ -17232,7 +17208,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -17257,7 +17233,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("graceful-stop"),
           text: "Work until stopped",
@@ -17308,14 +17284,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
         ),
       );
       const active = harness.events.find(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
       );
-      if (active?.type !== "provider_turn.updated")
+      if (active?.type !== "harness_turn.updated")
         return yield* Effect.die("Missing running native turn");
       yield* harness.offerAndWait(
         claudeSdkFrame({
@@ -17349,8 +17324,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         }),
       );
       yield* harness.runtime.interruptTurn({
-        providerThread: harness.providerThread,
-        providerTurnId: active.providerTurn.id,
+        harnessThread: harness.harnessThread,
+        harnessTurnId: active.harnessTurn.id,
         requestRuntimeRestart: true,
       });
       assert.equal((yield* Queue.take(harness.terminalReceipts)).status, "interrupted");
@@ -17378,7 +17353,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17400,7 +17375,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("unacknowledged-stop"),
           text: "Work until stopped",
@@ -17410,19 +17385,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
         ),
       );
       const active = harness.events.find(
-        (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        (event) => event.type === "harness_turn.updated" && event.harnessTurn.status === "running",
       );
-      if (active?.type !== "provider_turn.updated")
+      if (active?.type !== "harness_turn.updated")
         return yield* Effect.die("Missing running native turn");
       const stop = yield* harness.runtime
         .interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: active.providerTurn.id,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: active.harnessTurn.id,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkChild);
@@ -17437,7 +17411,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17459,7 +17433,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId,
           text: "Run the build in the background.",
@@ -17469,7 +17443,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.offer(harness.sdkMessages, wakeTaskStarted);
       yield* Queue.offer(harness.sdkMessages, turnOneResult);
       yield* harness.awaitTerminal(1);
-      const settledThread = providerThreadRosterEvents(harness.events).at(-1)?.providerThread;
+      const settledThread = harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread;
       assert.equal(settledThread?.pendingBackgroundTasks?.[0]?.taskId, WAKE_TASK_ID);
       assert.isTrue(yield* harness.hasPendingBackgroundWork);
 
@@ -17477,10 +17451,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         .startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: {
-              ...harness.providerThread,
+            harnessThread: {
+              ...harness.harnessThread,
               nativeThreadRef: {
-                ...harness.providerThread.nativeThreadRef!,
+                ...harness.harnessThread.nativeThreadRef!,
                 nativeId: "replacement-session",
               },
             },
@@ -17488,7 +17462,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             attemptId: RunAttemptId.make("attempt-claude-background-replacement"),
             text: "Continue in a fresh session.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
           }),
         )
         .pipe(Effect.result);
@@ -17497,15 +17471,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isTrue(yield* harness.hasPendingBackgroundWork);
 
       yield* harness.runtime.interruptTurn({
-        providerThread: settledThread ?? harness.providerThread,
-        providerTurnId: harness.terminalEvents()[0]!.providerTurnId,
+        harnessThread: settledThread ?? harness.harnessThread,
+        harnessTurnId: harness.terminalEvents()[0]!.harnessTurnId,
         requestRuntimeRestart: true,
       });
 
       assert.equal(closes, 1, "Stop must close the CLI process that owns the task");
       yield* harness.until(
         () =>
-          (providerThreadRosterEvents(harness.events).at(-1)?.providerThread.pendingBackgroundTasks
+          (harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks
             ?.length ?? 0) === 0,
       );
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
@@ -17514,7 +17488,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17557,7 +17531,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId,
           text: "Hand this thread off to a worktree.",
@@ -17572,9 +17546,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
       const interrupted = yield* Effect.exit(
         harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${attemptId}`,
           }),
           requestRuntimeRestart: true,
@@ -17587,7 +17561,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17605,8 +17579,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       });
       const processQueues: Array<Queue.Queue<SDKMessage>> = [];
       const firstCloseRequested = yield* Deferred.make<void>();
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -17661,11 +17635,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-settled-stop-replaced");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-settled-stop"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-settled-stop"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -17688,7 +17662,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-settled-stop-replaced-a"),
           text: "Run the build in the background.",
@@ -17698,14 +17672,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.offer(processQueues[0]!, wakeTaskStarted);
       yield* Queue.offer(processQueues[0]!, turnOneResult);
       yield* changes.until(() => terminals().length === 1);
-      const settledThread = providerThreadRosterEvents(events).at(-1)?.providerThread;
+      const settledThread = harnessThreadRosterEvents(events).at(-1)?.harnessThread;
       const settledTurn = terminals()[0];
       assert.equal(settledThread?.pendingBackgroundTasks?.[0]?.taskId, WAKE_TASK_ID);
 
       const stop = yield* runtime
         .interruptTurn({
-          providerThread: settledThread ?? providerThread,
-          providerTurnId: settledTurn!.providerTurnId,
+          harnessThread: settledThread ?? harnessThread,
+          harnessTurnId: settledTurn!.harnessTurnId,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkScoped);
@@ -17714,12 +17688,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread: { ...providerThread, status: "active" },
+          harnessThread: { ...harnessThread, status: "active" },
           now,
           attemptId: RunAttemptId.make("attempt-claude-settled-stop-replaced-b"),
           text: "Start another background build.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           modelSelection: {
             ...CLAUDE_TEST_MODEL_SELECTION,
             model: "claude-haiku-4-5-20251001",
@@ -17738,7 +17712,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       yield* changes.until(
         () =>
-          providerThreadRosterEvents(events).at(-1)?.providerThread.pendingBackgroundTasks?.[0]
+          harnessThreadRosterEvents(events).at(-1)?.harnessThread.pendingBackgroundTasks?.[0]
             ?.taskId === replacementTaskId,
       );
 
@@ -17746,7 +17720,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Fiber.join(stop);
       assert.isTrue(yield* hasPendingBackgroundWork);
       yield* yieldTicks(50);
-      const latestThread = providerThreadRosterEvents(events).at(-1)?.providerThread;
+      const latestThread = harnessThreadRosterEvents(events).at(-1)?.harnessThread;
       assert.equal(latestThread?.status, "active");
       assert.deepEqual(
         latestThread?.pendingBackgroundTasks?.map((task) => task.taskId),
@@ -17781,7 +17755,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17864,25 +17838,25 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     const threadId = ThreadId.make(`thread-${name}`);
     const runtime = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make(`provider-session-${name}`),
+      harnessSessionId: HarnessSessionId.make(`harness-session-${name}`),
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
       runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
     });
-    const providerThread = yield* runtime.ensureThread({
+    const harnessThread = yield* runtime.ensureThread({
       threadId,
       modelSelection: CLAUDE_TEST_MODEL_SELECTION,
       runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
     });
     const now = yield* DateTime.now;
-    const turnInput = (attempt: string, providerTurnOrdinal: number) =>
+    const turnInput = (attempt: string, harnessTurnOrdinal: number) =>
       makeClaudeTestTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         now,
         attemptId: RunAttemptId.make(`attempt-${name}-${attempt}`),
         text: "Continue with the plan.",
         attachments: [],
-        providerTurnOrdinal,
+        harnessTurnOrdinal,
       });
     return { runtime, turnInput };
   });
@@ -17907,7 +17881,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.isTrue(Exit.isFailure(started));
         if (Exit.isFailure(started)) {
           assert.strictEqual(
-            makeProviderFailure({ cause: started.cause, class: "transport_error" }).message,
+            makeHarnessFailure({ cause: started.cause, class: "transport_error" }).message,
             "Claude Code exited before it started: --dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons",
           );
         }
@@ -17915,7 +17889,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -17942,14 +17916,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isTrue(Exit.isFailure(started));
       if (Exit.isFailure(started)) {
         assert.include(
-          makeProviderFailure({ cause: started.cause, class: "transport_error" }).message,
+          makeHarnessFailure({ cause: started.cause, class: "transport_error" }).message,
           "could not find this conversation",
         );
       }
       // A failed resume is what sends the next turn to a fresh native session.
       const resumed = yield* harness.runtime
         .resumeThread({
-          providerThread: turnInput.providerThread,
+          harnessThread: turnInput.harnessThread,
           threadId: turnInput.threadId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -17960,7 +17934,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -17997,7 +17971,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -18022,7 +17996,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           readonly nativeThreadId: string;
           readonly queue: Queue.Queue<SDKMessage>;
         }> = [];
-        const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
         const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
           instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
           settings: DEFAULT_CLAUDE_SETTINGS,
@@ -18080,23 +18054,23 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const appThreadB = ThreadId.make("thread-claude-roster-b");
         const runtime = yield* adapter.openSession({
           threadId: appThreadA,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-sibling-replace"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-sibling-replace"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThreadA = yield* runtime.ensureThread({
+        const harnessThreadA = yield* runtime.ensureThread({
           threadId: appThreadA,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThreadB = yield* runtime.ensureThread({
+        const harnessThreadB = yield* runtime.ensureThread({
           threadId: appThreadB,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
         assert.notEqual(
-          providerThreadA.nativeThreadRef?.nativeId,
-          providerThreadB.nativeThreadRef?.nativeId,
+          harnessThreadA.nativeThreadRef?.nativeId,
+          harnessThreadB.nativeThreadRef?.nativeId,
         );
         yield* runtime.events.pipe(
           Stream.runForEach((event) =>
@@ -18123,7 +18097,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: appThreadA,
-            providerThread: providerThreadA,
+            harnessThread: harnessThreadA,
             now,
             attemptId: RunAttemptId.make("attempt-roster-iso-a"),
             text: "Background work on A.",
@@ -18157,13 +18131,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           events.some(
             (event) =>
               event.type === "turn.terminal" &&
-              event.providerThreadId === providerThreadA.id &&
+              event.harnessThreadId === harnessThreadA.id &&
               event.status === "completed",
           ),
         );
-        const rosterAAfterSettle = providerThreadRosterEvents(events).findLast(
-          (event) => event.providerThread.id === providerThreadA.id,
-        )?.providerThread.pendingBackgroundTasks;
+        const rosterAAfterSettle = harnessThreadRosterEvents(events).findLast(
+          (event) => event.harnessThread.id === harnessThreadA.id,
+        )?.harnessThread.pendingBackgroundTasks;
         assert.deepEqual(rosterAAfterSettle ?? [], [
           {
             taskId: taskA,
@@ -18173,13 +18147,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           },
         ]);
         assert.isTrue(yield* hasPendingBackgroundWork);
-        assert.isTrue(yield* hasPendingBackgroundWorkForThread(providerThreadA));
-        assert.isFalse(yield* hasPendingBackgroundWorkForThread(providerThreadB));
+        assert.isTrue(yield* hasPendingBackgroundWorkForThread(harnessThreadA));
+        assert.isFalse(yield* hasPendingBackgroundWorkForThread(harnessThreadB));
 
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: appThreadB,
-            providerThread: { ...providerThreadB, status: "active" },
+            harnessThread: { ...harnessThreadB, status: "active" },
             now,
             attemptId: RunAttemptId.make("attempt-roster-iso-b"),
             text: "Background work on B.",
@@ -18188,14 +18162,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         assert.equal(processQueues.length, 2);
         yield* changes.until(() =>
-          providerThreadRosterEvents(events).some(
+          harnessThreadRosterEvents(events).some(
             (event) =>
-              event.providerThread.id === providerThreadA.id &&
-              event.providerThread.status === "idle" &&
-              (event.providerThread.pendingBackgroundTasks?.length ?? 0) === 0,
+              event.harnessThread.id === harnessThreadA.id &&
+              event.harnessThread.status === "idle" &&
+              (event.harnessThread.pendingBackgroundTasks?.length ?? 0) === 0,
           ),
         );
-        assert.isFalse(yield* hasPendingBackgroundWorkForThread(providerThreadA));
+        assert.isFalse(yield* hasPendingBackgroundWorkForThread(harnessThreadA));
 
         const processB = processQueues[1]!;
         yield* Queue.offer(
@@ -18213,15 +18187,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         yield* changes.until(() =>
-          providerThreadRosterEvents(events).some(
+          harnessThreadRosterEvents(events).some(
             (event) =>
-              event.providerThread.id === providerThreadB.id &&
-              (event.providerThread.pendingBackgroundTasks?.length ?? 0) > 0,
+              event.harnessThread.id === harnessThreadB.id &&
+              (event.harnessThread.pendingBackgroundTasks?.length ?? 0) > 0,
           ),
         );
-        assert.isTrue(yield* hasPendingBackgroundWorkForThread(providerThreadB));
+        assert.isTrue(yield* hasPendingBackgroundWorkForThread(harnessThreadB));
         assert.isTrue(yield* hasPendingBackgroundWork);
-        assert.isFalse(yield* hasPendingBackgroundWorkForThread(providerThreadA));
+        assert.isFalse(yield* hasPendingBackgroundWorkForThread(harnessThreadA));
 
         yield* Queue.offer(
           processB.queue,
@@ -18253,14 +18227,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           events.some(
             (event) =>
               event.type === "turn.terminal" &&
-              event.providerThreadId === providerThreadB.id &&
+              event.harnessThreadId === harnessThreadB.id &&
               event.status === "failed",
           ),
         );
 
-        const rosterBAfterFail = providerThreadRosterEvents(events).findLast(
-          (event) => event.providerThread.id === providerThreadB.id,
-        )?.providerThread.pendingBackgroundTasks;
+        const rosterBAfterFail = harnessThreadRosterEvents(events).findLast(
+          (event) => event.harnessThread.id === harnessThreadB.id,
+        )?.harnessThread.pendingBackgroundTasks;
         assert.deepEqual(rosterBAfterFail ?? [], [
           {
             taskId: taskB,
@@ -18269,14 +18243,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             nativeItemId: "toolu-roster-b",
           },
         ]);
-        assert.isFalse(yield* hasPendingBackgroundWorkForThread(providerThreadA));
-        assert.isTrue(yield* hasPendingBackgroundWorkForThread(providerThreadB));
+        assert.isFalse(yield* hasPendingBackgroundWorkForThread(harnessThreadA));
+        assert.isTrue(yield* hasPendingBackgroundWorkForThread(harnessThreadB));
         assert.isTrue(yield* hasPendingBackgroundWork);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -18290,7 +18264,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
         const now = yield* DateTime.now;
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode,
           interactionMode: "default",
           cwd: "/workspace",
@@ -18348,7 +18322,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: firstAttempt,
             text: "Run the build in the background.",
@@ -18369,13 +18343,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: userAttempt,
             text: "Reply with exactly: USER_REPLY",
             attachments: [],
             runtimePolicy,
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
           }),
         );
         yield* Queue.offer(harness.sdkMessages, wakeNotification);
@@ -18428,15 +18402,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: continuationAttempt,
             text: "Background task completed.",
             attachments: [],
             runtimePolicy,
-            providerTurnOrdinal: 3,
+            harnessTurnOrdinal: 3,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.awaitTerminal(3);
@@ -18480,7 +18454,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -18498,7 +18472,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId,
           text: "Run it.",
@@ -18570,7 +18544,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -18662,7 +18636,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make(`attempt-claude-${testCase.toolName}-patch`),
           text: "Change it.",
@@ -18733,7 +18707,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -18745,7 +18719,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     Effect.gen(function* () {
       const harness = yield* makeWakeHarness;
       const now = yield* DateTime.now;
-      const approvalPolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const approvalPolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/workspace",
@@ -18762,7 +18736,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: firstAttempt,
           text: "First.",
@@ -18786,12 +18760,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: userAttempt,
           text: "Second.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           runtimePolicy: approvalPolicy,
         }),
       );
@@ -18852,7 +18826,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -18885,12 +18859,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-withdrawn-approval"),
           text: "Run the probe.",
           attachments: [],
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: "/workspace",
@@ -18945,7 +18919,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -18976,7 +18950,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: firstAttempt,
           text: "First.",
@@ -18999,12 +18973,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: secondAttempt,
           text: "Second.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       yield* harness.offerAndWait(
@@ -19020,7 +18994,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19036,7 +19010,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-duplicate-prompt"),
           text: "Bump this PR to the latest main.",
@@ -19063,7 +19037,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19095,7 +19069,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-silent-after-started"),
             text: "start again",
@@ -19183,7 +19157,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -19204,7 +19178,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
         monotonicTimeNanos: clock.monotonicTimeNanos,
         sleep: (duration) =>
-          Duration.toMillis(duration) === PROVIDER_RETRY_BUDGET_MS
+          Duration.toMillis(duration) === HARNESS_RETRY_BUDGET_MS
             ? Effect.suspend(() => {
                 pendingWatches += 1;
                 return clock.sleep(duration);
@@ -19217,7 +19191,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-silence-watch-released"),
             text: "start again",
@@ -19259,7 +19233,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19281,7 +19255,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-mod-pane-focus"),
           text: "Run rm -r build",
@@ -19349,7 +19323,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19381,7 +19355,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const now = yield* DateTime.now;
       const turnInput = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now,
         attemptId: RunAttemptId.make("attempt-claude-mod-pane-blocked"),
         text: "Run rm -r build",
@@ -19407,7 +19381,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         .startTurn({
           ...turnInput,
           attemptId: RunAttemptId.make("attempt-claude-after-mod-pane"),
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         })
         .pipe(Effect.forkScoped);
       // Reusing the closing process would offer the prompt to it instead.
@@ -19427,7 +19401,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19443,7 +19417,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-started-prompt"),
           text: "Bump this PR to the latest main.",
@@ -19484,7 +19458,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19500,7 +19474,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-1"),
           text: "Run the build in the background.",
@@ -19521,8 +19495,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* Queue.offer(harness.sdkMessages, wakeAssistant);
       yield* harness.awaitContinuation(1);
       assert.equal(harness.continuationRequests[0]?.threadId, harness.threadId);
-      assert.equal(harness.continuationRequests[0]?.providerThreadId, harness.providerThread.id);
-      assert.equal(harness.continuationRequests[0]?.driver, ClaudeAdapterV2.CLAUDE_PROVIDER);
+      assert.equal(harness.continuationRequests[0]?.harnessThreadId, harness.harnessThread.id);
+      assert.equal(harness.continuationRequests[0]?.driver, ClaudeAdapterV2.CLAUDE_HARNESS);
       assert.equal(harness.continuationRequests[0]?.detail, WAKE_SUMMARY);
 
       yield* harness.offerAndWait(wakeResult);
@@ -19533,7 +19507,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19549,7 +19523,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-init-1"),
           text: "Run the build in the background.",
@@ -19569,14 +19543,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-init-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       assert.lengthOf(harness.terminalEvents(), 1);
@@ -19595,7 +19569,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19614,7 +19588,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-dispatch-failed-1"),
           text: "Run two builds in the background.",
@@ -19648,7 +19622,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.until(
         () =>
           !(
-            providerThreadRosterEvents(harness.events).at(-1)?.providerThread
+            harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread
               .pendingBackgroundTasks ?? []
           ).some((task) => task.taskId === WAKE_TASK_ID),
       );
@@ -19671,7 +19645,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19689,7 +19663,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-stale-clear-1"),
           text: "Run two builds in the background.",
@@ -19716,14 +19690,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-stale-clear-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.offerAndWait(wakeAssistant);
@@ -19762,14 +19736,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-stale-clear-3"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(3);
@@ -19786,7 +19760,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19804,7 +19778,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-late-release"),
           text: "Run two builds in the background.",
@@ -19856,7 +19830,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19872,7 +19846,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-early-cancel"),
           text: "Start an agent in the background.",
@@ -19903,7 +19877,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19921,7 +19895,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-never-opens"),
           text: "Start an agent and a build in the background.",
@@ -19972,7 +19946,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -19998,7 +19972,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-finished-subagent"),
             text: "Run two builds in the background.",
@@ -20099,14 +20073,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-finished-subagent-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.offerAndWait(
@@ -20140,7 +20114,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -20158,7 +20132,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-empty-lifecycle"),
           text: "Run two builds in the background.",
@@ -20218,7 +20192,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -20234,7 +20208,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-trailing-lifecycle"),
           text: "Run a build in the background.",
@@ -20272,7 +20246,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -20295,7 +20269,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-later-subagent"),
             text: "Run a build and an agent in the background.",
@@ -20346,7 +20320,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -20374,7 +20348,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-roster-1"),
             text: "Run the build in the background.",
@@ -20394,7 +20368,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const awaitBackgroundTasks = harness.runtime.awaitBackgroundTasks;
         assert.isDefined(awaitBackgroundTasks);
         yield* awaitBackgroundTasks!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           taskIds,
           awaited: true,
         });
@@ -20411,14 +20385,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: wakeAttemptId,
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.offerAndWait(wakeAssistant);
@@ -20427,19 +20401,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
         const wakeStart = harness.events.findIndex(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.runAttemptId === wakeAttemptId,
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.runAttemptId === wakeAttemptId,
         );
         assert.isAbove(wakeStart, -1);
         const rosters = harness.events.flatMap((event, index) =>
-          event.type === "provider_thread.updated" &&
-          event.providerThread.id === harness.providerThread.id &&
+          event.type === "harness_thread.updated" &&
+          event.harnessThread.id === harness.harnessThread.id &&
           index >= afterFirstTurn
             ? [
                 {
                   beforeWake: index < wakeStart,
                   pendingWork: event.pendingBackgroundWork === true,
-                  taskIds: (event.providerThread.pendingBackgroundTasks ?? []).map((task) => [
+                  taskIds: (event.harnessThread.pendingBackgroundTasks ?? []).map((task) => [
                     task.taskId,
                     task.awaited === true,
                   ]),
@@ -20474,14 +20448,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make("attempt-claude-owed-sibling-3"),
               text: "Second command completed.",
               attachments: [],
-              providerTurnOrdinal: 3,
+              harnessTurnOrdinal: 3,
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
           yield* harness.offerAndWait(
@@ -20499,8 +20473,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           );
           yield* harness.awaitTerminal(3);
           assert.deepEqual(
-            providerThreadRosterEvents(harness.events).at(-1)?.providerThread
-              .pendingBackgroundTasks,
+            harnessThreadRosterEvents(harness.events).at(-1)?.harnessThread.pendingBackgroundTasks,
             [],
           );
         }
@@ -20508,7 +20481,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -20527,7 +20500,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-limit-1"),
             text: "Run the build in the background.",
@@ -20598,14 +20571,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-limit-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         const terminal = yield* Queue.take(harness.terminalReceipts);
@@ -20623,7 +20596,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -20641,7 +20614,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-gateway-1"),
             text: "Run the build in the background.",
@@ -20677,14 +20650,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-wake-gateway-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         const terminal = yield* Queue.take(harness.terminalReceipts);
@@ -20703,7 +20676,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -20725,7 +20698,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-4a"),
           text: "Run the build in the background.",
@@ -20743,12 +20716,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-4b"),
           text: "How is the build going?",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
 
@@ -20774,14 +20747,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-4c"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(3);
@@ -20795,8 +20768,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isFalse(
         harness.events.some(
           (event) =>
-            event.type !== "provider_thread.updated" &&
-            JSON.stringify(event).includes(WAKE_TASK_ID),
+            event.type !== "harness_thread.updated" && JSON.stringify(event).includes(WAKE_TASK_ID),
         ),
       );
       assert.isFalse(yield* harness.hasPendingBackgroundWork);
@@ -20812,12 +20784,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       );
       const userTurn = makeClaudeTestTurnInput({
         threadId: harness.threadId,
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         now,
         attemptId: RunAttemptId.make("attempt-claude-wake-4d"),
         text: "Ship it.",
         attachments: [],
-        providerTurnOrdinal: 4,
+        harnessTurnOrdinal: 4,
       });
       yield* harness.runtime.startTurn(userTurn);
       yield* Queue.offer(
@@ -20847,7 +20819,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -20863,7 +20835,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-absorbed-1"),
           text: "Run the build in the background.",
@@ -20882,12 +20854,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-absorbed-2"),
           text: "Any update on the pull request?",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       yield* harness.until(() => harness.offeredMessages.length === 2);
@@ -20903,14 +20875,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-absorbed-3"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(3);
@@ -20924,7 +20896,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -20944,7 +20916,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-absorbed-cancel-1"),
             text: "Run two builds in the background.",
@@ -20971,12 +20943,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-absorbed-cancel-2"),
             text: "Any update on the pull request?",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
           }),
         );
         yield* harness.until(() => harness.offeredMessages.length === 2);
@@ -21012,7 +20984,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -21035,7 +21007,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-stale-notif-1"),
           text: "Continue after interrupt.",
@@ -21095,7 +21067,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21129,12 +21101,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const turn = (ordinal: number, model: string) =>
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-claude-model-switch-echo:${ordinal}`),
           text: `Request ${ordinal}`,
           attachments: [],
-          providerTurnOrdinal: ordinal,
+          harnessTurnOrdinal: ordinal,
           modelSelection: { instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID, model },
         });
       const settle = Effect.gen(function* () {
@@ -21159,7 +21131,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21184,15 +21156,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const now = yield* DateTime.now;
         const attemptId = RunAttemptId.make("attempt-claude-interrupt-positive-notif");
-        const providerTurnId = idAllocator.derive.providerTurn({
-          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+        const harnessTurnId = idAllocator.derive.harnessTurn({
+          driver: ClaudeAdapterV2.CLAUDE_HARNESS,
           nativeTurnId: `turn:${attemptId}`,
         });
 
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId,
             text: "Stop this task.",
@@ -21200,7 +21172,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           }),
         );
         yield* harness.runtime
-          .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+          .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
           .pipe(Effect.forkScoped);
         yield* Deferred.await(interruptStarted);
         yield* Queue.offer(
@@ -21221,7 +21193,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -21237,13 +21209,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-3"),
           text: "Background task completed.",
           attachments: [],
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
 
@@ -21254,7 +21226,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21347,7 +21319,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       session_id: WAKE_NATIVE_SESSION,
     });
   const subagentRouting = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     nativeToolIds: ReadonlyArray<string>,
   ) => {
     const childThreadId =
@@ -21393,7 +21365,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-wake-pair-1"),
             text: "Audit both in the background.",
@@ -21467,14 +21439,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: wakeAttempt,
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         // Claude is still thinking, so the run stays working rather than
@@ -21498,7 +21470,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -21517,7 +21489,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const processQueues: Array<Queue.Queue<SDKMessage>> = [];
       // The first two processes exit only when the test ends their streams.
       const closeRequested = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_CLAUDE_SETTINGS,
@@ -21567,11 +21539,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make(`thread-claude-${label}`);
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(`provider-session-claude-${label}`),
+        harnessSessionId: HarnessSessionId.make(`harness-session-claude-${label}`),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -21597,7 +21569,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make(`attempt-claude-${label}-a`),
           text: "Audit the last commits in the background.",
@@ -21625,8 +21597,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
       const stop = yield* runtime
         .interruptTurn({
-          providerThread,
-          providerTurnId: terminals()[0]!.providerTurnId,
+          harnessThread,
+          harnessTurnId: terminals()[0]!.harnessTurnId,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkScoped);
@@ -21634,12 +21606,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread: { ...providerThread, status: "active" },
+          harnessThread: { ...harnessThread, status: "active" },
           now,
           attemptId: RunAttemptId.make(`attempt-claude-${label}-b`),
           text: "Resume after the limit reset.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       assert.lengthOf(processQueues, 2);
@@ -21657,7 +21629,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       return {
         runtime,
         threadId,
-        providerThread,
+        harnessThread,
         processQueues,
         closeRequested,
         changes,
@@ -21699,7 +21671,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21710,12 +21682,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   // regression: #28331 Stop must clear a subagent whose process is gone
   it.effect("stops a subagent whose process a Stop closed while a new turn replaced it", () =>
     Effect.gen(function* () {
-      const { runtime, providerThread, exitFirstProcess } = yield* stopRacedByReplacementTurn(
+      const { runtime, harnessThread, exitFirstProcess } = yield* stopRacedByReplacementTurn(
         "raced-stop-replacement-stop-subagent",
       );
       yield* exitFirstProcess;
       const stopped = yield* runtime.stopSubagent!({
-        providerThread: { ...providerThread, status: "active" },
+        harnessThread: { ...harnessThread, status: "active" },
         nativeTaskId: "raced-agent",
       }).pipe(
         Effect.map((outcome) => outcome?.status ?? "no outcome"),
@@ -21729,7 +21701,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21743,7 +21715,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const {
         runtime,
         threadId,
-        providerThread,
+        harnessThread,
         processQueues,
         closeRequested,
         changes,
@@ -21753,29 +21725,29 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         exitProcess,
         now,
       } = yield* stopRacedByReplacementTurn("raced-stop-replacement-chain");
-      const activeThread = { ...providerThread, status: "active" as const };
+      const activeThread = { ...harnessThread, status: "active" as const };
       const finishTurn = (index: number, turns: number, uuid: string) =>
         Queue.offer(processQueues[index]!, makeResultFrame({ uuid, result: "Done." })).pipe(
           Effect.andThen(changes.until(() => terminals().length === turns)),
         );
-      const startTurn = (label: string, providerTurnOrdinal: number) =>
+      const startTurn = (label: string, harnessTurnOrdinal: number) =>
         runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread: activeThread,
+            harnessThread: activeThread,
             now,
             attemptId: RunAttemptId.make(`attempt-claude-raced-stop-replacement-chain-${label}`),
             text: "Carry on.",
             attachments: [],
-            providerTurnOrdinal,
+            harnessTurnOrdinal,
           }),
         );
 
       yield* finishTurn(1, 2, "00000000-0000-4000-8000-000000002805");
       const stopSecond = yield* runtime
         .interruptTurn({
-          providerThread: activeThread,
-          providerTurnId: terminals()[1]!.providerTurnId,
+          harnessThread: activeThread,
+          harnessTurnId: terminals()[1]!.harnessTurnId,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkScoped);
@@ -21808,7 +21780,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -21833,7 +21805,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-live-idle-1"),
           text: "Audit in the background.",
@@ -21920,8 +21892,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_thread.updated" &&
-            event.providerThread.pendingBackgroundTasks?.some(
+            event.type === "harness_thread.updated" &&
+            event.harnessThread.pendingBackgroundTasks?.some(
               (task) => task.taskId === "idle-shell",
             ) === true,
         ),
@@ -21929,8 +21901,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const idleShell = latestToolItem(IDLE_BASH);
       assert.deepInclude(
         harness.events
-          .findLast((event) => event.type === "provider_thread.updated")
-          ?.providerThread.pendingBackgroundTasks?.find((task) => task.taskId === "idle-shell"),
+          .findLast((event) => event.type === "harness_thread.updated")
+          ?.harnessThread.pendingBackgroundTasks?.find((task) => task.taskId === "idle-shell"),
         {
           command: "git log -5",
           itemId: idleShell?.type === "turn_item.updated" ? idleShell.turnItem.id : undefined,
@@ -21974,14 +21946,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-live-idle-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(2);
@@ -22011,7 +21983,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22030,7 +22002,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-card-turn-1"),
           text: "Audit in the background.",
@@ -22080,14 +22052,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-card-turn-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       for (const frame of [
@@ -22120,20 +22092,20 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           : [],
       );
       const turnIds = harness.events.flatMap((event) =>
-        event.type === "provider_turn.updated" ? [event.providerTurn.id] : [],
+        event.type === "harness_turn.updated" ? [event.harnessTurn.id] : [],
       );
       assert.equal(new Set(turnIds).size, 2);
       assert.equal(new Set(cards.map((card) => card.subagentId)).size, 2);
       assert.equal(cards.filter((card) => card.status === "completed").length, 2);
       assert.deepEqual(
-        [...new Set(cards.map((card) => card.providerTurnId))],
-        [cards[0]?.providerTurnId],
+        [...new Set(cards.map((card) => card.harnessTurnId))],
+        [cards[0]?.harnessTurnId],
       );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22189,16 +22161,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(`attempt-claude-self-resume-${ordinal}`),
             text: continuation ? "Background task completed." : "Launch a background agent.",
             attachments: [],
-            providerTurnOrdinal: ordinal,
+            harnessTurnOrdinal: ordinal,
             ...(continuation
               ? {
                   messageCreatedBy: "agent" as const,
-                  messageCreationSource: "provider" as const,
+                  messageCreationSource: "harness" as const,
                 }
               : {}),
           }),
@@ -22309,8 +22281,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.until(() =>
         harness.events.some(
           (event) =>
-            event.type === "provider_thread.updated" &&
-            event.providerThread.pendingBackgroundTasks?.some(
+            event.type === "harness_thread.updated" &&
+            event.harnessThread.pendingBackgroundTasks?.some(
               (task) => task.taskId === "beyhxkdpc",
             ) === true,
         ),
@@ -22354,7 +22326,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22373,7 +22345,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-idle-nested-1"),
           text: "Audit in the background.",
@@ -22502,14 +22474,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-idle-nested-2"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(2);
@@ -22541,7 +22513,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22557,16 +22529,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const NESTED_TOOL_USE_ID = "toolu-earlier-nested";
       const harness = yield* makeWakeHarness;
       const now = yield* DateTime.now;
-      const userTurn = (attemptId: string, providerTurnOrdinal: number) =>
+      const userTurn = (attemptId: string, harnessTurnOrdinal: number) =>
         harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make(attemptId),
             text: "Keep auditing.",
             attachments: [],
-            providerTurnOrdinal,
+            harnessTurnOrdinal,
           }),
         );
       yield* userTurn("attempt-claude-earlier-nested-1", 1);
@@ -22670,7 +22642,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22698,7 +22670,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-16355-1"),
           text: "Run two audits in the background.",
@@ -22777,12 +22749,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-16355-2"),
           text: "Sleep for a while.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       yield* harness.until(() => harness.offeredMessages.length === 2);
@@ -22842,14 +22814,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-16355-3"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(3);
@@ -22860,7 +22832,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -22885,7 +22857,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-idle-exit"),
             text: "Audit in the background.",
@@ -22921,8 +22893,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
 
         if (reason === "Stop") {
           yield* harness.runtime.interruptTurn({
-            providerThread: harness.providerThread,
-            providerTurnId: terminal.providerTurnId,
+            harnessThread: harness.harnessThread,
+            harnessTurnId: terminal.harnessTurnId,
             requestRuntimeRestart: true,
           });
         } else {
@@ -22943,7 +22915,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -22973,7 +22945,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-exit-buffered-1"),
             text: "Audit in the background.",
@@ -23086,14 +23058,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-exit-buffered-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         assert.equal(harness.processQueues.length, 2);
@@ -23115,7 +23087,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -23146,7 +23118,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-exit-resume-1"),
             text: "Run two auditors in the background.",
@@ -23237,14 +23209,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-exit-resume-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         assert.equal(harness.processQueues.length, 2);
@@ -23267,7 +23239,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -23297,7 +23269,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-late-owner-idle-1"),
             text: "Audit in the background.",
@@ -23389,14 +23361,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-late-owner-idle-2"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* harness.awaitTerminal(2);
@@ -23436,7 +23408,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -23454,7 +23426,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-early-subagent"),
           text: "Run an auditor.",
@@ -23533,7 +23505,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -23550,16 +23522,16 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: DateTime.makeUnsafe(0),
               attemptId: RunAttemptId.make(`attempt-stale-start-${ordinal}`),
-              providerTurnOrdinal: ordinal,
+              harnessTurnOrdinal: ordinal,
               text: "Continue work.",
               attachments: [],
               ...(continuation
                 ? {
                     messageCreatedBy: "agent" as const,
-                    messageCreationSource: "provider" as const,
+                    messageCreationSource: "harness" as const,
                   }
                 : {}),
             }),
@@ -23622,7 +23594,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -23646,14 +23618,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: DateTime.makeUnsafe(0),
             attemptId: RunAttemptId.make(`attempt-stop-${continuation ? 2 : 1}`),
-            providerTurnOrdinal: continuation ? 2 : 1,
+            harnessTurnOrdinal: continuation ? 2 : 1,
             text: "Run an audit.",
             attachments: [],
             ...(continuation
-              ? { messageCreatedBy: "agent" as const, messageCreationSource: "provider" as const }
+              ? { messageCreatedBy: "agent" as const, messageCreationSource: "harness" as const }
               : {}),
           }),
         );
@@ -23683,7 +23655,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
       const stop = (requestedAt?: DateTime.Utc) =>
         harness.runtime.stopSubagent!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           nativeTaskId: "stop-agent",
           ...(requestedAt === undefined ? {} : { requestedAt }),
         });
@@ -23737,7 +23709,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -23770,7 +23742,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-native-child-stop"),
             text: "Start two agents.",
@@ -23798,7 +23770,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const stop = harness.runtime.stopSubagent;
         assert.isDefined(stop);
         const stopping = yield* stop!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           nativeTaskId: "agent-stop",
         }).pipe(Effect.forkScoped);
         yield* Deferred.await(stopRequested);
@@ -23818,14 +23790,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("attempt-native-child-stop-wake"),
               text: "Background task stopped.",
               attachments: [],
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
         }
@@ -23847,14 +23819,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           "running",
         );
         assert.lengthOf(harness.terminalEvents(), ownerSettled ? 1 : 0);
-        yield* stop!({ providerThread: harness.providerThread, nativeTaskId: "agent-stop" });
+        yield* stop!({ harnessThread: harness.harnessThread, nativeTaskId: "agent-stop" });
         assert.deepEqual(stopped, ["agent-stop"]);
         assert.equal(closes, 0);
       }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -23883,7 +23855,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-subagent-model"),
             text: "Spawn a Haiku subagent.",
@@ -23980,7 +23952,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -24080,7 +24052,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-transcript-model"),
             text,
@@ -24106,7 +24078,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -24121,7 +24093,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-forked-skill-activity"),
           text: "/fork-probe go",
@@ -24230,7 +24202,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -24282,7 +24254,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-forked-skill-live"),
           text: "/fork-probe go",
@@ -24410,7 +24382,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -24456,7 +24428,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-custom-ultracode"),
             text: "Plan the work.",
@@ -24478,7 +24450,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -24497,7 +24469,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-subagent-custom-effort"),
           text: "Spawn subagents on custom models.",
@@ -24583,7 +24555,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -24630,7 +24602,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-subagent-nested-effort"),
           text: "Spawn a subagent that spawns two more.",
@@ -24767,7 +24739,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -24841,16 +24813,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.events.filter(
           (
             event,
-          ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "subagent.updated" }
-          > => event.type === "subagent.updated",
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
+            event.type === "subagent.updated",
         );
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-direct-content-blocks"),
           text: "Delegate this task.",
@@ -24909,7 +24879,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -24923,7 +24893,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-foreground-fork"),
           text: "Fork this.",
@@ -24973,7 +24943,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -25014,16 +24984,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.events.filter(
           (
             event,
-          ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "subagent.updated" }
-          > => event.type === "subagent.updated",
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
+            event.type === "subagent.updated",
         );
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-7a"),
           text: "Spawn a background subagent and stop.",
@@ -25055,14 +25023,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-7b"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(2);
@@ -25073,7 +25041,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -25140,16 +25108,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         harness.events.filter(
           (
             event,
-          ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
-            { type: "subagent.updated" }
-          > => event.type === "subagent.updated",
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
+            event.type === "subagent.updated",
         );
 
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-9a"),
           text: "Spawn a background subagent and stop.",
@@ -25179,14 +25145,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-9b"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(2);
@@ -25283,14 +25249,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-wake-9c"),
           text: "Background task completed.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         }),
       );
       yield* harness.awaitTerminal(3);
@@ -25305,7 +25271,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         .filter(
           (
             event,
-          ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "node.updated" }> =>
+          ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "node.updated" }> =>
             event.type === "node.updated" &&
             event.node.kind === "subagent" &&
             event.node.nativeItemRef?.nativeId === SUBAGENT_TASK_ID,
@@ -25333,7 +25299,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -25350,8 +25316,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         prefix: "xcode-claude-v2-process-reset-",
       });
       const processQueues: Array<Queue.Queue<SDKMessage>> = [];
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -25403,11 +25369,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-process-reset");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-process-reset"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-process-reset"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -25429,7 +25395,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-process-reset-a"),
           text: "Run the build in the background.",
@@ -25454,44 +25420,44 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isFalse(yield* hasPendingBackgroundWork);
 
       const alternateModel = CLAUDE_TEST_RESTART_MODEL_SELECTION;
-      const activeProviderThread = {
-        ...providerThread,
+      const activeHarnessThread = {
+        ...harnessThread,
         status: "active" as const,
-      } satisfies OrchestrationV2ProviderThread;
+      } satisfies OrchestrationV2HarnessThread;
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread: activeProviderThread,
+          harnessThread: activeHarnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-process-reset-b"),
           text: "Continue after process restart.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           modelSelection: alternateModel,
         }),
       );
       assert.equal(processQueues.length, 2);
 
       yield* changes.until(() =>
-        providerThreadRosterEvents(events).some(
+        harnessThreadRosterEvents(events).some(
           (event) =>
-            event.providerThread.status === "active" &&
-            (event.providerThread.pendingBackgroundTasks?.length ?? 0) === 0 &&
-            event.providerThread.updatedAt !== undefined,
+            event.harnessThread.status === "active" &&
+            (event.harnessThread.pendingBackgroundTasks?.length ?? 0) === 0 &&
+            event.harnessThread.updatedAt !== undefined,
         ),
       );
       assert.isFalse(yield* hasPendingBackgroundWork);
-      const emptyActiveRosterEvents = providerThreadRosterEvents(events).filter(
+      const emptyActiveRosterEvents = harnessThreadRosterEvents(events).filter(
         (event) =>
-          event.providerThread.status === "active" &&
-          (event.providerThread.pendingBackgroundTasks?.length ?? 0) === 0,
+          event.harnessThread.status === "active" &&
+          (event.harnessThread.pendingBackgroundTasks?.length ?? 0) === 0,
       );
       assert.isAtLeast(emptyActiveRosterEvents.length, 1);
       assert.deepEqual(
-        emptyActiveRosterEvents.at(-1)?.providerThread.pendingBackgroundTasks ?? [],
+        emptyActiveRosterEvents.at(-1)?.harnessThread.pendingBackgroundTasks ?? [],
         [],
       );
-      assert.equal(emptyActiveRosterEvents.at(-1)?.providerThread.status, "active");
+      assert.equal(emptyActiveRosterEvents.at(-1)?.harnessThread.status, "active");
 
       const secondProcess = processQueues[1]!;
       yield* Queue.offer(secondProcess, wakeNotification);
@@ -25512,7 +25478,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -25531,8 +25497,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           prefix: "xcode-claude-v2-buffer-replace-",
         });
         const processQueues: Array<Queue.Queue<SDKMessage>> = [];
-        const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
-        const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+        const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
+        const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
           [];
         const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
           instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -25584,11 +25550,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const threadId = ThreadId.make("thread-claude-buffer-replace");
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-buffer-replace"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-buffer-replace"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -25610,7 +25576,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-buffer-replace-a"),
             text: "Run the build in the background.",
@@ -25632,12 +25598,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread: { ...providerThread, status: "active" },
+            harnessThread: { ...harnessThread, status: "active" },
             now,
             attemptId: RunAttemptId.make("attempt-claude-buffer-replace-user"),
             text: "Switch model while background work completes.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             modelSelection: alternateModel,
           }),
         );
@@ -25662,15 +25628,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread: { ...providerThread, status: "active" },
+            harnessThread: { ...harnessThread, status: "active" },
             now,
             attemptId: RunAttemptId.make("attempt-claude-buffer-replace-cont"),
             text: "Background task completed.",
             attachments: [],
-            providerTurnOrdinal: 3,
+            harnessTurnOrdinal: 3,
             modelSelection: alternateModel,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* changes.until(
@@ -25691,7 +25657,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.isFalse(
           events.some(
             (event) =>
-              event.type !== "provider_thread.updated" &&
+              event.type !== "harness_thread.updated" &&
               JSON.stringify(event).includes(WAKE_TASK_ID),
           ),
         );
@@ -25700,7 +25666,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -25719,7 +25685,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         prefix: "xcode-claude-v2-model-change-running-subagent-",
       });
       const processQueues: Array<Queue.Queue<SDKMessage>> = [];
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_CLAUDE_SETTINGS,
@@ -25765,13 +25731,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-model-change-running-subagent");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(
-          "provider-session-claude-model-change-running-subagent",
+        harnessSessionId: HarnessSessionId.make(
+          "harness-session-claude-model-change-running-subagent",
         ),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -25790,7 +25756,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-model-change-running-subagent-a"),
           text: "Spawn a background subagent and stop.",
@@ -25823,18 +25789,18 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* changes.until(() => terminals().length === 1);
       const settledTurn = terminals()[0]!;
 
-      assert.isFalse(yield* runtime.hasPendingBackgroundWorkForThread!(providerThread));
+      assert.isFalse(yield* runtime.hasPendingBackgroundWorkForThread!(harnessThread));
       assert.isTrue(
-        yield* runtime.hasPendingBackgroundWorkForThread!(providerThread, {
+        yield* runtime.hasPendingBackgroundWorkForThread!(harnessThread, {
           includeSubagents: true,
         }),
       );
       assert.isFalse(
         yield* runtime.hasPendingBackgroundWorkForThread!(
           {
-            ...providerThread,
+            ...harnessThread,
             nativeThreadRef: {
-              ...providerThread.nativeThreadRef!,
+              ...harnessThread.nativeThreadRef!,
               nativeId: "sibling-native-session",
             },
           },
@@ -25847,12 +25813,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread: { ...providerThread, status: "active" },
+            harnessThread: { ...harnessThread, status: "active" },
             now,
             attemptId: RunAttemptId.make(attempt),
             text: "Switch model while the subagent runs.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             modelSelection: alternateModel,
           }),
         );
@@ -25860,14 +25826,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.flip,
       );
       assert.equal(
-        makeProviderFailure({ cause: refused, class: "provider_error" }).message,
+        makeHarnessFailure({ cause: refused, class: "harness_error" }).message,
         new ClaudeAdapterV2.ClaudeBackgroundWorkBlocksQueryReplacementError().message,
       );
       assert.lengthOf(processQueues, 1);
 
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: settledTurn.providerTurnId,
+        harnessThread,
+        harnessTurnId: settledTurn.harnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* switchTurn("attempt-claude-model-change-running-subagent-c");
@@ -25884,12 +25850,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread: { ...providerThread, status: "active" },
+          harnessThread: { ...harnessThread, status: "active" },
           now,
           attemptId: RunAttemptId.make("attempt-claude-model-change-running-subagent-d"),
           text: "Switch back.",
           attachments: [],
-          providerTurnOrdinal: 3,
+          harnessTurnOrdinal: 3,
         }),
       );
       assert.lengthOf(processQueues, 3);
@@ -25897,7 +25863,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -25966,7 +25932,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           assertComplete: Effect.void,
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd,
@@ -25974,11 +25940,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-append-replacement");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-append-replacement"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-append-replacement"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy,
@@ -25996,7 +25962,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-append-replacement-a"),
           text: "What is the sentinel?",
@@ -26019,19 +25985,19 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         .startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread: { ...providerThread, status: "active" },
+            harnessThread: { ...harnessThread, status: "active" },
             now,
             attemptId: RunAttemptId.make("attempt-claude-append-replacement-b"),
             text: "Switch model.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             modelSelection: CLAUDE_TEST_RESTART_MODEL_SELECTION,
             runtimePolicy,
           }),
         )
         .pipe(Effect.flip);
       assert.equal(
-        makeProviderFailure({ cause: refused, class: "provider_error" }).message,
+        makeHarnessFailure({ cause: refused, class: "harness_error" }).message,
         new ClaudeAdapterV2.ClaudeAppendSystemPromptFileError({ path: appendFile }).message,
       );
       assert.lengthOf(processQueues, 1);
@@ -26040,7 +26006,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -26060,7 +26026,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         });
         let openCount = 0;
         const processQueues: Array<Queue.Queue<SDKMessage>> = [];
-        const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
         const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
           instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
           settings: DEFAULT_CLAUDE_SETTINGS,
@@ -26118,11 +26084,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const threadId = ThreadId.make("thread-claude-replace-open-fail");
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-claude-replace-open-fail"),
+          harnessSessionId: HarnessSessionId.make("harness-session-claude-replace-open-fail"),
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection: CLAUDE_TEST_MODEL_SELECTION,
           runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -26144,7 +26110,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             now,
             attemptId: RunAttemptId.make("attempt-claude-replace-open-fail-a"),
             text: "Run the build in the background.",
@@ -26162,12 +26128,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           .startTurn(
             makeClaudeTestTurnInput({
               threadId,
-              providerThread: { ...providerThread, status: "active" },
+              harnessThread: { ...harnessThread, status: "active" },
               now,
               attemptId: RunAttemptId.make("attempt-claude-replace-open-fail-b"),
               text: "Replace process but fail open.",
               attachments: [],
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               modelSelection: alternateModel,
             }),
           )
@@ -26179,7 +26145,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -26200,7 +26166,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         SDKMessage,
         ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerError
       >();
-      const events: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const events: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_CLAUDE_SETTINGS,
@@ -26241,11 +26207,11 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const threadId = ThreadId.make("thread-claude-process-signal");
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-claude-process-signal"),
+        harnessSessionId: HarnessSessionId.make("harness-session-claude-process-signal"),
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
@@ -26261,7 +26227,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-process-signal"),
           text: "Write a long reply.",
@@ -26305,7 +26271,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -26458,35 +26424,33 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       uuid: input.uuid,
       session_id: WAKE_NATIVE_SESSION,
     });
-  const workflowCoordinatorEvents = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
-  ) =>
+  const workflowCoordinatorEvents = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
     events.filter(
       (
         event,
-      ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "subagent.updated" }> =>
+      ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
         event.type === "subagent.updated" &&
         event.subagent.nativeTaskRef?.nativeId === WORKFLOW_TASK_ID,
     );
   const workflowMemberEvents = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     index: number,
   ) =>
     events.filter(
       (
         event,
-      ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "subagent.updated" }> =>
+      ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "subagent.updated" }> =>
         event.type === "subagent.updated" &&
         event.subagent.nativeTaskRef?.nativeId?.endsWith(`:agent:${index}`) === true,
     );
   const threadMessages = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     threadId: ThreadId | null | undefined,
   ) =>
     events.filter(
       (
         event,
-      ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "message.updated" }> =>
+      ): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "message.updated" }> =>
         event.type === "message.updated" && event.message.threadId === threadId,
     );
 
@@ -26512,7 +26476,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-workflow-launch-${toolName}`),
             text: "Run the workflow.",
@@ -26559,14 +26523,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(`attempt-workflow-complete-${toolName}`),
             text: "Workflow finished.",
             attachments: [],
-            providerTurnOrdinal: 2,
+            harnessTurnOrdinal: 2,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
           }),
         );
         yield* Queue.offer(
@@ -26584,7 +26548,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -26600,7 +26564,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-workflow-script-prompt"),
           text: "Run the workflow and an auditor.",
@@ -26671,7 +26635,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -26700,7 +26664,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-workflow-stop"),
           text: "Run the workflow.",
@@ -26722,15 +26686,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }
       const stopTask = harness.runtime.stopTask!;
       for (const taskId of ["missing-task", `${WORKFLOW_TASK_ID}:agent:1`]) {
-        const exit = yield* stopTask({ providerThread: harness.providerThread, taskId }).pipe(
+        const exit = yield* stopTask({ harnessThread: harness.harnessThread, taskId }).pipe(
           Effect.exit,
         );
         assert.isTrue(Exit.isFailure(exit));
       }
       const wrongThread = {
-        ...harness.providerThread,
+        ...harness.harnessThread,
         nativeThreadRef: {
-          driver: harness.providerThread.driver,
+          driver: harness.harnessThread.driver,
           nativeId: "wrong-session",
           strength: "strong" as const,
         },
@@ -26738,13 +26702,13 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isTrue(
         Exit.isFailure(
           yield* stopTask({
-            providerThread: wrongThread,
+            harnessThread: wrongThread,
             taskId: WORKFLOW_TASK_ID,
           }).pipe(Effect.exit),
         ),
       );
       assert.deepEqual(stoppedTasks, []);
-      yield* stopTask({ providerThread: harness.providerThread, taskId: WORKFLOW_TASK_ID });
+      yield* stopTask({ harnessThread: harness.harnessThread, taskId: WORKFLOW_TASK_ID });
       assert.deepEqual(stoppedTasks, [WORKFLOW_TASK_ID]);
       assert.isFalse(interrupted);
       assert.isFalse(closed);
@@ -26769,7 +26733,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.isTrue(
         Exit.isFailure(
           yield* stopTask({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             taskId: WORKFLOW_TASK_ID,
           }).pipe(Effect.exit),
         ),
@@ -26779,7 +26743,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -26802,7 +26766,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-members"),
           text: "Run the alpha workflow.",
@@ -26842,16 +26806,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           (
             event,
           ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
+            HarnessAdapter.HarnessAdapterV2Event,
             { type: "app_thread.created" }
           > => event.type === "app_thread.created" && event.appThread.id === first?.childThreadId,
         )?.appThread.title,
         "alpha:one",
       );
       const memberNodes = harness.events.filter(
-        (
-          event,
-        ): event is Extract<ProviderAdapter.ProviderAdapterV2Event, { type: "node.updated" }> =>
+        (event): event is Extract<HarnessAdapter.HarnessAdapterV2Event, { type: "node.updated" }> =>
           event.type === "node.updated" &&
           event.node.nativeItemRef?.nativeId === first?.nativeTaskRef?.nativeId,
       );
@@ -26922,7 +26884,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           (
             event,
           ): event is Extract<
-            ProviderAdapter.ProviderAdapterV2Event,
+            HarnessAdapter.HarnessAdapterV2Event,
             { type: "app_thread.created" }
           > => event.type === "app_thread.created" && event.appThread.id === firstThreadId,
         );
@@ -27028,7 +26990,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27044,7 +27006,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-resume"),
           text: "Continue the workflow.",
@@ -27107,7 +27069,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         rootThreadId: harness.threadId,
       });
       assert.equal(recovered.appThread.createdBy, "agent");
-      assert.equal(recovered.appThread.creationSource, "provider");
+      assert.equal(recovered.appThread.creationSource, "harness");
       assert.isBelow(
         harness.events.indexOf(recovered),
         harness.events.findIndex(
@@ -27120,7 +27082,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27164,7 +27126,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-workflow-replay-launch"),
             text: "Run the workflow and a background subagent.",
@@ -27224,14 +27186,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           .startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("attempt-workflow-replay-continuation"),
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               text: "Continue.",
               attachments: [],
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           )
           .pipe(Effect.forkScoped);
@@ -27287,14 +27249,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("attempt-workflow-replay-resume-continuation"),
-              providerTurnOrdinal: 3,
+              harnessTurnOrdinal: 3,
               text: "Continue.",
               attachments: [],
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
         }
@@ -27327,10 +27289,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("attempt-workflow-replay-next-user"),
-              providerTurnOrdinal: 3,
+              harnessTurnOrdinal: 3,
               text: "Next task.",
               attachments: [],
             }),
@@ -27351,7 +27313,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27371,7 +27333,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-workflow-buffered-launch"),
             text: "Run both workflows.",
@@ -27426,22 +27388,22 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         const continuationInput = makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-workflow-buffered-replay"),
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
           text: "Continue.",
           attachments: [],
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
         });
         pauseDigest = true;
         const replay = yield* harness.runtime.startTurn(continuationInput).pipe(Effect.forkScoped);
         yield* Deferred.await(digestStarted);
         yield* harness.runtime.interruptTurn({
-          providerThread: harness.providerThread,
-          providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
-            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          harnessThread: harness.harnessThread,
+          harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
+            driver: ClaudeAdapterV2.CLAUDE_HARNESS,
             nativeTurnId: `turn:${continuationInput.attemptId}`,
           }),
         });
@@ -27472,7 +27434,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27502,7 +27464,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const now = yield* DateTime.now;
         const turnInput = {
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-root-failure"),
           text: "Run the workflow.",
@@ -27512,7 +27474,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* launchWorkflow({ harness, snapshotUuid: "00000000-0000-4000-8000-000000001050" });
         const stopping = pendingStop
           ? yield* harness.runtime.stopSubagent!({
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               nativeTaskId: WORKFLOW_TASK_ID,
             }).pipe(Effect.exit, Effect.forkScoped)
           : undefined;
@@ -27545,9 +27507,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
             makeClaudeTestTurnInput({
               ...turnInput,
               attemptId: RunAttemptId.make("attempt-claude-workflow-root-failure-wake"),
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
         }
@@ -27563,7 +27525,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* TestClock.adjust("2 seconds");
           assert.isTrue(Exit.isFailure(yield* Fiber.join(stopping)));
           const retry = yield* harness.runtime.stopSubagent!({
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             nativeTaskId: WORKFLOW_TASK_ID,
           }).pipe(Effect.exit, Effect.forkScoped);
           yield* TestClock.adjust("2 seconds");
@@ -27581,7 +27543,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -27596,7 +27558,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-metadata"),
           text: "Run the alpha workflow in the background.",
@@ -27674,7 +27636,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27690,7 +27652,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-settled"),
           text: "Run the alpha workflow in the background.",
@@ -27718,12 +27680,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now,
           attemptId: RunAttemptId.make("attempt-unrelated-failure"),
           text: "Do another task.",
           attachments: [],
-          providerTurnOrdinal: 2,
+          harnessTurnOrdinal: 2,
         }),
       );
       yield* Queue.offer(
@@ -27906,7 +27868,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -27972,7 +27934,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ]),
   ].join("");
   const memberThreadItems = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     threadId: ThreadId | null | undefined,
   ) =>
     events.flatMap((event) =>
@@ -27981,7 +27943,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         : [],
     );
   const latestMemberThreadItems = (
-    events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>,
+    events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>,
     threadId: ThreadId | null | undefined,
   ) =>
     [
@@ -28010,7 +27972,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-workflow-live-stream"),
             text: "Run the alpha workflow.",
@@ -28108,7 +28070,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -28128,7 +28090,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-member-fails"),
           text: "Run the alpha workflow.",
@@ -28158,7 +28120,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -28180,7 +28142,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("attempt-claude-workflow-member-stopped"),
             text: "Run the alpha workflow.",
@@ -28225,7 +28187,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         );
         yield* TestClock.setTime(Date.parse("2026-10-17T06:00:00.000Z"));
         yield* harness.runtime.stopTask!({
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           taskId: WORKFLOW_TASK_ID,
         });
         // Claude writes the Stop rejection while the member still reads as running, then reports it as an error.
@@ -28266,7 +28228,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28292,7 +28254,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-stop-failures"),
           text: "Run the alpha workflow.",
@@ -28303,7 +28265,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       const memberStatus = (index: number) =>
         workflowMemberEvents(harness.events, index).at(-1)?.subagent.status;
       const stop = harness.runtime.stopTask!({
-        providerThread: harness.providerThread,
+        harnessThread: harness.harnessThread,
         taskId: WORKFLOW_TASK_ID,
       }).pipe(Effect.exit);
       yield* harness.offerAndWait(
@@ -28337,7 +28299,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -28362,7 +28324,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       yield* harness.runtime.startTurn(
         makeClaudeTestTurnInput({
           threadId: harness.threadId,
-          providerThread: harness.providerThread,
+          harnessThread: harness.harnessThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("attempt-claude-workflow-member-long-transcript"),
           text: "Run the alpha workflow.",
@@ -28391,7 +28353,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -28410,7 +28372,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make(attemptId),
             text: "Run the alpha workflow.",
@@ -28443,7 +28405,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       Effect.provide(
         Layer.mergeAll(
           IdAllocator.layer,
-          McpProviderSessions.layer,
+          McpHarnessSessions.layer,
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -28486,15 +28448,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         uuid,
         session_id: WAKE_NATIVE_SESSION,
       });
-    const goalStatuses = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+    const goalStatuses = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
       events.flatMap((event) =>
-        event.type === "provider_thread.updated" && event.providerThread.goal != null
-          ? [event.providerThread.goal]
+        event.type === "harness_thread.updated" && event.harnessThread.goal != null
+          ? [event.harnessThread.goal]
           : [],
       );
 
     // Keyed by item id, so two notices that share an id count once.
-    const stopHookEffects = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) => [
+    const stopHookEffects = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) => [
       ...new Map(
         events.flatMap((event) =>
           event.type !== "turn_item.updated"
@@ -28522,7 +28484,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now: yield* DateTime.now,
               attemptId: RunAttemptId.make("stop-hook-attempt"),
               text: "Check the changes.",
@@ -28557,7 +28519,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -28572,7 +28534,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-attempt"),
             text: `/goal ${condition}`,
@@ -28606,7 +28568,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28617,12 +28579,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     it.effect("ends a goal check without re-prompting while X Code work will wake the thread", () =>
       Effect.gen(function* () {
         const harness = yield* makeWakeHarness;
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         yield* mcpSessions.set({
           environmentId: EnvironmentId.make("environment-goal-wake"),
           threadId: harness.threadId,
-          providerSessionId: "mcp-session-goal-wake",
-          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          harnessSessionId: "mcp-session-goal-wake",
+          harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer secret-claude-token",
           browserToolsAvailable: true,
@@ -28651,7 +28613,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-wake-attempt"),
             text: `/goal ${condition}`,
@@ -28679,7 +28641,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28699,7 +28661,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make("goal-background-attempt"),
               text: `/goal ${condition}`,
@@ -28742,14 +28704,14 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           yield* harness.runtime.startTurn(
             makeClaudeTestTurnInput({
               threadId: harness.threadId,
-              providerThread: harness.providerThread,
+              harnessThread: harness.harnessThread,
               now,
               attemptId: RunAttemptId.make("goal-background-wake"),
               text: "Background task completed.",
               attachments: [],
-              providerTurnOrdinal: 2,
+              harnessTurnOrdinal: 2,
               messageCreatedBy: "agent",
-              messageCreationSource: "provider",
+              messageCreationSource: "harness",
             }),
           );
           yield* harness.offerAndWait(
@@ -28773,7 +28735,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           Effect.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              McpProviderSessions.layer,
+              McpHarnessSessions.layer,
               NodeServices.layer,
               NodeCrypto.layer,
             ),
@@ -28791,7 +28753,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: harness.providerThread,
+            harnessThread: harness.harnessThread,
             now: yield* DateTime.now,
             attemptId: RunAttemptId.make("goal-task-type-attempt"),
             text: `/goal ${condition}`,
@@ -28821,7 +28783,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28836,8 +28798,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: {
-              ...harness.providerThread,
+            harnessThread: {
+              ...harness.harnessThread,
               goal: { objective: condition, status: "active", checks: 2 },
             },
             now: yield* DateTime.now,
@@ -28865,7 +28827,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28880,8 +28842,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: {
-              ...harness.providerThread,
+            harnessThread: {
+              ...harness.harnessThread,
               goal: { objective: condition, status: "active", checks: 1 },
             },
             now: yield* DateTime.now,
@@ -28905,8 +28867,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* Queue.take(harness.terminalReceipts);
         assert.isTrue(
           harness.events.some(
-            (event) =>
-              event.type === "provider_thread.updated" && event.providerThread.goal === null,
+            (event) => event.type === "harness_thread.updated" && event.harnessThread.goal === null,
           ),
         );
         assert.isFalse(
@@ -28919,7 +28880,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),
@@ -28934,8 +28895,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         yield* harness.runtime.startTurn(
           makeClaudeTestTurnInput({
             threadId: harness.threadId,
-            providerThread: {
-              ...harness.providerThread,
+            harnessThread: {
+              ...harness.harnessThread,
               goal: { objective: condition, status: "active", checks: 1 },
             },
             now: yield* DateTime.now,
@@ -28968,15 +28929,15 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         const terminal = yield* Queue.take(harness.terminalReceipts);
         assert.equal(terminal.status, "failed");
         assert.isNull(
-          harness.events.findLast((event) => event.type === "provider_thread.updated")
-            ?.providerThread.goal,
+          harness.events.findLast((event) => event.type === "harness_thread.updated")?.harnessThread
+            .goal,
         );
       }).pipe(
         Effect.scoped,
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,
-            McpProviderSessions.layer,
+            McpHarnessSessions.layer,
             NodeServices.layer,
             NodeCrypto.layer,
           ),

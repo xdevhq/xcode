@@ -107,8 +107,8 @@ interface PreviewAutomationRequestErrorContext {
   readonly operation: PreviewAutomationOperation;
   readonly environmentId: McpInvocationContext.McpInvocationScope["environmentId"];
   readonly threadId: McpInvocationContext.McpThreadCaller["threadId"];
-  readonly providerSessionId: string;
-  readonly providerInstanceId: McpInvocationContext.McpThreadCaller["providerInstanceId"];
+  readonly harnessSessionId: string;
+  readonly harnessInstanceId: McpInvocationContext.McpThreadCaller["harnessInstanceId"];
   readonly clientId: string;
   readonly connectionId: ClientConnection["connectionId"];
   readonly requestId: string;
@@ -165,7 +165,7 @@ const selectorDiagnosticsFromInput = (
 
 /** Codex/OpenCode share sessions across threads; include thread id to isolate tabs and ownership. */
 const hostAssignmentKey = (scope: McpInvocationContext.McpThreadInvocationScope): string =>
-  `${scope.environmentId}\u0000${scope.thread.providerSessionId}\u0000${scope.thread.threadId}`;
+  `${scope.environmentId}\u0000${scope.thread.harnessSessionId}\u0000${scope.thread.threadId}`;
 
 const isPreviewTabId = Schema.is(PreviewTabId);
 const decodeControlReason = Schema.decodeUnknownOption(PreviewAutomationControlReason);
@@ -593,8 +593,8 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         operation: input.operation,
         environmentId: input.scope.environmentId,
         threadId: input.scope.thread.threadId,
-        providerSessionId: input.scope.thread.providerSessionId,
-        providerInstanceId: input.scope.thread.providerInstanceId,
+        harnessSessionId: input.scope.thread.harnessSessionId,
+        harnessInstanceId: input.scope.thread.harnessInstanceId,
         clientId: connection.clientId,
         connectionId: connection.connectionId,
         requestId,
@@ -614,8 +614,8 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
         operation: input.operation,
         environmentId: input.scope.environmentId,
         threadId: input.scope.thread.threadId,
-        providerSessionId: input.scope.thread.providerSessionId,
-        providerInstanceId: input.scope.thread.providerInstanceId,
+        harnessSessionId: input.scope.thread.harnessSessionId,
+        harnessInstanceId: input.scope.thread.harnessInstanceId,
       });
     }
     const { connection, requestId, requestContext, requestSequence } = route;

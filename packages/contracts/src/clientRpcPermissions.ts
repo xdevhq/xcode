@@ -1,5 +1,5 @@
 import { ServerSettingsPatch, requiredScopesForServerSettingsPatch } from "./settings.ts";
-import { ProviderInstanceMutation } from "./providerInstance.ts";
+import { HarnessInstanceMutation } from "./harnessInstance.ts";
 import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
@@ -8,7 +8,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthRelayConfigureScope,
   AuthRelayWriteScope,
   AuthSettingsWriteScope,
@@ -81,10 +81,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.projectWorkIssue]: AuthOrchestrationOperateScope,
   [WS_METHODS.projectWorkDelivery]: AuthSourceControlWriteScope,
   [WS_METHODS.projectWorkWrite]: AuthOrchestrationOperateScope,
-  [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
+  [WS_METHODS.harnessAuthRemoveMethod]: AuthHarnessesManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
-  [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
-  [WS_METHODS.providerMcpSignInComplete]: AuthProvidersManageScope,
+  [WS_METHODS.harnessMcpSignInStart]: AuthHarnessesManageScope,
+  [WS_METHODS.harnessMcpSignInComplete]: AuthHarnessesManageScope,
   [WS_METHODS.previewClose]: AuthPreviewOperateScope,
   // Stopping a server signals its processes, as closing a terminal does.
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
@@ -95,7 +95,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.serverCheckSecretSource]: AuthSettingsWriteScope,
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
-  [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverRefreshHarnesses]: AuthOrchestrationReadScope,
   [WS_METHODS.pullRequestsRunAction]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsUpdate]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsComment]: AuthSourceControlWriteScope,
@@ -187,7 +187,7 @@ const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThread
 const decodeSettingsUpdate = Schema.decodeUnknownSync(
   Schema.Struct({
     patch: ServerSettingsPatch,
-    providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+    harnessInstanceMutation: Schema.optionalKey(HarnessInstanceMutation),
   }),
 );
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
@@ -208,10 +208,10 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.serverUpdateSettings) {
     const payload = decodeSettingsUpdate(input ?? { patch: {} });
     const scopes = requiredScopesForServerSettingsPatch(payload.patch);
-    if (payload.providerInstanceMutation === undefined) return scopes;
+    if (payload.harnessInstanceMutation === undefined) return scopes;
     return Object.values(payload.patch).every((value) => value === undefined)
-      ? [AuthProvidersManageScope]
-      : [...new Set([...scopes, AuthProvidersManageScope])];
+      ? [AuthHarnessesManageScope]
+      : [...new Set([...scopes, AuthHarnessesManageScope])];
   }
   if (method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand) {
     return typeof input === "object" &&
@@ -257,7 +257,7 @@ export function clientRpcRequiredScopes(
   }
   // Checking a secret source resolves a caller-named reference and applies it to providers.
   if (method === WS_METHODS.serverCheckSecretSource) {
-    return [AuthSettingsWriteScope, AuthProvidersManageScope];
+    return [AuthSettingsWriteScope, AuthHarnessesManageScope];
   }
   return Object.hasOwn(CLIENT_GUARDED_RPC_SCOPES, method)
     ? [CLIENT_GUARDED_RPC_SCOPES[method as keyof typeof CLIENT_GUARDED_RPC_SCOPES]]

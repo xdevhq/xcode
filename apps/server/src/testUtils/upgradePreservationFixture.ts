@@ -9,10 +9,10 @@ import {
   MessageId,
   NodeId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   RunId,
   ScheduledTaskUpsertInput,
   ThreadId,
@@ -28,7 +28,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as AuthSessions from "../persistence/AuthSessions.ts";
-import * as ProviderRuntime from "../persistence/ProviderSessionRuntime.ts";
+import * as HarnessRuntime from "../persistence/HarnessSessionRuntime.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -41,7 +41,7 @@ import * as ManagedFolders from "../project/ManagedProjectFolders.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 
 const encodeFixtureJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -51,8 +51,8 @@ export const preservationIds = {
   fork: ThreadId.make("preservation-fork"),
   run: RunId.make("preservation-run"),
   node: NodeId.make("preservation-node"),
-  session: ProviderSessionId.make("preservation-session"),
-  providerThread: ProviderThreadId.make("preservation-provider-thread"),
+  session: HarnessSessionId.make("preservation-session"),
+  harnessThread: HarnessThreadId.make("preservation-harness-thread"),
   scope: CheckpointScopeId.make("preservation-scope"),
   checkpoint: CheckpointId.make("preservation-checkpoint"),
   command: CommandId.make("preservation-conversation"),
@@ -60,8 +60,8 @@ export const preservationIds = {
 };
 const at = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z");
 const iso = DateTime.formatIso(at);
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.4" };
 const decodeScheduledTask = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
 
@@ -97,7 +97,7 @@ const preservationScheduleLayer = ScheduledTasks.layer.pipe(
 );
 
 const preservationRepositoryLayer = Layer.mergeAll(
-  ProviderRuntime.layer,
+  HarnessRuntime.layer,
   AuthSessions.layer,
   Receipts.layer,
   Outbox.layer,
@@ -187,13 +187,13 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
     id: preservationIds.thread,
     projectId: preservationIds.project,
     title: "Saved conversation",
-    providerInstanceId: instanceId,
+    harnessInstanceId: instanceId,
     modelSelection,
     runtimeMode: "full-access" as const,
     interactionMode: "default" as const,
     branch: "preservation",
     worktreePath: null,
-    activeProviderThreadId: preservationIds.providerThread,
+    activeHarnessThreadId: preservationIds.harnessThread,
     lineage: {
       parentThreadId: null,
       relationshipToParent: null,
@@ -212,9 +212,9 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
     id: preservationIds.run,
     threadId: preservationIds.thread,
     ordinal: 1,
-    providerInstanceId: instanceId,
+    harnessInstanceId: instanceId,
     modelSelection,
-    providerThreadId: preservationIds.providerThread,
+    harnessThreadId: preservationIds.harnessThread,
     userMessageId: MessageId.make("preservation-user"),
     rootNodeId: preservationIds.node,
     activeAttemptId: null,
@@ -246,7 +246,7 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
       type: "message.updated",
       payload: {
         createdBy: role === "user" ? "user" : "agent",
-        creationSource: role === "user" ? "web" : "provider",
+        creationSource: role === "user" ? "web" : "harness",
         id: messageId,
         threadId: preservationIds.thread,
         runId: preservationIds.run,
@@ -268,8 +268,8 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
         threadId: preservationIds.thread,
         runId: preservationIds.run,
         nodeId: preservationIds.node,
-        providerThreadId: preservationIds.providerThread,
-        providerTurnId: null,
+        harnessThreadId: preservationIds.harnessThread,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal,
@@ -295,15 +295,15 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
   add({
     ...base,
     id: EventId.make("preservation-session-attached"),
-    type: "provider-session.attached",
+    type: "harness-session.attached",
     payload: {
       id: preservationIds.session,
       driver,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       status: "ready",
       cwd: workspaceRoot,
       model: modelSelection.model,
-      capabilities: CodexProviderCapabilitiesV2,
+      capabilities: CodexHarnessCapabilitiesV2,
       createdAt: at,
       updatedAt: at,
       lastError: null,
@@ -311,13 +311,13 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
   });
   add({
     ...base,
-    id: EventId.make("preservation-provider-thread-updated"),
-    type: "provider-thread.updated",
+    id: EventId.make("preservation-harness-thread-updated"),
+    type: "harness-thread.updated",
     payload: {
-      id: preservationIds.providerThread,
+      id: preservationIds.harnessThread,
       driver,
-      providerInstanceId: instanceId,
-      providerSessionId: preservationIds.session,
+      harnessInstanceId: instanceId,
+      harnessSessionId: preservationIds.session,
       appThreadId: preservationIds.thread,
       ownerNodeId: null,
       nativeThreadRef: { driver, nativeId: "native-conversation", strength: "strong" },
@@ -341,7 +341,7 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
       runId: preservationIds.run,
       nodeId: preservationIds.node,
       parentScopeId: null,
-      providerThreadId: preservationIds.providerThread,
+      harnessThreadId: preservationIds.harnessThread,
       kind: "root_run",
       ordinalWithinParent: 0,
       advancesAppRunCount: true,
@@ -409,13 +409,13 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
           id: "preservation-running",
           commandId: preservationIds.command,
           threadId: preservationIds.thread,
-          request: { type: "provider-runtime.continue", sourceRunId: preservationIds.run },
+          request: { type: "harness-runtime.continue", sourceRunId: preservationIds.run },
         },
         {
           id: "preservation-pending",
           commandId: preservationIds.command,
           threadId: preservationIds.thread,
-          request: { type: "provider-turn.start", runId: preservationIds.run },
+          request: { type: "harness-turn.start", runId: preservationIds.run },
         },
       ],
     }),
@@ -440,7 +440,7 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
             ...thread,
             id: preservationIds.fork,
             title: "Saved fork",
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: preservationIds.thread,
               relationshipToParent: "fork",
@@ -456,10 +456,10 @@ export const seedUpgradePreservation = Effect.fn("upgradeFixture.seedPreservatio
       ],
     }),
   );
-  yield* (yield* ProviderRuntime.ProviderSessionRuntimeRepository).upsert({
+  yield* (yield* HarnessRuntime.HarnessSessionRuntimeRepository).upsert({
     threadId: preservationIds.thread,
-    providerName: "codex",
-    providerInstanceId: instanceId,
+    harnessName: "codex",
+    harnessInstanceId: instanceId,
     adapterKey: "codex",
     runtimeMode: "full-access",
     status: "stopped",
@@ -523,7 +523,7 @@ export const readUpgradePreservation = Effect.fn("upgradeFixture.readPreservatio
     pullRequests: yield* projections.getThreadsWithPullRequests(preservationIds.thread),
     history: yield* projections.getTimelinePage(preservationIds.thread, { limit: 20 }),
     runtime: Option.getOrThrow(
-      yield* (yield* ProviderRuntime.ProviderSessionRuntimeRepository).getByThreadId({
+      yield* (yield* HarnessRuntime.HarnessSessionRuntimeRepository).getByThreadId({
         threadId: preservationIds.thread,
       }),
     ),

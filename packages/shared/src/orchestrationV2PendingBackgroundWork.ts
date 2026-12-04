@@ -1,6 +1,6 @@
 import type {
   OrchestrationV2PendingBackgroundTask,
-  OrchestrationV2ProviderThread,
+  OrchestrationV2HarnessThread,
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
@@ -94,11 +94,11 @@ export function deriveBlockedOnThreadWait(input: {
 /** A provider instance's background subagent outlives its run and still calls tools. */
 export function hasPendingBackgroundSubagent(
   tasks: ReadonlyArray<PendingBackgroundWorkTask> | undefined,
-  providerInstanceId: OrchestrationV2ProviderThread["providerInstanceId"] | undefined,
+  harnessInstanceId: OrchestrationV2HarnessThread["harnessInstanceId"] | undefined,
 ): boolean {
   return (
     tasks?.some(
-      (task) => task.kind === "subagent" && task.providerInstanceId === providerInstanceId,
+      (task) => task.kind === "subagent" && task.harnessInstanceId === harnessInstanceId,
     ) ?? false
   );
 }
@@ -153,10 +153,10 @@ type PendingBackgroundWorkPullRequest = Pick<
   readonly snapshot: Pick<NonNullable<ThreadPullRequestLink["snapshot"]>, "state"> | null;
 };
 
-type PendingBackgroundWorkProviderThread = Pick<
-  OrchestrationV2ProviderThread,
+type PendingBackgroundWorkHarnessThread = Pick<
+  OrchestrationV2HarnessThread,
   "id" | "pendingBackgroundTasks"
-> & { readonly providerInstanceId?: OrchestrationV2ProviderThread["providerInstanceId"] };
+> & { readonly harnessInstanceId?: OrchestrationV2HarnessThread["harnessInstanceId"] };
 
 type PendingBackgroundWorkTurnItem = {
   readonly id: OrchestrationV2TurnItem["id"] | string;
@@ -164,7 +164,7 @@ type PendingBackgroundWorkTurnItem = {
   readonly status: OrchestrationV2TurnItem["status"];
   readonly title: string | null;
   /** Shell readers join the owner, even when its provider thread belongs to a child app thread. */
-  readonly owningProviderInstanceId?: OrchestrationV2ProviderThread["providerInstanceId"];
+  readonly owningHarnessInstanceId?: OrchestrationV2HarnessThread["harnessInstanceId"];
   readonly runId?: OrchestrationV2Run["id"] | string | null;
   readonly nativeItemRef?: {
     readonly nativeId: string | null;
@@ -223,9 +223,9 @@ function pendingTaskFromTurnItem(
       return {
         ...named,
         kind: "subagent",
-        ...(item.owningProviderInstanceId === undefined
+        ...(item.owningHarnessInstanceId === undefined
           ? {}
-          : { providerInstanceId: item.owningProviderInstanceId }),
+          : { harnessInstanceId: item.owningHarnessInstanceId }),
         ...(item.childThreadId == null ? {} : { childThreadId: item.childThreadId }),
       };
     case "command_execution":
@@ -264,9 +264,9 @@ export function pendingBackgroundTurnItems<Item extends PendingBackgroundWorkTur
 
 export function derivePendingBackgroundWork(input: {
   readonly latestRun: PendingBackgroundWorkRun | null | undefined;
-  readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;
+  readonly harnessThreads: ReadonlyArray<PendingBackgroundWorkHarnessThread>;
   readonly turnItems: ReadonlyArray<PendingBackgroundWorkTurnItem>;
-  readonly activeProviderThreadId?: string | null;
+  readonly activeHarnessThreadId?: string | null;
   readonly hasActiveRun?: boolean;
   /** Excludes rolled-back runs; optional only when the caller already filtered them, as SQL shell reads do. */
   readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
@@ -291,13 +291,13 @@ export function derivePendingBackgroundWork(input: {
 
   const byTaskId = new Map<string, PendingBackgroundWorkTask>();
 
-  const providerThreads =
-    input.activeProviderThreadId === undefined || input.activeProviderThreadId === null
-      ? input.providerThreads
-      : input.providerThreads.filter((thread) => thread.id === input.activeProviderThreadId);
+  const harnessThreads =
+    input.activeHarnessThreadId === undefined || input.activeHarnessThreadId === null
+      ? input.harnessThreads
+      : input.harnessThreads.filter((thread) => thread.id === input.activeHarnessThreadId);
 
-  for (const providerThread of providerThreads) {
-    for (const task of providerThread.pendingBackgroundTasks ?? []) {
+  for (const harnessThread of harnessThreads) {
+    for (const task of harnessThread.pendingBackgroundTasks ?? []) {
       if (task.taskId.length === 0 || byTaskId.has(task.taskId)) {
         continue;
       }
@@ -305,9 +305,7 @@ export function derivePendingBackgroundWork(input: {
       const description = rawDescription?.trim();
       byTaskId.set(task.taskId, {
         ...named,
-        ...(task.kind === "subagent"
-          ? { providerInstanceId: providerThread.providerInstanceId }
-          : {}),
+        ...(task.kind === "subagent" ? { harnessInstanceId: harnessThread.harnessInstanceId } : {}),
         ...(description === undefined || description.length === 0 ? {} : { description }),
       });
     }

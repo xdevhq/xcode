@@ -17,7 +17,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   OrchestrationV2ShellSnapshot,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   WsRpcGroup,
   type OrchestrationV2ThreadProjection,
@@ -33,7 +33,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 
 const REPO_ROOT = NodePath.resolve(import.meta.dirname, "../..");
-export const EVAL_INSTANCE = ProviderInstanceId.make("evalbot");
+export const EVAL_INSTANCE = HarnessInstanceId.make("evalbot");
 export const EVAL_MODEL = "eval/scripted";
 
 export const uuid = Effect.flatMap(SecureRandom.SecureRandom, (random) => random.uuidV4());
@@ -109,7 +109,7 @@ function writeScratch(baseDir: string) {
   NodeFS.writeFileSync(
     NodePath.join(baseDir, "userdata/settings.json"),
     JSON.stringify({
-      providerInstances: {
+      harnessInstances: {
         [EVAL_INSTANCE]: {
           driver: "fx",
           displayName: "Eval Bot",
@@ -373,7 +373,7 @@ export const startEnvironment = Effect.fn("environment.start")(function* (
       const lock = client["server.updateSettings"]({
         patch: {
           projectSettingsOverrides: {
-            [project]: { providerInstances: { [EVAL_INSTANCE]: { enabled: false } } },
+            [project]: { harnessInstances: { [EVAL_INSTANCE]: { enabled: false } } },
           },
         },
       });

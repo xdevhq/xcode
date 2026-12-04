@@ -3,12 +3,12 @@ import * as NodeCrypto from "node:crypto";
 import {
   canonicalProjectWorkPayload,
   OrchestrationV2InstructionSnapshot,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   type ProjectId,
   type ThreadId,
 } from "@xcode/contracts";
-import { freezeInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
+import { freezeInstructionSnapshot } from "@xcode/harness-core/server/instructionSnapshot";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +19,7 @@ export interface CompositionInput {
   readonly projectId: ProjectId;
   readonly resourceRoot: string;
   readonly threadId: ThreadId;
-  readonly providerInstanceId: string;
+  readonly harnessInstanceId: string;
   readonly configuration: {
     readonly skillIds: ReadonlyArray<string>;
     readonly toolIds: ReadonlyArray<string>;
@@ -115,7 +115,7 @@ export const layer = Layer.effect(
           const prepared = yield* catalog.prepareSession({
             projectId: input.projectId,
             threadId: input.threadId,
-            providerInstanceId: ProviderInstanceId.make(input.providerInstanceId),
+            harnessInstanceId: HarnessInstanceId.make(input.harnessInstanceId),
             projectRoot: input.resourceRoot,
             cwd: input.resourceRoot,
             desiredRevision: revision,

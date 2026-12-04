@@ -3,7 +3,7 @@ import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-const PROMPT_LINK_PARAM_KEYS = ["prompt", "repo", "pr", "provider", "model"] as const;
+const PROMPT_LINK_PARAM_KEYS = ["prompt", "repo", "pr", "harness", "model"] as const;
 
 type RouteParams = Readonly<Record<string, unknown>> | undefined;
 

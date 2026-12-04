@@ -2,7 +2,7 @@ import { RegistryContext } from "@effect/atom-react";
 import {
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@xcode/contracts";
@@ -52,7 +52,7 @@ vi.mock(import("~/connection/catalog"), async (original) => {
 vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({
     persistence: {
-      getClientSettings: async () => ({ favorites: [{ provider, model }] }),
+      getClientSettings: async () => ({ favorites: [{ harness, model }] }),
     },
   }),
 }));
@@ -98,12 +98,12 @@ import {
 
 const primaryId = EnvironmentId.make("primary");
 const remoteId = EnvironmentId.make("remote");
-const provider = ProviderInstanceId.make("codex_work");
+const harness = HarnessInstanceId.make("codex_work");
 const model = "gpt-6.1-sol";
 const initialSettings = {
   ...DEFAULT_SERVER_SETTINGS,
   favorites: [],
-  providerModelPreferences: {},
+  harnessModelPreferences: {},
 } satisfies ServerSettings;
 interface Write {
   environmentId: EnvironmentId;
@@ -124,7 +124,7 @@ function FavoriteEditor({
   onClicked: (pending: Promise<void>) => void;
 }) {
   const toggle = useToggleEnvironmentModelFavorite(environmentId);
-  const onClick = () => toggle(provider, model);
+  const onClick = () => toggle(harness, model);
   toggles.push(onClick);
   return <button onClick={() => onClicked(onClick())}>Toggle favorite</button>;
 }
@@ -205,7 +205,7 @@ describe("environment favorite toggles", () => {
     async (initiallyFavorited) => {
       await using fixture = await setup();
       const { registry, durable, writes, mount, click } = fixture;
-      const favorites = initiallyFavorited ? [{ provider, model }] : [];
+      const favorites = initiallyFavorited ? [{ harness, model }] : [];
       const settings = { ...initialSettings, favorites };
       registry.set(settingsAtom(primaryId), settings);
       durable.set(primaryId, settings);
@@ -256,8 +256,8 @@ describe("environment favorite toggles", () => {
     await primary;
     writes[1]!.finish();
     await remote;
-    expect(durable.get(primaryId)!.favorites).toEqual([{ provider, model }]);
-    expect(durable.get(remoteId)!.favorites).toEqual([{ provider, model }]);
+    expect(durable.get(primaryId)!.favorites).toEqual([{ harness, model }]);
+    expect(durable.get(remoteId)!.favorites).toEqual([{ harness, model }]);
   });
 
   it("reads the latest server state even when the click callback predates its echo", async () => {
@@ -265,7 +265,7 @@ describe("environment favorite toggles", () => {
     const { registry, durable, toggles, writes, mount } = fixture;
     await mount();
     const previousClick = toggles.at(-1)!;
-    const updated = { ...initialSettings, favorites: [{ provider, model }] };
+    const updated = { ...initialSettings, favorites: [{ harness, model }] };
     durable.set(primaryId, updated);
     await act(() => registry.set(settingsAtom(primaryId), updated));
     const clicked = previousClick();
@@ -323,7 +323,7 @@ describe("legacy model preferences migration", () => {
         appAtomRegistry.set(settingsAtom(id), { ...DEFAULT_SERVER_SETTINGS });
       const migration = (id: EnvironmentId) => ({
         environmentId: id,
-        input: { patch: { migrateModelPreferences: { favorites: [{ provider, model }] } } },
+        input: { patch: { migrateModelPreferences: { favorites: [{ harness, model }] } } },
       });
 
       appAtomRegistry.set(state.catalog, {

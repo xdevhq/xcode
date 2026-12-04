@@ -13,15 +13,15 @@ import { imageMimeTypeFromBytes } from "@xcode/shared/image";
 import { resolveSpawnCommand } from "@xcode/shared/shell";
 import { deepMerge } from "@xcode/shared/Struct";
 
-import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
+import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
 import {
   normalizeCliError,
   toJsonSchemaObject,
-} from "@xcode/provider-core/server/textGenerationUtils";
+} from "@xcode/harness-core/server/textGenerationUtils";
 import {
   getModelSelectionBooleanOptionValue,
   getModelSelectionStringOptionValue,
-  getProviderOptionDescriptors,
+  getHarnessOptionDescriptors,
 } from "@xcode/shared/model";
 import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
@@ -32,12 +32,9 @@ import {
   resolveClaudeCatalogEffort,
   resolveClaudeModelSlug,
   scopeClaudeModelCatalog,
-} from "../provider/ClaudeModelCatalog.ts";
-import {
-  hasClaudeManagedMcpConfig,
-  makeClaudeEnvironment,
-} from "../provider/Drivers/ClaudeHome.ts";
-import { readClaudeUserSettings } from "../provider/Drivers/ClaudeSkills.ts";
+} from "../harness/ClaudeModelCatalog.ts";
+import { hasClaudeManagedMcpConfig, makeClaudeEnvironment } from "../harness/Drivers/ClaudeHome.ts";
+import { readClaudeUserSettings } from "../harness/Drivers/ClaudeSkills.ts";
 import { readClaudeLaunchArgSettings } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -230,7 +227,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       operation === "generateThreadTitle" || operation === "extractMemoryFacts";
     // Claude Code keeps a ~/.claude/projects entry for every cwd it runs in.
     const workingCacheDirectory = path.join(
-      serverConfig.providerStatusCacheDir,
+      serverConfig.harnessStatusCacheDir,
       operation === "extractMemoryFacts" ? "claude-memory" : "claude-title",
     );
     const workingDirectory = isolatedOperation
@@ -257,7 +254,7 @@ export const makeClaudeTextGeneration = Effect.fn("makeClaudeTextGeneration")(fu
       "Failed to encode structured output schema.",
     );
     const caps = getClaudeCatalogModelCapabilities(catalog, resolvedModelSelection.model);
-    const descriptors = getProviderOptionDescriptors({
+    const descriptors = getHarnessOptionDescriptors({
       caps,
       selections: resolvedModelSelection.options,
     });

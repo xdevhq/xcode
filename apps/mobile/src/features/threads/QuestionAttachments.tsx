@@ -6,7 +6,7 @@ import { TextInputWrapper } from "expo-paste-input";
 import { AppTextInput as TextInput } from "../../components/ui/AppText";
 import { useNativePaste } from "../../lib/useNativePaste";
 import { convertPastedImagesToAttachments } from "../../lib/composerImages";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type UserInputQuestion } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_ATTACHMENTS, type UserInputQuestion } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { View, type TextInputInstance } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -96,7 +96,7 @@ export function QuestionAttachments(props: {
       return target === key ? count : count + (current[target]?.attachments.length ?? 0);
     }, 0);
     return appendComposerDraftAttachments(key, attachments, {
-      maxAttachments: Math.max(0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS - otherCount),
+      maxAttachments: Math.max(0, HARNESS_SEND_TURN_MAX_ATTACHMENTS - otherCount),
     });
   };
   const paste = useNativePaste((uris) => {

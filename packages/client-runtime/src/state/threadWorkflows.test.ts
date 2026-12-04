@@ -7,7 +7,7 @@ import {
   getUserQueuedThreadRuns,
   resolveLatestMergeBackRun,
   threadCanSteer,
-  threadSupportsProviderHandoff,
+  threadSupportsHarnessHandoff,
 } from "./threadWorkflows.ts";
 
 const capabilities = (input?: {
@@ -46,10 +46,10 @@ describe("thread workflows", () => {
     "gates composer steering for %s",
     (_, turns, compactCommandIsActive, stopRequested, expected) => {
       const projection = {
-        thread: { id: "thread", activeProviderThreadId: "provider-thread" },
-        runs: [{ id: "active", status: "running", providerThreadId: "provider-thread" }],
-        providerThreads: [{ id: "provider-thread", providerSessionId: "session" }],
-        providerSessions: [
+        thread: { id: "thread", activeHarnessThreadId: "harness-thread" },
+        runs: [{ id: "active", status: "running", harnessThreadId: "harness-thread" }],
+        harnessThreads: [{ id: "harness-thread", harnessSessionId: "session" }],
+        harnessSessions: [
           ...(turns === undefined
             ? []
             : [{ id: "session", status: "running", capabilities: capabilities(turns) }]),
@@ -90,47 +90,47 @@ describe("thread workflows", () => {
     const projection = {
       thread: {
         id: "thread",
-        activeProviderThreadId: "provider-thread",
+        activeHarnessThreadId: "harness-thread",
         modelSelection: { instanceId: "cursor", model: "grok-4.7" },
       },
       runs: [{ id: "run", status: "completed" }],
-      providerSessions: [],
-      providerThreads: [
+      harnessSessions: [],
+      harnessThreads: [
         {
-          id: "provider-thread",
+          id: "harness-thread",
           appThreadId: "thread",
-          providerInstanceId: "cursor",
-          providerSessionId: "detached-session",
+          harnessInstanceId: "cursor",
+          harnessSessionId: "detached-session",
           nativeThreadRef: { driver: "cursor", nativeId: "agent-123", strength: "strong" },
         },
       ],
     } as unknown as OrchestrationV2ThreadProjection;
 
-    expect(threadSupportsProviderHandoff(projection)).toBe(true);
+    expect(threadSupportsHarnessHandoff(projection)).toBe(true);
     expect(
-      threadSupportsProviderHandoff({
+      threadSupportsHarnessHandoff({
         ...projection,
         runs: [{ ...projection.runs[0]!, status: "running" }],
       }),
     ).toBe(false);
     expect(
-      threadSupportsProviderHandoff({
+      threadSupportsHarnessHandoff({
         ...projection,
-        providerThreads: [{ ...projection.providerThreads[0]!, nativeThreadRef: null }],
+        harnessThreads: [{ ...projection.harnessThreads[0]!, nativeThreadRef: null }],
       }),
     ).toBe(true);
-    expect(threadSupportsProviderHandoff({ ...projection, providerThreads: [] })).toBe(false);
+    expect(threadSupportsHarnessHandoff({ ...projection, harnessThreads: [] })).toBe(false);
   });
 
   it("sorts queued messages and gates promotion from capabilities", () => {
     const state = deriveThreadQueueWorkflowState({
-      thread: { id: "thread", activeProviderThreadId: "provider-thread" },
+      thread: { id: "thread", activeHarnessThreadId: "harness-thread" },
       turnItems: [],
       runs: [
         {
           id: "active",
           status: "running",
-          providerThreadId: "provider-thread",
+          harnessThreadId: "harness-thread",
           activeAttemptId: "attempt-active",
           ordinal: 1,
         },
@@ -159,23 +159,23 @@ describe("thread workflows", () => {
         },
         { id: "message-later", text: "Later" },
       ],
-      providerTurns: [
+      harnessTurns: [
         {
-          id: "provider-turn-active",
+          id: "harness-turn-active",
           runAttemptId: "attempt-active",
           status: "running",
         },
       ],
-      providerThreads: [
+      harnessThreads: [
         {
-          id: "provider-thread",
+          id: "harness-thread",
           appThreadId: "thread",
-          providerSessionId: "provider-session",
+          harnessSessionId: "harness-session",
         },
       ],
-      providerSessions: [
+      harnessSessions: [
         {
-          id: "provider-session",
+          id: "harness-session",
           status: "running",
           capabilities: capabilities({ queued: true, interrupt: true, restartSteer: true }),
         },
@@ -201,7 +201,7 @@ describe("thread workflows", () => {
     ["a command once Stop reaches the run", "/review", true, false],
   ] as const)("gates promoting %s", (_, text, stopped, blocked) => {
     const state = deriveThreadQueueWorkflowState({
-      thread: { id: "thread", activeProviderThreadId: "provider-thread" },
+      thread: { id: "thread", activeHarnessThreadId: "harness-thread" },
       runs: [
         {
           id: "active",
@@ -216,13 +216,13 @@ describe("thread workflows", () => {
         { id: "first", text: "First" },
         { id: "second", text, attachments: [] },
       ],
-      providerThreads: [
-        { id: "provider-thread", appThreadId: "thread", providerSessionId: "session" },
+      harnessThreads: [
+        { id: "harness-thread", appThreadId: "thread", harnessSessionId: "session" },
       ],
-      providerSessions: [
+      harnessSessions: [
         { id: "session", status: "running", capabilities: capabilities({ steer: true }) },
       ],
-      providerTurns: [{ runAttemptId: "attempt", status: "running" }],
+      harnessTurns: [{ runAttemptId: "attempt", status: "running" }],
       turnItems: stopped ? [{ runId: "active", type: "run_interrupt_request" }] : [],
     } as never);
 
@@ -236,16 +236,16 @@ describe("thread workflows", () => {
     "allows sending a held message after a %s turn without a live session",
     (status) => {
       const state = deriveThreadQueueWorkflowState({
-        thread: { id: "thread", activeProviderThreadId: null },
+        thread: { id: "thread", activeHarnessThreadId: null },
         turnItems: [],
         runs: [
           { id: "previous", status, ordinal: 1 },
           { id: "queued", status: "queued", userMessageId: "message", ordinal: 2, queueHeld: true },
         ],
         messages: [{ id: "message", text: "Send this" }],
-        providerThreads: [],
-        providerTurns: [],
-        providerSessions: [],
+        harnessThreads: [],
+        harnessTurns: [],
+        harnessSessions: [],
       } as never);
 
       expect(state.canSendNow).toBe(true);
@@ -258,13 +258,13 @@ describe("thread workflows", () => {
     "does not offer send now while a turn is %s",
     (status) => {
       const state = deriveThreadQueueWorkflowState({
-        thread: { id: "thread", activeProviderThreadId: null },
+        thread: { id: "thread", activeHarnessThreadId: null },
         turnItems: [],
         runs: [{ id: "active", status, ordinal: 1 }],
         messages: [],
-        providerThreads: [],
-        providerTurns: [],
-        providerSessions: [],
+        harnessThreads: [],
+        harnessTurns: [],
+        harnessSessions: [],
       } as never);
 
       expect(state.canSendNow).toBe(false);
@@ -273,7 +273,7 @@ describe("thread workflows", () => {
 
   it("offers to skip a running compaction even when the provider cannot steer", () => {
     const state = deriveThreadQueueWorkflowState({
-      thread: { id: "thread", activeProviderThreadId: null },
+      thread: { id: "thread", activeHarnessThreadId: null },
       turnItems: [],
       runs: [
         { id: "compact", status: "running", userMessageId: "message-compact", ordinal: 1 },
@@ -283,9 +283,9 @@ describe("thread workflows", () => {
         { id: "message-compact", role: "user", text: "/compact", attachments: [] },
         { id: "message-queued", role: "user", text: "Next", attachments: [] },
       ],
-      providerThreads: [],
-      providerTurns: [],
-      providerSessions: [],
+      harnessThreads: [],
+      harnessTurns: [],
+      harnessSessions: [],
     } as never);
 
     expect(state.canPromoteToSteer).toBe(true);
@@ -295,13 +295,13 @@ describe("thread workflows", () => {
   it("keeps held messages visible and clears the hold when they leave the queue", () => {
     for (const status of ["queued", "cancelled", "starting"] as const) {
       const state = deriveThreadQueueWorkflowState({
-        thread: { id: "thread", activeProviderThreadId: null },
+        thread: { id: "thread", activeHarnessThreadId: null },
         turnItems: [],
         runs: [{ id: "held", status, userMessageId: "message", ordinal: 1, queueHeld: true }],
         messages: [{ id: "message", text: "Saved message" }],
-        providerThreads: [],
-        providerTurns: [],
-        providerSessions: [],
+        harnessThreads: [],
+        harnessTurns: [],
+        harnessSessions: [],
       } as never);
       expect(state.isHeld).toBe(status === "queued");
       expect(state.queuedRuns.map(({ text }) => text)).toEqual(
@@ -312,13 +312,13 @@ describe("thread workflows", () => {
 
   it("hides automatic completion delivery from the visible queue", () => {
     const state = deriveThreadQueueWorkflowState({
-      thread: { id: "thread", activeProviderThreadId: null },
+      thread: { id: "thread", activeHarnessThreadId: null },
       turnItems: [],
       runs: [
         {
-          id: "provider-wake",
+          id: "harness-wake",
           status: "queued",
-          userMessageId: "provider-wake",
+          userMessageId: "harness-wake",
           ordinal: 4,
           queuePosition: 3,
         },
@@ -339,7 +339,7 @@ describe("thread workflows", () => {
       ],
       messages: [
         {
-          id: "provider-wake",
+          id: "harness-wake",
           text: "Model-facing text",
           notification: {
             source: { kind: "monitor" },
@@ -358,9 +358,9 @@ describe("thread workflows", () => {
         },
         { id: "message-visible", text: "Visible queued message" },
       ],
-      providerTurns: [],
-      providerThreads: [],
-      providerSessions: [],
+      harnessTurns: [],
+      harnessThreads: [],
+      harnessSessions: [],
     } as never);
 
     expect(state.queuedRuns.map(({ run, text }) => [run.id, text])).toEqual([
@@ -370,14 +370,14 @@ describe("thread workflows", () => {
 
   it("removes only the promoted head from the visible queue", () => {
     const state = deriveThreadQueueWorkflowState({
-      thread: { id: "thread", activeProviderThreadId: "provider-thread" },
+      thread: { id: "thread", activeHarnessThreadId: "harness-thread" },
       turnItems: [],
       runs: [
         {
           id: "promoted",
           status: "starting",
           userMessageId: "message-promoted",
-          providerThreadId: "provider-thread",
+          harnessThreadId: "harness-thread",
           ordinal: 2,
           queuePosition: null,
         },
@@ -385,7 +385,7 @@ describe("thread workflows", () => {
           id: "still-queued",
           status: "queued",
           userMessageId: "message-still-queued",
-          providerThreadId: "provider-thread",
+          harnessThreadId: "harness-thread",
           ordinal: 3,
           queuePosition: 2,
         },
@@ -394,9 +394,9 @@ describe("thread workflows", () => {
         { id: "message-promoted", text: "Run now" },
         { id: "message-still-queued", text: "Wait longer" },
       ],
-      providerTurns: [],
-      providerThreads: [],
-      providerSessions: [],
+      harnessTurns: [],
+      harnessThreads: [],
+      harnessSessions: [],
     } as never);
 
     expect(state.activeRun?.id).toBe("promoted");
@@ -409,36 +409,36 @@ describe("thread workflows", () => {
     "defers steering during setup and blocks it while waiting (%s)",
     (status) => {
       const state = deriveThreadQueueWorkflowState({
-        thread: { id: "thread", activeProviderThreadId: "provider-thread" },
+        thread: { id: "thread", activeHarnessThreadId: "harness-thread" },
         turnItems: [],
         runs: [
           {
             id: "active",
             status,
-            providerThreadId: "provider-thread",
+            harnessThreadId: "harness-thread",
             activeAttemptId: "attempt-active",
             ordinal: 1,
           },
           { id: "queued", status: "queued", userMessageId: "message", ordinal: 2 },
         ],
         messages: [{ id: "message", text: "Queued" }],
-        providerTurns: [
+        harnessTurns: [
           {
-            id: "provider-turn-active",
+            id: "harness-turn-active",
             runAttemptId: "attempt-active",
             status: status === "waiting" ? "completed" : "starting",
           },
         ],
-        providerThreads: [
+        harnessThreads: [
           {
-            id: "provider-thread",
+            id: "harness-thread",
             appThreadId: "thread",
-            providerSessionId: "provider-session",
+            harnessSessionId: "harness-session",
           },
         ],
-        providerSessions: [
+        harnessSessions: [
           {
-            id: "provider-session",
+            id: "harness-session",
             status: "running",
             capabilities: capabilities({ queued: true, steer: true }),
           },
@@ -476,7 +476,7 @@ describe("thread workflows", () => {
     ).toBe(false);
   });
 
-  it("merges the newest provider-finished run while checkpoint capture is pending", () => {
+  it("merges the newest harness-finished run while checkpoint capture is pending", () => {
     const projection = {
       runs: [
         { id: "newest-queued", status: "queued", ordinal: 3 },

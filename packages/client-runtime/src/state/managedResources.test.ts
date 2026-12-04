@@ -89,7 +89,7 @@ describe("managed resource destinations", () => {
             scope: "global",
             scopeId: "local",
             enabled: true,
-            providerInstanceIds: [],
+            harnessInstanceIds: [],
             revision: 1,
             transport: {
               type: "stdio",

@@ -5,14 +5,14 @@ import {
   MessageId,
   type OrchestrationV2Command,
   type OrchestrationV2Run,
-  type OrchestrationV2ProviderThread,
-  ProviderThreadId,
-  ProviderDriverKind,
-  ProviderSessionId,
+  type OrchestrationV2HarnessThread,
+  HarnessThreadId,
+  HarnessDriverKind,
+  HarnessSessionId,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -34,8 +34,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
@@ -54,7 +54,7 @@ it("stamps authoritative provenance on commands that create threads or messages"
     projectId: ProjectId.make("project:thread-management"),
     title: "Thread management",
     modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5-codex",
     },
     runtimeMode: "full-access",
@@ -104,7 +104,7 @@ const layerReceiptsTest = CommandReceiptStore.layer.pipe(
 const layerDispatchChokepointTest =
   (settingsLayer: ReturnType<typeof ServerSettings.layerTest>) => (dispatched: Array<string>) =>
     ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadRecords: () =>
@@ -114,7 +114,7 @@ const layerDispatchChokepointTest =
                 projectId: ProjectId.make("project:thread-management:chokepoint"),
                 deletedAt: null,
                 modelSelection: {
-                  instanceId: ProviderInstanceId.make("codex_work"),
+                  instanceId: HarnessInstanceId.make("codex_work"),
                   model: "test",
                 },
               },
@@ -135,14 +135,14 @@ it.effect(
   () => {
     const projectId = ProjectId.make("project:thread-management:chokepoint");
     const threadId = ThreadId.make("thread:thread-management:chokepoint");
-    const instanceId = ProviderInstanceId.make("codex_work");
+    const instanceId = HarnessInstanceId.make("codex_work");
     const commandId = CommandId.make("command:thread-management:chokepoint-disabled");
     const dispatched: Array<string> = [];
     const layerTest = layerDispatchChokepointTest(
       ServerSettings.layerTest({
-        providerInstances: { [instanceId]: { driver: "codex", enabled: true } },
+        harnessInstances: { [instanceId]: { driver: "codex", enabled: true } },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
         },
       }),
     )(dispatched);
@@ -164,7 +164,7 @@ it.effect(
       );
 
       expect(error).toBeInstanceOf(
-        ThreadManagementService.ThreadManagementProviderInstanceDisabledError,
+        ThreadManagementService.ThreadManagementHarnessInstanceDisabledError,
       );
       expect(error).toMatchObject({ projectId, instanceId });
       expect(dispatched).toEqual([]);
@@ -177,14 +177,14 @@ it.effect(
   () => {
     const projectId = ProjectId.make("project:thread-management:chokepoint");
     const threadId = ThreadId.make("thread:thread-management:chokepoint");
-    const instanceId = ProviderInstanceId.make("codex_work");
+    const instanceId = HarnessInstanceId.make("codex_work");
     const commandId = CommandId.make("command:thread-management:chokepoint-replay");
     const dispatched: Array<string> = [];
     const layerTest = layerDispatchChokepointTest(
       ServerSettings.layerTest({
-        providerInstances: { [instanceId]: { driver: "codex", enabled: true } },
+        harnessInstances: { [instanceId]: { driver: "codex", enabled: true } },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+          [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
         },
       }),
     )(dispatched);
@@ -245,7 +245,7 @@ it.effect.each([
         ensureTranscript: () => Effect.succeed({ importedThreadCount: 0, importedMessageCount: 0 }),
       }),
     ),
-    Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+    Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
     Layer.provide(
       Layer.mock(Orchestrator.OrchestratorV2)({
         getThreadRecords: () =>
@@ -257,7 +257,7 @@ it.effect.each([
               archivedAt: null,
               worktreePath: "/worktrees/gone",
               branch: "xcode/gone",
-              modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+              modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "test" },
             },
             runs: running
               ? [
@@ -268,7 +268,7 @@ it.effect.each([
                   },
                 ]
               : [],
-            providerTurns: running
+            harnessTurns: running
               ? [
                   {
                     runAttemptId: "attempt:thread-management:worktree-gone",
@@ -332,7 +332,7 @@ it.effect("waitForThread follows a restart continuation instead of the cut run",
     const stored = (sequence: number, event: object) =>
       ({ sequence, event: { threadId, ...event } }) as unknown as OrchestrationV2StoredEvent;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
@@ -415,7 +415,7 @@ it.effect(
         },
       ];
       const layerTest = ThreadManagementService.layer.pipe(
-        Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+        Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
         Layer.provide(
           Layer.mock(Orchestrator.OrchestratorV2)({
             getThreadEventSequence: () => Effect.succeed(0),
@@ -520,7 +520,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
     const stored = (sequence: number, event: object) =>
       ({ sequence, event: { threadId, ...event } }) as unknown as OrchestrationV2StoredEvent;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
@@ -541,7 +541,7 @@ it.effect("waitForThread can wait past an ended run for the thread's delegated w
                   runs,
                   messages: [],
                   subagents,
-                  providerThreads: [],
+                  harnessThreads: [],
                 }) as unknown as OrchestrationV2ThreadProjection,
             ),
         }),
@@ -604,7 +604,7 @@ it.effect(
       const stored = (sequence: number, event: object) =>
         ({ sequence, event: { threadId, ...event } }) as unknown as OrchestrationV2StoredEvent;
       const layerTest = ThreadManagementService.layer.pipe(
-        Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+        Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
         Layer.provide(
           Layer.mock(Orchestrator.OrchestratorV2)({
             getThreadEventSequence: () => Effect.succeed(0),
@@ -705,7 +705,7 @@ it.effect("waitForThread settles delegated work on a thread rolled back past its
       completedAt: DateTime.makeUnsafe(1_000),
     } as unknown as OrchestrationV2Run;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
@@ -718,7 +718,7 @@ it.effect("waitForThread settles delegated work on a thread rolled back past its
               runs: [rolledBack],
               messages: [],
               subagents: [],
-              providerThreads: [],
+              harnessThreads: [],
             } as unknown as OrchestrationV2ThreadProjection),
         }),
       ),
@@ -756,7 +756,7 @@ it.effect("waitForThread waits for output only from a run that was asked for one
     const askedRunId = RunId.make("run:thread-management:wait-output:asked");
     const plainRunId = RunId.make("run:thread-management:wait-output:plain");
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
@@ -805,7 +805,7 @@ it.effect("waitForThread returns the cut run once its continuation is declined",
     const declined = yield* Deferred.make<void>();
     let pending = true;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () => Effect.succeed(0),
@@ -854,15 +854,15 @@ it.effect.each([
   (state) =>
     Effect.gen(function* () {
       const threadId = ThreadId.make("thread:background-wait");
-      const providerThreadId = ProviderThreadId.make("provider-thread:background-wait");
-      const providerSessionId = ProviderSessionId.make("provider-session:background-wait");
-      const driver = ProviderDriverKind.make("claudeAgent");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:background-wait");
+      const harnessSessionId = HarnessSessionId.make("harness-session:background-wait");
+      const driver = HarnessDriverKind.make("claudeAgent");
       const now = yield* DateTime.now;
-      const providerThread: OrchestrationV2ProviderThread = {
-        id: providerThreadId,
+      const harnessThread: OrchestrationV2HarnessThread = {
+        id: harnessThreadId,
         driver,
-        providerInstanceId: ProviderInstanceId.make("claudeAgent"),
-        providerSessionId,
+        harnessInstanceId: HarnessInstanceId.make("claudeAgent"),
+        harnessSessionId,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: { driver, nativeId: "native-thread", strength: "strong" },
@@ -878,27 +878,27 @@ it.effect.each([
         createdAt: now,
         updatedAt: now,
       };
-      const calls: Array<{ providerThreadId: ProviderThreadId; awaited: boolean }> = [];
+      const calls: Array<{ harnessThreadId: HarnessThreadId; awaited: boolean }> = [];
       const runtime = {
         driver,
-        providerSessionId,
+        harnessSessionId,
         ...(state === "unsupported-runtime"
           ? {}
           : {
               awaitBackgroundTasks: (input: {
-                readonly providerThread: OrchestrationV2ProviderThread;
+                readonly harnessThread: OrchestrationV2HarnessThread;
                 readonly taskIds: ReadonlyArray<string>;
                 readonly awaited: boolean;
               }) =>
                 Effect.sync(() => {
                   calls.push({
-                    providerThreadId: input.providerThread.id,
+                    harnessThreadId: input.harnessThread.id,
                     awaited: input.awaited,
                   });
                   return { matched: input.taskIds.filter((taskId) => taskId === "tests") };
                 }),
             }),
-      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime;
       const layerTest = ThreadManagementService.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
@@ -908,12 +908,12 @@ it.effect.each([
                   thread: {
                     id: threadId,
                     deletedAt: null,
-                    activeProviderThreadId: providerThreadId,
+                    activeHarnessThreadId: harnessThreadId,
                   },
-                  providerThreads: [providerThread],
+                  harnessThreads: [harnessThread],
                 } as unknown as OrchestrationV2ThreadProjection),
             }),
-            Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
               get: () =>
                 Effect.succeed(state === "no-session" ? Option.none() : Option.some(runtime)),
             }),
@@ -937,15 +937,15 @@ it.effect.each([
         expect(result).toMatchObject({
           success: { matched: ["tests"], unmatched: ["finished"] },
         });
-        expect(calls).toEqual([{ providerThreadId, awaited: true }]);
+        expect(calls).toEqual([{ harnessThreadId, awaited: true }]);
       } else if (state === "no-match") {
         expect(result).toMatchObject({
           failure: { _tag: "ThreadManagementBackgroundWaitError", reason: "unmatched" },
         });
-        expect(calls).toEqual([{ providerThreadId, awaited: true }]);
+        expect(calls).toEqual([{ harnessThreadId, awaited: true }]);
       } else if (state === "no-match-clear") {
         expect(result).toMatchObject({ success: { matched: [], unmatched: ["finished"] } });
-        expect(calls).toEqual([{ providerThreadId, awaited: false }]);
+        expect(calls).toEqual([{ harnessThreadId, awaited: false }]);
       } else {
         expect(result).toMatchObject({
           failure: {
@@ -963,19 +963,19 @@ it.effect.each(["stopped", "not-running", "unsupported-runtime"] as const)(
   (state) =>
     Effect.gen(function* () {
       const threadId = ThreadId.make("thread:background-stop");
-      const providerThreadId = ProviderThreadId.make("provider-thread:background-stop");
-      const providerSessionId = ProviderSessionId.make("provider-session:background-stop");
-      const driver = ProviderDriverKind.make("codex");
-      const providerThread = {
-        id: providerThreadId,
+      const harnessThreadId = HarnessThreadId.make("harness-thread:background-stop");
+      const harnessSessionId = HarnessSessionId.make("harness-session:background-stop");
+      const driver = HarnessDriverKind.make("codex");
+      const harnessThread = {
+        id: harnessThreadId,
         driver,
-        providerSessionId,
+        harnessSessionId,
         appThreadId: threadId,
-      } as unknown as OrchestrationV2ProviderThread;
+      } as unknown as OrchestrationV2HarnessThread;
       const calls: Array<string> = [];
       const runtime = {
         driver,
-        providerSessionId,
+        harnessSessionId,
         ...(state === "unsupported-runtime"
           ? {}
           : {
@@ -985,7 +985,7 @@ it.effect.each(["stopped", "not-running", "unsupported-runtime"] as const)(
                   return state === "stopped";
                 }),
             }),
-      } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+      } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime;
       const layerTest = ThreadManagementService.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
@@ -995,12 +995,12 @@ it.effect.each(["stopped", "not-running", "unsupported-runtime"] as const)(
                   thread: {
                     id: threadId,
                     deletedAt: null,
-                    activeProviderThreadId: providerThreadId,
+                    activeHarnessThreadId: harnessThreadId,
                   },
-                  providerThreads: [providerThread],
+                  harnessThreads: [harnessThread],
                 } as unknown as OrchestrationV2ThreadProjection),
             }),
-            Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
               get: () => Effect.succeedSome(runtime),
             }),
           ),
@@ -1077,7 +1077,7 @@ it.effect.each([
     // The notification starts after the completed run was observed, before settlement commits.
     let raced = false;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadEventSequence: () =>
@@ -1202,7 +1202,7 @@ it.effect.each(["steer", "promoted_queued_to_steer"] as const)(
       yield* TestClock.adjust(Duration.millis(60_000));
       const dispatched: Array<string> = [];
       const layerTest = ThreadManagementService.layer.pipe(
-        Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+        Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
         Layer.provide(
           Layer.mock(Orchestrator.OrchestratorV2)({
             getThreadEventSequence: () => Effect.succeed(0),
@@ -1293,15 +1293,15 @@ it.effect.each([
 ])("Force stop $name", ({ others, killed, expected, teardown, ...row }) =>
   Effect.gen(function* () {
     const threadId = ThreadId.make("thread:thread-management:force-stop");
-    const providerSessionId = ProviderSessionId.make("provider-session:force-stop");
-    const providerThreadId = ProviderThreadId.make("provider-thread:force-stop");
+    const harnessSessionId = HarnessSessionId.make("harness-session:force-stop");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:force-stop");
     const runId = RunId.make("run:thread-management:force-stop");
     const dispatched: Array<OrchestrationV2Command | { readonly type: string }> = [];
     const teardowns: Array<string> = [];
     const tornDown = yield* Deferred.make<void>();
     const layerTest = ThreadManagementService.layer.pipe(
       Layer.provide(
-        Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+        Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
           isLive: () => Effect.succeed(true),
           otherWorkingThreads: () => Effect.succeed(others.map((id) => ThreadId.make(id))),
           releaseUnlessBusy: () =>
@@ -1332,11 +1332,11 @@ it.effect.each([
                 // A queued follow-up neither supersedes the request nor becomes the target.
                 { id: RunId.make("run:queued-follow-up"), ordinal: 2, status: "queued" },
               ],
-              providerThreads: [{ id: providerThreadId, appThreadId: threadId, providerSessionId }],
-              providerTurns: [
+              harnessThreads: [{ id: harnessThreadId, appThreadId: threadId, harnessSessionId }],
+              harnessTurns: [
                 {
-                  id: "provider-turn:force-stop",
-                  providerThreadId,
+                  id: "harness-turn:force-stop",
+                  harnessThreadId,
                   runAttemptId: "attempt",
                   status: "settledRun" in row ? "completed" : "running",
                 },
@@ -1366,7 +1366,7 @@ it.effect.each([
       expect(dispatched).toMatchObject([
         {
           type: "thread.background-work.settle",
-          providerThreadId,
+          harnessThreadId,
           reason: "Force stopped by user",
         },
       ]);
@@ -1381,7 +1381,7 @@ it.effect("Force stop refuses once a newer run has started, before killing anyth
     const threadId = ThreadId.make("thread:thread-management:force-stop-superseded");
     let killed = false;
     const layerTest = ThreadManagementService.layer.pipe(
-      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
       Layer.provide(
         Layer.mock(Orchestrator.OrchestratorV2)({
           getThreadRecords: () =>
@@ -1391,8 +1391,8 @@ it.effect("Force stop refuses once a newer run has started, before killing anyth
                 { id: RunId.make("run:stopped"), ordinal: 1, status: "running" },
                 { id: RunId.make("run:newer"), ordinal: 2, status: "running" },
               ],
-              providerThreads: [],
-              providerTurns: [],
+              harnessThreads: [],
+              harnessTurns: [],
             } as unknown as OrchestrationV2ThreadProjection),
         }),
       ),
@@ -1428,7 +1428,7 @@ it.effect(
         ]),
       );
       const layerTest = ThreadManagementService.layer.pipe(
-        Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+        Layer.provide(Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({})),
         Layer.provide(
           Layer.mock(Orchestrator.OrchestratorV2)({
             getTranscriptByteFloor: () => Effect.succeed(0),

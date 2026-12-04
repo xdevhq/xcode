@@ -56,7 +56,7 @@ current revision before sending.
 
 ## Team
 
-On web and desktop, the **Team** tab sets up the project's team: a provider, a model, memory access and
+On web and desktop, the **Team** tab sets up the project's team: a harness, a model, memory access and
 instructions for each of the six roles, and the limits each model runs under. You can edit it, or
 disable and enable it again. New teams start with six named agents; override their names, models
 and instructions in **Edit team**. Leave a name blank to use the role name. Names are labels and

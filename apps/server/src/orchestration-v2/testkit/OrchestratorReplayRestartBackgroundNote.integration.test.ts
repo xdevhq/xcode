@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import { EventId, ProviderDriverKind, type ProviderReplayEntry } from "@xcode/contracts";
+import { EventId, HarnessDriverKind, type HarnessReplayEntry } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,7 +13,7 @@ import {
   ClaudeOrchestratorReplayHarness,
   makeClaudeRestartReplayHarness,
 } from "../Adapters/ClaudeAdapterV2.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as EffectWorker from "../EffectWorker.ts";
 import * as EventSink from "../EventSink.ts";
 import * as Orchestrator from "../Orchestrator.ts";
@@ -25,11 +25,11 @@ import {
   materializeFixtureInput,
   projectionFor,
 } from "./fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "./ProviderReplayHarness.ts";
-import * as ProviderReplayHarness from "./ProviderReplayHarness.ts";
+import { runOrchestratorV2HarnessReplayScenario } from "./HarnessReplayHarness.ts";
+import * as HarnessReplayHarness from "./HarnessReplayHarness.ts";
 import { runOrchestratorV2Scenario } from "./OrchestratorScenario.ts";
-import { checkpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
-import { readProviderReplayTranscript } from "@xcode/provider-testing/replayTranscript";
+import { checkpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
+import { readHarnessReplayTranscript } from "@xcode/harness-testing/replayTranscript";
 
 const SCENARIO = "claude_background_subagent_after_root";
 const SESSION_ID = "cca274e4-25ae-4171-b972-bbb31118517e";
@@ -43,7 +43,7 @@ const NOTE = [
 const readRestartTranscript = Effect.fn("readRestartTranscript")(function* (
   resumedPrompts: ReadonlyArray<string>,
 ) {
-  const recorded = yield* readProviderReplayTranscript(
+  const recorded = yield* readHarnessReplayTranscript(
     new URL(`./fixtures/${SCENARIO}/claude_transcript.ndjson`, import.meta.url),
   );
   const rootResult = recorded.entries.findIndex(
@@ -60,7 +60,7 @@ const readRestartTranscript = Effect.fn("readRestartTranscript")(function* (
     throw new Error(`${SCENARIO} must open with a recorded query.open frame.`);
   }
   const { sessionId: _sessionId, ...resumeOptions } = queryOptions as Record<string, unknown>;
-  const resumedTurn = (label: string, text: string): ReadonlyArray<ProviderReplayEntry> => [
+  const resumedTurn = (label: string, text: string): ReadonlyArray<HarnessReplayEntry> => [
     {
       type: "expect_outbound",
       label: `prompt.offer:${label}`,
@@ -150,7 +150,7 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
         ...input.userMessagesAfterRestart.map((text) => ({ type: "message" as const, text })),
       ],
     },
-    driver: ProviderDriverKind.make("claudeAgent"),
+    driver: HarnessDriverKind.make("claudeAgent"),
     modelSelection: CLAUDE_MODEL_SELECTION,
   });
 
@@ -184,7 +184,7 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
         return yield* Effect.die("restart scenario has no projection thread");
       }
       const projection = yield* orchestrator.getThreadProjection(threadId);
-      const session = projection.providerSessions[0];
+      const session = projection.harnessSessions[0];
       if (session === undefined) {
         return yield* Effect.die("restart scenario has no provider session");
       }
@@ -194,10 +194,10 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
       yield* eventSink.write({
         events: [
           {
-            id: EventId.make("event:restart-background-note:stopped-provider-session"),
-            type: "provider-session.updated",
+            id: EventId.make("event:restart-background-note:stopped-harness-session"),
+            type: "harness-session.updated",
             threadId,
-            providerInstanceId: session.providerInstanceId,
+            harnessInstanceId: session.harnessInstanceId,
             occurredAt: now,
             payload: { ...session, status: "stopped", updatedAt: now, lastError: null },
           },
@@ -209,7 +209,7 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
     }).pipe(
       Effect.provide(
         Layer.merge(
-          ProviderReplayHarness.layerProviderReplay(beforeScenario, harness, {
+          HarnessReplayHarness.layerHarnessReplay(beforeScenario, harness, {
             databaseLayer: layerDatabase,
           }),
           layerDatabase,
@@ -232,7 +232,7 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
       return yield* runOrchestratorV2Scenario(restartScenario);
     }).pipe(
       Effect.provide(
-        ProviderReplayHarness.layerProviderReplay(restartScenario, harness, {
+        HarnessReplayHarness.layerHarnessReplay(restartScenario, harness, {
           databaseLayer: snapshotDatabase,
           recoverOnStartup: true,
           continueThreadsAfterServerUpdate: input.continueThreadsAfterServerUpdate,
@@ -249,7 +249,7 @@ const runRestart = Effect.fn("runRestart")(function* (input: {
   assert.equal(recovered.runs[0]?.restartCancelledBackgroundWork?.[0]?.kind, "subagent");
 
   const after = yield* Effect.scoped(
-    runOrchestratorV2ProviderReplayScenario(scenario("after-restart", phase2Steps), harness, {
+    runOrchestratorV2HarnessReplayScenario(scenario("after-restart", phase2Steps), harness, {
       databaseLayer: snapshotDatabase,
       continueThreadsAfterServerUpdate: input.continueThreadsAfterServerUpdate,
     }),

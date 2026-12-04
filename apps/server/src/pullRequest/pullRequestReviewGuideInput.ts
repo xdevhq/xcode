@@ -1,5 +1,5 @@
 import type { PullRequestActivity, PullRequestDetail } from "@xcode/contracts";
-import type { ReviewGuideGenerationInput } from "@xcode/provider-core/server/textGeneration";
+import type { ReviewGuideGenerationInput } from "@xcode/harness-core/server/textGeneration";
 import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 
 const SETTLED_REMARK_CHARS = 200;

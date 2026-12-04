@@ -53,7 +53,7 @@
     "@tiptap/starter-kit": "^3.31.3",
     "@xcode/client-runtime": "workspace:*",
     "@xcode/contracts": "workspace:*",
-    "@xcode/provider-core": "workspace:*",
+    "@xcode/harness-core": "workspace:*",
     "@xcode/secret-provider-definitions": "workspace:*",
     "@xcode/secret-provider-onepassword": "workspace:*",
     "@xcode/shared": "workspace:*",

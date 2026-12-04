@@ -59,8 +59,8 @@ function setup(): Disposable {
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
     logicalProjectDraftThreadKeyByLogicalProjectKey: {},
-    stickyModelSelectionByProvider: {},
-    stickyActiveProvider: null,
+    stickyModelSelectionByHarness: {},
+    stickyActiveHarness: null,
   });
   return {
     [Symbol.dispose]() {

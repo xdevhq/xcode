@@ -4,11 +4,7 @@ import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
 } from "@xcode/shared/composerContextReferences";
-import {
-  type ModelSelection,
-  repositoryGroupingKeyOf,
-  type ServerProvider,
-} from "@xcode/contracts";
+import { type ModelSelection, repositoryGroupingKeyOf, type ServerHarness } from "@xcode/contracts";
 import {
   buildNewThreadLink,
   parsePromptLinkRepository,
@@ -30,7 +26,7 @@ export function promptLinkFor(
   prompt: string,
   context?: {
     readonly repository: PromptLinkRepository | null;
-    readonly provider: string | null;
+    readonly harness: string | null;
     readonly model: string | null;
   },
 ): string | null {
@@ -54,7 +50,7 @@ export function promptLinkRepositoryOf(
 export function composerPromptLink(input: {
   readonly target: ComposerThreadTarget;
   readonly project: EnvironmentProject | undefined;
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   readonly threadModelSelection: ModelSelection | null;
   readonly threadStarted: boolean;
   readonly withContext: boolean;
@@ -65,17 +61,17 @@ export function composerPromptLink(input: {
   const prompt = replaceComposerContextReferences(draft.prompt, (reference) => reference.label);
   if (!input.withContext) return promptLinkFor(prompt);
   const selection =
-    (draft.activeProvider && draftModelSelectionApplies(draft, input.threadStarted)
-      ? draft.modelSelectionByProvider[draft.activeProvider]
+    (draft.activeHarness && draftModelSelectionApplies(draft, input.threadStarted)
+      ? draft.modelSelectionByHarness[draft.activeHarness]
       : undefined) ?? input.threadModelSelection;
-  const provider = selection
-    ? (input.providers.find((candidate) => candidate.instanceId === selection.instanceId)?.driver ??
+  const harness = selection
+    ? (input.harnesses.find((candidate) => candidate.instanceId === selection.instanceId)?.driver ??
       null)
     : null;
   return promptLinkFor(prompt, {
     repository: promptLinkRepositoryOf(input.project),
-    provider,
-    model: provider === null ? null : (selection?.model ?? null),
+    harness,
+    model: harness === null ? null : (selection?.model ?? null),
   });
 }
 

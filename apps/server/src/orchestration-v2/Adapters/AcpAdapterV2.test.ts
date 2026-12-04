@@ -5,9 +5,9 @@ import {
   normalizeDevinToolCall,
   extractDevinSubagentUpdate,
   makeAcpRegistryAdapterV2,
-} from "@xcode/provider-acp-registry/testing";
-import { AcpRegistrySettings } from "@xcode/provider-acp-registry/settings";
-import { AcpRegistryCatalog } from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+} from "@xcode/harness-acp-registry/testing";
+import { AcpRegistrySettings } from "@xcode/harness-acp-registry/settings";
+import { AcpRegistryCatalog } from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 import {
   decodeAcpReplayTranscript,
   makeAcpReplayCompletenessAssertion,
@@ -20,7 +20,7 @@ import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as DocumentText from "../../provider/DocumentText.ts";
+import * as DocumentText from "../../harness/DocumentText.ts";
 import { assert, beforeAll, describe, it } from "@effect/vitest";
 import {
   CheckpointId,
@@ -28,17 +28,17 @@ import {
   MessageId,
   type ModelSelection,
   type OrchestrationV2InstructionSnapshot,
-  type OrchestrationV2ProviderFailure,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
+  type OrchestrationV2HarnessFailure,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
   RunId,
   ThreadId,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2TurnItem,
   type OrchestrationV2UserInputQuestion,
-  type ProviderOptionDescriptor,
-  type ProviderUserInputAnswers,
+  type HarnessOptionDescriptor,
+  type HarnessUserInputAnswers,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { deriveBlockedOnThreadWait } from "@xcode/shared/orchestrationV2PendingBackgroundWork";
@@ -67,21 +67,21 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpProtocol from "effect-acp/protocol";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
-import * as ProviderHost from "@xcode/provider-core/server/ProviderHost";
-import * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
+import * as HarnessHost from "@xcode/harness-core/server/HarnessHost";
+import * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
 import {
   ACP_EMPTY_OPTION_VALUE,
   ACP_SESSION_MODE_OPTION_ID,
-  acpProviderOptionDescriptors,
-} from "@xcode/provider-acp/server/sessionConfig";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+  acpHarnessOptionDescriptors,
+} from "@xcode/harness-acp/server/sessionConfig";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { makeTurnInput } from "./AcpAdapterV2.testkit.ts";
-import type * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
+import type * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
 import {
-  AcpProviderCapabilitiesV2,
+  AcpHarnessCapabilitiesV2,
   acpPerTurnPromptUsage,
   acpScopedNativeId,
   acpPostSettleContinuationOfferEvidence,
@@ -93,14 +93,14 @@ import {
   type AcpAdapterV2Flavor,
   type AcpAdapterV2RuntimeInput,
   type AcpAdapterV2SubagentUpdate,
-} from "@xcode/provider-acp/server/adapter";
+} from "@xcode/harness-acp/server/adapter";
 
-import { appendUserInputAttachmentPaths } from "../../provider/userInputAttachments.ts";
+import { appendUserInputAttachmentPaths } from "../../harness/userInputAttachments.ts";
 
 import {
   acpRegistryPromptFailure,
   registerMistralVibeAcpExtensions,
-} from "@xcode/provider-acp-registry/testing";
+} from "@xcode/harness-acp-registry/testing";
 
 const DROID_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({ agentId: "factory-droid" });
 const DEVIN_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({ agentId: "devin" });
@@ -119,7 +119,7 @@ const OPENCODE_SETTINGS = Schema.decodeSync(AcpRegistrySettings)({
   commandArgs: ["acp"],
 });
 
-const layerHost = TestProviderHost.layer().pipe(
+const layerHost = TestHarnessHost.layer().pipe(
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
@@ -128,7 +128,7 @@ const layerTest = Layer.mergeAll(
   NodeServices.layer,
   NodeCrypto.layer,
   IdAllocator.layer,
-  McpProviderSessions.layer,
+  McpHarnessSessions.layer,
   layerHost,
 );
 // Node spends ~0.5s loading the agent scripts' TypeScript module graph on every spawn;
@@ -175,7 +175,7 @@ const bundleAgents = Effect.gen(function* () {
   });
 }).pipe(Effect.provide(NodeServices.layer));
 
-const ACP_TEST_DRIVER = ProviderDriverKind.make("acp-test");
+const ACP_TEST_DRIVER = HarnessDriverKind.make("acp-test");
 const decodeUnknownJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
 
 describe("acpPerTurnPromptUsage", () => {
@@ -616,7 +616,7 @@ it.effect("detaches owned ACP processes on POSIX hosts but not on Windows", () =
   }).pipe(Effect.provide(layerTest)),
 );
 
-const isProviderAdapterProtocolError = Schema.is(ProviderAdapter.ProviderAdapterProtocolError);
+const isHarnessAdapterProtocolError = Schema.is(HarnessAdapter.HarnessAdapterProtocolError);
 
 const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
   readonly environment: (runtimeOrdinal: number) => Readonly<Record<string, string>>;
@@ -631,12 +631,12 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
 }) {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const natives: Array<AcpSessionRuntime.AcpSessionRuntime["Service"]> = [];
-  const instanceId = ProviderInstanceId.make("acp-prompt-inactivity");
+  const instanceId = HarnessInstanceId.make("acp-prompt-inactivity");
   const adapter = yield* makeAcpAdapterV2({
     instanceId,
     flavor: {
       driver: ACP_TEST_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpHarnessCapabilitiesV2,
       promptInactivityTimeout: "15 minutes",
       ...(input.watchPromptOutcome === undefined
         ? {}
@@ -665,7 +665,7 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
       : {}),
   });
   const threadId = ThreadId.make("thread-acp-prompt-inactivity");
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: input.runtimeMode ?? "full-access",
     interactionMode: "default",
     cwd: process.cwd(),
@@ -673,26 +673,26 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
   const modelSelection = { instanceId, model: "default" } as const;
   const opened = adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-inactivity"),
+    harnessSessionId: HarnessSessionId.make("harness-session-acp-prompt-inactivity"),
     modelSelection,
     runtimePolicy,
   });
   const runtime = yield* input.sessionScope === undefined
     ? opened
     : opened.pipe(Effect.provideService(Scope.Scope, input.sessionScope));
-  const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+  const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
   const startTurn = (ordinal: number) =>
     DateTime.now.pipe(
       Effect.flatMap((now) =>
         runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
         ),
       ),
     );
   return {
     runtime,
     natives,
-    providerThread,
+    harnessThread,
     startTurn,
     /** A turn still running makes the next start fail, without waiting on time. */
     nextTurnRejected: (ordinal: number) =>
@@ -700,7 +700,7 @@ const makePromptInactivityHarness = Effect.fnUntraced(function* (input: {
         Effect.flip,
         Effect.map(
           (error) =>
-            isProviderAdapterProtocolError(error.cause) &&
+            isHarnessAdapterProtocolError(error.cause) &&
             error.cause.reason === "previous_turn_active",
         ),
         Effect.catchCause(() => Effect.succeed(false)),
@@ -805,14 +805,14 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
   const selfInvocation = yield* resolveSelfInvocation();
   const mockAgentPath = yield* bundledMockAgentPath;
   const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-  const instanceId = ProviderInstanceId.make("acp-test-instruction-compaction");
+  const instanceId = HarnessInstanceId.make("acp-test-instruction-compaction");
   const threadId = ThreadId.make("thread-acp-instruction-compaction");
   if (harnessOptions.withMcp !== false)
-    yield* (yield* McpProviderSessions.McpProviderSessions).set({
+    yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
       environmentId: EnvironmentId.make("environment-acp-instruction-compaction"),
       threadId,
-      providerSessionId: "mcp-session-acp-instruction-compaction",
-      providerInstanceId: instanceId,
+      harnessSessionId: "mcp-session-acp-instruction-compaction",
+      harnessInstanceId: instanceId,
       endpoint: "http://127.0.0.1:43123/mcp",
       authorizationHeader: "Bearer instruction-compaction-token",
       browserToolsAvailable: true,
@@ -834,7 +834,7 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
   let duringNextPreparation: Effect.Effect<void, EffectAcpErrors.AcpError> = Effect.void;
   let nextPromptStopReason: "cancelled" | "refusal" | "error" | undefined;
   let duringNextPromptCompletion: Effect.Effect<void, EffectAcpErrors.AcpError> = Effect.void;
-  let nextPromptOutcomeFailure: OrchestrationV2ProviderFailure | undefined;
+  let nextPromptOutcomeFailure: OrchestrationV2HarnessFailure | undefined;
   const prepare = Effect.suspend(() => {
     const during = duringNextPreparation;
     duringNextPreparation = Effect.void;
@@ -844,7 +844,7 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
     instanceId,
     flavor: {
       driver: ACP_TEST_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpHarnessCapabilitiesV2,
       supportsCompaction: true,
       watchPromptOutcome: () =>
         Effect.succeed(() =>
@@ -924,7 +924,7 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
     },
     selfInvocation,
   });
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: process.cwd(),
@@ -932,14 +932,14 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
   const modelSelection = { instanceId, model: "default" } as const;
   const runtime = yield* adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("provider-session-acp-instruction-compaction"),
+    harnessSessionId: HarnessSessionId.make("harness-session-acp-instruction-compaction"),
     ...(harnessOptions.initialNativeThreadId === undefined
       ? {}
       : { initialNativeThreadId: harnessOptions.initialNativeThreadId }),
     modelSelection,
     runtimePolicy,
   });
-  const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+  const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
   const now = yield* DateTime.now;
   let ordinal = 0;
   const sessionId = "mock-session-1";
@@ -948,11 +948,11 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
     messageText: string,
     expectedStatus = "completed",
     instructionSnapshot?: OrchestrationV2InstructionSnapshot,
-    attachments: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["attachments"] = [],
+    attachments: HarnessAdapter.HarnessAdapterV2TurnInput["message"]["attachments"] = [],
   ) {
     const turnInput = makeTurnInput({
       threadId,
-      providerThread,
+      harnessThread,
       instanceId,
       runtimePolicy,
       now,
@@ -998,7 +998,7 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
         });
       }),
     /** The next prompt stops cleanly, but its outcome check finds a hidden failure. */
-    failNextPromptOutcome: (failure: OrchestrationV2ProviderFailure) =>
+    failNextPromptOutcome: (failure: OrchestrationV2HarnessFailure) =>
       Effect.sync(() => {
         nextPromptOutcomeFailure = failure;
       }),
@@ -1024,11 +1024,11 @@ const makeInstructionCompactionHarness = Effect.fnUntraced(function* (
     protocolEvents,
     threadId,
     runtime,
-    providerThread,
-    capabilities: runtime.providerSession.capabilities,
+    harnessThread,
+    capabilities: runtime.harnessSession.capabilities,
     runtimeStarts: () => runtimeStarts,
     nativeStartup: () => nativeStartup,
-    applied: () => runtime.getAppliedInstructions!({ providerThread }),
+    applied: () => runtime.getAppliedInstructions!({ harnessThread }),
   });
 });
 
@@ -1079,13 +1079,13 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
   const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
   // Resolves after the adapter records what the agent advertised, so the refusal is deterministic.
   const commandsPublished = yield* Deferred.make<void>();
-  const instanceId = ProviderInstanceId.make("acp-test-advertised-compaction");
+  const instanceId = HarnessInstanceId.make("acp-test-advertised-compaction");
   const threadId = ThreadId.make("thread-acp-advertised-compaction");
   const adapter = yield* makeAcpAdapterV2({
     instanceId,
     flavor: {
       driver: ACP_TEST_DRIVER,
-      capabilities: AcpProviderCapabilitiesV2,
+      capabilities: AcpHarnessCapabilitiesV2,
       compactViaAdvertisedCommand: true,
       onAvailableCommandsUpdate: () => Deferred.succeed(commandsPublished, undefined),
       makeRuntime: makeMockRuntime({
@@ -1097,7 +1097,7 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
     },
     selfInvocation,
   });
-  const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+  const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
     runtimeMode: "full-access",
     interactionMode: "default",
     cwd: process.cwd(),
@@ -1105,11 +1105,11 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
   const modelSelection = { instanceId, model: "default" } as const;
   const runtime = yield* adapter.openSession({
     threadId,
-    providerSessionId: ProviderSessionId.make("provider-session-acp-advertised-compaction"),
+    harnessSessionId: HarnessSessionId.make("harness-session-acp-advertised-compaction"),
     modelSelection,
     runtimePolicy,
   });
-  const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+  const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
   yield* Deferred.await(commandsPublished);
   const now = yield* DateTime.now;
   let ordinal = 0;
@@ -1132,16 +1132,16 @@ const makeAdvertisedCompactionHarness = Effect.fnUntraced(function* (
           compactThread!(
             makeTurnInput({
               threadId,
-              providerThread: otherSession
+              harnessThread: otherSession
                 ? {
-                    ...providerThread,
+                    ...harnessThread,
                     nativeThreadRef: {
                       driver: ACP_TEST_DRIVER,
                       nativeId: "other-session",
                       strength: "strong",
                     },
                   }
-                : { ...providerThread, contextUsage: { usedTokens: 1234 } },
+                : { ...harnessThread, contextUsage: { usedTokens: 1234 } },
               instanceId,
               runtimePolicy,
               now,
@@ -1160,7 +1160,7 @@ const runFormElicitation = (input: {
   readonly requestedSchema: unknown;
   readonly answer: (
     questions: ReadonlyArray<OrchestrationV2UserInputQuestion>,
-  ) => ProviderUserInputAnswers | undefined;
+  ) => HarnessUserInputAnswers | undefined;
 }) =>
   Effect.gen(function* () {
     const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -1171,12 +1171,12 @@ const runFormElicitation = (input: {
       prefix: "xcode-acp-form-elicitation-",
     });
     const responseLog = path.join(directory, "responses.jsonl");
-    const instanceId = ProviderInstanceId.make(`acp-test-form-${input.name}`);
+    const instanceId = HarnessInstanceId.make(`acp-test-form-${input.name}`);
     const adapter = yield* makeAcpAdapterV2({
       instanceId,
       flavor: {
         driver: ACP_TEST_DRIVER,
-        capabilities: AcpProviderCapabilitiesV2,
+        capabilities: AcpHarnessCapabilitiesV2,
         makeRuntime: makeMockRuntime({
           childProcessSpawner,
           mockAgentPath,
@@ -1190,7 +1190,7 @@ const runFormElicitation = (input: {
       selfInvocation: yield* resolveSelfInvocation(),
     });
     const threadId = ThreadId.make(`thread-acp-form-${input.name}`);
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
       runtimeMode: "approval-required",
       interactionMode: "default",
       cwd: process.cwd(),
@@ -1198,15 +1198,15 @@ const runFormElicitation = (input: {
     const modelSelection = { instanceId, model: "default" } as const;
     const runtime = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make(`provider-session-acp-form-${input.name}`),
+      harnessSessionId: HarnessSessionId.make(`harness-session-acp-form-${input.name}`),
       modelSelection,
       runtimePolicy,
     });
-    const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+    const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
     yield* runtime.startTurn(
       makeTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         instanceId,
         runtimePolicy,
         now: yield* DateTime.now,
@@ -1252,7 +1252,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("keeps a completed tool's status when its linked ACP terminal streams output", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-terminal-linked-tool");
+      const instanceId = HarnessInstanceId.make("acp-test-terminal-linked-tool");
       const threadId = ThreadId.make("thread-acp-terminal-linked-tool");
       let notify: Parameters<
         AcpSessionRuntime.AcpSessionRuntime["Service"]["handleSessionUpdate"]
@@ -1262,7 +1262,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
             mockAgentPath: yield* bundledMockAgentPath,
@@ -1306,7 +1306,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1314,11 +1314,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-terminal-linked-tool"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-terminal-linked-tool"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1326,7 +1326,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -1355,7 +1355,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("reports per-turn usage unavailable on a continuation turn that never prompts", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-usage-continuation");
+      const instanceId = HarnessInstanceId.make("acp-test-usage-continuation");
       const threadId = ThreadId.make("thread-acp-usage-continuation");
       let promptOrdinal = 0;
       const promptUsages = [
@@ -1368,7 +1368,7 @@ describe("AcpAdapterV2", () => {
         continuationRequests: { offer: () => Effect.void },
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           reportsPerTurnPromptUsage: true,
           enablePostSettleContinuation: true,
           makeRuntime: makeMockRuntime({
@@ -1386,7 +1386,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1394,11 +1394,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-usage-continuation"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-usage-continuation"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1407,7 +1407,7 @@ describe("AcpAdapterV2", () => {
       const completedUsage = (ordinal: number) =>
         Effect.gen(function* () {
           yield* runtime.startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
           );
           const events = Array.from(
             yield* runtime.events.pipe(
@@ -1417,10 +1417,10 @@ describe("AcpAdapterV2", () => {
           );
           const completed = events.find(
             (event) =>
-              event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+              event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
           );
-          return completed?.type === "provider_turn.updated"
-            ? completed.providerTurn.turnTokenUsage
+          return completed?.type === "harness_turn.updated"
+            ? completed.harnessTurn.turnTokenUsage
             : null;
         });
       assert.deepEqual(yield* completedUsage(1), {
@@ -1435,13 +1435,13 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now,
           ordinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
           messageText: "Background task completed.",
         }),
       );
@@ -1453,11 +1453,11 @@ describe("AcpAdapterV2", () => {
       );
       const continuation = continuationEvents.find(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
       );
       assert.deepEqual(
-        continuation?.type === "provider_turn.updated"
-          ? continuation.providerTurn.turnTokenUsage
+        continuation?.type === "harness_turn.updated"
+          ? continuation.harnessTurn.turnTokenUsage
           : null,
         { usageScope: "main_agent", usageStatus: "unavailable", hasSubagents: false },
       );
@@ -1478,7 +1478,7 @@ describe("AcpAdapterV2", () => {
       const releaseCheck = yield* Deferred.make<void>();
       const cancelled = yield* Deferred.make<void>();
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      const instanceId = ProviderInstanceId.make("acp-test-prompt-outcome");
+      const instanceId = HarnessInstanceId.make("acp-test-prompt-outcome");
       const threadId = ThreadId.make("thread-acp-prompt-outcome");
       const quota = {
         class: "usage_limit",
@@ -1488,7 +1488,7 @@ describe("AcpAdapterV2", () => {
         resetAt: "2030-01-01T00:00:00.000Z",
       } as const;
       const poisoned = {
-        class: "provider_error",
+        class: "harness_error",
         message: "Saved history is unusable.",
         code: "INVALID_THINKING_SIGNATURE",
         retryable: true,
@@ -1502,7 +1502,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           watchPromptOutcome: (sessionId) =>
             Effect.sync(() => {
               watchedSessions.push(sessionId);
@@ -1541,7 +1541,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1549,11 +1549,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-outcome"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-prompt-outcome"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1563,7 +1563,7 @@ describe("AcpAdapterV2", () => {
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               now: yield* DateTime.now,
@@ -1601,33 +1601,31 @@ describe("AcpAdapterV2", () => {
       assert.deepEqual(broken.failure, poisoned);
       assert.equal(broken.threadDisposition, "broken");
       const brokenThread = poisonedEvents.findLast(
-        (event) => event.type === "provider_thread.updated",
+        (event) => event.type === "harness_thread.updated",
       );
       assert.equal(
-        brokenThread?.type === "provider_thread.updated"
-          ? brokenThread.providerThread.status
-          : null,
+        brokenThread?.type === "harness_thread.updated" ? brokenThread.harnessThread.status : null,
         "error",
       );
       const resumed = yield* Effect.result(
         runtime.resumeThread({
           threadId,
-          providerThread: { ...providerThread, status: "error" },
+          harnessThread: { ...harnessThread, status: "error" },
           modelSelection,
           runtimePolicy,
         }),
       );
       assert.equal(
         resumed._tag === "Failure" ? resumed.failure._tag : null,
-        "ProviderAdapterResumeThreadError",
+        "HarnessAdapterResumeThreadError",
       );
 
       const turn = yield* Effect.forkChild(runTurn(4));
       yield* Deferred.await(checking);
       const stop = yield* Effect.forkChild(
         runtime.interruptTurn({
-          providerThread,
-          providerTurnId: idAllocator.derive.providerTurn({
+          harnessThread,
+          harnessTurnId: idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, `${watchedSessions[3]}:turn:4`),
           }),
@@ -1650,10 +1648,10 @@ describe("AcpAdapterV2", () => {
   );
   it.live("resends a resumable outcome failure's prompt once before failing the turn", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-prompt-resume");
+      const instanceId = HarnessInstanceId.make("acp-test-prompt-resume");
       const threadId = ThreadId.make("thread-acp-prompt-resume");
       const notFound = {
-        class: "provider_error",
+        class: "harness_error",
         message: "Requested entity was not found.",
         code: "NOT_FOUND",
         retryable: true,
@@ -1668,7 +1666,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           steersWithPrompt: () => true,
           watchPromptOutcome: (_sessionId, turnStart) =>
             Effect.sync(() => {
@@ -1704,7 +1702,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1712,11 +1710,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-resume"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-prompt-resume"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1726,7 +1724,7 @@ describe("AcpAdapterV2", () => {
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               now: yield* DateTime.now,
@@ -1740,7 +1738,7 @@ describe("AcpAdapterV2", () => {
             ),
           );
         });
-      const retryTitles = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+      const retryTitles = (events: ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>) =>
         events.flatMap((event) =>
           event.type === "turn_item.updated" &&
           event.turnItem.type === "error" &&
@@ -1769,7 +1767,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("does not acknowledge managed instructions for an unchecked superseded prompt", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-superseded-instructions");
+      const instanceId = HarnessInstanceId.make("acp-test-superseded-instructions");
       const threadId = ThreadId.make("thread-acp-superseded-instructions");
       const firstStarted = yield* Deferred.make<void>();
       const releaseFirst = yield* Deferred.make<void>();
@@ -1781,7 +1779,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           steersWithPrompt: () => true,
           watchPromptOutcome: () =>
             Effect.sync(() => {
@@ -1790,7 +1788,7 @@ describe("AcpAdapterV2", () => {
                 watches === 1
                   ? {
                       failure: {
-                        class: "provider_error",
+                        class: "harness_error",
                         message: "Bad Gateway",
                         code: null,
                         retryable: true,
@@ -1821,7 +1819,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -1829,11 +1827,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-superseded-instructions"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-superseded-instructions"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -1841,7 +1839,7 @@ describe("AcpAdapterV2", () => {
       const receipts: OrchestrationV2InstructionSnapshot[] = [];
       const turnInput = makeTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         instanceId,
         runtimePolicy,
         now: yield* DateTime.now,
@@ -1866,12 +1864,12 @@ describe("AcpAdapterV2", () => {
       yield* runtime.steerTurn({
         threadId,
         runId: turnInput.runId,
-        providerThread,
-        providerTurnId: (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+        harnessThread,
+        harnessTurnId: (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(
             instanceId,
-            `${providerThread.nativeThreadRef?.nativeId}:turn:1`,
+            `${harnessThread.nativeThreadRef?.nativeId}:turn:1`,
           ),
         }),
         message: {
@@ -1887,7 +1885,7 @@ describe("AcpAdapterV2", () => {
         Stream.takeUntil((event) => event.type === "turn.terminal"),
         Stream.runDrain,
       );
-      assert.equal(yield* runtime.getAppliedInstructions!({ providerThread }), undefined);
+      assert.equal(yield* runtime.getAppliedInstructions!({ harnessThread }), undefined);
       assert.deepEqual(receipts, []);
     }).pipe(Effect.provide(layerTest)),
   );
@@ -1898,7 +1896,7 @@ describe("AcpAdapterV2", () => {
       const path = yield* Path.Path;
       const directory = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-acp-fifo-" });
       const statusPath = path.join(directory, "status.json");
-      const instanceId = ProviderInstanceId.make("acp-test-concurrent-prompts");
+      const instanceId = HarnessInstanceId.make("acp-test-concurrent-prompts");
       const threadId = ThreadId.make("thread-acp-concurrent-prompts");
       const sessionId = "concurrent-session";
       const update = (sessionUpdate: Record<string, unknown>) => ({
@@ -1913,7 +1911,7 @@ describe("AcpAdapterV2", () => {
       // same-method client requests are open at once when the first response arrives.
       const transcript = yield* decodeAcpReplayTranscript(
         {
-          provider: ACP_TEST_DRIVER,
+          harness: ACP_TEST_DRIVER,
           protocol: "acp.ndjson-jsonrpc",
           version: "1",
           scenario: "concurrent-prompts",
@@ -1993,7 +1991,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           steersWithPrompt: () => true,
           makeRuntime: makeAcpReplayRuntime({
             transcript,
@@ -2005,7 +2003,7 @@ describe("AcpAdapterV2", () => {
           assertComplete: makeAcpReplayCompletenessAssertion(fileSystem, statusPath, transcript),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: directory,
@@ -2013,23 +2011,23 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-concurrent-prompts"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-concurrent-prompts"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const until = (predicate: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean) =>
+      const until = (predicate: (event: HarnessAdapter.HarnessAdapterV2Event) => boolean) =>
         Effect.gen(function* () {
-          const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+          const seen: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
           while (true) {
             const event = yield* Queue.take(events);
             seen.push(event);
@@ -2039,7 +2037,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -2048,16 +2046,16 @@ describe("AcpAdapterV2", () => {
       );
       const started = yield* until(
         (event) =>
-          event.type === "provider_thread.updated" &&
-          event.providerThread.nativeMetadata?.title === "before steer",
+          event.type === "harness_thread.updated" &&
+          event.harnessThread.nativeMetadata?.title === "before steer",
       );
-      const running = started.findLast((event) => event.type === "provider_turn.updated");
-      if (running?.type !== "provider_turn.updated") throw new Error("Missing active turn");
+      const running = started.findLast((event) => event.type === "harness_turn.updated");
+      if (running?.type !== "harness_turn.updated") throw new Error("Missing active turn");
       yield* runtime.steerTurn({
         threadId,
         runId: RunId.make(`run:${threadId}:1`),
-        providerThread,
-        providerTurnId: running.providerTurn.id,
+        harnessThread,
+        harnessTurnId: running.harnessTurn.id,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -2081,7 +2079,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("retains returned usage when Stop finalizes before the prompt callback", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-prompt-usage-stop");
+      const instanceId = HarnessInstanceId.make("acp-test-prompt-usage-stop");
       const threadId = ThreadId.make("thread-acp-prompt-usage-stop");
       const wireSettled = yield* Deferred.make<void>();
       const releaseCompletion = yield* Deferred.make<void>();
@@ -2097,7 +2095,7 @@ describe("AcpAdapterV2", () => {
         },
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           reportsPerTurnPromptUsage: true,
           preserveRuntimeOnSettledInterrupt: true,
           makeRuntime: makeMockRuntime({
@@ -2114,7 +2112,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -2122,11 +2120,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-usage-stop"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-prompt-usage-stop"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -2134,18 +2132,18 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
         }),
       );
       yield* Deferred.await(wireSettled);
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
-      yield* runtime.interruptTurn({ providerThread, providerTurnId });
+      yield* runtime.interruptTurn({ harnessThread, harnessTurnId });
       const completed = Array.from(
         yield* runtime.events.pipe(
           Stream.takeUntil((event) => event.type === "turn.terminal"),
@@ -2153,10 +2151,10 @@ describe("AcpAdapterV2", () => {
         ),
       ).find(
         (event) =>
-          event.type === "provider_turn.updated" && event.providerTurn.status === "interrupted",
+          event.type === "harness_turn.updated" && event.harnessTurn.status === "interrupted",
       );
       assert.deepEqual(
-        completed?.type === "provider_turn.updated" ? completed.providerTurn.turnTokenUsage : null,
+        completed?.type === "harness_turn.updated" ? completed.harnessTurn.turnTokenUsage : null,
         {
           usageScope: "main_agent",
           usageStatus: "partial",
@@ -2171,7 +2169,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("drops a late prompt response that lands after the turn finalized", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-prompt-usage-late");
+      const instanceId = HarnessInstanceId.make("acp-test-prompt-usage-late");
       const threadId = ThreadId.make("thread-acp-prompt-usage-late");
       const dispatched = yield* Deferred.make<void>();
       const gate = yield* Deferred.make<void>();
@@ -2186,7 +2184,7 @@ describe("AcpAdapterV2", () => {
         },
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           reportsPerTurnPromptUsage: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
           makeRuntime: makeMockRuntime({
@@ -2212,7 +2210,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -2220,11 +2218,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-usage-late"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-prompt-usage-late"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -2238,8 +2236,8 @@ describe("AcpAdapterV2", () => {
           Effect.suspend(() => {
             const record = event as Record<string, unknown>;
             events.push(record);
-            return record.type === "provider_turn.updated" &&
-              (record.providerTurn as Record<string, unknown>).turnTokenUsage !== undefined
+            return record.type === "harness_turn.updated" &&
+              (record.harnessTurn as Record<string, unknown>).turnTokenUsage !== undefined
               ? Deferred.succeed(usageRecorded, undefined)
               : Effect.void;
           }),
@@ -2247,7 +2245,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -2255,27 +2253,27 @@ describe("AcpAdapterV2", () => {
         }),
       );
       yield* Deferred.await(dispatched);
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       // Force stop finalizes the turn without waiting for the gated prompt response.
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId,
+        harnessThread,
+        harnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* Deferred.await(usageRecorded);
       const usageAt = () => {
         const turns = events.filter(
           (event) =>
-            event.type === "provider_turn.updated" &&
-            (event.providerTurn as Record<string, unknown>).turnTokenUsage !== undefined,
+            event.type === "harness_turn.updated" &&
+            (event.harnessTurn as Record<string, unknown>).turnTokenUsage !== undefined,
         );
         const last = turns[turns.length - 1] as
-          | { providerTurn: Record<string, unknown> }
+          | { harnessTurn: Record<string, unknown> }
           | undefined;
-        return last?.providerTurn.turnTokenUsage as Record<string, unknown>;
+        return last?.harnessTurn.turnTokenUsage as Record<string, unknown>;
       };
       assert.deepEqual(usageAt(), {
         usageScope: "main_agent",
@@ -2297,14 +2295,14 @@ describe("AcpAdapterV2", () => {
 
   it.live("keeps usage unavailable for undeclared agents even when they report usage", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-test-usage-undeclared");
+      const instanceId = HarnessInstanceId.make("acp-test-usage-undeclared");
       const threadId = ThreadId.make("thread-acp-usage-undeclared");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
             mockAgentPath: yield* bundledMockAgentPath,
@@ -2319,7 +2317,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -2327,11 +2325,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-usage-undeclared"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-usage-undeclared"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -2339,7 +2337,7 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       for (const ordinal of [1, 2]) {
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
         );
         const events = Array.from(
           yield* runtime.events.pipe(
@@ -2349,14 +2347,12 @@ describe("AcpAdapterV2", () => {
         );
         const completed = events.find(
           (event) =>
-            event.type === "provider_turn.updated" && event.providerTurn.status === "completed",
+            event.type === "harness_turn.updated" && event.harnessTurn.status === "completed",
         );
         // Usage semantics are unverified for an undeclared agent, so its
         // counters are never trusted, on any turn.
         assert.deepEqual(
-          completed?.type === "provider_turn.updated"
-            ? completed.providerTurn.turnTokenUsage
-            : null,
+          completed?.type === "harness_turn.updated" ? completed.harnessTurn.turnTokenUsage : null,
           { usageScope: "main_agent", usageStatus: "unavailable", hasSubagents: false },
         );
       }
@@ -2367,7 +2363,7 @@ describe("AcpAdapterV2", () => {
     "installs the catalog beside built-in MCP with native ACP MCP %s",
     (nativeAcpMcp) =>
       Effect.gen(function* () {
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const runTurn = yield* makeInstructionCompactionHarness(
           { XCODEAPP_ACP_MCP_STDIO: "1", ...(nativeAcpMcp ? { XCODEAPP_ACP_MCP_ACP: "1" } : {}) },
           { catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/acp" },
@@ -2406,7 +2402,7 @@ describe("AcpAdapterV2", () => {
     "omits unsupported catalog stdio without breaking ACP chat with native ACP MCP %s",
     (nativeAcpMcp) =>
       Effect.gen(function* () {
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const runTurn = yield* makeInstructionCompactionHarness(
           nativeAcpMcp ? { XCODEAPP_ACP_MCP_ACP: "1" } : {},
           { catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/acp" },
@@ -2436,7 +2432,7 @@ describe("AcpAdapterV2", () => {
     "acknowledges the captured ACP fork and load catalog configs with load failure %s",
     (failLoad) =>
       Effect.gen(function* () {
-        const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+        const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
         const runTurn = yield* makeInstructionCompactionHarness(
           {
             XCODEAPP_ACP_MCP_STDIO: "1",
@@ -2448,13 +2444,13 @@ describe("AcpAdapterV2", () => {
         const targetConfig = {
           ...sourceConfig,
           threadId: ThreadId.make("thread-acp-catalog-fork"),
-          providerSessionId: "mcp-acp-catalog-fork",
+          harnessSessionId: "mcp-acp-catalog-fork",
           catalogEndpoint: "http://127.0.0.1:43123/mcp/catalog/target",
           authorizationHeader: "Bearer catalog-fork-token",
         };
         yield* mcpSessions.set(targetConfig);
         yield* runTurn.runtime.forkThread({
-          sourceProviderThread: runTurn.providerThread,
+          sourceHarnessThread: runTurn.harnessThread,
           targetThreadId: targetConfig.threadId,
         });
         assert.strictEqual(
@@ -2490,7 +2486,7 @@ describe("AcpAdapterV2", () => {
         const replacementConfig = { ...sourceConfig, nativeRuntimeId: "rebound-source-runtime" };
         yield* mcpSessions.set(replacementConfig);
         const loaded = yield* runTurn.runtime
-          .readThreadSnapshot({ providerThread: runTurn.providerThread })
+          .readThreadSnapshot({ harnessThread: runTurn.harnessThread })
           .pipe(Effect.exit);
         assert.equal(Exit.isFailure(loaded), failLoad);
         assert.strictEqual(
@@ -2502,7 +2498,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("keeps replay-idle ACP load chat usable without acknowledging catalog installation", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const runTurn = yield* makeInstructionCompactionHarness(
         {
           XCODEAPP_ACP_MCP_STDIO: "1",
@@ -2528,7 +2524,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("does not acknowledge a catalog config replaced during native ACP startup", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const threadId = ThreadId.make("thread-acp-instruction-compaction");
       const runTurn = yield* makeInstructionCompactionHarness(
         { XCODEAPP_ACP_MCP_STDIO: "1" },
@@ -2548,7 +2544,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("does not acknowledge a catalog when the native ACP install fails", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const threadId = ThreadId.make("thread-acp-instruction-compaction");
       const started = yield* makeInstructionCompactionHarness(
         { XCODEAPP_ACP_MCP_STDIO: "1", XCODEAPP_ACP_FAIL_CREATE_SESSION: "1" },
@@ -2561,7 +2557,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("keeps ordinary ACP chat without catalog or authenticated MCP configuration", () =>
     Effect.gen(function* () {
-      const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
+      const mcpSessions = yield* McpHarnessSessions.McpHarnessSessions;
       const runTurn = yield* makeInstructionCompactionHarness({}, { withMcp: false });
       assert.equal(yield* mcpSessions.readCatalogEndpointReceipt(runTurn.threadId), undefined);
       const request = Option.getOrThrow(
@@ -2582,7 +2578,7 @@ describe("AcpAdapterV2", () => {
     "fails the turn on an ACP v2 idle error with %s, settles its open tool, and accepts the next prompt",
     (details) =>
       Effect.gen(function* () {
-        const instanceId = ProviderInstanceId.make(`idle-error-${details}`);
+        const instanceId = HarnessInstanceId.make(`idle-error-${details}`);
         const threadId = ThreadId.make(`thread-idle-error-${details}`);
         const childSessionId = "mock-child-session-idle-error";
         const adapter = yield* makeAcpAdapterV2({
@@ -2590,7 +2586,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation: yield* resolveSelfInvocation(),
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             extractBackgroundTaskId: (toolCall) =>
               toolCall.toolCallId === "tool-call-idle-error-monitor"
                 ? "idle-error-monitor"
@@ -2615,7 +2611,7 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -2623,11 +2619,11 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(`session-idle-error-${details}`),
+          harnessSessionId: HarnessSessionId.make(`session-idle-error-${details}`),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -2637,7 +2633,7 @@ describe("AcpAdapterV2", () => {
             yield* runtime.startTurn(
               makeTurnInput({
                 threadId,
-                providerThread,
+                harnessThread,
                 instanceId,
                 runtimePolicy,
                 now: yield* DateTime.now,
@@ -2675,13 +2671,13 @@ describe("AcpAdapterV2", () => {
           failed.failure,
           details === "details"
             ? {
-                class: "provider_error",
+                class: "harness_error",
                 message: "Missing Authentication header",
                 code: "-32000",
                 retryable: null,
               }
             : {
-                class: "provider_error",
+                class: "harness_error",
                 message: "Provider turn failed.",
                 code: null,
                 retryable: null,
@@ -2978,7 +2974,7 @@ describe("AcpAdapterV2", () => {
         prefix: "xcode-registry-form-",
       });
       const expectedResult = typeof result === "function" ? result(directory) : result;
-      let preparedAnswers: ProviderUserInputAnswers | undefined = answers;
+      let preparedAnswers: HarnessUserInputAnswers | undefined = answers;
       if (withAttachments && answers !== undefined) {
         yield* fileSystem.writeFileString(path.join(directory, "droid-shot.png"), "image");
         yield* fileSystem.writeFileString(path.join(directory, "droid-spec.txt"), "spec");
@@ -3005,10 +3001,10 @@ describe("AcpAdapterV2", () => {
           },
         });
       }
-      const driver = ProviderDriverKind.make("acpRegistry");
+      const driver = HarnessDriverKind.make("acpRegistry");
       const transcript = yield* decodeAcpReplayTranscript(
         {
-          provider: driver,
+          harness: driver,
           protocol: "acp.ndjson-jsonrpc",
           version: "1",
           scenario: "droid-form",
@@ -3076,7 +3072,7 @@ describe("AcpAdapterV2", () => {
         },
         driver,
       );
-      const instanceId = ProviderInstanceId.make("droid-form-test");
+      const instanceId = HarnessInstanceId.make("droid-form-test");
       const runElicitation = (ordinal: number) =>
         Effect.gen(function* () {
           const adapter = yield* makeAcpRegistryAdapterV2({
@@ -3098,7 +3094,7 @@ describe("AcpAdapterV2", () => {
           );
           const threadId = ThreadId.make("registry-form-thread");
           const modelSelection = { instanceId, model: "default" } as const;
-          const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "approval-required",
             interactionMode: "default",
             cwd: directory,
@@ -3107,9 +3103,9 @@ describe("AcpAdapterV2", () => {
             threadId,
             modelSelection,
             runtimePolicy,
-            providerSessionId: ProviderSessionId.make(`droid-form-session-${ordinal}`),
+            harnessSessionId: HarnessSessionId.make(`droid-form-session-${ordinal}`),
           });
-          const providerThread = yield* runtime.ensureThread({
+          const harnessThread = yield* runtime.ensureThread({
             threadId,
             modelSelection,
             runtimePolicy,
@@ -3117,7 +3113,7 @@ describe("AcpAdapterV2", () => {
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               ordinal,
@@ -3147,7 +3143,7 @@ describe("AcpAdapterV2", () => {
           );
           assert.equal(Option.getOrThrow(terminal).status, "completed");
           return {
-            nativeSessionId: providerThread.nativeThreadRef?.nativeId,
+            nativeSessionId: harnessThread.nativeThreadRef?.nativeId,
             itemId: item.turnItem.id,
             nodeId: item.turnItem.nodeId,
           };
@@ -3167,14 +3163,14 @@ describe("AcpAdapterV2", () => {
     "projects Mistral retry notices and their %s outcome",
     (outcome) =>
       Effect.gen(function* () {
-        const instanceId = ProviderInstanceId.make(`vibe-retry-${outcome}`);
+        const instanceId = HarnessInstanceId.make(`vibe-retry-${outcome}`);
         const threadId = ThreadId.make(`thread-vibe-retry-${outcome}`);
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
           flavor: {
-            driver: ProviderDriverKind.make("acpRegistry"),
-            capabilities: AcpProviderCapabilitiesV2,
+            driver: HarnessDriverKind.make("acpRegistry"),
+            capabilities: AcpHarnessCapabilitiesV2,
             registerExtensions: registerMistralVibeAcpExtensions,
             promptFailure: (cause) => acpRegistryPromptFailure("mistral-vibe", cause),
             makeRuntime: makeMockRuntime({
@@ -3184,7 +3180,7 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -3192,11 +3188,11 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(`session-vibe-retry-${outcome}`),
+          harnessSessionId: HarnessSessionId.make(`session-vibe-retry-${outcome}`),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -3204,7 +3200,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -3273,13 +3269,13 @@ describe("AcpAdapterV2", () => {
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
         const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-        const instanceId = ProviderInstanceId.make("acp-test-instruction-transitions");
+        const instanceId = HarnessInstanceId.make("acp-test-instruction-transitions");
         const threadId = ThreadId.make("thread-acp-instruction-transitions");
-        yield* (yield* McpProviderSessions.McpProviderSessions).set({
+        yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
           environmentId: EnvironmentId.make("environment-acp-instruction-transitions"),
           threadId,
-          providerSessionId: "mcp-session-acp-instruction-transitions",
-          providerInstanceId: instanceId,
+          harnessSessionId: "mcp-session-acp-instruction-transitions",
+          harnessInstanceId: instanceId,
           endpoint: "http://127.0.0.1:43123/mcp",
           authorizationHeader: "Bearer instruction-transition-token",
           browserToolsAvailable: false,
@@ -3288,7 +3284,7 @@ describe("AcpAdapterV2", () => {
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
@@ -3299,7 +3295,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const policy = (interactionMode: "default" | "plan") =>
-          ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode,
             cwd: process.cwd(),
@@ -3308,11 +3304,11 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-instruction-transitions"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-instruction-transitions"),
           modelSelection,
           runtimePolicy: defaultPolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy: defaultPolicy,
@@ -3320,14 +3316,14 @@ describe("AcpAdapterV2", () => {
         const now = yield* DateTime.now;
         const runTurn = Effect.fnUntraced(function* (
           ordinal: number,
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
           messageText: string,
           turnModelSelection: ModelSelection = modelSelection,
         ) {
           yield* runtime.startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               now,
@@ -3567,7 +3563,7 @@ describe("AcpAdapterV2", () => {
         yield* runTurn("Compact while applying the fix.", "completed", second);
         assert.equal(yield* runTurn.applied(), undefined);
         yield* runTurn.failNextPromptOutcome({
-          class: "provider_error",
+          class: "harness_error",
           message: "Bad Gateway",
           code: null,
           retryable: true,
@@ -3578,8 +3574,8 @@ describe("AcpAdapterV2", () => {
         assert.deepEqual(yield* runTurn.applied(), second);
         // A replacement session holds none of the delivered instructions.
         yield* runTurn.runtime.rollbackThread({
-          providerThread: runTurn.providerThread,
-          providerThreadTurns: [],
+          harnessThread: runTurn.harnessThread,
+          harnessThreadTurns: [],
           target: {
             type: "thread_start",
             checkpointId: CheckpointId.make("checkpoint-acp-instruction-rollback"),
@@ -3771,8 +3767,7 @@ describe("AcpAdapterV2", () => {
         assert.isTrue(
           events.some(
             (event) =>
-              event.type === "provider_thread.updated" &&
-              event.providerThread.contextUsage === null,
+              event.type === "harness_thread.updated" && event.harnessThread.contextUsage === null,
           ),
         );
         assert.isTrue(
@@ -3823,14 +3818,12 @@ describe("AcpAdapterV2", () => {
           );
         } else {
           const error = Exit.isFailure(result) ? Cause.squash(result.cause) : undefined;
-          assert.instanceOf(error, ProviderAdapter.ProviderAdapterTurnStartError);
+          assert.instanceOf(error, HarnessAdapter.HarnessAdapterTurnStartError);
           assert.instanceOf(
-            (error as ProviderAdapter.ProviderAdapterTurnStartError).cause,
-            ProviderAdapter.ProviderCompactionUnsupportedError,
+            (error as HarnessAdapter.HarnessAdapterTurnStartError).cause,
+            HarnessAdapter.HarnessCompactionUnsupportedError,
           );
-          assert.isTrue(
-            (error as ProviderAdapter.ProviderAdapterTurnStartError).refusedBeforePrompt,
-          );
+          assert.isTrue((error as HarnessAdapter.HarnessAdapterTurnStartError).refusedBeforePrompt);
         }
       }).pipe(Effect.provide(layerTest)),
   );
@@ -3843,12 +3836,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-reopen-failure");
+      const instanceId = HarnessInstanceId.make("acp-test-reopen-failure");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -3859,7 +3852,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-reopen-failure");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -3867,12 +3860,12 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-reopen-failure"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-reopen-failure"),
         modelSelection,
         runtimePolicy,
       });
       const thread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
-      const lostThread: OrchestrationV2ProviderThread = {
+      const lostThread: OrchestrationV2HarnessThread = {
         ...thread,
         nativeThreadRef: { driver: ACP_TEST_DRIVER, nativeId: "lost-session", strength: "strong" },
       };
@@ -3881,7 +3874,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread: lostThread,
+            harnessThread: lostThread,
             instanceId,
             runtimePolicy,
             now,
@@ -3889,9 +3882,9 @@ describe("AcpAdapterV2", () => {
           }),
         )
         .pipe(Effect.flip);
-      assert.instanceOf(error, ProviderAdapter.ProviderAdapterTurnStartError);
+      assert.instanceOf(error, HarnessAdapter.HarnessAdapterTurnStartError);
       assert.notEqual(
-        (error as ProviderAdapter.ProviderAdapterTurnStartError).refusedBeforePrompt,
+        (error as HarnessAdapter.HarnessAdapterTurnStartError).refusedBeforePrompt,
         true,
       );
       const methods = yield* pollProtocolMethods(protocolEvents);
@@ -3907,13 +3900,13 @@ describe("AcpAdapterV2", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-setup-failure");
+      const instanceId = HarnessInstanceId.make("acp-test-setup-failure");
       const threadId = ThreadId.make("thread-acp-setup-failure");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -3923,7 +3916,7 @@ describe("AcpAdapterV2", () => {
         },
         selfInvocation: yield* resolveSelfInvocation(),
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -3936,11 +3929,11 @@ describe("AcpAdapterV2", () => {
       } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-setup-failure"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-setup-failure"),
         modelSelection: opened,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: opened,
         runtimePolicy,
@@ -3950,7 +3943,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now,
@@ -3959,13 +3952,13 @@ describe("AcpAdapterV2", () => {
           }),
         )
         .pipe(Effect.flip);
-      assert.instanceOf(error, ProviderAdapter.ProviderAdapterTurnStartError);
+      assert.instanceOf(error, HarnessAdapter.HarnessAdapterTurnStartError);
       assert.notInstanceOf(
-        (error as ProviderAdapter.ProviderAdapterTurnStartError).cause,
-        ProviderAdapter.ProviderCompactionUnsupportedError,
+        (error as HarnessAdapter.HarnessAdapterTurnStartError).cause,
+        HarnessAdapter.HarnessCompactionUnsupportedError,
       );
       assert.notEqual(
-        (error as ProviderAdapter.ProviderAdapterTurnStartError).refusedBeforePrompt,
+        (error as HarnessAdapter.HarnessAdapterTurnStartError).refusedBeforePrompt,
         true,
       );
       // The start reached the mode step the agent rejected, and sent no prompt.
@@ -3988,13 +3981,13 @@ describe("AcpAdapterV2", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-partial-selection-reapply");
+      const instanceId = HarnessInstanceId.make("acp-test-partial-selection-reapply");
       const threadId = ThreadId.make("thread-acp-partial-selection-reapply");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -4004,7 +3997,7 @@ describe("AcpAdapterV2", () => {
         },
         selfInvocation: yield* resolveSelfInvocation(),
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -4017,11 +4010,11 @@ describe("AcpAdapterV2", () => {
       } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-partial-selection"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-partial-selection"),
         modelSelection: selectionA,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: selectionA,
         runtimePolicy,
@@ -4030,7 +4023,7 @@ describe("AcpAdapterV2", () => {
       const turnInput = (ordinal: number, modelSelection: ModelSelection) =>
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now,
@@ -4124,7 +4117,7 @@ describe("AcpAdapterV2", () => {
       ];
       const transcript = yield* decodeAcpReplayTranscript(
         {
-          provider: ACP_TEST_DRIVER,
+          harness: ACP_TEST_DRIVER,
           protocol: "acp.ndjson-jsonrpc",
           version: "1",
           scenario: "mode-only-update",
@@ -4162,13 +4155,13 @@ describe("AcpAdapterV2", () => {
         },
         ACP_TEST_DRIVER,
       );
-      const instanceId = ProviderInstanceId.make("acp-test-mode-only");
+      const instanceId = HarnessInstanceId.make("acp-test-mode-only");
       const threadId = ThreadId.make("thread-acp-mode-only");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeAcpReplayRuntime({
             transcript,
             statusPath,
@@ -4181,7 +4174,7 @@ describe("AcpAdapterV2", () => {
         },
         selfInvocation: yield* resolveSelfInvocation(),
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: directory,
@@ -4194,11 +4187,11 @@ describe("AcpAdapterV2", () => {
       const ask = { ...architect, options: [{ id: "mode", value: "ask" }] };
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-mode-only"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-mode-only"),
         modelSelection: architect,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: architect,
         runtimePolicy,
@@ -4214,7 +4207,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now,
@@ -4251,13 +4244,13 @@ describe("AcpAdapterV2", () => {
       Effect.gen(function* () {
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         let handler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-        const instanceId = ProviderInstanceId.make("acp-named-stream-wait");
+        const instanceId = HarnessInstanceId.make("acp-named-stream-wait");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           selfInvocation: yield* resolveSelfInvocation(),
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             makeRuntime: makeMockRuntime({
               childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
               mockAgentPath: yield* bundledMockAgentPath,
@@ -4317,25 +4310,25 @@ describe("AcpAdapterV2", () => {
         });
         const threadId = ThreadId.make("thread-acp-named-stream-wait");
         const modelSelection = { instanceId, model: "default" };
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
         });
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("session-acp-named-stream-wait"),
+          harnessSessionId: HarnessSessionId.make("session-acp-named-stream-wait"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const input = makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -4398,13 +4391,13 @@ describe("AcpAdapterV2", () => {
   const runScriptedTextTurn = Effect.fnUntraced(function* (steps: ReadonlyArray<ScriptedTextStep>) {
     type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
     let handler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-    const instanceId = ProviderInstanceId.make("acp-named-text-resume");
+    const instanceId = HarnessInstanceId.make("acp-named-text-resume");
     const adapter = yield* makeAcpAdapterV2({
       instanceId,
       selfInvocation: yield* resolveSelfInvocation(),
       flavor: {
         driver: ACP_TEST_DRIVER,
-        capabilities: AcpProviderCapabilitiesV2,
+        capabilities: AcpHarnessCapabilitiesV2,
         makeRuntime: makeMockRuntime({
           childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
           mockAgentPath: yield* bundledMockAgentPath,
@@ -4429,22 +4422,22 @@ describe("AcpAdapterV2", () => {
     });
     const threadId = ThreadId.make("thread-acp-named-text-resume");
     const modelSelection = { instanceId, model: "default" };
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd: process.cwd(),
     });
     const runtime = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make("session-acp-named-text-resume"),
+      harnessSessionId: HarnessSessionId.make("session-acp-named-text-resume"),
       modelSelection,
       runtimePolicy,
     });
-    const providerThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
+    const harnessThread = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
     yield* runtime.startTurn(
       makeTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         instanceId,
         runtimePolicy,
         now: yield* DateTime.now,
@@ -4810,7 +4803,7 @@ describe("AcpAdapterV2", () => {
 
   it.live("replaces and removes identified ACP plans across turns", () =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("acp-cross-turn-plans");
+      const instanceId = HarnessInstanceId.make("acp-cross-turn-plans");
       const threadId = ThreadId.make("acp-cross-turn-plans");
       let notify:
         | Parameters<AcpSessionRuntime.AcpSessionRuntime["Service"]["handleSessionUpdate"]>[0]
@@ -4821,7 +4814,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
             mockAgentPath: yield* bundledMockAgentPath,
@@ -4871,7 +4864,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -4879,11 +4872,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("acp-cross-turn-plans"),
+        harnessSessionId: HarnessSessionId.make("acp-cross-turn-plans"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -4892,7 +4885,7 @@ describe("AcpAdapterV2", () => {
       const run = (ordinal: number) =>
         Effect.gen(function* () {
           yield* runtime.startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
           );
           return Array.from(
             yield* runtime.events.pipe(
@@ -4940,12 +4933,12 @@ describe("AcpAdapterV2", () => {
       const mockAgentPath = yield* bundledMockAgentPath;
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test-v2-plan-replay-boundary");
+      const instanceId = HarnessInstanceId.make("acp-test-v2-plan-replay-boundary");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -4961,7 +4954,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-v2-plan-replay-boundary");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -4969,11 +4962,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-v2-plan-replay-boundary"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-v2-plan-replay-boundary"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5021,7 +5014,7 @@ describe("AcpAdapterV2", () => {
         },
       });
 
-      const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
+      const snapshot = yield* runtime.readThreadSnapshot({ harnessThread });
       assert.deepEqual(
         snapshot.messages.map((message) => message.text),
         ["before plan", "after plan", "weighing it", "settled on it"],
@@ -5043,12 +5036,12 @@ describe("AcpAdapterV2", () => {
       );
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test-v2-replay-order");
+      const instanceId = HarnessInstanceId.make("acp-test-v2-replay-order");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -5064,7 +5057,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-v2-replay-order");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -5072,11 +5065,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-v2-replay-order"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-v2-replay-order"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5113,7 +5106,7 @@ describe("AcpAdapterV2", () => {
         "u5",
         'Monitor "019f44a5-87d1-7640-8e35-6a4667ffc873" ended: exit 0',
       );
-      const first = yield* runtime.readThreadSnapshot({ providerThread });
+      const first = yield* runtime.readThreadSnapshot({ harnessThread });
       yield* replay("agent_message_chunk", "a2", "done");
       yield* replay("user_message_chunk", "u2", "\n");
       yield* replay("user_message_chunk", "u2", "\tone");
@@ -5124,7 +5117,7 @@ describe("AcpAdapterV2", () => {
           content: { type: "text", text: "Child private work" },
         },
       });
-      const second = yield* runtime.readThreadSnapshot({ providerThread });
+      const second = yield* runtime.readThreadSnapshot({ harnessThread });
 
       const texts = (snapshot: typeof first) =>
         snapshot.messages.map((message) => `${message.role}:${message.text}`);
@@ -5187,13 +5180,13 @@ describe("AcpAdapterV2", () => {
           write(file, "completed"),
         ];
       };
-      const instanceId = ProviderInstanceId.make("devin-streamed-write");
+      const instanceId = HarnessInstanceId.make("devin-streamed-write");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           normalizeSessionUpdate: normalizeDevinSessionUpdate,
           normalizeToolCall: normalizeDevinToolCall,
           extractSubagentUpdate: extractDevinSubagentUpdate,
@@ -5262,18 +5255,18 @@ describe("AcpAdapterV2", () => {
       });
       const threadId = ThreadId.make("devin-streamed-write");
       const modelSelection = { instanceId, model: "default" };
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("devin-streamed-write-session"),
+        harnessSessionId: HarnessSessionId.make("devin-streamed-write-session"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5281,7 +5274,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -5322,14 +5315,14 @@ describe("AcpAdapterV2", () => {
       type Runtime = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let handler: Parameters<Runtime["handleSessionUpdate"]>[0] | undefined;
       let createTerminal: Parameters<Runtime["handleCreateTerminal"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("devin-replay");
+      const instanceId = HarnessInstanceId.make("devin-replay");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         clientTerminals: { shellCommands: true },
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           normalizeSessionUpdate: normalizeDevinSessionUpdate,
           normalizeToolCall: normalizeDevinToolCall,
           extractSubagentUpdate: extractDevinSubagentUpdate,
@@ -5507,18 +5500,18 @@ describe("AcpAdapterV2", () => {
       });
       const threadId = ThreadId.make("devin-replay-parent");
       const modelSelection = { instanceId, model: "default" };
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("devin-replay-session"),
+        harnessSessionId: HarnessSessionId.make("devin-replay-session"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5526,7 +5519,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -5654,13 +5647,13 @@ describe("AcpAdapterV2", () => {
       );
       type Runtime = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let handler: Parameters<Runtime["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("devin-failed-flush");
+      const instanceId = HarnessInstanceId.make("devin-failed-flush");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           normalizeSessionUpdate: normalizeDevinSessionUpdate,
           normalizeToolCall: normalizeDevinToolCall,
           extractSubagentUpdate: extractDevinSubagentUpdate,
@@ -5710,18 +5703,18 @@ describe("AcpAdapterV2", () => {
       });
       const threadId = ThreadId.make("devin-failed-flush-parent");
       const modelSelection = { instanceId, model: "default" };
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("devin-failed-flush-session"),
+        harnessSessionId: HarnessSessionId.make("devin-failed-flush-session"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5729,7 +5722,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -5764,13 +5757,13 @@ describe("AcpAdapterV2", () => {
         | ((event: unknown) => Effect.Effect<void, EffectAcpErrors.AcpError>)
         | undefined;
       const routing = makeCopilotSubagentRouting();
-      const instanceId = ProviderInstanceId.make("copilot-replay");
+      const instanceId = HarnessInstanceId.make("copilot-replay");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation: yield* resolveSelfInvocation(),
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           registerExtensions: routing.registerExtensions,
           normalizeSessionUpdate: routing.normalizeSessionUpdate,
           extractSubagentUpdate: extractCopilotSubagentUpdate,
@@ -5885,18 +5878,18 @@ describe("AcpAdapterV2", () => {
       });
       const threadId = ThreadId.make("copilot-replay-parent");
       const modelSelection = { instanceId, model: "default" };
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
       });
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("copilot-replay-session"),
+        harnessSessionId: HarnessSessionId.make("copilot-replay-session"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -5904,7 +5897,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -5970,14 +5963,14 @@ describe("AcpAdapterV2", () => {
         nativeLogging?: NonNullable<Parameters<typeof makeAcpAdapterV2>[0]["nativeLogging"]>,
       ) {
         const events: Array<EffectAcpProtocol.AcpProtocolLogEvent> = [];
-        const instanceId = ProviderInstanceId.make(`acp-test-${name}`);
+        const instanceId = HarnessInstanceId.make(`acp-test-${name}`);
         const threadId = ThreadId.make(`thread-acp-${name}`);
         const makeRuntime = makeMockRuntime({ childProcessSpawner, mockAgentPath });
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             makeRuntime: (runtimeInput) =>
               makeRuntime({
                 ...runtimeInput,
@@ -5993,7 +5986,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
           ...(nativeLogging === undefined ? {} : { nativeLogging }),
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -6001,11 +5994,11 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(`provider-session-acp-${name}`),
+          harnessSessionId: HarnessSessionId.make(`harness-session-acp-${name}`),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -6013,7 +6006,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -6049,12 +6042,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-notice");
+      const instanceId = HarnessInstanceId.make("acp-test-notice");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -6065,7 +6058,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-notice");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6073,18 +6066,18 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-notice"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-notice"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
       );
       const events = Array.from(
         yield* runtime.events.pipe(
@@ -6145,12 +6138,12 @@ describe("AcpAdapterV2", () => {
       const mockAgentPath = yield* bundledMockAgentPath;
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test-v2-fidelity");
+      const instanceId = HarnessInstanceId.make("acp-test-v2-fidelity");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -6167,7 +6160,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-v2-fidelity");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6175,11 +6168,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-v2-fidelity"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-v2-fidelity"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -6188,7 +6181,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now,
@@ -6399,7 +6392,7 @@ describe("AcpAdapterV2", () => {
           messageId: "late-authoritative-message",
         },
       });
-      const afterOmittedPatch = yield* runtime.readThreadSnapshot({ providerThread });
+      const afterOmittedPatch = yield* runtime.readThreadSnapshot({ harnessThread });
       assert.isTrue(
         afterOmittedPatch.messages.some((message) => message.text === "late authoritative text"),
         "omitted late message content must preserve the authoritative text",
@@ -6411,12 +6404,12 @@ describe("AcpAdapterV2", () => {
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const mockAgentPath = yield* bundledMockAgentPath;
-      const instanceId = ProviderInstanceId.make("acp-test-long-terminal");
+      const instanceId = HarnessInstanceId.make("acp-test-long-terminal");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -6426,7 +6419,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
       });
       const threadId = ThreadId.make("thread-acp-long-terminal");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6434,18 +6427,18 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-long-terminal"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-long-terminal"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
       );
       const outputs = Array.from(
         yield* runtime.events.pipe(
@@ -6477,12 +6470,12 @@ describe("AcpAdapterV2", () => {
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
         const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-        const instanceId = ProviderInstanceId.make("acp-test-eager-resume");
+        const instanceId = HarnessInstanceId.make("acp-test-eager-resume");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
@@ -6492,7 +6485,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const threadId = ThreadId.make("thread-acp-eager-resume");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -6500,35 +6493,35 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-eager-resume"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-eager-resume"),
           modelSelection,
           runtimePolicy,
           initialNativeThreadId: "persisted-session",
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
 
-        assert.equal(providerThread.nativeThreadRef?.nativeId, "persisted-session");
-        assert.isNull(providerThread.nativeMetadata);
+        assert.equal(harnessThread.nativeThreadRef?.nativeId, "persisted-session");
+        assert.isNull(harnessThread.nativeMetadata);
         const startupMethods = yield* pollProtocolMethods(protocolEvents);
         assert.include(startupMethods, "session/resume");
         assert.notInclude(startupMethods, "session/new");
-        const loaded = yield* runtime.readThreadSnapshot({ providerThread });
+        const loaded = yield* runtime.readThreadSnapshot({ harnessThread });
         assert.deepEqual(
           loaded.messages.map((message) => `${message.role}:${message.text}`),
           ["user:replay"],
         );
 
-        yield* runtime.resumeThread({ providerThread, modelSelection, runtimePolicy });
+        yield* runtime.resumeThread({ harnessThread, modelSelection, runtimePolicy });
         assert.notInclude(yield* pollProtocolMethods(protocolEvents), "session/resume");
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now,
@@ -6542,8 +6535,8 @@ describe("AcpAdapterV2", () => {
           ),
         ).find((event) => event.type === "turn.terminal");
         assert.equal(
-          terminal?.providerTurnId,
-          idAllocator.derive.providerTurn({
+          terminal?.harnessTurnId,
+          idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: "persisted-session:turn:1",
           }),
@@ -6562,12 +6555,12 @@ describe("AcpAdapterV2", () => {
       const lateConfigOptions = yield* Deferred.make<void>();
       let acpRuntime: AcpSessionRuntime.AcpSessionRuntime["Service"] | undefined;
       const publishedConfigurations: Array<ReadonlyArray<EffectAcpSchema.SessionConfigOption>> = [];
-      const instanceId = ProviderInstanceId.make("acp-test-late-session-load");
+      const instanceId = HarnessInstanceId.make("acp-test-late-session-load");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           onSessionConfigurationUpdate: (configOptions) =>
             Effect.sync(() => {
               publishedConfigurations.push(configOptions);
@@ -6602,9 +6595,9 @@ describe("AcpAdapterV2", () => {
       });
       const runtime = yield* adapter.openSession({
         threadId: ThreadId.make("thread-acp-late-session-load"),
-        providerSessionId: ProviderSessionId.make("provider-session-acp-late-session-load"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-late-session-load"),
         modelSelection: { instanceId, model: "default" },
-        runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -6616,7 +6609,7 @@ describe("AcpAdapterV2", () => {
       yield* acpRuntime!.drainEvents;
 
       assert.isTrue(
-        runtime.providerSession.capabilities.sessions.supportsModelSwitchInSession,
+        runtime.harnessSession.capabilities.sessions.supportsModelSwitchInSession,
         "model switching stays disabled after the late session/load response offered a model",
       );
       // Registry agents fill their model picker from this callback.
@@ -6644,13 +6637,13 @@ describe("AcpAdapterV2", () => {
       const publishedConfigurations: Array<ReadonlyArray<EffectAcpSchema.SessionConfigOption>> = [];
       let publications = 0;
       let acpRuntime: AcpSessionRuntime.AcpSessionRuntime["Service"] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test-late-session-load-selection");
+      const instanceId = HarnessInstanceId.make("acp-test-late-session-load-selection");
       const threadId = ThreadId.make("thread-acp-late-session-load-selection");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           onSessionEvent: (event) =>
             event._tag === "SessionSetupAdopted"
               ? Deferred.succeed(adoptionHandled, undefined).pipe(Effect.asVoid)
@@ -6683,7 +6676,7 @@ describe("AcpAdapterV2", () => {
         },
         selfInvocation,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6691,14 +6684,14 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "composer-2" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-late-load-selection"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-late-load-selection"),
         modelSelection,
         runtimePolicy,
         initialNativeThreadId: "mock-session-1",
       });
       yield* Deferred.await(adopted).pipe(Effect.timeoutOption("5 seconds"));
       yield* acpRuntime!.drainEvents;
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -6708,7 +6701,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           modelSelection,
@@ -6752,13 +6745,13 @@ describe("AcpAdapterV2", () => {
         const adoptionHandled = yield* Deferred.make<void>();
         let holdFirstModeRead = adoptedBeforeConfiguration;
         let acpRuntime: AcpSessionRuntime.AcpSessionRuntime["Service"] | undefined;
-        const instanceId = ProviderInstanceId.make("acp-test-late-session-load-plan");
+        const instanceId = HarnessInstanceId.make("acp-test-late-session-load-plan");
         const threadId = ThreadId.make("thread-acp-late-session-load-plan");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             onSessionEvent: (event) =>
               event._tag === "SessionSetupAdopted"
                 ? Deferred.succeed(adoptionHandled, undefined).pipe(Effect.asVoid)
@@ -6800,7 +6793,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const policy = (interactionMode: "default" | "plan") =>
-          ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode,
             cwd: process.cwd(),
@@ -6809,14 +6802,14 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-late-load-plan"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-late-load-plan"),
           modelSelection,
           runtimePolicy: planPolicy,
           initialNativeThreadId: "mock-session-1",
         });
         yield* Deferred.await(adopted).pipe(Effect.timeoutOption("5 seconds"));
         yield* acpRuntime!.drainEvents;
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy: planPolicy,
@@ -6825,10 +6818,10 @@ describe("AcpAdapterV2", () => {
         const now = yield* DateTime.now;
         const runTurn = Effect.fnUntraced(function* (
           ordinal: number,
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy,
         ) {
           yield* runtime.startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal }),
           );
           yield* runtime.events.pipe(
             Stream.takeUntil((event) => event.type === "turn.terminal"),
@@ -6865,12 +6858,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-exhausted-target");
+      const instanceId = HarnessInstanceId.make("acp-test-exhausted-target");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -6890,7 +6883,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-exhausted-target");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6898,7 +6891,7 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-exhausted-target"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-exhausted-target"),
         modelSelection,
         runtimePolicy,
       });
@@ -6906,7 +6899,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread: original,
+          harnessThread: original,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -6921,7 +6914,7 @@ describe("AcpAdapterV2", () => {
         threadId,
         modelSelection,
         runtimePolicy,
-        existingProviderThread: { ...original, nativeThreadRef: null },
+        existingHarnessThread: { ...original, nativeThreadRef: null },
         forceNewNativeThread: true,
       });
       assert.notEqual(replacement.nativeThreadRef?.nativeId, original.nativeThreadRef?.nativeId);
@@ -6930,7 +6923,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread: replacement,
+          harnessThread: replacement,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -6956,12 +6949,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-      const instanceId = ProviderInstanceId.make("acp-test-stale-eager-resume");
+      const instanceId = HarnessInstanceId.make("acp-test-stale-eager-resume");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -6973,7 +6966,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-stale-eager-resume");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -6981,7 +6974,7 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-stale-eager-resume"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-stale-eager-resume"),
         modelSelection,
         runtimePolicy,
         initialNativeThreadId: "stale-session",
@@ -6991,7 +6984,7 @@ describe("AcpAdapterV2", () => {
         modelSelection,
         runtimePolicy,
       });
-      const staleThread: OrchestrationV2ProviderThread = {
+      const staleThread: OrchestrationV2HarnessThread = {
         ...replacementThread,
         nativeMetadata: null,
         nativeThreadRef: {
@@ -7006,9 +6999,9 @@ describe("AcpAdapterV2", () => {
       assert.equal(startupMethods.filter((method) => method === "session/new").length, 1);
 
       const resumeError = yield* runtime
-        .resumeThread({ providerThread: staleThread, modelSelection, runtimePolicy })
+        .resumeThread({ harnessThread: staleThread, modelSelection, runtimePolicy })
         .pipe(Effect.flip);
-      assert.equal(resumeError._tag, "ProviderAdapterResumeThreadError");
+      assert.equal(resumeError._tag, "HarnessAdapterResumeThreadError");
       assert.notInclude(yield* pollProtocolMethods(protocolEvents), "session/resume");
       assert.notEqual(replacementThread.nativeThreadRef?.nativeId, "stale-session");
       const preservedReplacement = yield* runtime.ensureThread({
@@ -7021,7 +7014,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread: preservedReplacement,
+          harnessThread: preservedReplacement,
           instanceId,
           runtimePolicy,
           now,
@@ -7035,8 +7028,8 @@ describe("AcpAdapterV2", () => {
         ),
       ).find((event) => event.type === "turn.terminal");
       assert.equal(
-        terminal?.providerTurnId,
-        idAllocator.derive.providerTurn({
+        terminal?.harnessTurnId,
+        idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(
             instanceId,
@@ -7062,12 +7055,12 @@ describe("AcpAdapterV2", () => {
           return {};
         },
       });
-      const instanceId = ProviderInstanceId.make("acp-test-unexpected-termination");
+      const instanceId = HarnessInstanceId.make("acp-test-unexpected-termination");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: (runtimeInput) =>
             Effect.sync(() => {
               runtimeInputs.push(runtimeInput);
@@ -7076,7 +7069,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-unexpected-termination");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -7084,11 +7077,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-unexpected-termination"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-unexpected-termination"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -7102,13 +7095,13 @@ describe("AcpAdapterV2", () => {
       );
       // Clients see the next send launch an agent before the server opens its turn.
       const gone = yield* runtime.events.pipe(
-        Stream.filter((event) => event.type === "provider_session.updated"),
+        Stream.filter((event) => event.type === "harness_session.updated"),
         Stream.take(1),
         Stream.runCollect,
       );
       assert.deepEqual(
         Array.from(gone, (event) =>
-          event.type === "provider_session.updated" ? event.providerSession.startupPhase : null,
+          event.type === "harness_session.updated" ? event.harnessSession.startupPhase : null,
         ),
         ["launch"],
       );
@@ -7116,7 +7109,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -7126,8 +7119,8 @@ describe("AcpAdapterV2", () => {
         Stream.takeUntil((event) => event.type === "turn.terminal"),
         Stream.filter(
           (event) =>
-            event.type === "provider_session.updated" ||
-            (event.type === "provider_turn.updated" && event.providerTurn.status === "running"),
+            event.type === "harness_session.updated" ||
+            (event.type === "harness_turn.updated" && event.harnessTurn.status === "running"),
         ),
         Stream.runCollect,
       );
@@ -7136,8 +7129,8 @@ describe("AcpAdapterV2", () => {
       // Loading the thread into the replacement agent is reported, and cleared before the turn runs.
       assert.deepEqual(
         Array.from(startup, (event) =>
-          event.type === "provider_session.updated"
-            ? (event.providerSession.startupPhase ?? null)
+          event.type === "harness_session.updated"
+            ? (event.harnessSession.startupPhase ?? null)
             : "turn running",
         ).slice(0, 3),
         ["resume", null, "turn running"],
@@ -7152,12 +7145,12 @@ describe("AcpAdapterV2", () => {
       const mockAgentPath = yield* bundledMockAgentPath;
       const runtimeInputs: AcpAdapterV2RuntimeInput[] = [];
       const baseMakeRuntime = makeMockRuntime({ childProcessSpawner, mockAgentPath });
-      const instanceId = ProviderInstanceId.make("acp-test-replacement-clears-launch");
+      const instanceId = HarnessInstanceId.make("acp-test-replacement-clears-launch");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: (runtimeInput) =>
             Effect.sync(() => {
               runtimeInputs.push(runtimeInput);
@@ -7166,7 +7159,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-replacement-clears-launch");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -7174,7 +7167,7 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-replacement-clears-launch"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-replacement-clears-launch"),
         modelSelection,
         runtimePolicy,
       });
@@ -7182,17 +7175,17 @@ describe("AcpAdapterV2", () => {
       yield* runtimeInputs[0]!.onTermination!(
         new EffectAcpErrors.AcpTransportError({ detail: "Injected termination", cause: "test" }),
       );
-      assert.equal(runtime.providerSession.startupPhase, "launch");
+      assert.equal(runtime.harnessSession.startupPhase, "launch");
 
       yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
-        existingProviderThread: { ...original, nativeThreadRef: null },
+        existingHarnessThread: { ...original, nativeThreadRef: null },
         forceNewNativeThread: true,
       });
       // The replacement agent is running, so the next send does not show it starting.
-      assert.isUndefined(runtime.providerSession.startupPhase);
+      assert.isUndefined(runtime.harnessSession.startupPhase);
     }).pipe(Effect.provide(layerTest)),
   );
 
@@ -7235,7 +7228,7 @@ describe("AcpAdapterV2", () => {
   it.effect("fails a silent prompt with the failure its outcome check recorded", () =>
     Effect.gen(function* () {
       const badGateway = {
-        class: "provider_error",
+        class: "harness_error",
         message: "Bad Gateway: Failed to connect to backend API",
         code: "502 Bad Gateway",
         retryable: true,
@@ -7438,15 +7431,15 @@ describe("AcpAdapterV2", () => {
       const stopped = yield* harness.terminals(1).pipe(Effect.forkScoped);
       yield* harness.startTurn(2);
       yield* Deferred.await(rejected);
-      const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+      const harnessTurnId = (yield* IdAllocator.IdAllocatorV2).derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(
-          ProviderInstanceId.make("acp-prompt-inactivity"),
+          HarnessInstanceId.make("acp-prompt-inactivity"),
           "mock-session-1:turn:2",
         ),
       });
       const interrupt = yield* harness.runtime
-        .interruptTurn({ providerThread: harness.providerThread, providerTurnId })
+        .interruptTurn({ harnessThread: harness.harnessThread, harnessTurnId })
         .pipe(Effect.forkScoped);
       yield* Deferred.await(cancelled);
       yield* TestClock.adjust("1 second");
@@ -7528,7 +7521,7 @@ describe("AcpAdapterV2", () => {
       yield* harness.startTurn(3);
       const [silent, next] = yield* harness.terminals(2);
       assert.equal(silent?.status, "failed");
-      assert.notEqual(silent?.providerTurnId, exited?.providerTurnId);
+      assert.notEqual(silent?.harnessTurnId, exited?.harnessTurnId);
       assert.equal(next?.status, "completed");
       assert.lengthOf(harness.natives, 3);
     }).pipe(Effect.provide(layerTest)),
@@ -7591,7 +7584,7 @@ describe("AcpAdapterV2", () => {
         sessionScope,
         environment: () => ({ XCODEAPP_ACP_EMIT_TRACKED_TOOL_CALL_KIND_THEN_HANG: "other" }),
       });
-      const trackedToolStatus = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+      const trackedToolStatus = (event: HarnessAdapter.HarnessAdapterV2Event) =>
         event.type === "turn_item.updated" &&
         event.turnItem.nativeItemRef?.nativeId === "tracked-tool-call"
           ? event.turnItem.status
@@ -7671,12 +7664,12 @@ describe("AcpAdapterV2", () => {
           return processTree.childPidsOf(pid);
         },
       };
-      const instanceId = ProviderInstanceId.make("acp-test-cgroup-ledger-idle");
+      const instanceId = HarnessInstanceId.make("acp-test-cgroup-ledger-idle");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             linuxCgroupController,
@@ -7689,7 +7682,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-cgroup-ledger-idle");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -7699,7 +7692,7 @@ describe("AcpAdapterV2", () => {
       const runtime = yield* adapter
         .openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-cgroup-ledger-idle"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-cgroup-ledger-idle"),
           modelSelection,
           runtimePolicy,
         })
@@ -7750,12 +7743,12 @@ describe("AcpAdapterV2", () => {
         }),
       });
 
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime,
         },
         selfInvocation,
@@ -7763,25 +7756,25 @@ describe("AcpAdapterV2", () => {
       });
       const sourceThreadId = ThreadId.make("thread-acp-native-fork-source");
       const targetThreadId = ThreadId.make("thread-acp-native-fork-target");
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-acp-native-fork-source"),
         threadId: sourceThreadId,
-        providerSessionId: "mcp-session-acp-native-fork-source",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp-session-acp-native-fork-source",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer source-thread-token",
         browserToolsAvailable: true,
       });
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-acp-native-fork"),
         threadId: targetThreadId,
-        providerSessionId: "mcp-session-acp-native-fork",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp-session-acp-native-fork",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:43123/mcp",
         authorizationHeader: "Bearer target-thread-token",
         browserToolsAvailable: true,
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -7789,25 +7782,25 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId: sourceThreadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-native-fork"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-native-fork"),
         modelSelection,
         runtimePolicy,
       });
 
-      assert.isTrue(runtime.providerSession.capabilities.threads.canForkThread);
-      assert.isTrue(runtime.providerSession.capabilities.threads.canReadThreadSnapshot);
-      assert.isTrue(runtime.providerSession.capabilities.sessions.supportsModelSwitchInSession);
+      assert.isTrue(runtime.harnessSession.capabilities.threads.canForkThread);
+      assert.isTrue(runtime.harnessSession.capabilities.threads.canReadThreadSnapshot);
+      assert.isTrue(runtime.harnessSession.capabilities.sessions.supportsModelSwitchInSession);
       assert.isFalse(
-        runtime.providerSession.capabilities.sessions.supportsRuntimeModeSwitchInSession,
+        runtime.harnessSession.capabilities.sessions.supportsRuntimeModeSwitchInSession,
       );
 
-      const sourceProviderThread = yield* runtime.ensureThread({
+      const sourceHarnessThread = yield* runtime.ensureThread({
         threadId: sourceThreadId,
         modelSelection,
         runtimePolicy,
       });
-      const forkedProviderThread = yield* runtime.forkThread({
-        sourceProviderThread,
+      const forkedHarnessThread = yield* runtime.forkThread({
+        sourceHarnessThread,
         targetThreadId,
       });
       const forkRequestEvent = Option.getOrThrow(
@@ -7823,10 +7816,10 @@ describe("AcpAdapterV2", () => {
         Option.fromNullishOr(rawProtocolRequest(forkRequestEvent)),
       );
 
-      assert.equal(sourceProviderThread.nativeThreadRef?.nativeId, "mock-session-1");
-      assert.equal(forkedProviderThread.nativeThreadRef?.nativeId, "mock-session-1-fork");
-      assert.equal(forkedProviderThread.appThreadId, targetThreadId);
-      assert.equal(forkedProviderThread.forkedFrom?.providerThreadId, sourceProviderThread.id);
+      assert.equal(sourceHarnessThread.nativeThreadRef?.nativeId, "mock-session-1");
+      assert.equal(forkedHarnessThread.nativeThreadRef?.nativeId, "mock-session-1-fork");
+      assert.equal(forkedHarnessThread.appThreadId, targetThreadId);
+      assert.equal(forkedHarnessThread.forkedFrom?.harnessThreadId, sourceHarnessThread.id);
       assert.deepEqual(forkRequest.params, {
         sessionId: "mock-session-1",
         cwd: process.cwd(),
@@ -7930,12 +7923,12 @@ describe("AcpAdapterV2", () => {
         const probePath = path.join(workspace, "planted.txt");
         const probeLogPath = path.join(workspace, "fs-probe.jsonl");
         const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
-        const instanceId = ProviderInstanceId.make("acp-test-no-client-fs");
+        const instanceId = HarnessInstanceId.make("acp-test-no-client-fs");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
               mockAgentPath,
@@ -7949,7 +7942,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const threadId = ThreadId.make("thread-acp-no-client-fs");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: workspace,
@@ -7957,11 +7950,11 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-no-client-fs"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-no-client-fs"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -7969,7 +7962,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -8031,12 +8024,12 @@ describe("AcpAdapterV2", () => {
             }).pipe(Effect.andThen(runtime.handleCreateTerminal(handler))),
         }),
       });
-      const instanceId = ProviderInstanceId.make("acp-test-unknown-permission-grant");
+      const instanceId = HarnessInstanceId.make("acp-test-unknown-permission-grant");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           makeRuntime: (input) =>
             Effect.sync(() => {
@@ -8047,7 +8040,7 @@ describe("AcpAdapterV2", () => {
         clientTerminals: {},
       });
       const threadId = ThreadId.make("thread-acp-unknown-permission-grant");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -8055,11 +8048,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-unknown-permission-grant"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-unknown-permission-grant"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -8068,7 +8061,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -8101,7 +8094,7 @@ describe("AcpAdapterV2", () => {
       );
       if (
         pending.type !== "runtime_request.updated" ||
-        pending.runtimeRequest.providerTurnId === null
+        pending.runtimeRequest.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected an unknown ACP permission request");
       }
@@ -8126,8 +8119,8 @@ describe("AcpAdapterV2", () => {
       assert.isTrue(Exit.isFailure(terminalExit));
 
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: pending.runtimeRequest.providerTurnId,
+        harnessThread,
+        harnessTurnId: pending.runtimeRequest.harnessTurnId,
       });
       yield* Fiber.join(turnFiber);
     }).pipe(Effect.provide(layerTest)),
@@ -8163,14 +8156,14 @@ describe("AcpAdapterV2", () => {
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let mcpConnect: Parameters<RuntimeService["handleMcpConnect"]>[0] | undefined;
       let mcpMessage: Parameters<RuntimeService["handleMcpMessage"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test-stop-mcp-call");
+      const instanceId = HarnessInstanceId.make("acp-test-stop-mcp-call");
       const threadId = ThreadId.make("thread-acp-stop-mcp-call");
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-acp-stop-mcp-call"),
         threadId,
-        providerSessionId: "mcp-session-acp-stop-mcp-call",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp-session-acp-stop-mcp-call",
+        harnessInstanceId: instanceId,
         endpoint: `http://127.0.0.1:${address.port}/mcp`,
         authorizationHeader: "Bearer stop-mcp-call-token",
         browserToolsAvailable: false,
@@ -8179,7 +8172,7 @@ describe("AcpAdapterV2", () => {
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           makeRuntime: makeMockRuntime({
             childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
@@ -8201,7 +8194,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation: yield* resolveSelfInvocation(),
         clientTerminals: {},
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -8209,11 +8202,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-stop-mcp-call"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-stop-mcp-call"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -8222,7 +8215,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -8243,8 +8236,8 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.await(responseStarted);
 
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: idAllocator.derive.providerTurn({
+        harnessThread,
+        harnessTurnId: idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         }),
@@ -8309,12 +8302,12 @@ describe("AcpAdapterV2", () => {
             }).pipe(Effect.andThen(runtime.handleCreateTerminal(handler))),
         }),
       });
-      const instanceId = ProviderInstanceId.make("acp-test-id-only-permission");
+      const instanceId = HarnessInstanceId.make("acp-test-id-only-permission");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           makeRuntime: (input) =>
             Effect.sync(() => {
@@ -8325,7 +8318,7 @@ describe("AcpAdapterV2", () => {
         clientTerminals: {},
       });
       const threadId = ThreadId.make("thread-acp-id-only-permission");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -8333,11 +8326,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-id-only-permission"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-id-only-permission"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -8346,7 +8339,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -8388,12 +8381,12 @@ describe("AcpAdapterV2", () => {
       if (
         approvalEvent.type !== "turn_item.updated" ||
         approvalEvent.turnItem.type !== "approval_request" ||
-        approvalEvent.turnItem.providerTurnId === null
+        approvalEvent.turnItem.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected an ACP approval request");
       }
       const approval = approvalEvent.turnItem;
-      const providerTurnId = approvalEvent.turnItem.providerTurnId;
+      const harnessTurnId = approvalEvent.turnItem.harnessTurnId;
       const responseFiber = yield* runtime
         .respondToRuntimeRequest({ requestId: approval.requestId, decision: "accept" })
         .pipe(Effect.forkScoped);
@@ -8421,7 +8414,7 @@ describe("AcpAdapterV2", () => {
         { prompt: "git status", requestKind: "command", terminalCreated: granted },
       );
 
-      yield* runtime.interruptTurn({ providerThread, providerTurnId });
+      yield* runtime.interruptTurn({ harnessThread, harnessTurnId });
       yield* Fiber.join(turnFiber);
     }).pipe(Effect.provide(layerTest)),
   );
@@ -8480,12 +8473,12 @@ describe("AcpAdapterV2", () => {
             }).pipe(Effect.andThen(runtime.handleRequestPermission(handler))),
         }),
       });
-      const instanceId = ProviderInstanceId.make("acp-test-always-allow");
+      const instanceId = HarnessInstanceId.make("acp-test-always-allow");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           makeRuntime: (input) =>
             Effect.sync(() => {
@@ -8496,7 +8489,7 @@ describe("AcpAdapterV2", () => {
         clientTerminals: {},
       });
       const threadId = ThreadId.make("thread-acp-always-allow");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -8504,11 +8497,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-always-allow"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-always-allow"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -8517,7 +8510,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -8547,7 +8540,7 @@ describe("AcpAdapterV2", () => {
       );
       if (
         pending.type !== "runtime_request.updated" ||
-        pending.runtimeRequest.providerTurnId === null
+        pending.runtimeRequest.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected an ACP approval request");
       }
@@ -8565,8 +8558,8 @@ describe("AcpAdapterV2", () => {
       yield* Fiber.join(responseFiber);
 
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: pending.runtimeRequest.providerTurnId,
+        harnessThread,
+        harnessTurnId: pending.runtimeRequest.harnessTurnId,
       });
       yield* Fiber.join(turnFiber);
       assert.deepEqual(outcome, { outcome: "selected", optionId });
@@ -8607,12 +8600,12 @@ describe("AcpAdapterV2", () => {
           }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
       }),
     });
-    const instanceId = ProviderInstanceId.make(`acp-test-${name}`);
+    const instanceId = HarnessInstanceId.make(`acp-test-${name}`);
     const adapter = yield* makeAcpAdapterV2({
       instanceId,
       flavor: {
         driver: ACP_TEST_DRIVER,
-        capabilities: AcpProviderCapabilitiesV2,
+        capabilities: AcpHarnessCapabilitiesV2,
         interruptPromptOnCancel: true,
         makeRuntime: (input) =>
           Effect.sync(() => {
@@ -8623,7 +8616,7 @@ describe("AcpAdapterV2", () => {
       clientTerminals: {},
     });
     const threadId = ThreadId.make(`thread-acp-${name}`);
-    const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
       runtimeMode: "auto-accept-edits",
       interactionMode: "default",
       cwd: workspace,
@@ -8631,11 +8624,11 @@ describe("AcpAdapterV2", () => {
     const modelSelection = { instanceId, model: "default" } as const;
     const runtime = yield* adapter.openSession({
       threadId,
-      providerSessionId: ProviderSessionId.make(`provider-session-acp-${name}`),
+      harnessSessionId: HarnessSessionId.make(`harness-session-acp-${name}`),
       modelSelection,
       runtimePolicy,
     });
-    const providerThread = yield* runtime.ensureThread({
+    const harnessThread = yield* runtime.ensureThread({
       threadId,
       modelSelection,
       runtimePolicy,
@@ -8644,7 +8637,7 @@ describe("AcpAdapterV2", () => {
       .startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -8698,7 +8691,7 @@ describe("AcpAdapterV2", () => {
       );
       if (
         pending.type !== "runtime_request.updated" ||
-        pending.runtimeRequest.providerTurnId === null
+        pending.runtimeRequest.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected an ACP approval request");
       }
@@ -8710,8 +8703,8 @@ describe("AcpAdapterV2", () => {
       yield* Fiber.join(responseFiber);
       assert.deepEqual(response.outcome, { outcome: "selected", optionId: "reject-once" });
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: pending.runtimeRequest.providerTurnId,
+        harnessThread,
+        harnessTurnId: pending.runtimeRequest.harnessTurnId,
       });
       yield* Fiber.join(turnFiber);
     });
@@ -8724,7 +8717,7 @@ describe("AcpAdapterV2", () => {
       requestEdit,
       declinePendingAndStop,
       runtime,
-      providerThread,
+      harnessThread,
       turnFiber,
     };
   });
@@ -8880,14 +8873,14 @@ describe("AcpAdapterV2", () => {
       );
       if (
         answerOrRequest.type !== "turn_item.updated" ||
-        answerOrRequest.turnItem.providerTurnId === null
+        answerOrRequest.turnItem.harnessTurnId === null
       ) {
         return assert.fail("The edit became an approval request");
       }
       assert.include(answerOrRequest.turnItem.nativeItemRef?.nativeId, "edit-answered:allow");
       yield* turn.runtime.interruptTurn({
-        providerThread: turn.providerThread,
-        providerTurnId: answerOrRequest.turnItem.providerTurnId,
+        harnessThread: turn.harnessThread,
+        harnessTurnId: answerOrRequest.turnItem.harnessTurnId,
       });
       yield* Fiber.join(turn.turnFiber);
     }).pipe(Effect.provide(layerTest)),
@@ -8953,7 +8946,7 @@ describe("AcpAdapterV2", () => {
         );
         if (
           answerOrRequest.type !== "runtime_request.updated" ||
-          answerOrRequest.runtimeRequest.providerTurnId === null
+          answerOrRequest.runtimeRequest.harnessTurnId === null
         ) {
           return assert.fail("The edit was answered without an approval request");
         }
@@ -8962,8 +8955,8 @@ describe("AcpAdapterV2", () => {
           decision: "decline",
         });
         yield* turn.runtime.interruptTurn({
-          providerThread: turn.providerThread,
-          providerTurnId: answerOrRequest.runtimeRequest.providerTurnId,
+          harnessThread: turn.harnessThread,
+          harnessTurnId: answerOrRequest.runtimeRequest.harnessTurnId,
         });
         yield* Fiber.join(turn.turnFiber);
       }).pipe(Effect.provide(layerTest)),
@@ -8975,13 +8968,13 @@ describe("AcpAdapterV2", () => {
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
-      const instanceId = ProviderInstanceId.make("acp-test-rollback-session");
+      const instanceId = HarnessInstanceId.make("acp-test-rollback-session");
       const rollbackThreadId = ThreadId.make("thread-acp-rollback-session-target");
-      yield* (yield* McpProviderSessions.McpProviderSessions).set({
+      yield* (yield* McpHarnessSessions.McpHarnessSessions).set({
         environmentId: EnvironmentId.make("environment-acp-rollback-session-target"),
         threadId: rollbackThreadId,
-        providerSessionId: "mcp-session-acp-rollback-session-target",
-        providerInstanceId: instanceId,
+        harnessSessionId: "mcp-session-acp-rollback-session-target",
+        harnessInstanceId: instanceId,
         endpoint: "http://127.0.0.1:43124/mcp",
         authorizationHeader: "Bearer rollback-target-token",
         browserToolsAvailable: false,
@@ -9004,7 +8997,7 @@ describe("AcpAdapterV2", () => {
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: (runtimeInput) =>
             Effect.sync(() => runtimeInputs.push(runtimeInput)).pipe(
               Effect.andThen(makeRuntime(runtimeInput)),
@@ -9017,7 +9010,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-rollback-session");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9025,26 +9018,26 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-rollback-session"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-rollback-session"),
         modelSelection,
         runtimePolicy,
       });
-      assert.isTrue(runtime.providerSession.capabilities.threads.canRollbackThread);
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      assert.isTrue(runtime.harnessSession.capabilities.threads.canRollbackThread);
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
-      const firstSessionId = providerThread.nativeThreadRef?.nativeId;
+      const firstSessionId = harnessThread.nativeThreadRef?.nativeId;
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -9052,8 +9045,8 @@ describe("AcpAdapterV2", () => {
       );
       const activeRollback = yield* runtime
         .rollbackThread({
-          providerThread,
-          providerThreadTurns: [],
+          harnessThread,
+          harnessThreadTurns: [],
           target: {
             type: "thread_start",
             checkpointId: CheckpointId.make("checkpoint-acp-active-rollback"),
@@ -9065,24 +9058,24 @@ describe("AcpAdapterV2", () => {
       if (activeRollback._tag === "Failure") {
         assert.include(String(activeRollback.failure.cause), "while turn");
       }
-      const firstProviderTurnId = idAllocator.derive.providerTurn({
+      const firstHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, `${firstSessionId}:turn:1`),
       });
       while (true) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) break;
+        if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) break;
       }
       const rolledBack = yield* runtime.rollbackThread({
-        providerThread: { ...providerThread, appThreadId: rollbackThreadId },
-        providerThreadTurns: [],
+        harnessThread: { ...harnessThread, appThreadId: rollbackThreadId },
+        harnessThreadTurns: [],
         target: {
           type: "thread_start",
           checkpointId: CheckpointId.make("checkpoint-acp-rollback-session"),
           appRunOrdinal: 0,
         },
       });
-      assert.isString(rolledBack.providerThread.nativeThreadRef?.nativeId);
+      assert.isString(rolledBack.harnessThread.nativeThreadRef?.nativeId);
       assert.equal(
         runtimeInputs[1]?.processEnvironment?.XCODEAPP_ACP_MCP_AUTHORIZATION,
         "Bearer rollback-target-token",
@@ -9105,7 +9098,7 @@ describe("AcpAdapterV2", () => {
         "Bearer rollback-target-token",
       );
       const snapshotAfterRollback = yield* runtime.readThreadSnapshot({
-        providerThread: rolledBack.providerThread,
+        harnessThread: rolledBack.harnessThread,
       });
       assert.deepEqual(snapshotAfterRollback.messages, []);
       const sessionEventsBeforeSecondTurn = sessionEventCount;
@@ -9113,24 +9106,24 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId: rollbackThreadId,
-          providerThread: rolledBack.providerThread,
+          harnessThread: rolledBack.harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
           ordinal: 2,
         }),
       );
-      const secondProviderTurnId = idAllocator.derive.providerTurn({
+      const secondHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(
           instanceId,
-          `${rolledBack.providerThread.nativeThreadRef?.nativeId}:turn:2`,
+          `${rolledBack.harnessThread.nativeThreadRef?.nativeId}:turn:2`,
         ),
       });
       let secondStatus: string | null = null;
       while (secondStatus === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === secondProviderTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === secondHarnessTurnId) {
           secondStatus = event.status;
         }
       }
@@ -9164,7 +9157,7 @@ describe("AcpAdapterV2", () => {
         const firstPromptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
         const firstPromptCallbackDone = yield* Deferred.make<void>();
         const replacementPromptText = yield* Deferred.make<string>();
-        const instanceId = ProviderInstanceId.make("acp-test-late-prompt-rollback");
+        const instanceId = HarnessInstanceId.make("acp-test-late-prompt-rollback");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           testHooks: {
@@ -9173,7 +9166,7 @@ describe("AcpAdapterV2", () => {
           },
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             followAgentWorkState: true,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
@@ -9204,7 +9197,7 @@ describe("AcpAdapterV2", () => {
           continuationRequests: { offer: () => Effect.void },
         });
         const threadId = ThreadId.make("thread-acp-late-prompt-rollback");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -9212,16 +9205,16 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-late-prompt-rollback"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-late-prompt-rollback"),
           modelSelection,
           runtimePolicy,
         });
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -9229,7 +9222,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -9250,8 +9243,8 @@ describe("AcpAdapterV2", () => {
         while ((yield* Queue.take(events)).type !== "turn.terminal") {}
 
         const rolledBack = yield* runtime.rollbackThread({
-          providerThread,
-          providerThreadTurns: [],
+          harnessThread,
+          harnessThreadTurns: [],
           target: {
             type: "thread_start",
             checkpointId: CheckpointId.make("checkpoint-acp-late-prompt-rollback"),
@@ -9266,7 +9259,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread: rolledBack.providerThread,
+            harnessThread: rolledBack.harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -9341,12 +9334,12 @@ describe("AcpAdapterV2", () => {
           };
         },
       });
-      const instanceId = ProviderInstanceId.make("acp-test-rollback-retry-generation");
+      const instanceId = HarnessInstanceId.make("acp-test-rollback-retry-generation");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           enablePostSettleContinuation: true,
           onAvailableCommandsUpdate: (commands) =>
             Effect.sync(() => {
@@ -9364,7 +9357,7 @@ describe("AcpAdapterV2", () => {
         continuationRequests: { offer: () => Effect.void },
       });
       const threadId = ThreadId.make("thread-acp-rollback-retry-generation");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9372,7 +9365,7 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-rollback-retry-generation"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-rollback-retry-generation"),
         modelSelection,
         runtimePolicy,
       });
@@ -9380,20 +9373,20 @@ describe("AcpAdapterV2", () => {
         return yield* Effect.die("ACP runtime must expose background work state");
       }
       const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
 
       yield* runtime.rollbackThread({
-        providerThread,
-        providerThreadTurns: [],
+        harnessThread,
+        harnessThreadTurns: [],
         target: {
           type: "thread_start",
           checkpointId: CheckpointId.make("checkpoint-acp-rollback-retry-generation"),
@@ -9441,12 +9434,12 @@ describe("AcpAdapterV2", () => {
         environment: { XCODEAPP_ACP_HANG_CLOSE_SESSION: "1" },
       });
       let runtimeClosed = false;
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: (runtimeInput) =>
             Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -9460,9 +9453,9 @@ describe("AcpAdapterV2", () => {
       yield* adapter
         .openSession({
           threadId: ThreadId.make("thread-acp-unanswered-close"),
-          providerSessionId: ProviderSessionId.make("provider-session-acp-unanswered-close"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-unanswered-close"),
           modelSelection: { instanceId, model: "default" },
-          runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode: "default",
             cwd: process.cwd(),
@@ -9492,13 +9485,13 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
-      let agentDescriptor: ProviderOptionDescriptor | undefined;
+      const instanceId = HarnessInstanceId.make("acp-test");
+      let agentDescriptor: HarnessOptionDescriptor | undefined;
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -9507,7 +9500,7 @@ describe("AcpAdapterV2", () => {
           }),
           onSessionConfigurationUpdate: (configOptions, modeState) =>
             Effect.sync(() => {
-              agentDescriptor = acpProviderOptionDescriptors({ configOptions, modeState }).find(
+              agentDescriptor = acpHarnessOptionDescriptors({ configOptions, modeState }).find(
                 (descriptor) => descriptor.id === "agent",
               );
             }),
@@ -9515,7 +9508,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-empty-default-agent");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9527,11 +9520,11 @@ describe("AcpAdapterV2", () => {
       } satisfies ModelSelection;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-empty-default-agent"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-empty-default-agent"),
         modelSelection: customAgentSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection: customAgentSelection,
         runtimePolicy,
@@ -9550,7 +9543,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           modelSelection: {
@@ -9589,12 +9582,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -9612,7 +9605,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-empty-successful-bash");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9620,23 +9613,23 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-empty-successful-bash"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-empty-successful-bash"),
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
       );
 
       const statuses: string[] = [];
@@ -9689,7 +9682,7 @@ describe("AcpAdapterV2", () => {
       yield* Queue.takeAll(protocolEvents);
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 2 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 2 }),
         )
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
@@ -9699,17 +9692,17 @@ describe("AcpAdapterV2", () => {
         ),
         Stream.runHead,
       );
-      const secondProviderTurnId = idAllocator.derive.providerTurn({
+      const secondHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
       });
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId: secondProviderTurnId,
+        harnessThread,
+        harnessTurnId: secondHarnessTurnId,
         requestRuntimeRestart: true,
       });
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 3 }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 3 }),
       );
       const loadAfterRestart = yield* Stream.fromQueue(protocolEvents).pipe(
         Stream.filter(
@@ -9728,12 +9721,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const protocolEvents = yield* Queue.unbounded<EffectAcpProtocol.AcpProtocolLogEvent>();
       const native: { current?: AcpSessionRuntime.AcpSessionRuntime["Service"] } = {};
-      const instanceId = ProviderInstanceId.make("acp-native-cancel");
+      const instanceId = HarnessInstanceId.make("acp-native-cancel");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           extractSubagentUpdate: (tool) =>
             tool.toolCallId === "native-failed-tool"
               ? {
@@ -9769,7 +9762,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-native-cancel");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9777,18 +9770,18 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("session-acp-native-cancel"),
+        harnessSessionId: HarnessSessionId.make("session-acp-native-cancel"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
       );
       const started = Option.getOrThrow(
         yield* runtime.events.pipe(
@@ -9802,14 +9795,14 @@ describe("AcpAdapterV2", () => {
       );
       if (
         started.type !== "turn_item.updated" ||
-        started.turnItem.providerTurnId === null ||
+        started.turnItem.harnessTurnId === null ||
         native.current === undefined
       ) {
         return yield* Effect.die("Expected the native cancellable command");
       }
-      const providerTurnId = started.turnItem.providerTurnId;
+      const harnessTurnId = started.turnItem.harnessTurnId;
       const interrupt = yield* runtime
-        .interruptTurn({ providerThread, providerTurnId })
+        .interruptTurn({ harnessThread, harnessTurnId })
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
         Stream.filter(
@@ -9825,7 +9818,7 @@ describe("AcpAdapterV2", () => {
       const untilTerminal = Array.from(
         yield* runtime.events.pipe(
           Stream.takeUntil(
-            (event) => event.type === "turn.terminal" && event.providerTurnId === providerTurnId,
+            (event) => event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId,
           ),
           Stream.runCollect,
         ),
@@ -9874,12 +9867,12 @@ describe("AcpAdapterV2", () => {
         "Permission denied",
       );
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 2 }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 2 }),
       );
       const nextTerminal = Option.getOrThrow(
         yield* runtime.events.pipe(
           Stream.filter(
-            (event) => event.type === "turn.terminal" && event.providerTurnId !== providerTurnId,
+            (event) => event.type === "turn.terminal" && event.harnessTurnId !== harnessTurnId,
           ),
           Stream.runHead,
         ),
@@ -9894,12 +9887,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const releaseCancel = yield* Deferred.make<void>();
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -9910,7 +9903,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-cancel-permission");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -9918,18 +9911,18 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-cancel-permission"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-cancel-permission"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
       );
 
       const pendingRequest = Option.getOrThrow(
@@ -9943,15 +9936,15 @@ describe("AcpAdapterV2", () => {
       );
       if (
         pendingRequest.type !== "runtime_request.updated" ||
-        pendingRequest.runtimeRequest.providerTurnId === null
+        pendingRequest.runtimeRequest.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected a pending ACP permission request with a provider turn");
       }
 
       const interruptFiber = yield* runtime
         .interruptTurn({
-          providerThread,
-          providerTurnId: pendingRequest.runtimeRequest.providerTurnId,
+          harnessThread,
+          harnessTurnId: pendingRequest.runtimeRequest.harnessTurnId,
         })
         .pipe(Effect.forkScoped);
 
@@ -9986,12 +9979,12 @@ describe("AcpAdapterV2", () => {
       const mockAgentPath = yield* bundledMockAgentPath;
       const responseEnqueued = yield* Deferred.make<void>();
       const releaseResponseAcknowledgement = yield* Deferred.make<void>();
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -10006,7 +9999,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-response-wins-permission");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -10014,11 +10007,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-response-wins-permission"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-response-wins-permission"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -10026,7 +10019,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -10043,7 +10036,7 @@ describe("AcpAdapterV2", () => {
       );
       if (
         pending.type !== "runtime_request.updated" ||
-        pending.runtimeRequest.providerTurnId === null
+        pending.runtimeRequest.harnessTurnId === null
       ) {
         return yield* Effect.die("Expected a pending permission request");
       }
@@ -10053,8 +10046,8 @@ describe("AcpAdapterV2", () => {
       yield* Deferred.await(responseEnqueued);
       const interruptFiber = yield* runtime
         .interruptTurn({
-          providerThread,
-          providerTurnId: pending.runtimeRequest.providerTurnId,
+          harnessThread,
+          harnessTurnId: pending.runtimeRequest.harnessTurnId,
           requestRuntimeRestart: true,
         })
         .pipe(Effect.forkScoped);
@@ -10329,12 +10322,12 @@ describe("AcpAdapterV2", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
-      const instanceId = ProviderInstanceId.make("acp-test-mcp-approval-elicitation");
+      const instanceId = HarnessInstanceId.make("acp-test-mcp-approval-elicitation");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -10344,7 +10337,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-mcp-approval-elicitation");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -10352,11 +10345,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-mcp-approval-elicitation"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-mcp-approval-elicitation"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -10364,7 +10357,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -10391,12 +10384,12 @@ describe("AcpAdapterV2", () => {
       const releaseResponseAcknowledgement = yield* Deferred.make<void>();
       const responseLifecycle: Array<string> = [];
       const responseFailed = yield* Deferred.make<void>();
-      const instanceId = ProviderInstanceId.make("acp-test-normal-close-held-response");
+      const instanceId = HarnessInstanceId.make("acp-test-normal-close-held-response");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -10418,7 +10411,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const threadId = ThreadId.make("thread-acp-normal-close-held-response");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -10428,14 +10421,12 @@ describe("AcpAdapterV2", () => {
       const runtime = yield* adapter
         .openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-normal-close-held-response",
-          ),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-normal-close-held-response"),
           modelSelection,
           runtimePolicy,
         })
         .pipe(Effect.provideService(Scope.Scope, sessionScope));
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -10443,7 +10434,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -10487,12 +10478,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: false,
           restartRuntimeAfterInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
@@ -10508,7 +10499,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-double-stop");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -10516,23 +10507,23 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-double-stop"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-double-stop"),
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime
-        .startTurn(makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }))
+        .startTurn(makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }))
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
         Stream.filter(
@@ -10541,19 +10532,19 @@ describe("AcpAdapterV2", () => {
         ),
         Stream.runHead,
       );
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       yield* runtime.interruptTurn({
-        providerThread,
-        providerTurnId,
+        harnessThread,
+        harnessTurnId,
         requestRuntimeRestart: true,
       });
       const second = yield* Effect.exit(
         runtime.interruptTurn({
-          providerThread,
-          providerTurnId,
+          harnessThread,
+          harnessTurnId,
           requestRuntimeRestart: true,
         }),
       );
@@ -10561,7 +10552,7 @@ describe("AcpAdapterV2", () => {
       let terminal: string | null = null;
       while (terminal === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
           terminal = event.status;
         }
       }
@@ -10577,7 +10568,7 @@ describe("AcpAdapterV2", () => {
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         let subagentPhase: "spawn" | "complete" = "spawn";
         const promptSettled = yield* Deferred.make<void>();
         const adapter = yield* makeAcpAdapterV2({
@@ -10588,7 +10579,7 @@ describe("AcpAdapterV2", () => {
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             deferFinalizeForBackgroundWork: true,
             extractSubagentUpdate: (toolCall) =>
               toolCall.toolCallId !== "tool-call-generic-1"
@@ -10621,7 +10612,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const threadId = ThreadId.make("thread-acp-subagent-carryover");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -10629,31 +10620,31 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-subagent-carryover"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-subagent-carryover"),
           modelSelection,
           runtimePolicy,
         });
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
         );
         yield* Deferred.await(promptSettled);
 
-        const firstProviderTurnId = idAllocator.derive.providerTurn({
+        const firstHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
-        yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
+        yield* runtime.interruptTurn({ harnessThread, harnessTurnId: firstHarnessTurnId });
 
         let subagentTurnItemId: string | null = null;
         let firstTerminalStatus: string | null = null;
@@ -10662,7 +10653,7 @@ describe("AcpAdapterV2", () => {
           if (event.type === "turn_item.updated" && event.turnItem.type === "subagent") {
             subagentTurnItemId = event.turnItem.id;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
             firstTerminalStatus = event.status;
           }
         }
@@ -10674,14 +10665,14 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: secondNow,
             ordinal: 2,
           }),
         );
-        const secondProviderTurnId = idAllocator.derive.providerTurn({
+        const secondHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
         });
@@ -10696,7 +10687,7 @@ describe("AcpAdapterV2", () => {
           ) {
             carriedItemStatus = event.turnItem.status;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === secondProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === secondHarnessTurnId) {
             secondTerminalStatus = event.status;
           }
         }
@@ -10729,7 +10720,7 @@ describe("AcpAdapterV2", () => {
           }),
         };
         yield* Effect.gen(function* () {
-          const instanceId = ProviderInstanceId.make("acp-test");
+          const instanceId = HarnessInstanceId.make("acp-test");
           const firstChildSessionId = "mock-child-session-finalize-window-first";
           const secondChildSessionId = "mock-child-session-finalize-window-second";
           let firstSubagentStatus: "running" | "completed" = "running";
@@ -10747,7 +10738,7 @@ describe("AcpAdapterV2", () => {
             instanceId,
             flavor: {
               driver: ACP_TEST_DRIVER,
-              capabilities: AcpProviderCapabilitiesV2,
+              capabilities: AcpHarnessCapabilitiesV2,
               deferFinalizeForBackgroundWork: true,
               enablePostSettleContinuation: true,
               extractSubagentUpdate: (toolCall) => {
@@ -10794,7 +10785,7 @@ describe("AcpAdapterV2", () => {
             continuationRequests: { offer: () => Effect.void },
           });
           const threadId = ThreadId.make("thread-acp-subagent-finalize-window");
-          const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
             runtimeMode: "full-access",
             interactionMode: "default",
             cwd: process.cwd(),
@@ -10802,9 +10793,7 @@ describe("AcpAdapterV2", () => {
           const modelSelection = { instanceId, model: "default" } as const;
           const runtime = yield* adapter.openSession({
             threadId,
-            providerSessionId: ProviderSessionId.make(
-              "provider-session-acp-subagent-finalize-window",
-            ),
+            harnessSessionId: HarnessSessionId.make("harness-session-acp-subagent-finalize-window"),
             modelSelection,
             runtimePolicy,
           });
@@ -10814,19 +10803,19 @@ describe("AcpAdapterV2", () => {
             );
           }
           const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-          const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
           yield* runtime.events.pipe(
             Stream.runForEach((event) => Queue.offer(events, event)),
             Effect.forkScoped,
           );
-          const providerThread = yield* runtime.ensureThread({
+          const harnessThread = yield* runtime.ensureThread({
             threadId,
             modelSelection,
             runtimePolicy,
           });
           const now = yield* DateTime.now;
           yield* runtime.startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
           );
           yield* Deferred.await(promptSettled);
           yield* TestClock.adjust("1 second");
@@ -10883,7 +10872,7 @@ describe("AcpAdapterV2", () => {
           yield* Effect.yieldNow;
           yield* Effect.yieldNow;
 
-          const providerTurnId = idAllocator.derive.providerTurn({
+          const harnessTurnId = idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
           });
@@ -10900,7 +10889,7 @@ describe("AcpAdapterV2", () => {
             ) {
               completedSubagentUpdates += 1;
             }
-            if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+            if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
               rootTerminalStatus = event.status;
             }
             polled = yield* Queue.poll(events);
@@ -10920,7 +10909,7 @@ describe("AcpAdapterV2", () => {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       const adapter = yield* makeAcpAdapterV2({
@@ -10928,7 +10917,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           enablePostSettleContinuation: true,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
@@ -10945,7 +10934,7 @@ describe("AcpAdapterV2", () => {
         continuationRequests: { offer: () => Effect.void },
       });
       const threadId = ThreadId.make("thread-acp-load-replay-background");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -10953,14 +10942,14 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-load-replay-background"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-load-replay-background"),
         modelSelection,
         runtimePolicy,
       });
       if (runtime.hasPendingBackgroundWork === undefined) {
         return yield* Effect.die("ACP runtime must expose hasPendingBackgroundWork.");
       }
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -10995,7 +10984,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.hasPendingBackgroundWork,
         "replayed history must not pin background work",
       );
-      const snapshot = yield* runtime.readThreadSnapshot({ providerThread });
+      const snapshot = yield* runtime.readThreadSnapshot({ harnessThread });
       assert.deepEqual(
         snapshot.messages.map((message) => message.text),
         ["old reply from history"],
@@ -11010,9 +10999,9 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const childSessionId = "019f44a6-4820-7402-925d-bc862ee711dd";
       let subagentPhase: "spawn" | "complete" = "spawn";
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
@@ -11021,7 +11010,7 @@ describe("AcpAdapterV2", () => {
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           enablePostSettleContinuation: true,
           extractSubagentUpdate: (toolCall) =>
             toolCall.toolCallId !== "tool-call-generic-1"
@@ -11068,7 +11057,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const threadId = ThreadId.make("thread-acp-completed-root-eager-carryover");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -11076,8 +11065,8 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(
-          "provider-session-acp-completed-root-eager-carryover",
+        harnessSessionId: HarnessSessionId.make(
+          "harness-session-acp-completed-root-eager-carryover",
         ),
         modelSelection,
         runtimePolicy,
@@ -11088,19 +11077,19 @@ describe("AcpAdapterV2", () => {
         );
       }
       const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
       );
       yield* Stream.fromQueue(protocolEvents).pipe(
         Stream.filter(
@@ -11116,14 +11105,14 @@ describe("AcpAdapterV2", () => {
       yield* Effect.yieldNow;
       yield* TestClock.adjust("1 second");
 
-      const firstProviderTurnId = idAllocator.derive.providerTurn({
+      const firstHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       let firstTerminalStatus: string | null = null;
       while (firstTerminalStatus === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
           firstTerminalStatus = event.status;
         }
       }
@@ -11193,13 +11182,13 @@ describe("AcpAdapterV2", () => {
       const continuationNow = yield* DateTime.now;
       const continuationInput = makeTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         instanceId,
         runtimePolicy,
         now: continuationNow,
         ordinal: 2,
         messageCreatedBy: "agent",
-        messageCreationSource: "provider",
+        messageCreationSource: "harness",
         messageText: "Background task completed.",
       });
       yield* runtime.startTurn(continuationInput);
@@ -11247,10 +11236,10 @@ describe("AcpAdapterV2", () => {
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
-        const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+        const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
           [];
         const bufferedAssistantText = "BUFFERED_WAKE_AFTER_USER_ATTACH";
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         let subagentPhase: "spawn" | "complete" = "spawn";
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
@@ -11263,7 +11252,7 @@ describe("AcpAdapterV2", () => {
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             deferFinalizeForBackgroundWork: true,
             enablePostSettleContinuation: true,
             extractSubagentUpdate: (toolCall) =>
@@ -11310,7 +11299,7 @@ describe("AcpAdapterV2", () => {
           },
         });
         const threadId = ThreadId.make("thread-acp-carryover-root-session-continuation");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -11318,8 +11307,8 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-carryover-root-session-continuation",
+          harnessSessionId: HarnessSessionId.make(
+            "harness-session-acp-carryover-root-session-continuation",
           ),
           modelSelection,
           runtimePolicy,
@@ -11330,32 +11319,32 @@ describe("AcpAdapterV2", () => {
           );
         }
         const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
         );
         yield* Deferred.await(promptSettled);
 
-        const firstProviderTurnId = idAllocator.derive.providerTurn({
+        const firstHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
-        yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
+        yield* runtime.interruptTurn({ harnessThread, harnessTurnId: firstHarnessTurnId });
 
         let firstTerminalStatus: string | null = null;
         while (firstTerminalStatus === null) {
           const event = yield* Queue.take(events);
-          if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
             firstTerminalStatus = event.status;
           }
         }
@@ -11369,13 +11358,13 @@ describe("AcpAdapterV2", () => {
             threadId,
             modelSelection,
             runtimePolicy,
-            existingProviderThread: { ...providerThread, nativeThreadRef: null },
+            existingHarnessThread: { ...harnessThread, nativeThreadRef: null },
             forceNewNativeThread: true,
           })
           .pipe(Effect.flip);
-        assert.equal(refusedReplacement._tag, "ProviderAdapterEnsureThreadError");
+        assert.equal(refusedReplacement._tag, "HarnessAdapterEnsureThreadError");
         const preserved = yield* runtime.ensureThread({ threadId, modelSelection, runtimePolicy });
-        assert.equal(preserved.nativeThreadRef?.nativeId, providerThread.nativeThreadRef?.nativeId);
+        assert.equal(preserved.nativeThreadRef?.nativeId, harnessThread.nativeThreadRef?.nativeId);
         assert.isTrue(yield* hasPendingBackgroundWork);
         assert.isDefined(sessionUpdateHandler, "session update handler must be wired");
 
@@ -11433,7 +11422,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: userTurnNow,
@@ -11445,7 +11434,7 @@ describe("AcpAdapterV2", () => {
         yield* Effect.yieldNow;
         yield* Effect.yieldNow;
 
-        const userProviderTurnId = idAllocator.derive.providerTurn({
+        const userHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
         });
@@ -11468,7 +11457,7 @@ describe("AcpAdapterV2", () => {
           ) {
             bufferedTextSeenInUserTurn = true;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === userProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === userHarnessTurnId) {
             userTurnTerminal = event.status;
           }
         }
@@ -11488,18 +11477,18 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: continuationNow,
             ordinal: 3,
             messageCreatedBy: "agent",
-            messageCreationSource: "provider",
+            messageCreationSource: "harness",
             messageText: "Background task completed.",
           }),
         );
         yield* TestClock.adjust("3 seconds");
-        const continuationProviderTurnId = idAllocator.derive.providerTurn({
+        const continuationHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:3"),
         });
@@ -11514,10 +11503,7 @@ describe("AcpAdapterV2", () => {
           ) {
             bufferedTextSeenInContinuation = true;
           }
-          if (
-            event.type === "turn.terminal" &&
-            event.providerTurnId === continuationProviderTurnId
-          ) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === continuationHarnessTurnId) {
             continuationTerminal = event.status;
           }
         }
@@ -11538,7 +11524,7 @@ describe("AcpAdapterV2", () => {
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         let subagentPhase: "spawn" | "complete" = "spawn";
         let cancelCalled = false;
         let runtimeOrdinalSeen = 0;
@@ -11551,7 +11537,7 @@ describe("AcpAdapterV2", () => {
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             deferFinalizeForBackgroundWork: true,
             restartRuntimeAfterInterrupt: true,
             restartRuntimeOnEveryInterrupt: true,
@@ -11595,7 +11581,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const threadId = ThreadId.make("thread-acp-settled-soft-steer");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -11603,31 +11589,31 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-settled-soft-steer"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-settled-soft-steer"),
           modelSelection,
           runtimePolicy,
         });
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
         );
         yield* Deferred.await(promptSettled);
 
-        const firstProviderTurnId = idAllocator.derive.providerTurn({
+        const firstHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
-        yield* runtime.interruptTurn({ providerThread, providerTurnId: firstProviderTurnId });
+        yield* runtime.interruptTurn({ harnessThread, harnessTurnId: firstHarnessTurnId });
         assert.isFalse(
           cancelCalled,
           "settled soft steer must not send session/cancel (the real Grok CLI kills background subagents on cancel)",
@@ -11640,7 +11626,7 @@ describe("AcpAdapterV2", () => {
           if (event.type === "turn_item.updated" && event.turnItem.type === "subagent") {
             subagentTurnItemId = event.turnItem.id;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
             firstTerminalStatus = event.status;
           }
         }
@@ -11652,14 +11638,14 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: secondNow,
             ordinal: 2,
           }),
         );
-        const secondProviderTurnId = idAllocator.derive.providerTurn({
+        const secondHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
         });
@@ -11674,7 +11660,7 @@ describe("AcpAdapterV2", () => {
           ) {
             carriedItemStatus = event.turnItem.status;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === secondProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === secondHarnessTurnId) {
             secondTerminalStatus = event.status;
           }
         }
@@ -11695,12 +11681,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           restartRuntimeAfterInterrupt: true,
           restartRuntimeOnEveryInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
@@ -11715,7 +11701,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-unsettled-steer-stays-hard");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -11723,13 +11709,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(
-          "provider-session-acp-unsettled-steer-stays-hard",
-        ),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-unsettled-steer-stays-hard"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -11737,7 +11721,7 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
         )
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
@@ -11747,12 +11731,12 @@ describe("AcpAdapterV2", () => {
         ),
         Stream.runHead,
       );
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       const interruptExit = yield* runtime
-        .interruptTurn({ providerThread, providerTurnId })
+        .interruptTurn({ harnessThread, harnessTurnId })
         .pipe(Effect.exit);
       if (Exit.isSuccess(interruptExit)) {
         assert.fail("mid-prompt steering interrupt must still take the hard teardown path");
@@ -11768,7 +11752,7 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const capturedMutation: {
         current:
           | ((mutation: {
@@ -11782,7 +11766,7 @@ describe("AcpAdapterV2", () => {
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           enablePostSettleContinuation: true,
           restartRuntimeAfterInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
@@ -11804,7 +11788,7 @@ describe("AcpAdapterV2", () => {
         continuationRequests: { offer: () => Effect.void },
       });
       const threadId = ThreadId.make("thread-acp-stop-quarantine-late-task");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -11812,7 +11796,7 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-stop-quarantine-late-task"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-stop-quarantine-late-task"),
         modelSelection,
         runtimePolicy,
       });
@@ -11822,12 +11806,12 @@ describe("AcpAdapterV2", () => {
         );
       }
       const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -11835,7 +11819,7 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
         )
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
@@ -11868,15 +11852,15 @@ describe("AcpAdapterV2", () => {
         "a completed background task mutation must clear pending background work",
       );
 
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
-      yield* runtime.interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true });
+      yield* runtime.interruptTurn({ harnessThread, harnessTurnId, requestRuntimeRestart: true });
       let terminalStatus: string | null = null;
       while (terminalStatus === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
           terminalStatus = event.status;
         }
       }
@@ -11903,15 +11887,15 @@ describe("AcpAdapterV2", () => {
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
         const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-        const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+        const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
           [];
         const native: { current?: AcpSessionRuntime.AcpSessionRuntime["Service"] } = {};
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             enablePostSettleContinuation: true,
             extractBackgroundTaskId: (toolCall) =>
               toolCall.toolCallId === "tool-call-monitor-1" ? "task-monitor-1" : undefined,
@@ -11947,7 +11931,7 @@ describe("AcpAdapterV2", () => {
           },
         });
         const threadId = ThreadId.make("thread-acp-already-handled-wake-pin");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -11955,9 +11939,7 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-already-handled-wake-pin",
-          ),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-already-handled-wake-pin"),
           modelSelection,
           runtimePolicy,
         });
@@ -11967,21 +11949,21 @@ describe("AcpAdapterV2", () => {
           );
         }
         const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
         );
-        const providerTurnId = idAllocator.derive.providerTurn({
+        const harnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
@@ -11989,7 +11971,7 @@ describe("AcpAdapterV2", () => {
         let terminalStatus: string | null = null;
         while (terminalStatus === null) {
           const event = yield* Queue.take(events);
-          if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
             terminalStatus = event.status;
           }
         }
@@ -12039,7 +12021,7 @@ describe("AcpAdapterV2", () => {
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       const userPromptStarted = yield* Deferred.make<void>();
       const releaseUserPrompt = yield* Deferred.make<void>();
@@ -12047,12 +12029,12 @@ describe("AcpAdapterV2", () => {
       let promptOrdinal = 0;
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           deferFinalizeForBackgroundWork: true,
           enablePostSettleContinuation: true,
           makeRuntime: makeMockRuntime({
@@ -12087,7 +12069,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const threadId = ThreadId.make("thread-acp-buffered-continuation-user-race");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -12095,8 +12077,8 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make(
-          "provider-session-acp-buffered-continuation-user-race",
+        harnessSessionId: HarnessSessionId.make(
+          "harness-session-acp-buffered-continuation-user-race",
         ),
         modelSelection,
         runtimePolicy,
@@ -12107,12 +12089,12 @@ describe("AcpAdapterV2", () => {
         );
       }
       const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -12120,20 +12102,20 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
         }),
       );
-      const firstProviderTurnId = idAllocator.derive.providerTurn({
+      const firstHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       let firstTerminalStatus: string | null = null;
       while (firstTerminalStatus === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
           firstTerminalStatus = event.status;
         }
       }
@@ -12154,7 +12136,7 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
@@ -12176,14 +12158,14 @@ describe("AcpAdapterV2", () => {
       assert.isTrue(continuationDispatched);
       yield* Deferred.succeed(releaseUserPrompt, undefined);
 
-      const userProviderTurnId = idAllocator.derive.providerTurn({
+      const userHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
       });
       let userTerminalStatus: string | null = null;
       while (userTerminalStatus === null) {
         const event = yield* Queue.take(events);
-        if (event.type === "turn.terminal" && event.providerTurnId === userProviderTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === userHarnessTurnId) {
           userTerminalStatus = event.status;
         }
       }
@@ -12196,18 +12178,18 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
           ordinal: 3,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
           messageText: "Background task completed.",
         }),
       );
       yield* TestClock.adjust("3 seconds");
-      const continuationProviderTurnId = idAllocator.derive.providerTurn({
+      const continuationHarnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:3"),
       });
@@ -12222,7 +12204,7 @@ describe("AcpAdapterV2", () => {
         ) {
           bufferedTextSeen = true;
         }
-        if (event.type === "turn.terminal" && event.providerTurnId === continuationProviderTurnId) {
+        if (event.type === "turn.terminal" && event.harnessTurnId === continuationHarnessTurnId) {
           continuationTerminalStatus = event.status;
         }
       }
@@ -12241,7 +12223,7 @@ describe("AcpAdapterV2", () => {
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
         const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-        const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+        const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
           [];
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
@@ -12255,12 +12237,12 @@ describe("AcpAdapterV2", () => {
               }) => Effect.Effect<void>)
             | null;
         } = { current: null };
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             enablePostSettleContinuation: true,
             extractBackgroundTaskId: (toolCall) => {
               if (toolCall.toolCallId === "tool-call-monitor-a") return "task-monitor-a";
@@ -12304,7 +12286,7 @@ describe("AcpAdapterV2", () => {
           },
         });
         const threadId = ThreadId.make("thread-acp-staggered-midturn-keep-until-last");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -12312,18 +12294,18 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-staggered-midturn-keep-until-last",
+          harnessSessionId: HarnessSessionId.make(
+            "harness-session-acp-staggered-midturn-keep-until-last",
           ),
           modelSelection,
           runtimePolicy,
         });
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -12331,7 +12313,7 @@ describe("AcpAdapterV2", () => {
         const now = yield* DateTime.now;
         yield* runtime
           .startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
           )
           .pipe(Effect.forkScoped);
         yield* Effect.yieldNow;
@@ -12398,14 +12380,14 @@ describe("AcpAdapterV2", () => {
         }
 
         yield* Deferred.succeed(promptGate, { stopReason: "end_turn" });
-        const providerTurnId = idAllocator.derive.providerTurn({
+        const harnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
         let terminalStatus: string | null = null;
         while (terminalStatus === null) {
           const event = yield* Queue.take(events);
-          if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
             terminalStatus = event.status;
           }
         }
@@ -12464,7 +12446,7 @@ describe("AcpAdapterV2", () => {
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
         const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-        const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+        const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
           [];
         type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
         let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
@@ -12479,12 +12461,12 @@ describe("AcpAdapterV2", () => {
               }) => Effect.Effect<void>)
             | null;
         } = { current: null };
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             enablePostSettleContinuation: true,
             extractBackgroundTaskId: (toolCall) => {
               if (toolCall.toolCallId === "tool-call-monitor-1") return "task-monitor-1";
@@ -12555,7 +12537,7 @@ describe("AcpAdapterV2", () => {
           },
         });
         const threadId = ThreadId.make("thread-acp-multiturn-in-turn-monitor-no-wake");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -12563,8 +12545,8 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-multiturn-in-turn-monitor-no-wake",
+          harnessSessionId: HarnessSessionId.make(
+            "harness-session-acp-multiturn-in-turn-monitor-no-wake",
           ),
           modelSelection,
           runtimePolicy,
@@ -12575,12 +12557,12 @@ describe("AcpAdapterV2", () => {
           );
         }
         const hasPendingBackgroundWork = runtime.hasPendingBackgroundWork;
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
@@ -12588,7 +12570,7 @@ describe("AcpAdapterV2", () => {
         const now = yield* DateTime.now;
         yield* runtime
           .startTurn(
-            makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+            makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
           )
           .pipe(Effect.forkScoped);
         yield* Queue.take(promptStarted);
@@ -12657,14 +12639,14 @@ describe("AcpAdapterV2", () => {
         assert.lengthOf(continuationRequests, 0);
 
         yield* Deferred.succeed(promptGates[0]!, { stopReason: "end_turn" });
-        const firstProviderTurnId = idAllocator.derive.providerTurn({
+        const firstHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
         let firstTerminal: string | null = null;
         while (firstTerminal === null) {
           const event = yield* Queue.take(events);
-          if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
             firstTerminal = event.status;
           }
         }
@@ -12716,7 +12698,7 @@ describe("AcpAdapterV2", () => {
           .startTurn(
             makeTurnInput({
               threadId,
-              providerThread,
+              harnessThread,
               instanceId,
               runtimePolicy,
               now: yield* DateTime.now,
@@ -12792,14 +12774,14 @@ describe("AcpAdapterV2", () => {
         );
 
         yield* Deferred.succeed(promptGates[1]!, { stopReason: "end_turn" });
-        const secondProviderTurnId = idAllocator.derive.providerTurn({
+        const secondHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
         });
         let secondTerminal: string | null = null;
         while (secondTerminal === null) {
           const event = yield* Queue.take(events);
-          if (event.type === "turn.terminal" && event.providerTurnId === secondProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === secondHarnessTurnId) {
             secondTerminal = event.status;
           }
         }
@@ -12822,18 +12804,18 @@ describe("AcpAdapterV2", () => {
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
-      const continuationRequests: Array<ProviderContinuationRequests.ProviderContinuationRequest> =
+      const continuationRequests: Array<HarnessContinuationRequests.HarnessContinuationRequest> =
         [];
       type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       let applyMutation: AcpAdapterV2ExtensionContext["applyBackgroundTaskMutation"] | undefined;
       const promptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           enablePostSettleContinuation: true,
           deferFinalizeForBackgroundWork: true,
           registerExtensions: (context) =>
@@ -12863,7 +12845,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const threadId = ThreadId.make("thread-acp-wake-report-while-queued");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -12871,29 +12853,29 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-wake-report-while-queued"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-wake-report-while-queued"),
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const awaitTerminal = (ordinal: number) =>
         Effect.gen(function* () {
-          const providerTurnId = idAllocator.derive.providerTurn({
+          const harnessTurnId = idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, `mock-session-1:turn:${ordinal}`),
           });
           while (true) {
             const event = yield* Queue.take(events);
-            if (event.type === "turn.terminal" && event.providerTurnId === providerTurnId) {
+            if (event.type === "turn.terminal" && event.harnessTurnId === harnessTurnId) {
               return event.status;
             }
           }
@@ -12902,7 +12884,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -12937,13 +12919,13 @@ describe("AcpAdapterV2", () => {
       yield* runtime.startTurn(
         makeTurnInput({
           threadId,
-          providerThread,
+          harnessThread,
           instanceId,
           runtimePolicy,
           now: yield* DateTime.now,
           ordinal: 2,
           messageCreatedBy: "agent",
-          messageCreationSource: "provider",
+          messageCreationSource: "harness",
           messageText: "Background task completed.",
         }),
       );
@@ -12972,13 +12954,13 @@ describe("AcpAdapterV2", () => {
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       const promptStarted = yield* Deferred.make<void>();
       const promptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -12997,7 +12979,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const threadId = ThreadId.make("thread-acp-late-usage");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13005,16 +12987,16 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-late-usage"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-late-usage"),
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -13023,7 +13005,7 @@ describe("AcpAdapterV2", () => {
         .startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -13042,14 +13024,14 @@ describe("AcpAdapterV2", () => {
 
       // Kimi Code 2.6.2 sends its usage_update just after answering session/prompt.
       yield* update({ sessionUpdate: "usage_update", used: 13101, size: 1048576 });
-      let late: ProviderAdapter.ProviderAdapterV2Event;
+      let late: HarnessAdapter.HarnessAdapterV2Event;
       do late = yield* Queue.take(events);
-      while (late.type !== "provider_thread.updated");
-      assert.deepInclude(late.providerThread.contextUsage, { usedTokens: 13101 });
+      while (late.type !== "harness_thread.updated");
+      assert.deepInclude(late.harnessThread.contextUsage, { usedTokens: 13101 });
       // With no run left to receive it, only a session-scoped update reaches the projection.
       assert.isTrue(late.sessionScoped);
       // It is written straight to the projection, so it must not revive the settled turn.
-      assert.equal(late.providerThread.status, "idle");
+      assert.equal(late.harnessThread.status, "idle");
     }).pipe(Effect.provide(layerTest), Effect.scoped),
   );
 
@@ -13060,12 +13042,12 @@ describe("AcpAdapterV2", () => {
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const protocolEvents = yield* Queue.bounded<EffectAcpProtocol.AcpProtocolLogEvent>(256);
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           restartRuntimeAfterInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
           makeRuntime: makeMockRuntime({
@@ -13078,7 +13060,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-missing-hard-teardown");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13086,11 +13068,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-missing-hard-teardown"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-missing-hard-teardown"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -13098,7 +13080,7 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
         )
         .pipe(Effect.forkScoped);
       yield* Stream.fromQueue(protocolEvents).pipe(
@@ -13108,25 +13090,25 @@ describe("AcpAdapterV2", () => {
         ),
         Stream.runHead,
       );
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       const interruptExit = yield* runtime
-        .interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true })
+        .interruptTurn({ harnessThread, harnessTurnId, requestRuntimeRestart: true })
         .pipe(Effect.exit);
       if (Exit.isSuccess(interruptExit)) assert.fail("missing hard teardown must fail interrupt");
       assert.include(Cause.pretty(interruptExit.cause), "session is poisoned");
 
       const startExit = yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 2 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 2 }),
         )
         .pipe(Effect.exit);
       if (Exit.isSuccess(startExit)) assert.fail("poisoned session must reject startTurn");
       assert.include(Cause.pretty(startExit.cause), "session is poisoned");
       const resumeExit = yield* runtime
-        .resumeThread({ providerThread, modelSelection, runtimePolicy })
+        .resumeThread({ harnessThread, modelSelection, runtimePolicy })
         .pipe(Effect.exit);
       if (Exit.isSuccess(resumeExit)) assert.fail("poisoned session must reject resumeThread");
       assert.include(Cause.pretty(resumeExit.cause), "session is poisoned");
@@ -13143,12 +13125,12 @@ describe("AcpAdapterV2", () => {
       const teardownStarted = yield* Deferred.make<void>();
       const releaseTeardown = yield* Deferred.make<void>();
       let runtimeOrdinalSeen = 0;
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           restartRuntimeAfterInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
@@ -13171,7 +13153,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-concurrent-hard-teardown");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13179,11 +13161,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-concurrent-hard-teardown"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-concurrent-hard-teardown"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -13191,24 +13173,24 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
         )
         .pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
       yield* Effect.yieldNow;
       yield* Effect.yieldNow;
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       yield* pollProtocolMethods(protocolEvents);
       const interruptFiber = yield* runtime
-        .interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true })
+        .interruptTurn({ harnessThread, harnessTurnId, requestRuntimeRestart: true })
         .pipe(Effect.forkScoped);
       yield* Deferred.await(teardownStarted);
       const startFiber = yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 2 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 2 }),
         )
         .pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
@@ -13247,12 +13229,12 @@ describe("AcpAdapterV2", () => {
       const teardownStarted = yield* Deferred.make<void>();
       const releaseTeardown = yield* Deferred.make<void>();
       let runtimeOrdinalSeen = 0;
-      const instanceId = ProviderInstanceId.make("acp-test");
+      const instanceId = HarnessInstanceId.make("acp-test");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           interruptPromptOnCancel: true,
           restartRuntimeAfterInterrupt: true,
           terminateRuntimeProcessGroupOnInterrupt: true,
@@ -13275,7 +13257,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-abandoned-hard-teardown");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13283,11 +13265,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-abandoned-hard-teardown"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-abandoned-hard-teardown"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -13295,16 +13277,16 @@ describe("AcpAdapterV2", () => {
       const now = yield* DateTime.now;
       yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 1 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 1 }),
         )
         .pipe(Effect.forkScoped);
-      const providerTurnId = idAllocator.derive.providerTurn({
+      const harnessTurnId = idAllocator.derive.harnessTurn({
         driver: ACP_TEST_DRIVER,
         nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
       });
       yield* pollProtocolMethods(protocolEvents);
       const interruptFiber = yield* runtime
-        .interruptTurn({ providerThread, providerTurnId, requestRuntimeRestart: true })
+        .interruptTurn({ harnessThread, harnessTurnId, requestRuntimeRestart: true })
         .pipe(Effect.forkScoped);
       yield* Deferred.await(teardownStarted);
 
@@ -13313,7 +13295,7 @@ describe("AcpAdapterV2", () => {
 
       const startFiber = yield* runtime
         .startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now, ordinal: 2 }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now, ordinal: 2 }),
         )
         .pipe(Effect.forkScoped);
       yield* Deferred.succeed(releaseTeardown, undefined);
@@ -13332,7 +13314,7 @@ describe("AcpAdapterV2", () => {
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const selfInvocation = yield* resolveSelfInvocation();
         const mockAgentPath = yield* bundledMockAgentPath;
-        const instanceId = ProviderInstanceId.make("acp-test");
+        const instanceId = HarnessInstanceId.make("acp-test");
         let subagentPhase: "spawn" | "complete" = "spawn";
         const promptSettled = yield* Deferred.make<void>();
         const adapter = yield* makeAcpAdapterV2({
@@ -13343,7 +13325,7 @@ describe("AcpAdapterV2", () => {
           instanceId,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             deferFinalizeForBackgroundWork: true,
             restartRuntimeAfterInterrupt: true,
             extractSubagentUpdate: (toolCall) =>
@@ -13377,7 +13359,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
         });
         const threadId = ThreadId.make("thread-acp-direct-stop-subagent-hold");
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -13385,35 +13367,33 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-direct-stop-subagent-hold",
-          ),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-direct-stop-subagent-hold"),
           modelSelection,
           runtimePolicy,
         });
-        const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         yield* runtime.events.pipe(
           Stream.runForEach((event) => Queue.offer(events, event)),
           Effect.forkScoped,
         );
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
         const now = yield* DateTime.now;
         yield* runtime.startTurn(
-          makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+          makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
         );
         yield* Deferred.await(promptSettled);
 
-        const firstProviderTurnId = idAllocator.derive.providerTurn({
+        const firstHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:1"),
         });
         yield* runtime.interruptTurn({
-          providerThread,
-          providerTurnId: firstProviderTurnId,
+          harnessThread,
+          harnessTurnId: firstHarnessTurnId,
           requestRuntimeRestart: true,
         });
 
@@ -13424,7 +13404,7 @@ describe("AcpAdapterV2", () => {
           if (event.type === "turn_item.updated" && event.turnItem.type === "subagent") {
             subagentStatus = event.turnItem.status;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === firstProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === firstHarnessTurnId) {
             firstTerminalStatus = event.status;
           }
         }
@@ -13436,14 +13416,14 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn(
           makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: secondNow,
             ordinal: 2,
           }),
         );
-        const secondProviderTurnId = idAllocator.derive.providerTurn({
+        const secondHarnessTurnId = idAllocator.derive.harnessTurn({
           driver: ACP_TEST_DRIVER,
           nativeTurnId: acpScopedNativeId(instanceId, "mock-session-1:turn:2"),
         });
@@ -13458,7 +13438,7 @@ describe("AcpAdapterV2", () => {
           ) {
             carriedCompleted = true;
           }
-          if (event.type === "turn.terminal" && event.providerTurnId === secondProviderTurnId) {
+          if (event.type === "turn.terminal" && event.harnessTurnId === secondHarnessTurnId) {
             secondTerminalStatus = event.status;
           }
         }
@@ -13479,12 +13459,12 @@ describe("AcpAdapterV2", () => {
       let sessionUpdateHandler: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
       const promptStarted = yield* Deferred.make<void>();
       const promptGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
-      const instanceId = ProviderInstanceId.make("acp-test-empty-command-input");
+      const instanceId = HarnessInstanceId.make("acp-test-empty-command-input");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -13504,7 +13484,7 @@ describe("AcpAdapterV2", () => {
         selfInvocation,
       });
       const threadId = ThreadId.make("thread-acp-empty-command-input");
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13512,23 +13492,23 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-empty-command-input"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-empty-command-input"),
         modelSelection,
         runtimePolicy,
       });
-      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      const events = yield* Queue.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
       yield* runtime.events.pipe(
         Stream.runForEach((event) => Queue.offer(events, event)),
         Effect.forkScoped,
       );
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
       });
       const now = yield* DateTime.now;
       yield* runtime.startTurn(
-        makeTurnInput({ threadId, providerThread, instanceId, runtimePolicy, now }),
+        makeTurnInput({ threadId, harnessThread, instanceId, runtimePolicy, now }),
       );
       yield* Deferred.await(promptStarted);
 
@@ -13606,7 +13586,7 @@ describe("AcpAdapterV2", () => {
               readonly gate: Deferred.Deferred<EffectAcpSchema.PromptResponse>;
             }
         > = [];
-        const instanceId = ProviderInstanceId.make("acp-test-app-context-lifecycle");
+        const instanceId = HarnessInstanceId.make("acp-test-app-context-lifecycle");
         const threadId = ThreadId.make("thread-acp-app-context-lifecycle");
         const idAllocator = yield* IdAllocator.IdAllocatorV2;
         const adapter = yield* makeAcpAdapterV2({
@@ -13614,7 +13594,7 @@ describe("AcpAdapterV2", () => {
           selfInvocation,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             restartRuntimeAfterInterrupt: true,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
@@ -13657,7 +13637,7 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -13665,16 +13645,16 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make("provider-session-acp-app-context-lifecycle"),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-app-context-lifecycle"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
-        const sessionId = providerThread.nativeThreadRef?.nativeId;
+        const sessionId = harnessThread.nativeThreadRef?.nativeId;
         if (sessionId == null) return assert.fail("expected native session id");
         let ordinal = 0;
         const noteSetAt = "2026-11-23T14:02:17.000Z";
@@ -13691,7 +13671,7 @@ describe("AcpAdapterV2", () => {
             yield* runtime.startTurn({
               ...makeTurnInput({
                 threadId,
-                providerThread,
+                harnessThread,
                 instanceId,
                 runtimePolicy,
                 now: yield* DateTime.now,
@@ -13739,7 +13719,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -13754,8 +13734,8 @@ describe("AcpAdapterV2", () => {
         assert.include(prompts.at(-1) ?? "", tag("Created Jira issue PROJ-42"));
         const interruptFiber = yield* runtime
           .interruptTurn({
-            providerThread,
-            providerTurnId: idAllocator.derive.providerTurn({
+            harnessThread,
+            harnessTurnId: idAllocator.derive.harnessTurn({
               driver: ACP_TEST_DRIVER,
               nativeTurnId: acpScopedNativeId(
                 instanceId,
@@ -13841,7 +13821,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -13855,8 +13835,8 @@ describe("AcpAdapterV2", () => {
         yield* Deferred.await(restartStarted);
         const restartInterruptFiber = yield* runtime
           .interruptTurn({
-            providerThread,
-            providerTurnId: idAllocator.derive.providerTurn({
+            harnessThread,
+            harnessTurnId: idAllocator.derive.harnessTurn({
               driver: ACP_TEST_DRIVER,
               nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${restartOrdinal}`),
             }),
@@ -13884,18 +13864,18 @@ describe("AcpAdapterV2", () => {
     Effect.gen(function* () {
       const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const fileSystem = yield* FileSystem.FileSystem;
-      const host = yield* ProviderHost.ProviderHost;
+      const host = yield* HarnessHost.HarnessHost;
       const selfInvocation = yield* resolveSelfInvocation();
       const mockAgentPath = yield* bundledMockAgentPath;
       const sent: Array<EffectAcpSchema.PromptRequest["prompt"]> = [];
-      const instanceId = ProviderInstanceId.make("acp-test-image-without-image-prompts");
+      const instanceId = HarnessInstanceId.make("acp-test-image-without-image-prompts");
       const threadId = ThreadId.make("thread-acp-image-without-image-prompts");
       const adapter = yield* makeAcpAdapterV2({
         instanceId,
         selfInvocation,
         flavor: {
           driver: ACP_TEST_DRIVER,
-          capabilities: AcpProviderCapabilitiesV2,
+          capabilities: AcpHarnessCapabilitiesV2,
           makeRuntime: makeMockRuntime({
             childProcessSpawner,
             mockAgentPath,
@@ -13909,7 +13889,7 @@ describe("AcpAdapterV2", () => {
           }),
         },
       });
-      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+      const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: process.cwd(),
@@ -13917,11 +13897,11 @@ describe("AcpAdapterV2", () => {
       const modelSelection = { instanceId, model: "default" } as const;
       const runtime = yield* adapter.openSession({
         threadId,
-        providerSessionId: ProviderSessionId.make("provider-session-acp-image-without-prompts"),
+        harnessSessionId: HarnessSessionId.make("harness-session-acp-image-without-prompts"),
         modelSelection,
         runtimePolicy,
       });
-      const providerThread = yield* runtime.ensureThread({
+      const harnessThread = yield* runtime.ensureThread({
         threadId,
         modelSelection,
         runtimePolicy,
@@ -13941,7 +13921,7 @@ describe("AcpAdapterV2", () => {
       );
       const base = makeTurnInput({
         threadId,
-        providerThread,
+        harnessThread,
         instanceId,
         runtimePolicy,
         now: yield* DateTime.now,
@@ -13998,14 +13978,14 @@ describe("AcpAdapterV2", () => {
             promptGates.push(entry);
             return entry;
           });
-        const instanceId = ProviderInstanceId.make("acp-test-app-context-steer-prompt");
+        const instanceId = HarnessInstanceId.make("acp-test-app-context-steer-prompt");
         const threadId = ThreadId.make("thread-acp-app-context-steer-prompt");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
           selfInvocation,
           flavor: {
             driver: ACP_TEST_DRIVER,
-            capabilities: AcpProviderCapabilitiesV2,
+            capabilities: AcpHarnessCapabilitiesV2,
             steersWithPrompt: () => true,
             makeRuntime: makeMockRuntime({
               childProcessSpawner,
@@ -14031,7 +14011,7 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -14039,22 +14019,20 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-app-context-steer-prompt",
-          ),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-app-context-steer-prompt"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
-        const sessionId = providerThread.nativeThreadRef?.nativeId;
+        const sessionId = harnessThread.nativeThreadRef?.nativeId;
         if (sessionId == null) return assert.fail("expected native session id");
         const tag = (note: string) => `<external_mcp_app_item-1>${note}</external_mcp_app_item-1>`;
-        const providerTurnIdFor = (ordinal: number) =>
-          idAllocator.derive.providerTurn({
+        const harnessTurnIdFor = (ordinal: number) =>
+          idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${ordinal}`),
           });
@@ -14062,8 +14040,8 @@ describe("AcpAdapterV2", () => {
           runtime.steerTurn({
             threadId,
             runId: RunId.make(`run:${threadId}:${ordinal}`),
-            providerThread,
-            providerTurnId: providerTurnIdFor(ordinal),
+            harnessThread,
+            harnessTurnId: harnessTurnIdFor(ordinal),
             message: {
               createdBy: "user",
               creationSource: "web",
@@ -14078,7 +14056,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14127,7 +14105,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14168,7 +14146,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14219,7 +14197,7 @@ describe("AcpAdapterV2", () => {
             promptGates.push(entry);
             return entry;
           });
-        const instanceId = ProviderInstanceId.make("acp-test-app-context-native-steer");
+        const instanceId = HarnessInstanceId.make("acp-test-app-context-native-steer");
         const threadId = ThreadId.make("thread-acp-app-context-native-steer");
         const adapter = yield* makeAcpAdapterV2({
           instanceId,
@@ -14227,9 +14205,9 @@ describe("AcpAdapterV2", () => {
           flavor: {
             driver: ACP_TEST_DRIVER,
             capabilities: {
-              ...AcpProviderCapabilitiesV2,
+              ...AcpHarnessCapabilitiesV2,
               turns: {
-                ...AcpProviderCapabilitiesV2.turns,
+                ...AcpHarnessCapabilitiesV2.turns,
                 supportsActiveSteering: true,
               },
             },
@@ -14287,7 +14265,7 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
-        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        const runtimePolicy = HarnessAdapter.HarnessAdapterV2RuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -14295,22 +14273,20 @@ describe("AcpAdapterV2", () => {
         const modelSelection = { instanceId, model: "default" } as const;
         const runtime = yield* adapter.openSession({
           threadId,
-          providerSessionId: ProviderSessionId.make(
-            "provider-session-acp-app-context-native-steer",
-          ),
+          harnessSessionId: HarnessSessionId.make("harness-session-acp-app-context-native-steer"),
           modelSelection,
           runtimePolicy,
         });
-        const providerThread = yield* runtime.ensureThread({
+        const harnessThread = yield* runtime.ensureThread({
           threadId,
           modelSelection,
           runtimePolicy,
         });
-        const sessionId = providerThread.nativeThreadRef?.nativeId;
+        const sessionId = harnessThread.nativeThreadRef?.nativeId;
         if (sessionId == null) return assert.fail("expected native session id");
         const tag = (note: string) => `<external_mcp_app_item-1>${note}</external_mcp_app_item-1>`;
-        const providerTurnIdFor = (ordinal: number) =>
-          idAllocator.derive.providerTurn({
+        const harnessTurnIdFor = (ordinal: number) =>
+          idAllocator.derive.harnessTurn({
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${ordinal}`),
           });
@@ -14318,8 +14294,8 @@ describe("AcpAdapterV2", () => {
           runtime.steerTurn({
             threadId,
             runId: RunId.make(`run:${threadId}:${ordinal}`),
-            providerThread,
-            providerTurnId: providerTurnIdFor(ordinal),
+            harnessThread,
+            harnessTurnId: harnessTurnIdFor(ordinal),
             message: {
               createdBy: "user",
               creationSource: "web",
@@ -14334,7 +14310,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14383,7 +14359,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14419,7 +14395,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,
@@ -14458,7 +14434,7 @@ describe("AcpAdapterV2", () => {
         yield* runtime.startTurn({
           ...makeTurnInput({
             threadId,
-            providerThread,
+            harnessThread,
             instanceId,
             runtimePolicy,
             now: yield* DateTime.now,

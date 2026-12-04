@@ -26,7 +26,7 @@ export type SettingsPath =
   | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/snap-shot"
-  | "/settings/providers"
+  | "/settings/harnesses"
   | "/settings/resources"
   | "/settings/plugins"
   | "/settings/threads"
@@ -64,7 +64,7 @@ export interface SettingsSearchItem {
   readonly windowsOnly?: boolean;
   readonly secretProvidersOnly?: boolean;
   readonly environmentOnly?: boolean;
-  readonly providerSettingsOnly?: boolean;
+  readonly harnessSettingsOnly?: boolean;
   readonly localBackendManagementOnly?: boolean;
   readonly localEnvironmentOnly?: boolean;
   readonly primaryEnvironmentOnly?: boolean;
@@ -80,7 +80,7 @@ export interface SettingsSearchItem {
 export interface SettingsSearchAvailability {
   readonly localEnvironmentDisabled?: boolean;
   readonly hasEnvironment: boolean;
-  readonly hasProviderSettingsEnvironment: boolean;
+  readonly hasHarnessSettingsEnvironment: boolean;
   readonly canManageLocalBackend: boolean;
   readonly isWslSettingsRowVisible: boolean;
   readonly hasThreadAutoSettlement: boolean;
@@ -102,7 +102,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
-  "/settings/providers": msg("Providers"),
+  "/settings/harnesses": msg("Harnesses"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -155,7 +155,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("Agents"),
     paths: [
-      "/settings/providers",
+      "/settings/harnesses",
       "/settings/resources",
       "/settings/plugins",
       "/settings/threads",
@@ -326,14 +326,14 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Default model"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("new thread project provider reasoning effort")],
+    searchTerms: [msg("new thread project harness reasoning effort")],
   },
   {
     id: "fallback-model",
     title: msg("Fallback model"),
     to: "/settings/threads",
     scope: "environment-defaults",
-    searchTerms: [msg("fallback agent provider out of usage new threads")],
+    searchTerms: [msg("fallback agent harness out of usage new threads")],
     environmentOnly: true,
   },
   {
@@ -746,7 +746,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "compact-idle-threads",
     title: msg("Compact idle threads"),
-    to: "/settings/providers",
+    to: "/settings/harnesses",
     scope: "environment-defaults",
     searchTerms: [msg("claude context compaction idle cache tokens usage summary resume")],
   },
@@ -912,8 +912,8 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "provider-update-checks",
-    title: msg("Provider update checks"),
+    id: "harness-update-checks",
+    title: msg("Harness update checks"),
     to: "/settings/maintenance",
     searchTerms: [
       msg("installed cli versions newer available codex claude cursor grok fx kiro opencode"),
@@ -945,7 +945,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     searchTerms: [
       msg(
-        "balanced performance battery saver advanced git fetch provider health refresh host power monitor idle policy",
+        "balanced performance battery saver advanced git fetch harness health refresh host power monitor idle policy",
       ),
     ],
   },
@@ -1032,7 +1032,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Text generation model"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("generated thread titles source control content default provider")],
+    searchTerms: [msg("generated thread titles source control content default harness")],
   },
   {
     id: "view-image-tool",
@@ -1171,9 +1171,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "snap-shot-enabled",
   },
   {
-    id: "providers",
-    title: msg("Providers"),
-    to: "/settings/providers",
+    id: "harnesses",
+    title: msg("Harnesses"),
+    to: "/settings/harnesses",
     searchTerms: [
       msg("ChatGPT account"),
       msg(
@@ -1182,36 +1182,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "usage-providers",
-    title: msg("Usage providers"),
-    to: "/settings/providers",
+    id: "usage-sources",
+    title: msg("Usage sources"),
+    to: "/settings/harnesses",
     searchTerms: [
       msg(
         "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove harness pi opencode mapping",
       ),
     ],
-    providerSettingsOnly: true,
+    harnessSettingsOnly: true,
   },
   {
     id: "text-generators",
     title: msg("Text generators"),
-    to: "/settings/providers",
+    to: "/settings/harnesses",
     searchTerms: [
       msg(
         "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
       ),
     ],
-    providerSettingsOnly: true,
+    harnessSettingsOnly: true,
     textGeneratorsOnly: true,
   },
   {
-    id: "provider-health-check-interval",
+    id: "harness-health-check-interval",
     title: msg("Health check interval"),
-    to: "/settings/providers",
+    to: "/settings/harnesses",
     searchTerms: [
       msg("refresh availability versions auth state models background probes seconds off"),
     ],
-    providerSettingsOnly: true,
+    harnessSettingsOnly: true,
   },
   {
     id: "scheduled-tasks",
@@ -1354,9 +1354,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "skills",
     title: msg("Skills"),
     to: "/settings/resources",
-    searchTerms: [
-      msg("managed skill $skill instructions import install history rollback provider"),
-    ],
+    searchTerms: [msg("managed skill $skill instructions import install history rollback harness")],
   },
   {
     id: "commands-snippets",
@@ -1716,7 +1714,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diffs": null,
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
-  "/settings/providers": null,
+  "/settings/harnesses": null,
   "/settings/resources": null,
   "/settings/plugins": null,
   "/settings/threads": null,
@@ -1858,7 +1856,7 @@ export function filterAvailableSettingsSearchItems(
   return items.filter(
     (item) =>
       (!item.environmentOnly || availability.hasEnvironment) &&
-      (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
+      (!item.harnessSettingsOnly || availability.hasHarnessSettingsEnvironment) &&
       (!item.localBackendManagementOnly || availability.canManageLocalBackend) &&
       (!item.localEnvironmentOnly || !availability.localEnvironmentDisabled) &&
       (!item.primaryEnvironmentOnly || availability.hasPrimaryEnvironment === true) &&

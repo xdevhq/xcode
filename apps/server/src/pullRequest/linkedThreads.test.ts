@@ -117,7 +117,7 @@ it.effect(
         });
         yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
-          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
           created_at, updated_at, archived_at, deleted_at, payload_json
         ) VALUES (
           ${fixture.id}, 'project-1', ${fixture.id}, 'codex', 'full-access', 'default',
@@ -129,7 +129,7 @@ it.effect(
       }
       yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
-          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
           created_at, updated_at, payload_json
         ) VALUES (
           'explicitly-unlinked', 'project-1', 'explicitly-unlinked', 'codex', 'full-access', 'default',

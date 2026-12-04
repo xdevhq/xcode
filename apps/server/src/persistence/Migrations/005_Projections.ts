@@ -63,8 +63,8 @@ export default Effect.gen(function* () {
       thread_id TEXT PRIMARY KEY,
       status TEXT NOT NULL,
       provider_name TEXT,
-      provider_session_id TEXT,
-      provider_thread_id TEXT,
+      harness_session_id TEXT,
+      harness_thread_id TEXT,
       active_turn_id TEXT,
       last_error TEXT,
       updated_at TEXT NOT NULL
@@ -132,8 +132,8 @@ export default Effect.gen(function* () {
   `;
 
   yield* sql`
-    CREATE INDEX IF NOT EXISTS idx_projection_thread_sessions_provider_session
-    ON projection_thread_sessions(provider_session_id)
+    CREATE INDEX IF NOT EXISTS idx_projection_thread_sessions_harness_session
+    ON projection_thread_sessions(harness_session_id)
   `;
 
   yield* sql`

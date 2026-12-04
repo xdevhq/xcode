@@ -8,7 +8,7 @@ const personal = (reference: string) => ({ provider: "personal", reference });
 const work = { provider: "work", reference: "op://Work/token" };
 
 const settings = Schema.decodeSync(ServerSettings)({
-  providerInstances: {
+  harnessInstances: {
     antigravity_work: {
       driver: "antigravity",
       displayName: "Antigravity Work",

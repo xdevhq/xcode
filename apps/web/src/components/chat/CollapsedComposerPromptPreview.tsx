@@ -1,7 +1,7 @@
-import { isProviderSkillUserInvocable } from "@xcode/client-runtime/providerSkills";
-import type { ServerProviderSkill } from "@xcode/contracts";
+import { isHarnessSkillUserInvocable } from "@xcode/client-runtime/harnessSkills";
+import type { ServerHarnessSkill } from "@xcode/contracts";
 import { assistantCitationLabel } from "@xcode/shared/assistantCitations";
-import { formatProviderSkillDisplayName } from "@xcode/shared/inlineSkills";
+import { formatHarnessSkillDisplayName } from "@xcode/shared/inlineSkills";
 import { fileDisplayName } from "@xcode/shared/path";
 import {
   CircleDashedIcon,
@@ -62,7 +62,7 @@ function resolvedContextRecord(
  */
 export function CollapsedComposerPromptPreview(props: {
   prompt: string;
-  skills: ReadonlyArray<ServerProviderSkill>;
+  skills: ReadonlyArray<ServerHarnessSkill>;
   contextRecords: ComposerDraftContextRecords;
   theme: Theme;
 }) {
@@ -114,12 +114,12 @@ export function CollapsedComposerPromptPreview(props: {
       }
       case "skill": {
         const skill = props.skills.find(
-          (candidate) => candidate.name === segment.name && isProviderSkillUserInvocable(candidate),
+          (candidate) => candidate.name === segment.name && isHarnessSkillUserInvocable(candidate),
         );
         return skill ? (
           <ContextChip key={key} kind="skill">
             <SkillChipIcon />
-            <ContextChipLabel>{formatProviderSkillDisplayName(skill)}</ContextChipLabel>
+            <ContextChipLabel>{formatHarnessSkillDisplayName(skill)}</ContextChipLabel>
           </ContextChip>
         ) : (
           segment.source

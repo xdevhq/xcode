@@ -5,7 +5,7 @@ import {
   type AssistantHomeBinding,
   type AssistantResourceSelection,
   type ClientSettings,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
 } from "@xcode/contracts";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -72,13 +72,13 @@ function useAgentResourceSettingsSearch(binding: AssistantHomeBinding) {
  */
 export function AgentResourceBindings({
   binding,
-  providerInstanceId,
+  harnessInstanceId,
   value,
   disabled,
   onChange,
 }: {
   readonly binding: AssistantHomeBinding;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly value: AssistantResourceSelection;
   readonly disabled: boolean;
   readonly onChange: (value: AssistantResourceSelection) => void;
@@ -90,7 +90,7 @@ export function AgentResourceBindings({
   const skills = useEnvironmentQuery(
     skillsEnvironment.catalog({
       environmentId: target.environmentId,
-      input: { projectId: target.projectId, threadId: target.threadId, providerInstanceId },
+      input: { projectId: target.projectId, threadId: target.threadId, harnessInstanceId },
     }),
   );
   const text = useEnvironmentQuery(
@@ -99,7 +99,7 @@ export function AgentResourceBindings({
       input: { projectId: target.projectId, threadId: target.threadId },
     }),
   );
-  const mcp = useMcpCatalogView({ ...target, providerInstanceId });
+  const mcp = useMcpCatalogView({ ...target, harnessInstanceId });
   const pluginRegistry = useEnvironmentQuery(
     pluginEnvironment.registry({ environmentId: target.environmentId, input: {} }),
   );

@@ -147,7 +147,7 @@ const make = Effect.gen(function* () {
     random.uuidV4().pipe(
       Effect.map((uuid) => {
         const part = (kind: string, operation: string) =>
-          [kind, "mcp", encodeURIComponent(scope.thread.providerSessionId), operation, uuid].join(
+          [kind, "mcp", encodeURIComponent(scope.thread.harnessSessionId), operation, uuid].join(
             ":",
           );
         return {

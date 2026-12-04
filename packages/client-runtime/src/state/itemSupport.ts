@@ -7,9 +7,9 @@ export interface V2ItemSupport {
   readonly run: Projection["runs"][number] | null;
   readonly attempts: ReadonlyArray<Projection["attempts"][number]>;
   readonly node: Projection["nodes"][number] | null;
-  readonly providerSession: Projection["providerSessions"][number] | null;
-  readonly providerThread: Projection["providerThreads"][number] | null;
-  readonly providerTurn: Projection["providerTurns"][number] | null;
+  readonly harnessSession: Projection["harnessSessions"][number] | null;
+  readonly harnessThread: Projection["harnessThreads"][number] | null;
+  readonly harnessTurn: Projection["harnessTurns"][number] | null;
   readonly runtimeRequest: Projection["runtimeRequests"][number] | null;
   readonly checkpoint: Projection["checkpoints"][number] | null;
   readonly subagent: Projection["subagents"][number] | null;
@@ -22,9 +22,9 @@ export const EMPTY_V2_ITEM_SUPPORT: V2ItemSupport = Object.freeze({
   run: null,
   attempts: Object.freeze([]),
   node: null,
-  providerSession: null,
-  providerThread: null,
-  providerTurn: null,
+  harnessSession: null,
+  harnessThread: null,
+  harnessTurn: null,
   runtimeRequest: null,
   checkpoint: null,
   subagent: null,
@@ -51,22 +51,21 @@ export function resolveV2ItemSupport(projection: Projection, itemId: TurnItemId)
     item.nodeId === null
       ? null
       : (projection.nodes.find((candidate) => candidate.id === item.nodeId) ?? null);
-  const providerThread =
-    item.providerThreadId === null || item.providerThreadId === undefined
+  const harnessThread =
+    item.harnessThreadId === null || item.harnessThreadId === undefined
       ? null
-      : (projection.providerThreads.find((candidate) => candidate.id === item.providerThreadId) ??
+      : (projection.harnessThreads.find((candidate) => candidate.id === item.harnessThreadId) ??
         null);
-  const providerSession =
-    providerThread?.providerSessionId == null
+  const harnessSession =
+    harnessThread?.harnessSessionId == null
       ? null
-      : (projection.providerSessions.find(
-          (candidate) => candidate.id === providerThread.providerSessionId,
+      : (projection.harnessSessions.find(
+          (candidate) => candidate.id === harnessThread.harnessSessionId,
         ) ?? null);
-  const providerTurn =
-    item.providerTurnId === null
+  const harnessTurn =
+    item.harnessTurnId === null
       ? null
-      : (projection.providerTurns.find((candidate) => candidate.id === item.providerTurnId) ??
-        null);
+      : (projection.harnessTurns.find((candidate) => candidate.id === item.harnessTurnId) ?? null);
   const requestId =
     item.type === "approval_request" || item.type === "user_input_request"
       ? item.requestId
@@ -100,9 +99,9 @@ export function resolveV2ItemSupport(projection: Projection, itemId: TurnItemId)
     run,
     attempts,
     node,
-    providerSession,
-    providerThread,
-    providerTurn,
+    harnessSession,
+    harnessThread,
+    harnessTurn,
     runtimeRequest,
     checkpoint,
     subagent,
@@ -121,9 +120,9 @@ export function v2ItemSupportEqual(left: V2ItemSupport, right: V2ItemSupport): b
     left.run === right.run &&
     sameEntities(left.attempts, right.attempts) &&
     left.node === right.node &&
-    left.providerSession === right.providerSession &&
-    left.providerThread === right.providerThread &&
-    left.providerTurn === right.providerTurn &&
+    left.harnessSession === right.harnessSession &&
+    left.harnessThread === right.harnessThread &&
+    left.harnessTurn === right.harnessTurn &&
     left.runtimeRequest === right.runtimeRequest &&
     left.checkpoint === right.checkpoint &&
     left.subagent === right.subagent &&

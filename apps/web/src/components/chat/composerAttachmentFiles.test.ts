@@ -1,7 +1,7 @@
 import {
   EnvironmentId,
-  getProviderAttachmentLimitError,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  getHarnessAttachmentLimitError,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -70,7 +70,7 @@ describe("composer attachment files", () => {
 
       expect(isImageAttachment(attachment)).toBe(false);
       expect(isFileAttachment(attachment)).toBe(true);
-      expect(getProviderAttachmentLimitError([attachment])).toBeUndefined();
+      expect(getHarnessAttachmentLimitError([attachment])).toBeUndefined();
     }
   });
 
@@ -173,10 +173,10 @@ describe("composer attachment files", () => {
         supportsAttachmentUploads: false,
         maxFileAttachmentBytes: null,
       }),
-    ).toBe(PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+    ).toBe(HARNESS_SEND_TURN_MAX_FILE_BYTES);
     expect(
       fileAttachmentCapabilityBlockReason({
-        files: [{ name: "pending.zip", sizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES }],
+        files: [{ name: "pending.zip", sizeBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES }],
         attachmentUploadsCapabilityKnown: false,
         supportsAttachmentUploads: false,
         maxFileAttachmentBytes: null,

@@ -15,7 +15,7 @@ import type {
   OrchestrationV2ThreadHistoryPage,
 } from "@xcode/contracts";
 import {
-  latestRootProviderFailure,
+  latestRootHarnessFailure,
   latestUnheldRun,
   runRanAfter,
   threadErrorSummary,
@@ -41,8 +41,8 @@ import type {
   OrchestrationV2OlderSettledCount,
   OrchestrationV2OlderSettledCursor,
   OrchestrationV2ProjectedTurnItem,
-  OrchestrationV2ProviderThread,
-  OrchestrationV2ProviderTurn,
+  OrchestrationV2HarnessThread,
+  OrchestrationV2HarnessTurn,
   OrchestrationV2Run,
   OrchestrationV2RuntimeRequest,
   OrchestrationV2Subagent,
@@ -52,14 +52,14 @@ import type {
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
   GuestShareId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunAttemptId,
 } from "@xcode/contracts";
 import {
   IDLE_COMPACTION_TEXT,
   idleCompactionOf,
-  isQueuedProviderThreadPlaceholder,
+  isQueuedHarnessThreadPlaceholder,
   OrchestrationV2AppThreadJson as OrchestrationV2AppThreadJsonSchema,
   OrchestrationV2CheckpointJson as OrchestrationV2CheckpointJsonSchema,
   OrchestrationV2CheckpointScopeJson as OrchestrationV2CheckpointScopeJsonSchema,
@@ -68,9 +68,9 @@ import {
   OrchestrationV2ConversationMessageJson as OrchestrationV2ConversationMessageJsonSchema,
   OrchestrationV2ExecutionNodeJson as OrchestrationV2ExecutionNodeJsonSchema,
   OrchestrationV2PlanArtifact as OrchestrationV2PlanArtifactSchema,
-  OrchestrationV2ProviderSessionJson as OrchestrationV2ProviderSessionJsonSchema,
-  OrchestrationV2ProviderThreadJson as OrchestrationV2ProviderThreadJsonSchema,
-  OrchestrationV2ProviderTurnJson as OrchestrationV2ProviderTurnJsonSchema,
+  OrchestrationV2HarnessSessionJson as OrchestrationV2HarnessSessionJsonSchema,
+  OrchestrationV2HarnessThreadJson as OrchestrationV2HarnessThreadJsonSchema,
+  OrchestrationV2HarnessTurnJson as OrchestrationV2HarnessTurnJsonSchema,
   OrchestrationV2RunAttemptJson as OrchestrationV2RunAttemptJsonSchema,
   OrchestrationV2RunJson as OrchestrationV2RunJsonSchema,
   OrchestrationV2RuntimeRequestJson as OrchestrationV2RuntimeRequestJsonSchema,
@@ -87,7 +87,7 @@ import {
   TurnItemId,
   NodeId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
 } from "@xcode/contracts";
 import { createOrchestrationV2TurnItemVisibility } from "@xcode/shared/orchestrationV2Timeline";
 import {
@@ -297,7 +297,7 @@ export interface ProjectionCheckpointCaptureContext {
   readonly run: OrchestrationV2Run | undefined;
   readonly rootNode: OrchestrationV2ExecutionNode | undefined;
   readonly scope: OrchestrationV2CheckpointScope | undefined;
-  readonly providerThread: OrchestrationV2ProviderThread | undefined;
+  readonly harnessThread: OrchestrationV2HarnessThread | undefined;
   /**
    * Ordinals a runless baseline must not overwrite: ready snapshots, and missing checkpoints pinning
    * a run. Without file snapshots that run link is what rewind uses. Stale rows are rebaselined.
@@ -314,21 +314,21 @@ export interface ProjectionCheckpointCaptureContext {
 }
 
 const RollbackTargetAttempts = Schema.Array(
-  OrchestrationV2RunAttemptJsonSchema.mapFields(({ id, providerTurnId }) => ({
+  OrchestrationV2RunAttemptJsonSchema.mapFields(({ id, harnessTurnId }) => ({
     id,
-    providerTurnId,
+    harnessTurnId,
   })),
 );
 const decodeRollbackTargetAttempts = Schema.decodeUnknownEffect(RollbackTargetAttempts);
 
 export interface ProjectionCheckpointRollbackContext {
   readonly thread: OrchestrationV2AppThread;
-  readonly providerThread: OrchestrationV2ProviderThread | undefined;
-  readonly providerSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
+  readonly harnessThread: OrchestrationV2HarnessThread | undefined;
+  readonly harnessSession: OrchestrationV2ThreadProjection["harnessSessions"][number] | undefined;
   readonly checkpoint: OrchestrationV2Checkpoint | undefined;
   readonly scope: OrchestrationV2CheckpointScope | undefined;
   readonly targetAttempt: (typeof RollbackTargetAttempts.Type)[number] | undefined;
-  readonly providerTurns: ReadonlyArray<OrchestrationV2ProviderTurn>;
+  readonly harnessTurns: ReadonlyArray<OrchestrationV2HarnessTurn>;
   readonly rolledBackAttemptIds: ReadonlyArray<RunAttemptId>;
   readonly runsToRollback: ReadonlyArray<OrchestrationV2Run>;
   readonly rootNodes: ReadonlyArray<OrchestrationV2ExecutionNode>;
@@ -336,17 +336,17 @@ export interface ProjectionCheckpointRollbackContext {
   readonly staleCheckpoints: ReadonlyArray<OrchestrationV2Checkpoint>;
 }
 
-export interface ProjectionProviderControlContext {
-  readonly providerThread: OrchestrationV2ThreadProjection["providerThreads"][number] | undefined;
-  readonly providerTurn: OrchestrationV2ProviderTurn | undefined;
+export interface ProjectionHarnessControlContext {
+  readonly harnessThread: OrchestrationV2ThreadProjection["harnessThreads"][number] | undefined;
+  readonly harnessTurn: OrchestrationV2HarnessTurn | undefined;
   readonly attempt: OrchestrationV2ThreadProjection["attempts"][number] | undefined;
   readonly message: OrchestrationV2ConversationMessage | undefined;
   readonly run: OrchestrationV2Run | undefined;
 }
 
-export interface ProjectionProviderControlTarget {
-  readonly providerThreadId: ProviderThreadId;
-  readonly providerTurnId: ProviderTurnId;
+export interface ProjectionHarnessControlTarget {
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessTurnId: HarnessTurnId;
   readonly attemptId?: RunAttemptId;
   readonly messageId?: MessageId;
 }
@@ -358,9 +358,9 @@ export type ProjectionRuntimeRecoveryState = Pick<
   | "attempts"
   | "nodes"
   | "subagents"
-  | "providerSessions"
-  | "providerThreads"
-  | "providerTurns"
+  | "harnessSessions"
+  | "harnessThreads"
+  | "harnessTurns"
   | "runtimeRequests"
   | "messages"
   | "turnItems"
@@ -371,15 +371,15 @@ export type ProjectionPendingUserInputs = Pick<
   "runtimeRequests" | "nodes" | "turnItems"
 >;
 
-export type ProjectionThreadProviderContext = Pick<
+export type ProjectionThreadHarnessContext = Pick<
   OrchestrationV2ThreadProjection,
-  "thread" | "providerSessions" | "providerThreads"
+  "thread" | "harnessSessions" | "harnessThreads"
 >;
 export interface ProjectionRuntimeResponseContext {
   readonly request: OrchestrationV2ThreadProjection["runtimeRequests"][number] | undefined;
   readonly node: OrchestrationV2ThreadProjection["nodes"][number] | undefined;
   readonly item: OrchestrationV2ThreadProjection["turnItems"][number] | undefined;
-  readonly session: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
+  readonly session: OrchestrationV2ThreadProjection["harnessSessions"][number] | undefined;
 }
 
 const PROMPT_NARROWING_BLOCKING_FILTERS = [
@@ -394,9 +394,9 @@ const PROMPT_NARROWING_BLOCKING_FILTERS = [
 ] as const satisfies ReadonlyArray<keyof ProjectionRecordFilter>;
 
 export interface ProjectionRecordFilter {
-  readonly providerThreadIds?: ReadonlyArray<ProviderThreadId>;
-  readonly providerTurnIds?: ReadonlyArray<ProviderTurnId>;
-  readonly providerTurnAttemptIds?: ReadonlyArray<RunAttemptId>;
+  readonly harnessThreadIds?: ReadonlyArray<HarnessThreadId>;
+  readonly harnessTurnIds?: ReadonlyArray<HarnessTurnId>;
+  readonly harnessTurnAttemptIds?: ReadonlyArray<RunAttemptId>;
   readonly attemptIds?: ReadonlyArray<RunAttemptId>;
   readonly checkpointIds?: ReadonlyArray<CheckpointId>;
   readonly messageRoles?: ReadonlyArray<OrchestrationV2ConversationMessage["role"]>;
@@ -418,9 +418,9 @@ export interface ProjectionRecordFilter {
   readonly latestRunLimit?: number;
   /** Keeps the run `latestExecutedRun` picks even when `runStatuses` excludes it. Ignores `includeLatestRun`. */
   readonly includeLatestExecutedRun?: true;
-  readonly providerTurnThreadIds?: ReadonlyArray<ProviderThreadId>;
+  readonly harnessTurnThreadIds?: ReadonlyArray<HarnessThreadId>;
   /** Only the provider turn whose token usage was updated last. */
-  readonly latestProviderTurnUsageOnly?: true;
+  readonly latestHarnessTurnUsageOnly?: true;
   readonly runtimeRequestStatuses?: ReadonlyArray<OrchestrationV2RuntimeRequest["status"]>;
   readonly contextTransferStatuses?: ReadonlyArray<OrchestrationV2ContextTransfer["status"]>;
   readonly subagentIds?: ReadonlyArray<NodeId>;
@@ -687,9 +687,9 @@ export interface ProjectionStoreV2Shape {
   readonly getThreadShell: (
     threadId: ThreadId,
   ) => Effect.Effect<OrchestrationV2ThreadShell | null, ProjectionStoreV2Error>;
-  readonly hasProviderThread: (
+  readonly hasHarnessThread: (
     threadId: ThreadId,
-    providerThreadId: ProviderThreadId,
+    harnessThreadId: HarnessThreadId,
   ) => Effect.Effect<boolean, ProjectionStoreV2Error>;
   /** The thread whose current guest share has this id. Scans thread rows; only redeem uses it. */
   readonly findGuestShareThreadId: (
@@ -752,9 +752,9 @@ export interface ProjectionStoreV2Shape {
       | "attempts"
       | "nodes"
       | "subagents"
-      | "providerSessions"
-      | "providerThreads"
-      | "providerTurns"
+      | "harnessSessions"
+      | "harnessThreads"
+      | "harnessTurns"
       | "messages"
       | "checkpointScopes"
       | "contextHandoffs"
@@ -775,7 +775,7 @@ export interface ProjectionStoreV2Shape {
   ) => Effect.Effect<ProjectionRuntimeRecoveryState, ProjectionStoreV2Error>;
   readonly getPendingNativeUserInputs: (
     threadId: ThreadId,
-    providerTurnId: ProviderTurnId,
+    harnessTurnId: HarnessTurnId,
   ) => Effect.Effect<ProjectionPendingUserInputs, ProjectionStoreV2Error>;
   readonly getPlan: (
     threadId: ThreadId,
@@ -792,15 +792,15 @@ export interface ProjectionStoreV2Shape {
     runId: RunId,
   ) => Effect.Effect<boolean, ProjectionStoreV2Error>;
   /** One run and node with the run's provider thread, active attempt and provider turn, read together. */
-  readonly getRunProviderRecords: (
+  readonly getRunHarnessRecords: (
     threadId: ThreadId,
     runId: RunId,
     nodeId: NodeId,
   ) => Effect.Effect<
-    ProjectionRecords<"runs" | "nodes" | "providerThreads" | "providerTurns" | "attempts">,
+    ProjectionRecords<"runs" | "nodes" | "harnessThreads" | "harnessTurns" | "attempts">,
     ProjectionStoreV2Error
   >;
-  /** `getRunProviderRecords` and the thread's cards of one type, read together. */
+  /** `getRunHarnessRecords` and the thread's cards of one type, read together. */
   readonly getRunCardRecords: (
     threadId: ThreadId,
     runId: RunId,
@@ -808,7 +808,7 @@ export interface ProjectionStoreV2Shape {
     cardType: "secret_request" | "link_request",
   ) => Effect.Effect<
     ProjectionRecords<
-      "runs" | "nodes" | "providerThreads" | "providerTurns" | "attempts" | "turnItems"
+      "runs" | "nodes" | "harnessThreads" | "harnessTurns" | "attempts" | "turnItems"
     >,
     ProjectionStoreV2Error
   >;
@@ -822,20 +822,20 @@ export interface ProjectionStoreV2Shape {
     OrchestrationV2ThreadProjection["runtimeRequests"][number] | undefined,
     ProjectionStoreV2Error
   >;
-  readonly getProviderControlContext: (
+  readonly getHarnessControlContext: (
     threadId: ThreadId,
-    target: ProjectionProviderControlTarget,
-  ) => Effect.Effect<ProjectionProviderControlContext, ProjectionStoreV2Error>;
+    target: ProjectionHarnessControlTarget,
+  ) => Effect.Effect<ProjectionHarnessControlContext, ProjectionStoreV2Error>;
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
-    Pick<ProjectionProviderControlContext, "run" | "providerThread" | "providerTurn">,
+    Pick<ProjectionHarnessControlContext, "run" | "harnessThread" | "harnessTurn">,
     ProjectionStoreV2Error
   >;
-  readonly getThreadProviderContext: (
+  readonly getThreadHarnessContext: (
     threadId: ThreadId,
-    targetInstanceId?: ProviderInstanceId,
-  ) => Effect.Effect<ProjectionThreadProviderContext, ProjectionStoreV2Error>;
+    targetInstanceId?: HarnessInstanceId,
+  ) => Effect.Effect<ProjectionThreadHarnessContext, ProjectionStoreV2Error>;
   readonly getRuntimeResponseContext: (
     threadId: ThreadId,
     requestId: RuntimeRequestId,
@@ -851,7 +851,7 @@ export interface ProjectionStoreV2Shape {
   readonly getCheckpointRollbackContext: (
     threadId: ThreadId,
     target: {
-      readonly providerThreadId: ProviderThreadId;
+      readonly harnessThreadId: HarnessThreadId;
       readonly checkpointId: CheckpointId;
       readonly scopeId: CheckpointScopeId;
     },
@@ -873,7 +873,7 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     input: { readonly taskIds: ReadonlyArray<NodeId>; readonly windowSize: number },
   ) => Effect.Effect<
-    ProjectionRecords<"runs" | "messages" | "subagents" | "providerThreads"> & {
+    ProjectionRecords<"runs" | "messages" | "subagents" | "harnessThreads"> & {
       readonly runsFloor: OrchestrationV2Run | undefined;
     },
     ProjectionStoreV2Error
@@ -938,14 +938,14 @@ export class ProjectionStoreV2 extends Context.Service<ProjectionStoreV2, Projec
 ) {}
 
 // The provider batch owns the writer, so no other write can change these rows before it commits.
-export interface ProviderBatchProjection {
+export interface HarnessBatchProjection {
   readonly nodeReads: Map<NodeId, string | undefined>;
   /** Thread `updated_at` bumps, written once by `writeThreadTouches` before the batch commits. */
   readonly threadTouches: Map<ThreadId, string>;
 }
-export class ProviderBatchProjectionState extends Context.Reference<
-  ProviderBatchProjection | undefined
->("xcode/orchestration-v2/ProjectionStore/ProviderBatchProjectionState", {
+export class HarnessBatchProjectionState extends Context.Reference<
+  HarnessBatchProjection | undefined
+>("xcode/orchestration-v2/ProjectionStore/HarnessBatchProjectionState", {
   defaultValue: () => undefined,
 }) {}
 
@@ -980,10 +980,10 @@ function upsertById<T extends { readonly id: string }>(items: ReadonlyArray<T>, 
 
 /** Adapters resend whole rosters without runs, so a task keeps the run it first appeared under. */
 function attributePendingBackgroundTasks(
-  next: OrchestrationV2ProviderThread,
-  previous: Pick<OrchestrationV2ProviderThread, "pendingBackgroundTasks"> | undefined,
+  next: OrchestrationV2HarnessThread,
+  previous: Pick<OrchestrationV2HarnessThread, "pendingBackgroundTasks"> | undefined,
   runId: OrchestrationV2DomainEvent["runId"],
-): OrchestrationV2ProviderThread {
+): OrchestrationV2HarnessThread {
   const tasks = next.pendingBackgroundTasks ?? [];
   if (tasks.every((task) => task.runId !== undefined)) return next;
   const known = new Map(
@@ -998,10 +998,10 @@ function attributePendingBackgroundTasks(
   };
 }
 
-function upsertProviderTurn(
-  turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
-  next: OrchestrationV2ProviderTurn,
-): Array<OrchestrationV2ProviderTurn> {
+function upsertHarnessTurn(
+  turns: ReadonlyArray<OrchestrationV2HarnessTurn>,
+  next: OrchestrationV2HarnessTurn,
+): Array<OrchestrationV2HarnessTurn> {
   const current = turns.find((turn) => turn.id === next.id);
   return upsertById(turns, {
     ...next,
@@ -1052,9 +1052,9 @@ export function emptyProjection(
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],
@@ -1103,7 +1103,7 @@ export function applyToProjection(
     case "thread.runtime-mode-updated":
     case "thread.interaction-mode-updated":
     case "thread.model-selection-updated":
-    case "thread.provider-switched":
+    case "thread.harness-switched":
     case "thread.guest-share-updated":
       return {
         ...base,
@@ -1184,43 +1184,43 @@ export function applyToProjection(
           ),
         ),
       };
-    case "provider-session.attached":
-    case "provider-session.updated":
+    case "harness-session.attached":
+    case "harness-session.updated":
       return {
         ...base,
-        providerSessions: upsertById(base.providerSessions, event.payload),
+        harnessSessions: upsertById(base.harnessSessions, event.payload),
       };
-    case "provider-session.detached":
+    case "harness-session.detached":
       return {
         ...base,
-        providerSessions: base.providerSessions.filter(
-          (session) => session.id !== event.payload.providerSessionId,
+        harnessSessions: base.harnessSessions.filter(
+          (session) => session.id !== event.payload.harnessSessionId,
         ),
       };
-    case "provider-thread.updated":
+    case "harness-thread.updated":
       return {
         ...base,
         thread:
           event.payload.appThreadId === base.thread.id &&
-          !isQueuedProviderThreadPlaceholder(event.payload)
+          !isQueuedHarnessThreadPlaceholder(event.payload)
             ? {
                 ...base.thread,
-                activeProviderThreadId: event.payload.id,
+                activeHarnessThreadId: event.payload.id,
               }
             : base.thread,
-        providerThreads: upsertById(
-          base.providerThreads,
+        harnessThreads: upsertById(
+          base.harnessThreads,
           attributePendingBackgroundTasks(
             event.payload,
-            base.providerThreads.find((thread) => thread.id === event.payload.id),
+            base.harnessThreads.find((thread) => thread.id === event.payload.id),
             event.runId,
           ),
         ),
       };
-    case "provider-turn.updated":
+    case "harness-turn.updated":
       return {
         ...base,
-        providerTurns: upsertProviderTurn(base.providerTurns, event.payload),
+        harnessTurns: upsertHarnessTurn(base.harnessTurns, event.payload),
       };
     case "runtime-request.updated":
       return {
@@ -1274,7 +1274,7 @@ type PayloadRow = {
 
 type ShellPendingTurnItemRow = PayloadRow & {
   readonly thread_id: string;
-  readonly owning_provider_instance_id: string | null;
+  readonly owning_harness_instance_id: string | null;
 };
 
 export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
@@ -1413,14 +1413,14 @@ const encodeNodePayload = Schema.encodeEffect(
 export const encodeSubagentPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2SubagentJsonSchema),
 );
-const encodeProviderSessionPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
+const encodeHarnessSessionPayload = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessSessionJsonSchema),
 );
-export const encodeProviderThreadPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderThreadJsonSchema),
+export const encodeHarnessThreadPayload = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessThreadJsonSchema),
 );
-const encodeProviderTurnPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderTurnJsonSchema),
+const encodeHarnessTurnPayload = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessTurnJsonSchema),
 );
 const encodeRuntimeRequestPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RuntimeRequestJsonSchema),
@@ -1503,14 +1503,14 @@ const decodeNodePayload = Schema.decodeUnknownEffect(
 const decodeSubagentPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2SubagentJsonSchema),
 );
-const decodeProviderSessionPayload = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
+const decodeHarnessSessionPayload = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessSessionJsonSchema),
 );
-const decodeProviderThreadPayload = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderThreadJsonSchema),
+const decodeHarnessThreadPayload = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessThreadJsonSchema),
 );
-const decodeProviderTurnPayload = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderTurnJsonSchema),
+const decodeHarnessTurnPayload = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2HarnessTurnJsonSchema),
 );
 const decodeRuntimeRequestPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2RuntimeRequestJsonSchema),
@@ -1681,7 +1681,7 @@ function makeForkMarkerTurnItem(input: {
     threadId: input.targetProjection.thread.id,
     runId: null,
     nodeId: null,
-    providerTurnId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 0,
@@ -1909,9 +1909,9 @@ const linkCardStillAsks = (item: OrchestrationV2TurnItem, movedOnAt: DateTime.Ut
 export function threadShellFromProjection(
   projection: OrchestrationV2ThreadProjection,
 ): OrchestrationV2ThreadShell {
-  const providerSession =
-    projection.providerSessions
-      .filter((session) => session.providerInstanceId === projection.thread.providerInstanceId)
+  const harnessSession =
+    projection.harnessSessions
+      .filter((session) => session.harnessInstanceId === projection.thread.harnessInstanceId)
       .toSorted(
         (left, right) =>
           DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
@@ -1920,11 +1920,8 @@ export function threadShellFromProjection(
   // notifications and the relay keep presenting the user's last turn.
   const runs = projection.runs.filter((run) => !isSilentRunForShell(run, projection));
   const latestRun =
-    usageLimitRunPresentedAsLatest(
-      runs,
-      projection.turnItems,
-      providerSession?.lastError ?? null,
-    ) ?? latestUnheldRun(runs);
+    usageLimitRunPresentedAsLatest(runs, projection.turnItems, harnessSession?.lastError ?? null) ??
+    latestUnheldRun(runs);
   const activeRun =
     runs
       .filter(isInterruptibleRunForShell)
@@ -1988,9 +1985,9 @@ export function threadShellFromProjection(
   const latestUserMessage = userMessages[0] ?? null;
   const pendingBackgroundTasks = derivePendingBackgroundWork({
     latestRun,
-    providerThreads: projection.providerThreads,
+    harnessThreads: projection.harnessThreads,
     turnItems: projection.turnItems,
-    activeProviderThreadId: projection.thread.activeProviderThreadId,
+    activeHarnessThreadId: projection.thread.activeHarnessThreadId,
     runs,
     pullRequests: projection.thread.pullRequests,
   });
@@ -2000,7 +1997,7 @@ export function threadShellFromProjection(
     id: projection.thread.id,
     projectId: projection.thread.projectId,
     title: projection.thread.title,
-    providerInstanceId: projection.thread.providerInstanceId,
+    harnessInstanceId: projection.thread.harnessInstanceId,
     modelSelection: projection.thread.modelSelection,
     runtimeMode: projection.thread.runtimeMode,
     interactionMode: projection.thread.interactionMode,
@@ -2019,7 +2016,7 @@ export function threadShellFromProjection(
       : { activeOrderKey: projection.thread.activeOrderKey }),
     lineage: projection.thread.lineage,
     forkedFrom: projection.thread.forkedFrom,
-    activeProviderThreadId: projection.thread.activeProviderThreadId,
+    activeHarnessThreadId: projection.thread.activeHarnessThreadId,
     ...(projection.thread.historyOrigin === undefined
       ? {}
       : { historyOrigin: projection.thread.historyOrigin }),
@@ -2054,8 +2051,8 @@ export function threadShellFromProjection(
       activityRun === null ? null : orchestrationV2RunWorkStartedAt(activityRun),
     status: latestRun?.status ?? "idle",
     ...threadErrorSummary(
-      latestRootProviderFailure(latestRun, projection.turnItems),
-      providerSession?.lastError ?? null,
+      latestRootHarnessFailure(latestRun, projection.turnItems),
+      harnessSession?.lastError ?? null,
     ),
     pendingRuntimeRequest,
     pendingGuestMessageCount: pendingGuestMessageCount(projection.thread.guestShare),
@@ -2068,13 +2065,13 @@ export function threadShellFromProjection(
       (plan) => plan.kind === "proposed_plan" && plan.status === "active",
     ),
     pendingBackgroundTasks: [...pendingBackgroundTasks],
-    providerInstanceHistory: providerInstanceHistoryForShell({
+    harnessInstanceHistory: harnessInstanceHistoryForShell({
       threadId: projection.thread.id,
-      providerThreads: projection.providerThreads,
+      harnessThreads: projection.harnessThreads,
     }),
-    goal: activeProviderGoalForShell(
-      projection.providerThreads,
-      projection.thread.activeProviderThreadId,
+    goal: activeHarnessGoalForShell(
+      projection.harnessThreads,
+      projection.thread.activeHarnessThreadId,
     ),
     itemCount: activeLocalTurnItems(projection).length,
     visibleItemCount: projection.visibleTurnItems.length,
@@ -2103,32 +2100,30 @@ export function threadShellFromProjection(
   };
 }
 
-function providerInstanceHistoryForShell(input: {
+function harnessInstanceHistoryForShell(input: {
   readonly threadId: ThreadId;
-  readonly providerThreads: ReadonlyArray<
-    OrchestrationV2ThreadProjection["providerThreads"][number]
-  >;
-}): ReadonlyArray<ProviderInstanceId> {
-  const history: Array<ProviderInstanceId> = [];
-  for (const providerThread of input.providerThreads
+  readonly harnessThreads: ReadonlyArray<OrchestrationV2ThreadProjection["harnessThreads"][number]>;
+}): ReadonlyArray<HarnessInstanceId> {
+  const history: Array<HarnessInstanceId> = [];
+  for (const harnessThread of input.harnessThreads
     .filter((thread) => thread.appThreadId === input.threadId && thread.ownerNodeId === null)
     .toSorted(
       (left, right) =>
         DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt) ||
         left.id.localeCompare(right.id),
     )) {
-    if (!history.includes(providerThread.providerInstanceId)) {
-      history.push(providerThread.providerInstanceId);
+    if (!history.includes(harnessThread.harnessInstanceId)) {
+      history.push(harnessThread.harnessInstanceId);
     }
   }
   return history;
 }
 
-function activeProviderGoalForShell(
-  providerThreads: ReadonlyArray<OrchestrationV2ThreadProjection["providerThreads"][number]>,
-  activeProviderThreadId: OrchestrationV2ThreadProjection["thread"]["activeProviderThreadId"],
+function activeHarnessGoalForShell(
+  harnessThreads: ReadonlyArray<OrchestrationV2ThreadProjection["harnessThreads"][number]>,
+  activeHarnessThreadId: OrchestrationV2ThreadProjection["thread"]["activeHarnessThreadId"],
 ): OrchestrationV2ThreadShell["goal"] {
-  return providerThreads.find((thread) => thread.id === activeProviderThreadId)?.goal ?? null;
+  return harnessThreads.find((thread) => thread.id === activeHarnessThreadId)?.goal ?? null;
 }
 
 function isSilentRunForShell(
@@ -2201,7 +2196,7 @@ type ShellThreadState = {
   readonly latestUserAuthoredMessageAt: DateTime.Utc | null;
   readonly hasActionableProposedPlan: boolean;
   readonly pendingBackgroundTasks: OrchestrationV2ThreadShell["pendingBackgroundTasks"];
-  readonly providerInstanceHistory: OrchestrationV2ThreadShell["providerInstanceHistory"];
+  readonly harnessInstanceHistory: OrchestrationV2ThreadShell["harnessInstanceHistory"];
   readonly goal: OrchestrationV2ThreadShell["goal"];
   readonly itemCount: number;
   readonly runlessItemCount: number;
@@ -2328,7 +2323,7 @@ function shellFromState(input: {
     id: input.state.thread.id,
     projectId: input.state.thread.projectId,
     title: input.state.thread.title,
-    providerInstanceId: input.state.thread.providerInstanceId,
+    harnessInstanceId: input.state.thread.harnessInstanceId,
     modelSelection: input.state.thread.modelSelection,
     runtimeMode: input.state.thread.runtimeMode,
     interactionMode: input.state.thread.interactionMode,
@@ -2347,7 +2342,7 @@ function shellFromState(input: {
       : { activeOrderKey: input.state.thread.activeOrderKey }),
     lineage: input.state.thread.lineage,
     forkedFrom: input.state.thread.forkedFrom,
-    activeProviderThreadId: input.state.thread.activeProviderThreadId,
+    activeHarnessThreadId: input.state.thread.activeHarnessThreadId,
     ...(input.state.thread.historyOrigin === undefined
       ? {}
       : { historyOrigin: input.state.thread.historyOrigin }),
@@ -2383,7 +2378,7 @@ function shellFromState(input: {
     latestUserAuthoredMessageAt: input.state.latestUserAuthoredMessageAt,
     hasActionableProposedPlan: input.state.hasActionableProposedPlan,
     pendingBackgroundTasks: input.state.pendingBackgroundTasks,
-    providerInstanceHistory: input.state.providerInstanceHistory,
+    harnessInstanceHistory: input.state.harnessInstanceHistory,
     goal: input.state.goal,
     itemCount: input.state.itemCount,
     visibleItemCount: input.visibleItemCount,
@@ -2483,10 +2478,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       ))`;
 
     // Start from the few owned provider threads; a thread can have a large settled node history.
-    const nodesOwningProviderThreads = (threadId: ThreadId) => sql`
+    const nodesOwningHarnessThreads = (threadId: ThreadId) => sql`
       SELECT owner.node_id
-      FROM orchestration_v2_projection_provider_threads AS owned
-        INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
+      FROM orchestration_v2_projection_harness_threads AS owned
+        INDEXED BY orchestration_v2_projection_harness_threads_owner_idx
       CROSS JOIN orchestration_v2_projection_nodes AS owner
         ON owner.node_id = owned.owner_node_id
       WHERE owned.owner_node_id IS NOT NULL AND owner.thread_id = ${threadId}
@@ -2561,11 +2556,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           for (const [key, cached] of timelineIndexes) {
             if (cached.index.threadIds.includes(event.threadId)) timelineIndexes.delete(key);
           }
-          const batch = yield* ProviderBatchProjectionState;
+          const batch = yield* HarnessBatchProjectionState;
           // These rewrite the thread row from what they read, so a deferred bump must land first.
           const rewrittenThreadId = event.type.startsWith("thread.")
             ? event.threadId
-            : event.type === "provider-thread.updated"
+            : event.type === "harness-thread.updated"
               ? event.payload.appThreadId
               : null;
           const deferredUpdatedAt =
@@ -2620,7 +2615,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.runtime-mode-updated":
             case "thread.interaction-mode-updated":
             case "thread.model-selection-updated":
-            case "thread.provider-switched":
+            case "thread.harness-switched":
             case "thread.guest-share-updated": {
               const payloadJson = yield* encodeThreadPayload(event.payload);
               const payload = parseEncodedPayload(payloadJson);
@@ -2629,11 +2624,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id,
                 project_id,
                 title,
-                default_provider,
-                provider_instance_id,
+                default_harness,
+                harness_instance_id,
                 runtime_mode,
                 interaction_mode,
-                active_provider_thread_id,
+                active_harness_thread_id,
                 created_at,
                 updated_at,
                 archived_at,
@@ -2644,11 +2639,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.id},
                 ${event.payload.projectId},
                 ${event.payload.title},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerInstanceId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessInstanceId},
                 ${event.payload.runtimeMode},
                 ${event.payload.interactionMode},
-                ${event.payload.activeProviderThreadId},
+                ${event.payload.activeHarnessThreadId},
                 ${stringField(payload, "createdAt")},
                 ${stringField(payload, "updatedAt")},
                 ${nullableStringField(payload, "archivedAt")},
@@ -2659,11 +2654,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               DO UPDATE SET
                 project_id = excluded.project_id,
                 title = excluded.title,
-                default_provider = excluded.default_provider,
-                provider_instance_id = excluded.provider_instance_id,
+                default_harness = excluded.default_harness,
+                harness_instance_id = excluded.harness_instance_id,
                 runtime_mode = excluded.runtime_mode,
                 interaction_mode = excluded.interaction_mode,
-                active_provider_thread_id = excluded.active_provider_thread_id,
+                active_harness_thread_id = excluded.active_harness_thread_id,
                 created_at = excluded.created_at,
                 updated_at = excluded.updated_at,
                 archived_at = excluded.archived_at,
@@ -2699,9 +2694,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 run_id,
                 thread_id,
                 ordinal,
-                provider,
-                provider_instance_id,
-                provider_thread_id,
+                harness,
+                harness_instance_id,
+                harness_thread_id,
                 status,
                 requested_at,
                 completed_at,
@@ -2711,9 +2706,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.id},
                 ${event.payload.threadId},
                 ${event.payload.ordinal},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerThreadId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessThreadId},
                 ${event.payload.status},
                 ${stringField(payload, "requestedAt")},
                 ${nullableStringField(payload, "completedAt")},
@@ -2723,9 +2718,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               DO UPDATE SET
                 thread_id = excluded.thread_id,
                 ordinal = excluded.ordinal,
-                provider = excluded.provider,
-                provider_instance_id = excluded.provider_instance_id,
-                provider_thread_id = excluded.provider_thread_id,
+                harness = excluded.harness,
+                harness_instance_id = excluded.harness_instance_id,
+                harness_thread_id = excluded.harness_thread_id,
                 status = excluded.status,
                 requested_at = excluded.requested_at,
                 completed_at = excluded.completed_at,
@@ -2777,10 +2772,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 run_id,
                 attempt_ordinal,
                 root_node_id,
-                provider,
-                provider_instance_id,
-                provider_thread_id,
-                provider_turn_id,
+                harness,
+                harness_instance_id,
+                harness_thread_id,
+                harness_turn_id,
                 status,
                 payload_json
               )
@@ -2790,10 +2785,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.runId},
                 ${event.payload.attemptOrdinal},
                 ${event.payload.rootNodeId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessThreadId},
+                ${event.payload.harnessTurnId},
                 ${event.payload.status},
                 ${payloadJson}
               )
@@ -2803,10 +2798,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 run_id = excluded.run_id,
                 attempt_ordinal = excluded.attempt_ordinal,
                 root_node_id = excluded.root_node_id,
-                provider = excluded.provider,
-                provider_instance_id = excluded.provider_instance_id,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
+                harness = excluded.harness,
+                harness_instance_id = excluded.harness_instance_id,
+                harness_thread_id = excluded.harness_thread_id,
+                harness_turn_id = excluded.harness_turn_id,
                 status = excluded.status,
                 payload_json = excluded.payload_json
             `;
@@ -2824,8 +2819,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 root_node_id,
                 kind,
                 status,
-                provider_thread_id,
-                provider_turn_id,
+                harness_thread_id,
+                harness_turn_id,
                 started_at,
                 completed_at,
                 payload_json
@@ -2838,8 +2833,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.rootNodeId},
                 ${event.payload.kind},
                 ${event.payload.status},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
+                ${event.payload.harnessThreadId},
+                ${event.payload.harnessTurnId},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
                 ${payloadJson}
@@ -2852,8 +2847,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 root_node_id = excluded.root_node_id,
                 kind = excluded.kind,
                 status = excluded.status,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
+                harness_thread_id = excluded.harness_thread_id,
+                harness_turn_id = excluded.harness_turn_id,
                 started_at = excluded.started_at,
                 completed_at = excluded.completed_at,
                 payload_json = excluded.payload_json
@@ -2870,10 +2865,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id,
                 run_id,
                 parent_node_id,
-                provider,
+                harness,
                 driver,
-                provider_instance_id,
-                provider_thread_id,
+                harness_instance_id,
+                harness_thread_id,
                 child_thread_id,
                 origin,
                 status,
@@ -2888,10 +2883,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.threadId},
                 ${event.payload.runId},
                 ${event.payload.parentNodeId},
-                ${event.payload.providerInstanceId},
+                ${event.payload.harnessInstanceId},
                 ${event.payload.driver},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerThreadId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessThreadId},
                 ${event.payload.childThreadId},
                 ${event.payload.origin},
                 ${event.payload.status},
@@ -2906,10 +2901,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id = excluded.thread_id,
                 run_id = excluded.run_id,
                 parent_node_id = excluded.parent_node_id,
-                provider = excluded.provider,
+                harness = excluded.harness,
                 driver = excluded.driver,
-                provider_instance_id = excluded.provider_instance_id,
-                provider_thread_id = excluded.provider_thread_id,
+                harness_instance_id = excluded.harness_instance_id,
+                harness_thread_id = excluded.harness_thread_id,
                 child_thread_id = excluded.child_thread_id,
                 origin = excluded.origin,
                 status = excluded.status,
@@ -2936,17 +2931,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             `;
               break;
             }
-            case "provider-session.attached":
-            case "provider-session.updated": {
-              const payloadJson = yield* encodeProviderSessionPayload(event.payload);
+            case "harness-session.attached":
+            case "harness-session.updated": {
+              const payloadJson = yield* encodeHarnessSessionPayload(event.payload);
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`
-              INSERT INTO orchestration_v2_projection_provider_sessions (
-                provider_session_id,
+              INSERT INTO orchestration_v2_projection_harness_sessions (
+                harness_session_id,
                 thread_id,
-                provider,
+                harness,
                 driver,
-                provider_instance_id,
+                harness_instance_id,
                 status,
                 updated_at,
                 payload_json
@@ -2954,27 +2949,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               VALUES (
                 ${event.payload.id},
                 ${event.threadId},
-                ${event.payload.providerInstanceId},
+                ${event.payload.harnessInstanceId},
                 ${event.payload.driver},
-                ${event.payload.providerInstanceId},
+                ${event.payload.harnessInstanceId},
                 ${event.payload.status},
                 ${stringField(payload, "updatedAt")},
                 ${payloadJson}
               )
-              ON CONFLICT(provider_session_id)
+              ON CONFLICT(harness_session_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
-                provider = excluded.provider,
+                harness = excluded.harness,
                 driver = excluded.driver,
-                provider_instance_id = excluded.provider_instance_id,
+                harness_instance_id = excluded.harness_instance_id,
                 status = excluded.status,
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
             `;
-              if (event.type === "provider-session.attached") {
+              if (event.type === "harness-session.attached") {
                 yield* sql`
-                INSERT OR IGNORE INTO orchestration_v2_projection_provider_session_bindings (
-                  provider_session_id,
+                INSERT OR IGNORE INTO orchestration_v2_projection_harness_session_bindings (
+                  harness_session_id,
                   thread_id
                 )
                 VALUES (${event.payload.id}, ${event.threadId})
@@ -2982,45 +2977,45 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               }
               break;
             }
-            case "provider-session.detached": {
+            case "harness-session.detached": {
               yield* sql`
-              DELETE FROM orchestration_v2_projection_provider_session_bindings
-              WHERE provider_session_id = ${event.payload.providerSessionId}
+              DELETE FROM orchestration_v2_projection_harness_session_bindings
+              WHERE harness_session_id = ${event.payload.harnessSessionId}
                 AND thread_id = ${event.threadId}
             `;
               break;
             }
-            case "provider-thread.updated": {
+            case "harness-thread.updated": {
               const existingRows = (event.payload.pendingBackgroundTasks ?? []).some(
                 (task) => task.runId === undefined,
               )
                 ? yield* sql<PayloadRow>`
                     SELECT payload_json
-                    FROM orchestration_v2_projection_provider_threads
-                    WHERE provider_thread_id = ${event.payload.id}
+                    FROM orchestration_v2_projection_harness_threads
+                    WHERE harness_thread_id = ${event.payload.id}
                     LIMIT 1
                   `
                 : [];
               const existing = existingRows[0];
-              const payloadJson = yield* encodeProviderThreadPayload(
+              const payloadJson = yield* encodeHarnessThreadPayload(
                 attributePendingBackgroundTasks(
                   event.payload,
                   existing === undefined
                     ? undefined
-                    : yield* decodeProviderThreadPayload(existing.payload_json),
+                    : yield* decodeHarnessThreadPayload(existing.payload_json),
                   event.runId,
                 ),
               );
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`
-              INSERT INTO orchestration_v2_projection_provider_threads (
-                provider_thread_id,
+              INSERT INTO orchestration_v2_projection_harness_threads (
+                harness_thread_id,
                 thread_id,
                 owner_node_id,
-                provider,
+                harness,
                 driver,
-                provider_instance_id,
-                provider_session_id,
+                harness_instance_id,
+                harness_session_id,
                 status,
                 first_run_ordinal,
                 last_run_ordinal,
@@ -3031,24 +3026,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.id},
                 ${event.payload.appThreadId},
                 ${event.payload.ownerNodeId},
-                ${event.payload.providerInstanceId},
+                ${event.payload.harnessInstanceId},
                 ${event.payload.driver},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerSessionId},
+                ${event.payload.harnessInstanceId},
+                ${event.payload.harnessSessionId},
                 ${event.payload.status},
                 ${event.payload.firstRunOrdinal},
                 ${event.payload.lastRunOrdinal},
                 ${stringField(payload, "updatedAt")},
                 ${payloadJson}
               )
-              ON CONFLICT(provider_thread_id)
+              ON CONFLICT(harness_thread_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
                 owner_node_id = excluded.owner_node_id,
-                provider = excluded.provider,
+                harness = excluded.harness,
                 driver = excluded.driver,
-                provider_instance_id = excluded.provider_instance_id,
-                provider_session_id = excluded.provider_session_id,
+                harness_instance_id = excluded.harness_instance_id,
+                harness_session_id = excluded.harness_session_id,
                 status = excluded.status,
                 first_run_ordinal = excluded.first_run_ordinal,
                 last_run_ordinal = excluded.last_run_ordinal,
@@ -3057,7 +3052,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             `;
               if (
                 event.payload.appThreadId !== null &&
-                !isQueuedProviderThreadPlaceholder(event.payload)
+                !isQueuedHarnessThreadPlaceholder(event.payload)
               ) {
                 const threadRows = yield* sql<PayloadRow>`
                 SELECT payload_json
@@ -3070,14 +3065,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   const thread = yield* decodeThreadPayload(threadRow.payload_json);
                   const updatedThread = {
                     ...thread,
-                    activeProviderThreadId: event.payload.id,
+                    activeHarnessThreadId: event.payload.id,
                     updatedAt: event.payload.updatedAt,
                   };
                   const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread);
                   yield* sql`
                   UPDATE orchestration_v2_projection_threads
                   SET
-                    active_provider_thread_id = ${event.payload.id},
+                    active_harness_thread_id = ${event.payload.id},
                     updated_at = ${stringField(parseEncodedPayload(updatedThreadPayloadJson), "updatedAt")},
                     payload_json = ${updatedThreadPayloadJson}
                   WHERE thread_id = ${event.payload.appThreadId}
@@ -3086,31 +3081,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               }
               break;
             }
-            case "provider-turn.updated": {
+            case "harness-turn.updated": {
               const existingRows =
                 event.payload.tokenUsage === undefined
                   ? yield* sql<PayloadRow>`
                     SELECT payload_json
-                    FROM orchestration_v2_projection_provider_turns
-                    WHERE provider_turn_id = ${event.payload.id}
+                    FROM orchestration_v2_projection_harness_turns
+                    WHERE harness_turn_id = ${event.payload.id}
                     LIMIT 1
                   `
                   : [];
               const existing = existingRows[0];
-              const providerTurn =
+              const harnessTurn =
                 existing === undefined
                   ? event.payload
-                  : upsertProviderTurn(
-                      [yield* decodeProviderTurnPayload(existing.payload_json)],
+                  : upsertHarnessTurn(
+                      [yield* decodeHarnessTurnPayload(existing.payload_json)],
                       event.payload,
                     )[0]!;
-              const payloadJson = yield* encodeProviderTurnPayload(providerTurn);
+              const payloadJson = yield* encodeHarnessTurnPayload(harnessTurn);
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`
-              INSERT INTO orchestration_v2_projection_provider_turns (
-                provider_turn_id,
+              INSERT INTO orchestration_v2_projection_harness_turns (
+                harness_turn_id,
                 thread_id,
-                provider_thread_id,
+                harness_thread_id,
                 node_id,
                 run_attempt_id,
                 ordinal,
@@ -3122,19 +3117,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               VALUES (
                 ${event.payload.id},
                 ${event.threadId},
-                ${providerTurn.providerThreadId},
-                ${providerTurn.nodeId},
-                ${providerTurn.runAttemptId},
-                ${providerTurn.ordinal},
-                ${providerTurn.status},
+                ${harnessTurn.harnessThreadId},
+                ${harnessTurn.nodeId},
+                ${harnessTurn.runAttemptId},
+                ${harnessTurn.ordinal},
+                ${harnessTurn.status},
                 ${nullableStringField(payload, "startedAt")},
                 ${nullableStringField(payload, "completedAt")},
                 ${payloadJson}
               )
-              ON CONFLICT(provider_turn_id)
+              ON CONFLICT(harness_turn_id)
               DO UPDATE SET
                 thread_id = excluded.thread_id,
-                provider_thread_id = excluded.provider_thread_id,
+                harness_thread_id = excluded.harness_thread_id,
                 node_id = excluded.node_id,
                 run_attempt_id = excluded.run_attempt_id,
                 ordinal = excluded.ordinal,
@@ -3153,7 +3148,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 runtime_request_id,
                 thread_id,
                 node_id,
-                provider_turn_id,
+                harness_turn_id,
                 kind,
                 status,
                 created_at,
@@ -3164,7 +3159,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.id},
                 ${event.threadId},
                 ${event.payload.nodeId},
-                ${event.payload.providerTurnId},
+                ${event.payload.harnessTurnId},
                 ${event.payload.kind},
                 ${event.payload.status},
                 ${stringField(payload, "createdAt")},
@@ -3175,7 +3170,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               DO UPDATE SET
                 thread_id = excluded.thread_id,
                 node_id = excluded.node_id,
-                provider_turn_id = excluded.provider_turn_id,
+                harness_turn_id = excluded.harness_turn_id,
                 kind = excluded.kind,
                 status = excluded.status,
                 created_at = excluded.created_at,
@@ -3268,8 +3263,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id,
                 run_id,
                 node_id,
-                provider_thread_id,
-                provider_turn_id,
+                harness_thread_id,
+                harness_turn_id,
                 parent_item_id,
                 ordinal,
                 type,
@@ -3283,8 +3278,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.threadId},
                 ${event.payload.runId},
                 ${event.payload.nodeId},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
+                ${event.payload.harnessThreadId},
+                ${event.payload.harnessTurnId},
                 ${event.payload.parentItemId},
                 ${event.payload.ordinal},
                 ${event.payload.type},
@@ -3298,8 +3293,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id = excluded.thread_id,
                 run_id = excluded.run_id,
                 node_id = excluded.node_id,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
+                harness_thread_id = excluded.harness_thread_id,
+                harness_turn_id = excluded.harness_turn_id,
                 parent_item_id = excluded.parent_item_id,
                 ordinal = excluded.ordinal,
                 type = excluded.type,
@@ -3319,7 +3314,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id,
                 run_id,
                 node_id,
-                provider_thread_id,
+                harness_thread_id,
                 kind,
                 ordinal_within_parent,
                 advances_app_run_count,
@@ -3331,7 +3326,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.threadId},
                 ${event.payload.runId},
                 ${event.payload.nodeId},
-                ${event.payload.providerThreadId},
+                ${event.payload.harnessThreadId},
                 ${event.payload.kind},
                 ${event.payload.ordinalWithinParent},
                 ${booleanInt(event.payload.advancesAppRunCount)},
@@ -3343,7 +3338,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 thread_id = excluded.thread_id,
                 run_id = excluded.run_id,
                 node_id = excluded.node_id,
-                provider_thread_id = excluded.provider_thread_id,
+                harness_thread_id = excluded.harness_thread_id,
                 kind = excluded.kind,
                 ordinal_within_parent = excluded.ordinal_within_parent,
                 advances_app_run_count = excluded.advances_app_run_count,
@@ -3404,7 +3399,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 context_handoff_id,
                 thread_id,
                 target_run_id,
-                to_provider_thread_id,
+                to_harness_thread_id,
                 strategy,
                 status,
                 updated_at,
@@ -3414,7 +3409,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ${event.payload.id},
                 ${event.payload.threadId},
                 ${event.payload.targetRunId},
-                ${event.payload.toProviderThreadId},
+                ${event.payload.toHarnessThreadId},
                 ${event.payload.strategy},
                 ${event.payload.status},
                 ${stringField(payload, "updatedAt")},
@@ -3424,7 +3419,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               DO UPDATE SET
                 thread_id = excluded.thread_id,
                 target_run_id = excluded.target_run_id,
-                to_provider_thread_id = excluded.to_provider_thread_id,
+                to_harness_thread_id = excluded.to_harness_thread_id,
                 strategy = excluded.strategy,
                 status = excluded.status,
                 updated_at = excluded.updated_at,
@@ -3497,7 +3492,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.runtime-mode-updated" &&
             event.type !== "thread.interaction-mode-updated" &&
             event.type !== "thread.model-selection-updated" &&
-            event.type !== "thread.provider-switched" &&
+            event.type !== "thread.harness-switched" &&
             event.type !== "thread.guest-share-updated"
           ) {
             const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt);
@@ -4177,7 +4172,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               SELECT parent_node_id FROM orchestration_v2_projection_subagents
               WHERE thread_id = ${threadId} AND status IN ('pending','starting','running','waiting')
               UNION
-              SELECT node_id FROM orchestration_v2_projection_provider_turns
+              SELECT node_id FROM orchestration_v2_projection_harness_turns
               WHERE thread_id = ${threadId} AND status IN ('starting','running','waiting')
               UNION
               SELECT parent.parent_node_id FROM orchestration_v2_projection_nodes AS parent
@@ -4194,8 +4189,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ORDER BY COALESCE(node.started_at, ''), retained.node_id ASC
           `).map((row) => row.node_id),
               );
-        const cohortProviderThreadIds = cohortJson("providerThreadId");
-        const cohortProviderTurnIds = cohortJson("providerTurnId");
+        const cohortHarnessThreadIds = cohortJson("harnessThreadId");
+        const cohortHarnessTurnIds = cohortJson("harnessTurnId");
         const cohortMessageIds = cohortJson("messageId");
         const cohortPlanIds = cohortJson("planId");
         const cohortCheckpointIds = cohortJson("checkpointId");
@@ -4205,17 +4200,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           window === undefined ||
           (fields !== undefined &&
             !fields.some(
-              (field) => field === "plans" || field === "runs" || field === "providerThreads",
+              (field) => field === "plans" || field === "runs" || field === "harnessThreads",
             ))
             ? []
             : yield* sql<{
                 readonly plan_id: string;
                 readonly run_id: string;
-                readonly provider_thread_id: string | null;
+                readonly harness_thread_id: string | null;
                 readonly last_plan_id: string;
               }>`
                 WITH latest_owner AS MATERIALIZED (
-                  SELECT plan.plan_id, owner.run_id, owner.provider_thread_id
+                  SELECT plan.plan_id, owner.run_id, owner.harness_thread_id
                   FROM orchestration_v2_projection_plans AS plan
                   INNER JOIN orchestration_v2_projection_runs AS owner
                     ON owner.thread_id = plan.thread_id AND owner.run_id = plan.run_id
@@ -4241,7 +4236,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     AND plan.kind = 'todo_list' AND plan.status <> 'superseded'
                   ORDER BY item.ordinal DESC
                   LIMIT 1
-                ) END, owner.plan_id) AS plan_id, owner.run_id, owner.provider_thread_id,
+                ) END, owner.plan_id) AS plan_id, owner.run_id, owner.harness_thread_id,
                 (
                   SELECT MAX(plan_id) FROM orchestration_v2_projection_plans
                   WHERE thread_id = ${threadId} AND run_id = owner.run_id
@@ -4255,9 +4250,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           attemptRows,
           nodeRows,
           subagentRows,
-          providerSessionRows,
-          providerThreadRows,
-          providerTurnRows,
+          harnessSessionRows,
+          harnessThreadRows,
+          harnessTurnRows,
           runtimeRequestRows,
           messageRows,
           planRows,
@@ -4360,7 +4355,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 OR run_id = (
                   SELECT run_id FROM orchestration_v2_projection_runs
                   WHERE thread_id = ${threadId}
-                    AND provider_thread_id IS NOT NULL
+                    AND harness_thread_id IS NOT NULL
                     AND json_extract(payload_json, '$.startedAt') IS NOT NULL
                     AND ${latestTodoList?.plan_id ?? null} IS NOT NULL
                   ORDER BY ordinal DESC
@@ -4487,36 +4482,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 OR parent_node_id IN (SELECT value FROM json_each(${cohortNodeIds})))
             ORDER BY COALESCE(started_at, ''), subagent_id ASC
           `,
-          fields !== undefined && !fields.includes("providerSessions")
+          fields !== undefined && !fields.includes("harnessSessions")
             ? Effect.succeed([])
             : window === undefined
               ? sql<PayloadRow>`
             SELECT sessions.payload_json
-            FROM orchestration_v2_projection_provider_sessions AS sessions
-            INNER JOIN orchestration_v2_projection_provider_session_bindings AS bindings
-              ON bindings.provider_session_id = sessions.provider_session_id
+            FROM orchestration_v2_projection_harness_sessions AS sessions
+            INNER JOIN orchestration_v2_projection_harness_session_bindings AS bindings
+              ON bindings.harness_session_id = sessions.harness_session_id
             WHERE bindings.thread_id = ${threadId}
-            ORDER BY sessions.updated_at ASC, sessions.provider_session_id ASC
+            ORDER BY sessions.updated_at ASC, sessions.harness_session_id ASC
           `
               : sql<PayloadRow>`
             SELECT DISTINCT sessions.payload_json
-            FROM orchestration_v2_projection_provider_sessions AS sessions
-            INNER JOIN orchestration_v2_projection_provider_session_bindings AS bindings
-              ON bindings.provider_session_id = sessions.provider_session_id
-            LEFT JOIN orchestration_v2_projection_provider_threads AS threads
-              ON threads.provider_session_id = sessions.provider_session_id
+            FROM orchestration_v2_projection_harness_sessions AS sessions
+            INNER JOIN orchestration_v2_projection_harness_session_bindings AS bindings
+              ON bindings.harness_session_id = sessions.harness_session_id
+            LEFT JOIN orchestration_v2_projection_harness_threads AS threads
+              ON threads.harness_session_id = sessions.harness_session_id
             WHERE bindings.thread_id = ${threadId}
               AND (sessions.status IN ('starting','running','waiting')
-                OR threads.provider_thread_id IN (SELECT value FROM json_each(${cohortProviderThreadIds})))
-            ORDER BY sessions.updated_at ASC, sessions.provider_session_id ASC
+                OR threads.harness_thread_id IN (SELECT value FROM json_each(${cohortHarnessThreadIds})))
+            ORDER BY sessions.updated_at ASC, sessions.harness_session_id ASC
           `,
-          (fields !== undefined && !fields.includes("providerThreads")) ||
-          (window === undefined && matchesNothing(filter?.providerThreadIds))
+          (fields !== undefined && !fields.includes("harnessThreads")) ||
+          (window === undefined && matchesNothing(filter?.harnessThreadIds))
             ? Effect.succeed([])
             : window === undefined
               ? sql<PayloadRow>`
             SELECT payload_json
-            FROM orchestration_v2_projection_provider_threads
+            FROM orchestration_v2_projection_harness_threads
             WHERE ${
               filter?.omitSettledSubagentRecords === true
                 ? // A dispatcher's settled tasks' provider threads belong to the child threads;
@@ -4524,69 +4519,69 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   // lack an owner or session, so ANALYZE rates those indexes as matching every
                   // row and SQLite scans for an OR of them; each union branch seeks instead.
                   sql`rowid IN (
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
+              SELECT rowid FROM orchestration_v2_projection_harness_threads
               WHERE thread_id = ${threadId}
               UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
-                INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
-              WHERE owner_node_id IN (${nodesOwningProviderThreads(threadId)})
+              SELECT rowid FROM orchestration_v2_projection_harness_threads
+                INDEXED BY orchestration_v2_projection_harness_threads_owner_idx
+              WHERE owner_node_id IN (${nodesOwningHarnessThreads(threadId)})
               UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads
-              WHERE provider_thread_id IN (
-                SELECT provider_thread_id
+              SELECT rowid FROM orchestration_v2_projection_harness_threads
+              WHERE harness_thread_id IN (
+                SELECT harness_thread_id
                 FROM orchestration_v2_projection_subagents
                 WHERE rowid IN (${unsettledSubagentRowids(threadId)})
-                  AND provider_thread_id IS NOT NULL
+                  AND harness_thread_id IS NOT NULL
               )
               UNION
-              SELECT rowid FROM orchestration_v2_projection_provider_threads AS shared
-                INDEXED BY orchestration_v2_projection_provider_threads_session_idx
-              WHERE provider_session_id IN (
-                  SELECT provider_session_id
-                  FROM orchestration_v2_projection_provider_session_bindings
+              SELECT rowid FROM orchestration_v2_projection_harness_threads AS shared
+                INDEXED BY orchestration_v2_projection_harness_threads_session_idx
+              WHERE harness_session_id IN (
+                  SELECT harness_session_id
+                  FROM orchestration_v2_projection_harness_session_bindings
                   WHERE thread_id = ${threadId}
                 )
                 AND EXISTS (
                   SELECT 1 FROM orchestration_v2_projection_subagents AS owner
-                  WHERE owner.provider_thread_id = shared.provider_thread_id
+                  WHERE owner.harness_thread_id = shared.harness_thread_id
                     AND owner.thread_id = ${threadId}
                 )
             )`
                 : sql`(thread_id = ${threadId}
-               OR owner_node_id IN (${nodesOwningProviderThreads(threadId)})
-               OR provider_thread_id IN (
-                 SELECT provider_thread_id
+               OR owner_node_id IN (${nodesOwningHarnessThreads(threadId)})
+               OR harness_thread_id IN (
+                 SELECT harness_thread_id
                  FROM orchestration_v2_projection_subagents
                  WHERE thread_id = ${threadId}
-                   AND provider_thread_id IS NOT NULL
+                   AND harness_thread_id IS NOT NULL
                ))`
             }
-              ${filter?.providerThreadIds === undefined ? sql`` : sql`AND provider_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerThreadIds)}))`}
-            ORDER BY COALESCE(first_run_ordinal, 0), provider_thread_id ASC
+              ${filter?.harnessThreadIds === undefined ? sql`` : sql`AND harness_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.harnessThreadIds)}))`}
+            ORDER BY COALESCE(first_run_ordinal, 0), harness_thread_id ASC
           `
               : sql<PayloadRow>`
-            SELECT payload_json FROM orchestration_v2_projection_provider_threads
+            SELECT payload_json FROM orchestration_v2_projection_harness_threads
             WHERE (thread_id = ${threadId} AND status = 'active')
-              OR provider_thread_id IN (SELECT value FROM json_each(${cohortProviderThreadIds}))
+              OR harness_thread_id IN (SELECT value FROM json_each(${cohortHarnessThreadIds}))
               OR owner_node_id IN (SELECT value FROM json_each(${cohortNodeIds}))
               OR (thread_id = ${threadId}
-                AND provider_thread_id = ${latestTodoList?.provider_thread_id ?? null})
-            ORDER BY COALESCE(first_run_ordinal, 0), provider_thread_id ASC
+                AND harness_thread_id = ${latestTodoList?.harness_thread_id ?? null})
+            ORDER BY COALESCE(first_run_ordinal, 0), harness_thread_id ASC
           `,
-          (fields !== undefined && !fields.includes("providerTurns")) ||
+          (fields !== undefined && !fields.includes("harnessTurns")) ||
           (window === undefined &&
             matchesNothing(
-              filter?.providerTurnIds,
-              filter?.providerTurnAttemptIds,
-              filter?.providerTurnThreadIds,
+              filter?.harnessTurnIds,
+              filter?.harnessTurnAttemptIds,
+              filter?.harnessTurnThreadIds,
             ))
             ? Effect.succeed([])
             : window === undefined
               ? sql<PayloadRow>`
             SELECT payload_json
-            FROM orchestration_v2_projection_provider_turns
-            WHERE ${threadColumn(filter?.providerTurnIds ?? filter?.providerTurnAttemptIds)} = ${threadId}
-              ${filter?.providerTurnIds === undefined ? sql`` : sql`AND provider_turn_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerTurnIds)}))`}
+            FROM orchestration_v2_projection_harness_turns
+            WHERE ${threadColumn(filter?.harnessTurnIds ?? filter?.harnessTurnAttemptIds)} = ${threadId}
+              ${filter?.harnessTurnIds === undefined ? sql`` : sql`AND harness_turn_id IN (SELECT value FROM json_each(${encodeIdList(filter.harnessTurnIds)}))`}
               ${
                 recentRunIds === null
                   ? sql``
@@ -4594,24 +4589,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       SELECT attempt_id FROM orchestration_v2_projection_run_attempts
                       WHERE thread_id = ${threadId} ${inRecentRuns("run_id")})`
               }
-              ${filter?.providerTurnAttemptIds === undefined ? sql`` : sql`AND run_attempt_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerTurnAttemptIds)}))`}
-              ${filter?.providerTurnThreadIds === undefined ? sql`` : sql`AND provider_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.providerTurnThreadIds)}))`}
+              ${filter?.harnessTurnAttemptIds === undefined ? sql`` : sql`AND run_attempt_id IN (SELECT value FROM json_each(${encodeIdList(filter.harnessTurnAttemptIds)}))`}
+              ${filter?.harnessTurnThreadIds === undefined ? sql`` : sql`AND harness_thread_id IN (SELECT value FROM json_each(${encodeIdList(filter.harnessTurnThreadIds)}))`}
               ${
-                filter?.latestProviderTurnUsageOnly === true
+                filter?.latestHarnessTurnUsageOnly === true
                   ? sql`AND json_extract(payload_json, '$.tokenUsage') IS NOT NULL
             ORDER BY julianday(json_extract(payload_json, '$.tokenUsage.updatedAt')) DESC,
-              provider_thread_id ASC, ordinal ASC
+              harness_thread_id ASC, ordinal ASC
             LIMIT 1`
-                  : sql`ORDER BY provider_thread_id ASC, ordinal ASC`
+                  : sql`ORDER BY harness_thread_id ASC, ordinal ASC`
               }
           `
               : sql<PayloadRow>`
-            SELECT payload_json FROM orchestration_v2_projection_provider_turns
+            SELECT payload_json FROM orchestration_v2_projection_harness_turns
             WHERE thread_id = ${threadId}
               AND (status IN ('starting','running','waiting')
-                OR provider_turn_id IN (SELECT value FROM json_each(${cohortProviderTurnIds}))
+                OR harness_turn_id IN (SELECT value FROM json_each(${cohortHarnessTurnIds}))
                 OR node_id IN (SELECT value FROM json_each(${cohortNodeIds})))
-            ORDER BY provider_thread_id ASC, ordinal ASC
+            ORDER BY harness_thread_id ASC, ordinal ASC
           `,
           (fields !== undefined && !fields.includes("runtimeRequests")) ||
           (window === undefined && matchesNothing(filter?.runtimeRequestStatuses))
@@ -4629,7 +4624,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             WHERE thread_id = ${threadId}
               AND (status IN ('pending','waiting')
                 OR node_id IN (SELECT value FROM json_each(${cohortNodeIds}))
-                OR provider_turn_id IN (SELECT value FROM json_each(${cohortProviderTurnIds})))
+                OR harness_turn_id IN (SELECT value FROM json_each(${cohortHarnessTurnIds})))
             ORDER BY created_at ASC, runtime_request_id ASC
           `,
           (fields !== undefined && !fields.includes("messages")) ||
@@ -4806,9 +4801,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           attempts,
           nodes,
           subagents,
-          providerSessions,
-          providerThreads,
-          providerTurns,
+          harnessSessions,
+          harnessThreads,
+          harnessTurns,
           runtimeRequests,
           messages,
           plans,
@@ -4821,9 +4816,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           decodeRows(decodeRunAttemptPayload, threadId)(attemptRows),
           decodeRows(decodeNodePayload, threadId)(nodeRows),
           decodeRows(decodeSubagentPayload, threadId)(subagentRows),
-          decodeRows(decodeProviderSessionPayload, threadId)(providerSessionRows),
-          decodeRows(decodeProviderThreadPayload, threadId)(providerThreadRows),
-          decodeRows(decodeProviderTurnPayload, threadId)(providerTurnRows),
+          decodeRows(decodeHarnessSessionPayload, threadId)(harnessSessionRows),
+          decodeRows(decodeHarnessThreadPayload, threadId)(harnessThreadRows),
+          decodeRows(decodeHarnessTurnPayload, threadId)(harnessTurnRows),
           decodeRows(decodeRuntimeRequestPayload, threadId)(runtimeRequestRows),
           decodeRows(decodeMessagePayload, threadId)(messageRows),
           decodeRows(decodePlanJson, threadId)(planRows),
@@ -4883,9 +4878,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           attempts,
           nodes,
           subagents,
-          providerSessions,
-          providerThreads,
-          providerTurns,
+          harnessSessions,
+          harnessThreads,
+          harnessTurns,
           runtimeRequests,
           messages: orderedMessages,
           plans,
@@ -5119,12 +5114,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             (
               SELECT json_extract(session.payload_json, '$.lastError')
               -- Keep bindings outermost: one provider instance can hold every session.
-              FROM orchestration_v2_projection_provider_session_bindings binding
-              CROSS JOIN orchestration_v2_projection_provider_sessions session
-                ON session.provider_session_id = binding.provider_session_id
+              FROM orchestration_v2_projection_harness_session_bindings binding
+              CROSS JOIN orchestration_v2_projection_harness_sessions session
+                ON session.harness_session_id = binding.harness_session_id
               WHERE binding.thread_id = t.thread_id
-                AND session.provider_instance_id = t.provider_instance_id
-              ORDER BY session.updated_at DESC, session.provider_session_id DESC
+                AND session.harness_instance_id = t.harness_instance_id
+              ORDER BY session.updated_at DESC, session.harness_session_id DESC
               LIMIT 1
             ) AS last_error
           FROM orchestration_v2_projection_threads t
@@ -5336,22 +5331,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               return sql`
                 SELECT thread_id FROM (
                   SELECT bindings.thread_id
-                  FROM orchestration_v2_projection_provider_sessions AS sessions
-                  JOIN orchestration_v2_projection_provider_session_bindings AS bindings
-                    ON bindings.provider_session_id = sessions.provider_session_id
+                  FROM orchestration_v2_projection_harness_sessions AS sessions
+                  JOIN orchestration_v2_projection_harness_session_bindings AS bindings
+                    ON bindings.harness_session_id = sessions.harness_session_id
                   WHERE sessions.status NOT IN ('stopped', 'error')
                   UNION
-                  SELECT thread_id FROM orchestration_v2_projection_provider_sessions AS sessions
+                  SELECT thread_id FROM orchestration_v2_projection_harness_sessions AS sessions
                   WHERE status NOT IN ('stopped', 'error') AND thread_id IS NOT NULL
                     AND NOT EXISTS (
-                      SELECT 1 FROM orchestration_v2_projection_provider_session_bindings AS bindings
-                      WHERE bindings.provider_session_id = sessions.provider_session_id
+                      SELECT 1 FROM orchestration_v2_projection_harness_session_bindings AS bindings
+                      WHERE bindings.harness_session_id = sessions.harness_session_id
                     )
                 )
                 -- A live session alone continues nothing: restartContinuationRun
                 -- also needs an active provider thread or open background work.
                 WHERE thread_id IN (
-                  SELECT thread_id FROM orchestration_v2_projection_provider_threads
+                  SELECT thread_id FROM orchestration_v2_projection_harness_threads
                   WHERE status = 'active'
                     OR CASE WHEN json_valid(payload_json)
                       THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
@@ -5370,9 +5365,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               `;
             case "runtime":
               return sql`
-                WITH pending_provider_threads AS MATERIALIZED (
-                  SELECT provider_thread_id, thread_id, owner_node_id
-                  FROM orchestration_v2_projection_provider_threads
+                WITH pending_harness_threads AS MATERIALIZED (
+                  SELECT harness_thread_id, thread_id, owner_node_id
+                  FROM orchestration_v2_projection_harness_threads
                   WHERE status = 'active'
                     OR CASE WHEN json_valid(payload_json)
                       THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
@@ -5396,14 +5391,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 -- bound threads with work, so idle threads on a shared session stay out.
                 SELECT (
                   SELECT bindings.thread_id
-                  FROM orchestration_v2_projection_provider_session_bindings AS bindings
+                  FROM orchestration_v2_projection_harness_session_bindings AS bindings
                   JOIN orchestration_v2_projection_threads AS threads
                     ON threads.thread_id = bindings.thread_id
-                  WHERE bindings.provider_session_id = sessions.provider_session_id
+                  WHERE bindings.harness_session_id = sessions.harness_session_id
                     AND threads.deleted_at IS NULL
                   ORDER BY bindings.thread_id LIMIT 1
                 )
-                FROM orchestration_v2_projection_provider_sessions AS sessions
+                FROM orchestration_v2_projection_harness_sessions AS sessions
                 WHERE sessions.status NOT IN ('stopped', 'error')
                   OR (sessions.status = 'error' AND CASE WHEN json_valid(sessions.payload_json)
                     THEN json_array_length(sessions.payload_json, '$.extensionStatuses') > 0
@@ -5411,25 +5406,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 UNION
                 -- A detach drops the binding but keeps the session's status.
                 SELECT sessions.thread_id
-                FROM orchestration_v2_projection_provider_sessions AS sessions
+                FROM orchestration_v2_projection_harness_sessions AS sessions
                 WHERE sessions.status NOT IN ('stopped', 'error')
                   AND sessions.thread_id IS NOT NULL
                   AND NOT EXISTS (
-                    SELECT 1 FROM orchestration_v2_projection_provider_session_bindings AS bindings
-                    WHERE bindings.provider_session_id = sessions.provider_session_id
+                    SELECT 1 FROM orchestration_v2_projection_harness_session_bindings AS bindings
+                    WHERE bindings.harness_session_id = sessions.harness_session_id
                   )
                 UNION
-                SELECT thread_id FROM pending_provider_threads
+                SELECT thread_id FROM pending_harness_threads
                 UNION
-                SELECT nodes.thread_id FROM pending_provider_threads
+                SELECT nodes.thread_id FROM pending_harness_threads
                 CROSS JOIN orchestration_v2_projection_nodes AS nodes
-                  ON nodes.node_id = pending_provider_threads.owner_node_id
+                  ON nodes.node_id = pending_harness_threads.owner_node_id
                 UNION
-                SELECT subagents.thread_id FROM pending_provider_threads
+                SELECT subagents.thread_id FROM pending_harness_threads
                 CROSS JOIN orchestration_v2_projection_subagents AS subagents
-                  ON subagents.provider_thread_id = pending_provider_threads.provider_thread_id
+                  ON subagents.harness_thread_id = pending_harness_threads.harness_thread_id
                 -- A delegated task's provider thread belongs to its child thread.
-                WHERE subagents.origin = 'provider_native'
+                WHERE subagents.origin = 'harness_native'
                 UNION
                 SELECT subagents.child_thread_id FROM orchestration_v2_projection_subagents AS subagents
                 WHERE subagents.child_thread_id IS NOT NULL
@@ -5444,7 +5439,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 UNION
                 -- No native subagent outlives the provider process that ran it.
                 SELECT thread_id FROM orchestration_v2_projection_subagents
-                WHERE origin = 'provider_native'
+                WHERE origin = 'harness_native'
                   AND status IN ('pending', 'running', 'waiting')
                 UNION
                 SELECT item.thread_id FROM orchestration_v2_projection_turn_items AS item
@@ -5513,19 +5508,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             decode: (payload) => decodeSubagentPayload(payload),
           },
           {
-            name: "provider_sessions",
-            id: "provider_session_id",
-            decode: (payload) => decodeProviderSessionPayload(payload),
+            name: "harness_sessions",
+            id: "harness_session_id",
+            decode: (payload) => decodeHarnessSessionPayload(payload),
           },
           {
-            name: "provider_threads",
-            id: "provider_thread_id",
-            decode: (payload) => decodeProviderThreadPayload(payload),
+            name: "harness_threads",
+            id: "harness_thread_id",
+            decode: (payload) => decodeHarnessThreadPayload(payload),
           },
           {
-            name: "provider_turns",
-            id: "provider_turn_id",
-            decode: (payload) => decodeProviderTurnPayload(payload),
+            name: "harness_turns",
+            id: "harness_turn_id",
+            decode: (payload) => decodeHarnessTurnPayload(payload),
           },
           {
             name: "runtime_requests",
@@ -5589,10 +5584,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 Effect.suspend(() => table.decode(row.payload_json, row.entity_id)),
               );
               if (decoded._tag === "Success") continue;
-              if (table.name === "provider_sessions") {
+              if (table.name === "harness_sessions") {
                 const bindings = yield* sql<{ readonly thread_id: string }>`
-                  SELECT thread_id FROM orchestration_v2_projection_provider_session_bindings
-                  WHERE provider_session_id = ${row.entity_id}
+                  SELECT thread_id FROM orchestration_v2_projection_harness_session_bindings
+                  WHERE harness_session_id = ${row.entity_id}
                 `;
                 for (const binding of bindings) unreadable.add(ThreadId.make(binding.thread_id));
               } else {
@@ -5600,16 +5595,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 if (row.target_thread_id !== null)
                   unreadable.add(ThreadId.make(row.target_thread_id));
               }
-              if (table.name === "provider_threads") {
+              if (table.name === "harness_threads") {
                 const owners = yield* sql<{ readonly thread_id: string }>`
                   SELECT thread_id FROM orchestration_v2_projection_nodes
                   WHERE node_id = (
-                    SELECT owner_node_id FROM orchestration_v2_projection_provider_threads
-                    WHERE provider_thread_id = ${row.entity_id}
+                    SELECT owner_node_id FROM orchestration_v2_projection_harness_threads
+                    WHERE harness_thread_id = ${row.entity_id}
                   )
                   UNION
                   SELECT thread_id FROM orchestration_v2_projection_subagents
-                  WHERE provider_thread_id = ${row.entity_id}
+                  WHERE harness_thread_id = ${row.entity_id}
                 `;
                 for (const owner of owners) unreadable.add(ThreadId.make(owner.thread_id));
               }
@@ -5654,19 +5649,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               INDEXED BY sqlite_autoindex_orchestration_v2_projection_nodes_1
               WHERE thread_id = ${threadId} AND node_id IN (SELECT json_extract(payload_json, '$.rootNodeId') FROM orchestration_v2_projection_runs WHERE thread_id = ${threadId} AND run_id = ${runId}) ORDER BY node_id ASC
             `.pipe(Effect.flatMap(decodeRows(decodeNodePayload, threadId)));
-            // Only the completed provider-native ones are routed. A long thread holds thousands of delegated ones.
+            // Only the completed harness-native ones are routed. A long thread holds thousands of delegated ones.
             const subagents = yield* sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_subagents
-              WHERE thread_id = ${threadId} AND origin = 'provider_native' AND status = 'completed' ORDER BY subagent_id ASC
+              WHERE thread_id = ${threadId} AND origin = 'harness_native' AND status = 'completed' ORDER BY subagent_id ASC
             `.pipe(Effect.flatMap(decodeRows(decodeSubagentPayload, threadId)));
-            const providerThreads = yield* sql<PayloadRow>`
-              SELECT payload_json FROM orchestration_v2_projection_provider_threads
-              WHERE thread_id = ${threadId} ORDER BY COALESCE(first_run_ordinal, 0), provider_thread_id ASC
-            `.pipe(Effect.flatMap(decodeRows(decodeProviderThreadPayload, threadId)));
-            const providerTurns = yield* sql<PayloadRow>`
-              SELECT payload_json FROM orchestration_v2_projection_provider_turns
-              WHERE thread_id = ${threadId} ORDER BY provider_thread_id ASC, ordinal ASC
-            `.pipe(Effect.flatMap(decodeRows(decodeProviderTurnPayload, threadId)));
+            const harnessThreads = yield* sql<PayloadRow>`
+              SELECT payload_json FROM orchestration_v2_projection_harness_threads
+              WHERE thread_id = ${threadId} ORDER BY COALESCE(first_run_ordinal, 0), harness_thread_id ASC
+            `.pipe(Effect.flatMap(decodeRows(decodeHarnessThreadPayload, threadId)));
+            const harnessTurns = yield* sql<PayloadRow>`
+              SELECT payload_json FROM orchestration_v2_projection_harness_turns
+              WHERE thread_id = ${threadId} ORDER BY harness_thread_id ASC, ordinal ASC
+            `.pipe(Effect.flatMap(decodeRows(decodeHarnessTurnPayload, threadId)));
             const checkpointScopes = yield* sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_checkpoint_scopes
               WHERE thread_id = ${threadId} AND scope_id IN ${sql.in(nodes.flatMap((node) => (node.checkpointScopeId === null ? [] : [node.checkpointScopeId])))} ORDER BY ordinal_within_parent ASC, scope_id ASC
@@ -5691,18 +5686,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               INDEXED BY orchestration_v2_projection_turn_items_run_ordinal_idx
               WHERE thread_id = ${threadId} AND run_id = ${runId} ORDER BY ordinal ASC, turn_item_id ASC
             `.pipe(Effect.flatMap(decodeRows(decodeTurnItemPayload, threadId)));
-            const providerSessions = yield* sql<PayloadRow>`
-              SELECT sessions.payload_json FROM orchestration_v2_projection_provider_sessions AS sessions
-              INNER JOIN orchestration_v2_projection_provider_session_bindings AS bindings
-                ON bindings.provider_session_id = sessions.provider_session_id
+            const harnessSessions = yield* sql<PayloadRow>`
+              SELECT sessions.payload_json FROM orchestration_v2_projection_harness_sessions AS sessions
+              INNER JOIN orchestration_v2_projection_harness_session_bindings AS bindings
+                ON bindings.harness_session_id = sessions.harness_session_id
               WHERE bindings.thread_id = ${threadId}
-              ORDER BY sessions.updated_at ASC, sessions.provider_session_id ASC
-            `.pipe(Effect.flatMap(decodeRows(decodeProviderSessionPayload, threadId)));
+              ORDER BY sessions.updated_at ASC, sessions.harness_session_id ASC
+            `.pipe(Effect.flatMap(decodeRows(decodeHarnessSessionPayload, threadId)));
             const run = runs.find((source) => source.id === runId);
             const unsentSource = unsentManualContinuationSource(run, {
               runs,
               attempts,
-              providerTurns,
+              harnessTurns,
             });
             const messageIds = [run, unsentSource].flatMap((source) =>
               source === undefined ? [] : [source.userMessageId],
@@ -5734,9 +5729,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               attempts,
               nodes,
               subagents,
-              providerSessions,
-              providerThreads,
-              providerTurns,
+              harnessSessions,
+              harnessThreads,
+              harnessTurns,
               messages,
               checkpointScopes,
               contextHandoffs,
@@ -5812,7 +5807,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     SELECT (
                       SELECT ended.run_id FROM orchestration_v2_projection_runs AS ended
                       WHERE ended.thread_id = ${threadId}
-                        AND ended.provider_thread_id = roster.provider_thread_id
+                        AND ended.harness_thread_id = roster.harness_thread_id
                         AND ended.status NOT IN (
                           'queued', 'preparing', 'starting', 'running', 'waiting', 'rolled_back'
                         )
@@ -5825,7 +5820,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                         ended.ordinal DESC
                       LIMIT 1
                     )
-                    FROM orchestration_v2_projection_provider_threads AS roster
+                    FROM orchestration_v2_projection_harness_threads AS roster
                     WHERE roster.thread_id = ${threadId}
                       AND CASE WHEN json_valid(roster.payload_json)
                         THEN json_array_length(roster.payload_json, '$.pendingBackgroundTasks') > 0
@@ -5882,7 +5877,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   )
                   OR node.node_id IN (
                     SELECT subagent_id FROM orchestration_v2_projection_subagents
-                    WHERE thread_id = ${threadId} AND origin = 'provider_native'
+                    WHERE thread_id = ${threadId} AND origin = 'harness_native'
                       AND status IN ('pending', 'running', 'waiting')
                   )
                 )
@@ -5893,7 +5888,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               WHERE subagent.thread_id = ${threadId}
                 AND subagent.status IN ('pending', 'starting', 'running', 'waiting')
                 AND (
-                  subagent.origin = 'provider_native'
+                  subagent.origin = 'harness_native'
                   OR subagent.run_id IN (
                     SELECT run_id FROM orchestration_v2_projection_runs
                     WHERE thread_id = ${threadId}
@@ -5908,13 +5903,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 )
               ORDER BY COALESCE(subagent.started_at, ''), subagent.subagent_id ASC
             `,
-            providerSessions: sql<PayloadRow>`
+            harnessSessions: sql<PayloadRow>`
               SELECT session.payload_json
-              FROM orchestration_v2_projection_provider_sessions AS session
+              FROM orchestration_v2_projection_harness_sessions AS session
               WHERE (
-                  session.provider_session_id IN (
-                    SELECT binding.provider_session_id
-                    FROM orchestration_v2_projection_provider_session_bindings AS binding
+                  session.harness_session_id IN (
+                    SELECT binding.harness_session_id
+                    FROM orchestration_v2_projection_harness_session_bindings AS binding
                     WHERE binding.thread_id = ${threadId}
                   )
                   AND (
@@ -5922,11 +5917,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     OR (session.status = 'error' AND CASE WHEN json_valid(session.payload_json)
                       THEN json_array_length(session.payload_json, '$.extensionStatuses') > 0
                       ELSE 0 END)
-                    OR session.provider_session_id IN (
-                      SELECT provider_thread.provider_session_id
-                      FROM orchestration_v2_projection_provider_threads AS provider_thread
-                      WHERE provider_thread.provider_thread_id IN (
-                        SELECT run.provider_thread_id
+                    OR session.harness_session_id IN (
+                      SELECT harness_thread.harness_session_id
+                      FROM orchestration_v2_projection_harness_threads AS harness_thread
+                      WHERE harness_thread.harness_thread_id IN (
+                        SELECT run.harness_thread_id
                         FROM orchestration_v2_projection_runs AS run
                         WHERE run.thread_id = ${threadId}
                           AND run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
@@ -5940,66 +5935,66 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   session.thread_id = ${threadId}
                   AND session.status NOT IN ('stopped', 'error')
                   AND NOT EXISTS (
-                    SELECT 1 FROM orchestration_v2_projection_provider_session_bindings AS binding
-                    WHERE binding.provider_session_id = session.provider_session_id
+                    SELECT 1 FROM orchestration_v2_projection_harness_session_bindings AS binding
+                    WHERE binding.harness_session_id = session.harness_session_id
                   )
                 )
-              ORDER BY session.updated_at ASC, session.provider_session_id ASC
+              ORDER BY session.updated_at ASC, session.harness_session_id ASC
             `,
-            providerThreads: sql<PayloadRow>`
-              SELECT provider_thread.payload_json
-              FROM orchestration_v2_projection_provider_threads AS provider_thread
-              WHERE provider_thread.provider_thread_id IN (
-                  SELECT provider_thread_id FROM orchestration_v2_projection_provider_threads
+            harnessThreads: sql<PayloadRow>`
+              SELECT harness_thread.payload_json
+              FROM orchestration_v2_projection_harness_threads AS harness_thread
+              WHERE harness_thread.harness_thread_id IN (
+                  SELECT harness_thread_id FROM orchestration_v2_projection_harness_threads
                   WHERE thread_id = ${threadId}
                   UNION
                   -- Start with non-null owners; a thread can have a large settled node history.
-                  SELECT owned.provider_thread_id
-                  FROM orchestration_v2_projection_provider_threads AS owned
-                    INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
+                  SELECT owned.harness_thread_id
+                  FROM orchestration_v2_projection_harness_threads AS owned
+                    INDEXED BY orchestration_v2_projection_harness_threads_owner_idx
                   CROSS JOIN orchestration_v2_projection_nodes AS owner
                     ON owner.node_id = owned.owner_node_id
                   WHERE owned.owner_node_id IS NOT NULL AND owner.thread_id = ${threadId}
                   UNION
-                  SELECT provider_thread_id FROM orchestration_v2_projection_subagents
-                  WHERE thread_id = ${threadId} AND provider_thread_id IS NOT NULL
-                    AND origin = 'provider_native'
+                  SELECT harness_thread_id FROM orchestration_v2_projection_subagents
+                  WHERE thread_id = ${threadId} AND harness_thread_id IS NOT NULL
+                    AND origin = 'harness_native'
                 )
                 AND (
-                  provider_thread.status = 'active'
-                  OR CASE WHEN json_valid(provider_thread.payload_json)
-                    THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
+                  harness_thread.status = 'active'
+                  OR CASE WHEN json_valid(harness_thread.payload_json)
+                    THEN json_array_length(harness_thread.payload_json, '$.pendingBackgroundTasks') > 0
                     ELSE 0 END
-                  OR provider_thread.provider_thread_id IN (
-                    SELECT run.provider_thread_id FROM orchestration_v2_projection_runs AS run
+                  OR harness_thread.harness_thread_id IN (
+                    SELECT run.harness_thread_id FROM orchestration_v2_projection_runs AS run
                     WHERE run.thread_id = ${threadId}
                       AND run.status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
                   )
-                  OR provider_thread.provider_thread_id IN (
-                    SELECT item.provider_thread_id
+                  OR harness_thread.harness_thread_id IN (
+                    SELECT item.harness_thread_id
                     FROM orchestration_v2_projection_turn_items AS item
                     WHERE item.thread_id = ${threadId}
                       AND item.status IN ('pending', 'running', 'waiting')
                   )
                   -- A native subagent's item names its own provider thread; the
-                  -- run that waits on it (see awaitingProviderThreadId) is woken.
-                  OR provider_thread.provider_thread_id IN (
-                    SELECT run.provider_thread_id
+                  -- run that waits on it (see awaitingHarnessThreadId) is woken.
+                  OR harness_thread.harness_thread_id IN (
+                    SELECT run.harness_thread_id
                     FROM orchestration_v2_projection_turn_items AS item
                     JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
                     WHERE item.thread_id = ${threadId}
                       AND item.status IN ('pending', 'running', 'waiting')
                   )
                 )
-              ORDER BY COALESCE(provider_thread.first_run_ordinal, 0), provider_thread.provider_thread_id ASC
+              ORDER BY COALESCE(harness_thread.first_run_ordinal, 0), harness_thread.harness_thread_id ASC
             `,
-            providerTurns: sql<PayloadRow>`
-              SELECT provider_turn.payload_json
-              FROM orchestration_v2_projection_provider_turns AS provider_turn
-              WHERE provider_turn.thread_id = ${threadId}
-                AND provider_turn.status IN ('pending', 'starting', 'running', 'waiting')
+            harnessTurns: sql<PayloadRow>`
+              SELECT harness_turn.payload_json
+              FROM orchestration_v2_projection_harness_turns AS harness_turn
+              WHERE harness_turn.thread_id = ${threadId}
+                AND harness_turn.status IN ('pending', 'starting', 'running', 'waiting')
                 AND (
-                  provider_turn.run_attempt_id IN (
+                  harness_turn.run_attempt_id IN (
                     SELECT attempt_id FROM orchestration_v2_projection_run_attempts
                     WHERE thread_id = ${threadId}
                       AND run_id IN (
@@ -6009,8 +6004,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       )
                   )
                   OR (
-                    provider_turn.run_attempt_id IS NULL
-                    AND provider_turn.node_id IN (
+                    harness_turn.run_attempt_id IS NULL
+                    AND harness_turn.node_id IN (
                       SELECT node_id FROM orchestration_v2_projection_nodes
                       WHERE thread_id = ${threadId}
                         AND run_id IS NULL
@@ -6019,7 +6014,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     )
                   )
                 )
-              ORDER BY provider_turn.provider_thread_id ASC, provider_turn.ordinal ASC
+              ORDER BY harness_turn.harness_thread_id ASC, harness_turn.ordinal ASC
             `,
             runtimeRequests: sql<PayloadRow>`
               SELECT payload_json FROM orchestration_v2_projection_runtime_requests
@@ -6085,9 +6080,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             attempts,
             nodes,
             subagents,
-            providerSessions,
-            providerThreads,
-            providerTurns,
+            harnessSessions,
+            harnessThreads,
+            harnessTurns,
             runtimeRequests,
             messages,
             turnItems,
@@ -6096,9 +6091,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             decodeRows(decodeRunAttemptPayload, threadId)(readRows("attempts")),
             decodeRows(decodeNodePayload, threadId)(readRows("nodes")),
             decodeRows(decodeSubagentPayload, threadId)(readRows("subagents")),
-            decodeRows(decodeProviderSessionPayload, threadId)(readRows("providerSessions")),
-            decodeRows(decodeProviderThreadPayload, threadId)(readRows("providerThreads")),
-            decodeRows(decodeProviderTurnPayload, threadId)(readRows("providerTurns")),
+            decodeRows(decodeHarnessSessionPayload, threadId)(readRows("harnessSessions")),
+            decodeRows(decodeHarnessThreadPayload, threadId)(readRows("harnessThreads")),
+            decodeRows(decodeHarnessTurnPayload, threadId)(readRows("harnessTurns")),
             decodeRows(decodeRuntimeRequestPayload, threadId)(readRows("runtimeRequests")),
             decodeRows(decodeMessagePayload, threadId)(readRows("messages")),
             decodeRows(decodeTurnItemPayload, threadId)(readRows("turnItems")),
@@ -6109,9 +6104,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             attempts,
             nodes,
             subagents,
-            providerSessions,
-            providerThreads,
-            providerTurns,
+            harnessSessions,
+            harnessThreads,
+            harnessTurns,
             runtimeRequests,
             messages,
             turnItems,
@@ -6150,12 +6145,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       "ProjectionStore.findThread",
     )(selectThread);
 
-    const hasProviderThread: ProjectionStoreV2Shape["hasProviderThread"] = Effect.fn(
-      "ProjectionStore.hasProviderThread",
-    )((threadId, providerThreadId) =>
+    const hasHarnessThread: ProjectionStoreV2Shape["hasHarnessThread"] = Effect.fn(
+      "ProjectionStore.hasHarnessThread",
+    )((threadId, harnessThreadId) =>
       sql`
-        SELECT 1 FROM orchestration_v2_projection_provider_threads
-        WHERE provider_thread_id = ${providerThreadId}
+        SELECT 1 FROM orchestration_v2_projection_harness_threads
+        WHERE harness_thread_id = ${harnessThreadId}
       `.pipe(
         Effect.map((rows) => rows.length > 0),
         Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause })),
@@ -6177,14 +6172,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const getPendingNativeUserInputs: ProjectionStoreV2Shape["getPendingNativeUserInputs"] = (
       threadId,
-      providerTurnId,
+      harnessTurnId,
     ) =>
       sql
         .withTransaction(
           Effect.gen(function* () {
             const rows = yield* sql<PayloadRow>`
           SELECT payload_json FROM orchestration_v2_projection_runtime_requests
-          WHERE thread_id = ${threadId} AND provider_turn_id = ${providerTurnId}
+          WHERE thread_id = ${threadId} AND harness_turn_id = ${harnessTurnId}
             AND kind = 'user_input' AND status = 'pending'
         `;
             const runtimeRequests = (yield* decodeRows(
@@ -6201,7 +6196,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         `;
             const itemRows = yield* sql<PayloadRow>`
           SELECT payload_json FROM orchestration_v2_projection_turn_items
-          WHERE thread_id = ${threadId} AND provider_turn_id = ${providerTurnId}
+          WHERE thread_id = ${threadId} AND harness_turn_id = ${harnessTurnId}
             AND type = 'user_input_request'
         `;
             const requestIds = new Set(runtimeRequests.map((request) => request.id));
@@ -6270,7 +6265,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     )(
       function* (node) {
         const payloadJson = yield* encodeNodePayload(node);
-        const cache = (yield* ProviderBatchProjectionState)?.nodeReads;
+        const cache = (yield* HarnessBatchProjectionState)?.nodeReads;
         if (cache?.has(node.id)) return cache.get(node.id) === payloadJson;
         const rows = yield* sql<PayloadRow>`
           SELECT payload_json FROM orchestration_v2_projection_nodes WHERE node_id = ${node.id}
@@ -6297,7 +6292,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
 
-    const getProviderControlContext: ProjectionStoreV2Shape["getProviderControlContext"] = (
+    const getHarnessControlContext: ProjectionStoreV2Shape["getHarnessControlContext"] = (
       threadId,
       target,
     ) =>
@@ -6306,14 +6301,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           Effect.gen(function* () {
             yield* requireThread(threadId);
             const [threadRows, turnRows, attemptRows, messageRows] = yield* Effect.all([
-              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads
-            WHERE provider_thread_id = ${target.providerThreadId} AND (
+              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_threads
+            WHERE harness_thread_id = ${target.harnessThreadId} AND (
               thread_id = ${threadId}
-              OR owner_node_id IN (${nodesOwningProviderThreads(threadId)})
-              OR provider_thread_id IN (SELECT provider_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId})
+              OR owner_node_id IN (${nodesOwningHarnessThreads(threadId)})
+              OR harness_thread_id IN (SELECT harness_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId})
             )`,
-              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_turns
-            WHERE thread_id = ${threadId} AND provider_turn_id = ${target.providerTurnId}`,
+              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_turns
+            WHERE thread_id = ${threadId} AND harness_turn_id = ${target.harnessTurnId}`,
               target.attemptId === undefined
                 ? Effect.succeed([] as ReadonlyArray<PayloadRow>)
                 : sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_run_attempts
@@ -6323,14 +6318,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 : sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_messages
               WHERE thread_id = ${threadId} AND message_id = ${target.messageId}`,
             ]);
-            const providerThread =
+            const harnessThread =
               threadRows[0] === undefined
                 ? undefined
-                : yield* decodeProviderThreadPayload(threadRows[0].payload_json);
-            const providerTurn =
+                : yield* decodeHarnessThreadPayload(threadRows[0].payload_json);
+            const harnessTurn =
               turnRows[0] === undefined
                 ? undefined
-                : yield* decodeProviderTurnPayload(turnRows[0].payload_json);
+                : yield* decodeHarnessTurnPayload(turnRows[0].payload_json);
             const attempt =
               attemptRows[0] === undefined
                 ? undefined
@@ -6340,14 +6335,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ? undefined
                 : yield* decodeMessagePayload(messageRows[0].payload_json);
             let run: OrchestrationV2Run | undefined;
-            if (target.messageId !== undefined && providerTurn !== undefined) {
+            if (target.messageId !== undefined && harnessTurn !== undefined) {
               const rows =
                 yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_runs
-            WHERE thread_id = ${threadId} AND json_extract(payload_json, '$.activeAttemptId') IS ${providerTurn.runAttemptId}
+            WHERE thread_id = ${threadId} AND json_extract(payload_json, '$.activeAttemptId') IS ${harnessTurn.runAttemptId}
             ORDER BY ordinal ASC LIMIT 1`;
               if (rows[0] !== undefined) run = yield* decodeRunPayload(rows[0].payload_json);
             }
-            return { providerThread, providerTurn, attempt, message, run };
+            return { harnessThread, harnessTurn, attempt, message, run };
           }),
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
@@ -6362,32 +6357,31 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           WHERE thread_id = ${threadId} AND status = 'running' ORDER BY ordinal ASC LIMIT 1`;
             const run =
               rows[0] === undefined ? undefined : yield* decodeRunPayload(rows[0].payload_json);
-            if (run === undefined)
-              return { run, providerThread: undefined, providerTurn: undefined };
+            if (run === undefined) return { run, harnessThread: undefined, harnessTurn: undefined };
             const threadRows =
-              yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id = ${run.providerThreadId}`;
+              yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_threads WHERE harness_thread_id = ${run.harnessThreadId}`;
             const turnRows =
-              yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_turns
-          WHERE provider_thread_id = ${run.providerThreadId}
+              yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_turns
+          WHERE harness_thread_id = ${run.harnessThreadId}
             AND run_attempt_id = ${run.activeAttemptId}
             AND node_id = ${run.rootNodeId}
             AND status = 'running'`;
             return {
               run,
-              providerThread:
+              harnessThread:
                 threadRows[0] === undefined
                   ? undefined
-                  : yield* decodeProviderThreadPayload(threadRows[0].payload_json),
-              providerTurn:
+                  : yield* decodeHarnessThreadPayload(threadRows[0].payload_json),
+              harnessTurn:
                 turnRows[0] === undefined
                   ? undefined
-                  : yield* decodeProviderTurnPayload(turnRows[0].payload_json),
+                  : yield* decodeHarnessTurnPayload(turnRows[0].payload_json),
             };
           }),
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
 
-    const getThreadProviderContext: ProjectionStoreV2Shape["getThreadProviderContext"] = (
+    const getThreadHarnessContext: ProjectionStoreV2Shape["getThreadHarnessContext"] = (
       threadId,
       targetInstanceId,
     ) =>
@@ -6396,33 +6390,33 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           Effect.gen(function* () {
             const thread = yield* getThread(threadId);
             const sessionRows = yield* sql<PayloadRow>`
-          SELECT session.payload_json FROM orchestration_v2_projection_provider_sessions AS session
-          JOIN orchestration_v2_projection_provider_session_bindings AS binding
-            ON binding.provider_session_id = session.provider_session_id
+          SELECT session.payload_json FROM orchestration_v2_projection_harness_sessions AS session
+          JOIN orchestration_v2_projection_harness_session_bindings AS binding
+            ON binding.harness_session_id = session.harness_session_id
           WHERE binding.thread_id = ${threadId}
-          ORDER BY session.updated_at ASC, session.provider_session_id ASC
+          ORDER BY session.updated_at ASC, session.harness_session_id ASC
         `;
             const threadRows =
               targetInstanceId === undefined
                 ? []
                 : yield* sql<PayloadRow>`
-          SELECT payload_json FROM orchestration_v2_projection_provider_threads
-          WHERE provider_thread_id = ${thread.activeProviderThreadId}
-             OR provider_thread_id = (
-               SELECT provider_thread_id FROM orchestration_v2_projection_provider_threads
+          SELECT payload_json FROM orchestration_v2_projection_harness_threads
+          WHERE harness_thread_id = ${thread.activeHarnessThreadId}
+             OR harness_thread_id = (
+               SELECT harness_thread_id FROM orchestration_v2_projection_harness_threads
                WHERE thread_id = ${threadId} AND owner_node_id IS NULL
-                 AND provider_instance_id = ${targetInstanceId}
-               ORDER BY updated_at DESC, provider_thread_id ASC LIMIT 1
+                 AND harness_instance_id = ${targetInstanceId}
+               ORDER BY updated_at DESC, harness_thread_id ASC LIMIT 1
              )
-          ORDER BY updated_at ASC, provider_thread_id ASC
+          ORDER BY updated_at ASC, harness_thread_id ASC
         `;
             return {
               thread,
-              providerSessions: yield* decodeRows(
-                decodeProviderSessionPayload,
+              harnessSessions: yield* decodeRows(
+                decodeHarnessSessionPayload,
                 threadId,
               )(sessionRows),
-              providerThreads: yield* decodeRows(decodeProviderThreadPayload, threadId)(threadRows),
+              harnessThreads: yield* decodeRows(decodeHarnessThreadPayload, threadId)(threadRows),
             };
           }),
         )
@@ -6451,10 +6445,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               request.responseCapability.type !== "live"
                 ? []
                 : yield* sql<PayloadRow>`
-          SELECT session.payload_json FROM orchestration_v2_projection_provider_sessions AS session
-          JOIN orchestration_v2_projection_provider_session_bindings AS binding
-            ON binding.provider_session_id = session.provider_session_id
-          WHERE binding.thread_id = ${threadId} AND session.provider_session_id = ${request.responseCapability.providerSessionId}`;
+          SELECT session.payload_json FROM orchestration_v2_projection_harness_sessions AS session
+          JOIN orchestration_v2_projection_harness_session_bindings AS binding
+            ON binding.harness_session_id = session.harness_session_id
+          WHERE binding.thread_id = ${threadId} AND session.harness_session_id = ${request.responseCapability.harnessSessionId}`;
             return {
               request,
               node:
@@ -6468,7 +6462,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               session:
                 sessionRows[0] === undefined
                   ? undefined
-                  : yield* decodeProviderSessionPayload(sessionRows[0].payload_json),
+                  : yield* decodeHarnessSessionPayload(sessionRows[0].payload_json),
             };
           }),
         )
@@ -6554,7 +6548,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             const [
               nodeRows,
               scopeRows,
-              providerRows,
+              harnessRows,
               preservedRows,
               repositoryScopeRows,
               repositoryBaselineRows,
@@ -6563,11 +6557,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             WHERE thread_id = ${threadId} AND node_id = ${run?.rootNodeId ?? null}`,
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_checkpoint_scopes
             WHERE thread_id = ${threadId} AND scope_id = ${target.scopeId}`,
-              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads
-            WHERE provider_thread_id = ${run?.providerThreadId ?? null}
+              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_threads
+            WHERE harness_thread_id = ${run?.harnessThreadId ?? null}
               AND (thread_id = ${threadId}
-                OR owner_node_id IN (${nodesOwningProviderThreads(threadId)})
-                OR provider_thread_id IN (SELECT provider_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId}))`,
+                OR owner_node_id IN (${nodesOwningHarnessThreads(threadId)})
+                OR harness_thread_id IN (SELECT harness_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId}))`,
               sql<{ readonly ordinal: number }>`SELECT ordinal_within_scope AS ordinal
             FROM orchestration_v2_projection_checkpoints
             WHERE thread_id = ${threadId} AND scope_id = ${target.scopeId}
@@ -6597,10 +6591,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 scopeRows[0] === undefined
                   ? undefined
                   : yield* decodeCheckpointScopePayload(scopeRows[0].payload_json),
-              providerThread:
-                providerRows[0] === undefined
+              harnessThread:
+                harnessRows[0] === undefined
                   ? undefined
-                  : yield* decodeProviderThreadPayload(providerRows[0].payload_json),
+                  : yield* decodeHarnessThreadPayload(harnessRows[0].payload_json),
               preservedCheckpointOrdinals: preservedRows.map(({ ordinal }) => ordinal),
               sideChat: threadRows[0].side_chat === 1,
               thread: {
@@ -6625,21 +6619,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         .withTransaction(
           Effect.gen(function* () {
             const thread = yield* getThread(threadId);
-            const [providerRows, checkpointRows, scopeRows] = yield* Effect.all([
-              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads
-            WHERE provider_thread_id = ${target.providerThreadId}
+            const [harnessRows, checkpointRows, scopeRows] = yield* Effect.all([
+              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_threads
+            WHERE harness_thread_id = ${target.harnessThreadId}
               AND (thread_id = ${threadId}
-                OR owner_node_id IN (${nodesOwningProviderThreads(threadId)})
-                OR provider_thread_id IN (SELECT provider_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId}))`,
+                OR owner_node_id IN (${nodesOwningHarnessThreads(threadId)})
+                OR harness_thread_id IN (SELECT harness_thread_id FROM orchestration_v2_projection_subagents WHERE thread_id = ${threadId}))`,
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_checkpoints
             WHERE thread_id = ${threadId} AND checkpoint_id = ${target.checkpointId}`,
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_checkpoint_scopes
             WHERE thread_id = ${threadId} AND scope_id = ${target.scopeId}`,
             ]);
-            const providerThread =
-              providerRows[0] === undefined
+            const harnessThread =
+              harnessRows[0] === undefined
                 ? undefined
-                : yield* decodeProviderThreadPayload(providerRows[0].payload_json);
+                : yield* decodeHarnessThreadPayload(harnessRows[0].payload_json);
             const checkpoint =
               checkpointRows[0] === undefined
                 ? undefined
@@ -6650,33 +6644,33 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 : yield* decodeCheckpointScopePayload(scopeRows[0].payload_json);
             const context: ProjectionCheckpointRollbackContext = {
               thread,
-              providerThread,
+              harnessThread,
               checkpoint,
               scope,
-              providerSession: undefined,
+              harnessSession: undefined,
               targetAttempt: undefined,
-              providerTurns: [],
+              harnessTurns: [],
               rolledBackAttemptIds: [],
               runsToRollback: [],
               rootNodes: [],
               staleCheckpoints: [],
             };
             if (
-              providerThread === undefined ||
-              providerThread.providerSessionId === null ||
+              harnessThread === undefined ||
+              harnessThread.harnessSessionId === null ||
               checkpoint === undefined ||
               scope === undefined ||
               checkpoint.scopeId !== scope.id ||
               checkpoint.status === "stale" ||
-              providerThread.id !== thread.activeProviderThreadId ||
-              providerThread.providerInstanceId !== thread.modelSelection.instanceId
+              harnessThread.id !== thread.activeHarnessThreadId ||
+              harnessThread.harnessInstanceId !== thread.modelSelection.instanceId
             )
               return context;
 
             const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
             const [attemptRows, runRows, sessionRows, rolledBackAttempts, staleRows] =
               yield* Effect.all([
-                sql`SELECT attempt.attempt_id AS id, attempt.provider_turn_id AS "providerTurnId"
+                sql`SELECT attempt.attempt_id AS id, attempt.harness_turn_id AS "harnessTurnId"
             FROM orchestration_v2_projection_run_attempts AS attempt
             JOIN orchestration_v2_projection_runs AS run
               ON attempt.attempt_id = json_extract(run.payload_json, '$.activeAttemptId')
@@ -6687,11 +6681,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND status IN ('completed', 'interrupted', 'failed', 'cancelled')
             ORDER BY ordinal ASC`,
                 sql<PayloadRow>`SELECT session.payload_json
-            FROM orchestration_v2_projection_provider_sessions AS session
-            JOIN orchestration_v2_projection_provider_session_bindings AS binding
-              ON binding.provider_session_id = session.provider_session_id
+            FROM orchestration_v2_projection_harness_sessions AS session
+            JOIN orchestration_v2_projection_harness_session_bindings AS binding
+              ON binding.harness_session_id = session.harness_session_id
             WHERE binding.thread_id = ${threadId}
-              AND session.provider_session_id = ${providerThread.providerSessionId}`,
+              AND session.harness_session_id = ${harnessThread.harnessSessionId}`,
                 sql<{ readonly id: RunAttemptId }>`SELECT attempt.attempt_id AS id
             FROM orchestration_v2_projection_run_attempts AS attempt
             JOIN orchestration_v2_projection_runs AS run ON run.run_id = attempt.run_id
@@ -6715,24 +6709,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               runsToRollback.map((run) => run.rootNodeId),
             )}
             ORDER BY node_id ASC`,
-              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_turns
+              sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_harness_turns
             WHERE thread_id = ${threadId} AND (
-              provider_thread_id = ${providerThread.id}
-              OR provider_turn_id = ${targetAttempt?.providerTurnId ?? null}
+              harness_thread_id = ${harnessThread.id}
+              OR harness_turn_id = ${targetAttempt?.harnessTurnId ?? null}
               OR run_attempt_id = ${targetAttempt?.id ?? null})
-            ORDER BY provider_thread_id ASC, ordinal ASC`,
+            ORDER BY harness_thread_id ASC, ordinal ASC`,
             ]);
             return {
               ...context,
               targetAttempt,
               runsToRollback,
-              providerSession:
+              harnessSession:
                 sessionRows[0] === undefined
                   ? undefined
-                  : yield* decodeProviderSessionPayload(sessionRows[0].payload_json),
+                  : yield* decodeHarnessSessionPayload(sessionRows[0].payload_json),
               rolledBackAttemptIds: rolledBackAttempts.map(({ id }) => id),
               rootNodes: yield* decodeRows(decodeNodePayload, threadId)(nodeRows),
-              providerTurns: yield* decodeRows(decodeProviderTurnPayload, threadId)(turnRows),
+              harnessTurns: yield* decodeRows(decodeHarnessTurnPayload, threadId)(turnRows),
               staleCheckpoints: yield* decodeRows(decodeCheckpointPayload, threadId)(staleRows),
             };
           }),
@@ -6766,7 +6760,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           Effect.gen(function* () {
             const records = yield* getThreadRecords(
               threadId,
-              ["messages", "subagents", "providerThreads"],
+              ["messages", "subagents", "harnessThreads"],
               { messageRoles: ["user"], delegatedTaskMessagesOnly: true },
             );
             // Spells migration 84's order and predicate so the window walks that index.
@@ -7012,7 +7006,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             FROM orchestration_v2_projection_turn_items
             WHERE thread_id = ${threadId} AND run_id = ${item.runId}
               AND ordinal < ${item.ordinal} AND type = 'command_execution'
-              AND provider_thread_id IS ${item.providerThreadId}
+              AND harness_thread_id IS ${item.harnessThreadId}
               AND substr(ltrim(json_extract(payload_json, '$.input'), ${JAVASCRIPT_TRIM_WHITESPACE}), 1, length(${prefix})) = ${prefix}
             LIMIT 2
           `.pipe(
@@ -7246,8 +7240,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         Effect.mapError(controlReadError(threadId)),
       );
 
-    const getRunProviderRecords: ProjectionStoreV2Shape["getRunProviderRecords"] = Effect.fn(
-      "ProjectionStore.getRunProviderRecords",
+    const getRunHarnessRecords: ProjectionStoreV2Shape["getRunHarnessRecords"] = Effect.fn(
+      "ProjectionStore.getRunHarnessRecords",
     )(
       function* (threadId, runId, nodeId) {
         const controls = yield* getThreadRecords(threadId, ["runs", "nodes"], {
@@ -7258,21 +7252,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         const attemptIds = run?.activeAttemptId == null ? [] : [run.activeAttemptId];
         const records = yield* getThreadRecords(
           threadId,
-          ["providerThreads", "providerTurns", "attempts"],
+          ["harnessThreads", "harnessTurns", "attempts"],
           {
-            providerThreadIds: run?.providerThreadId == null ? [] : [run.providerThreadId],
-            providerTurnAttemptIds: attemptIds,
+            harnessThreadIds: run?.harnessThreadId == null ? [] : [run.harnessThreadId],
+            harnessTurnAttemptIds: attemptIds,
             attemptIds,
           },
         );
-        const attemptTurnId = records.attempts[0]?.providerTurnId;
-        if (records.providerTurns.length > 0 || attemptTurnId == null)
+        const attemptTurnId = records.attempts[0]?.harnessTurnId;
+        if (records.harnessTurns.length > 0 || attemptTurnId == null)
           return { ...controls, ...records };
         // A steered run's attempt can point at a provider turn that another attempt started.
-        const { providerTurns } = yield* getThreadRecords(threadId, ["providerTurns"], {
-          providerTurnIds: [attemptTurnId],
+        const { harnessTurns } = yield* getThreadRecords(threadId, ["harnessTurns"], {
+          harnessTurnIds: [attemptTurnId],
         });
-        return { ...controls, ...records, providerTurns };
+        return { ...controls, ...records, harnessTurns };
       },
       (effect, threadId, _runId, _nodeId) =>
         sql.withTransaction(effect).pipe(Effect.mapError(controlReadError(threadId))),
@@ -7282,7 +7276,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       "ProjectionStore.getRunCardRecords",
     )(
       function* (threadId, runId, nodeId, cardType) {
-        const records = yield* getRunProviderRecords(threadId, runId, nodeId);
+        const records = yield* getRunHarnessRecords(threadId, runId, nodeId);
         const { turnItems } = yield* getThreadRecords(threadId, ["turnItems"], {
           turnItemTypes: [cardType],
         });
@@ -8857,12 +8851,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               (
                 SELECT json_extract(session.payload_json, '$.lastError')
                 -- Keep bindings outermost: one provider instance can hold every session.
-                FROM orchestration_v2_projection_provider_session_bindings binding
-                CROSS JOIN orchestration_v2_projection_provider_sessions session
-                  ON session.provider_session_id = binding.provider_session_id
+                FROM orchestration_v2_projection_harness_session_bindings binding
+                CROSS JOIN orchestration_v2_projection_harness_sessions session
+                  ON session.harness_session_id = binding.harness_session_id
                 WHERE binding.thread_id = t.thread_id
-                  AND session.provider_instance_id = t.provider_instance_id
-                ORDER BY session.updated_at DESC, session.provider_session_id DESC
+                  AND session.harness_instance_id = t.harness_instance_id
+                ORDER BY session.updated_at DESC, session.harness_session_id DESC
                 LIMIT 1
               ) AS last_error,
               (
@@ -9126,16 +9120,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHERE totals.thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
       `;
 
-    const selectShellProviderThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
+    const selectShellHarnessThreadRows = (threadIds?: ReadonlyArray<ThreadId>) =>
       threadIds === undefined
         ? sql<PayloadRow & { readonly thread_id: string }>`
             SELECT thread_id, payload_json
-            FROM orchestration_v2_projection_provider_threads
+            FROM orchestration_v2_projection_harness_threads
             WHERE thread_id IS NOT NULL
           `
         : sql<PayloadRow & { readonly thread_id: string }>`
             SELECT thread_id, payload_json
-            FROM orchestration_v2_projection_provider_threads
+            FROM orchestration_v2_projection_harness_threads
             WHERE thread_id IN (SELECT value FROM json_each(${encodeIdList(threadIds)}))
           `;
 
@@ -9143,11 +9137,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       threadIds?: ReadonlyArray<ThreadId>,
       activeRunIds: ReadonlyArray<string> = [],
     ) => sql<ShellPendingTurnItemRow>`
-      SELECT i.thread_id, i.payload_json, p.provider_instance_id AS owning_provider_instance_id
+      SELECT i.thread_id, i.payload_json, p.harness_instance_id AS owning_harness_instance_id
       FROM orchestration_v2_projection_turn_items i
         INDEXED BY orchestration_v2_projection_turn_items_shell_pending_idx
-      LEFT JOIN orchestration_v2_projection_provider_threads p
-        ON p.provider_thread_id = i.provider_thread_id
+      LEFT JOIN orchestration_v2_projection_harness_threads p
+        ON p.harness_thread_id = i.harness_thread_id
       LEFT JOIN orchestration_v2_projection_runs r
         ON r.run_id = i.run_id
       WHERE i.type IN ('command_execution', 'dynamic_tool', 'subagent')
@@ -9160,7 +9154,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       -- caller access.
       UNION ALL
       SELECT i.thread_id, json_set(i.payload_json, '$.status', 'waiting') AS payload_json,
-        NULL AS owning_provider_instance_id
+        NULL AS owning_harness_instance_id
       -- Pinned: without stats the planner walks every turn item of the thread instead.
       FROM orchestration_v2_projection_subagents task
         INDEXED BY orchestration_v2_projection_subagents_settled_idx
@@ -9182,7 +9176,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           : sql`
         -- Preserve the pending-item partial index; read other work only from running runs.
         UNION ALL
-        SELECT i.thread_id, i.payload_json, NULL AS owning_provider_instance_id
+        SELECT i.thread_id, i.payload_json, NULL AS owning_harness_instance_id
         FROM orchestration_v2_projection_turn_items i
         WHERE i.run_id IN (SELECT value FROM json_each(${encodeIdList(activeRunIds)}))
           AND i.type IN ('file_change', 'file_search', 'web_search', 'compaction')
@@ -9232,33 +9226,33 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const pendingBackgroundDataByThreadId = Effect.fn(
       "ProjectionStore.pendingBackgroundDataByThreadId",
     )(function* (input: {
-      readonly providerThreadRows: ReadonlyArray<PayloadRow & { readonly thread_id: string }>;
+      readonly harnessThreadRows: ReadonlyArray<PayloadRow & { readonly thread_id: string }>;
       readonly pendingTurnItemRows: ReadonlyArray<ShellPendingTurnItemRow>;
     }) {
-      const providerThreadsByThreadId = new Map<
+      const harnessThreadsByThreadId = new Map<
         ThreadId,
-        Array<OrchestrationV2ThreadProjection["providerThreads"][number]>
+        Array<OrchestrationV2ThreadProjection["harnessThreads"][number]>
       >();
-      for (const row of input.providerThreadRows) {
-        const providerThread = yield* decodeProviderThreadPayload(row.payload_json);
+      for (const row of input.harnessThreadRows) {
+        const harnessThread = yield* decodeHarnessThreadPayload(row.payload_json);
         const threadId =
-          row.thread_id.length > 0 ? ThreadId.make(row.thread_id) : providerThread.appThreadId;
+          row.thread_id.length > 0 ? ThreadId.make(row.thread_id) : harnessThread.appThreadId;
         if (threadId === null) {
           continue;
         }
-        const existing = providerThreadsByThreadId.get(threadId) ?? [];
-        existing.push(providerThread);
-        providerThreadsByThreadId.set(threadId, existing);
+        const existing = harnessThreadsByThreadId.get(threadId) ?? [];
+        existing.push(harnessThread);
+        harnessThreadsByThreadId.set(threadId, existing);
       }
 
       const pendingTurnItemsByThreadId = new Map<ThreadId, Array<OrchestrationV2TurnItem>>();
       for (const row of input.pendingTurnItemRows) {
         const turnItem = {
           ...(yield* decodeTurnItemPayload(row.payload_json)),
-          ...(row.owning_provider_instance_id === null
+          ...(row.owning_harness_instance_id === null
             ? {}
             : {
-                owningProviderInstanceId: ProviderInstanceId.make(row.owning_provider_instance_id),
+                owningHarnessInstanceId: HarnessInstanceId.make(row.owning_harness_instance_id),
               }),
         };
         const threadId = ThreadId.make(row.thread_id);
@@ -9267,7 +9261,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         pendingTurnItemsByThreadId.set(threadId, existing);
       }
 
-      return { providerThreadsByThreadId, pendingTurnItemsByThreadId };
+      return { harnessThreadsByThreadId, pendingTurnItemsByThreadId };
     });
 
     const getSettlementCandidates: ProjectionStoreV2Shape["getSettlementCandidates"] = (
@@ -9341,7 +9335,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 OR json_extract(parent.payload_json, '$.settledOverride') = 'settled'
                 -- A pinned or long-lived parent may never settle, so a child also settles once
                 -- its own run has ended and its parent holds every result it produced. A
-                -- provider-native child has no run of its own; its task record carries its state.
+                -- harness-native child has no run of its own; its task record carries its state.
                 OR (
                   (
                     r.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
@@ -9401,9 +9395,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           `;
             if (rows.length === 0) return [];
             const threadIds = rows.map((row) => ThreadId.make(row.thread_id));
-            const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
+            const { harnessThreadsByThreadId, pendingTurnItemsByThreadId } =
               yield* pendingBackgroundDataByThreadId({
-                providerThreadRows: yield* selectShellProviderThreadRows(threadIds),
+                harnessThreadRows: yield* selectShellHarnessThreadRows(threadIds),
                 pendingTurnItemRows: yield* selectShellPendingTurnItemRows(threadIds),
               });
             return yield* Effect.forEach(rows, (row) =>
@@ -9453,9 +9447,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       latestRunId === null || status === "idle"
                         ? null
                         : { id: latestRunId, ordinal: 0, status },
-                    providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],
+                    harnessThreads: harnessThreadsByThreadId.get(thread.id) ?? [],
                     turnItems: pendingTurnItemsByThreadId.get(thread.id) ?? [],
-                    activeProviderThreadId: thread.activeProviderThreadId,
+                    activeHarnessThreadId: thread.activeHarnessThreadId,
                     hasActiveRun: false,
                     pullRequests: thread.pullRequests,
                   }),
@@ -9598,9 +9592,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ThreadId,
           { readonly itemCount: number; readonly runlessItemCount: number }
         >;
-        readonly providerThreadsByThreadId: ReadonlyMap<
+        readonly harnessThreadsByThreadId: ReadonlyMap<
           ThreadId,
-          ReadonlyArray<OrchestrationV2ThreadProjection["providerThreads"][number]>
+          ReadonlyArray<OrchestrationV2ThreadProjection["harnessThreads"][number]>
         >;
         readonly pendingTurnItemsByThreadId: ReadonlyMap<
           ThreadId,
@@ -9612,7 +9606,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           runsByThreadId,
           itemCountsByThreadId,
           shellItemCountsByThreadId,
-          providerThreadsByThreadId,
+          harnessThreadsByThreadId,
           pendingTurnItemsByThreadId,
         } = input;
         const thread = yield* decodeThreadPayload(row.payload_json);
@@ -9717,9 +9711,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     ordinal: 0,
                     status: latestRunStatus,
                   },
-            providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],
+            harnessThreads: harnessThreadsByThreadId.get(thread.id) ?? [],
             turnItems: pendingTurnItemsByThreadId.get(thread.id) ?? [],
-            activeProviderThreadId: thread.activeProviderThreadId,
+            activeHarnessThreadId: thread.activeHarnessThreadId,
             hasActiveRun: row.active_run_id !== null,
             pullRequests: thread.pullRequests,
           }),
@@ -9764,13 +9758,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestUserAuthoredMessageAt,
           hasActionableProposedPlan: row.has_actionable_proposed_plan === 1,
           pendingBackgroundTasks,
-          providerInstanceHistory: providerInstanceHistoryForShell({
+          harnessInstanceHistory: harnessInstanceHistoryForShell({
             threadId: thread.id,
-            providerThreads: providerThreadsByThreadId.get(thread.id) ?? [],
+            harnessThreads: harnessThreadsByThreadId.get(thread.id) ?? [],
           }),
-          goal: activeProviderGoalForShell(
-            providerThreadsByThreadId.get(thread.id) ?? [],
-            thread.activeProviderThreadId,
+          goal: activeHarnessGoalForShell(
+            harnessThreadsByThreadId.get(thread.id) ?? [],
+            thread.activeHarnessThreadId,
           ),
           itemCount: shellItemCountsByThreadId.get(thread.id)?.itemCount ?? 0,
           runlessItemCount: shellItemCountsByThreadId.get(thread.id)?.runlessItemCount ?? 0,
@@ -9831,7 +9825,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         itemCountRows,
         shellItemCountRows,
         sequenceRows,
-        providerThreadRows,
+        harnessThreadRows,
         pendingTurnItemRows,
       ] = yield* Effect.all([
         readForThreadIds(selectShellRunRows, forkSourceIds),
@@ -9843,7 +9837,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         WHERE application_event_version = 2
           AND aggregate_kind = 'thread'
       `,
-        readForThreadIds(selectShellProviderThreadRows),
+        readForThreadIds(selectShellHarnessThreadRows),
         readForThreadIds((ids) =>
           selectShellPendingTurnItemRows(
             ids,
@@ -9862,7 +9856,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         itemCountRows,
         shellItemCountRows,
         sequenceRows,
-        providerThreadRows,
+        harnessThreadRows,
         pendingTurnItemRows,
       };
     });
@@ -9874,7 +9868,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       itemCountRows,
       shellItemCountRows,
       sequenceRows,
-      providerThreadRows,
+      harnessThreadRows,
       pendingTurnItemRows,
     }: Effect.Success<ReturnType<typeof readShellSnapshotRows>>) {
       const { runsByThreadId, itemCountsByThreadId } = runMapsByThreadId({
@@ -9882,15 +9876,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         itemCountRows,
       });
       const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
-      const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
-        yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
+      const { harnessThreadsByThreadId, pendingTurnItemsByThreadId } =
+        yield* pendingBackgroundDataByThreadId({ harnessThreadRows, pendingTurnItemRows });
       const states = yield* Effect.forEach(threadRows, (row) =>
         shellThreadStateFromRow({
           row,
           runsByThreadId,
           itemCountsByThreadId,
           shellItemCountsByThreadId,
-          providerThreadsByThreadId,
+          harnessThreadsByThreadId,
           pendingTurnItemsByThreadId,
         }),
       );
@@ -9959,7 +9953,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const getAgentAwarenessSnapshot = Effect.fn("ProjectionStore.getAgentAwarenessSnapshot")(
       function* (threadId?: ThreadId) {
-        const { threadRows, providerThreadRows, pendingTurnItemRows, sequenceRows } =
+        const { threadRows, harnessThreadRows, pendingTurnItemRows, sequenceRows } =
           yield* sql.withTransaction(
             Effect.gen(function* () {
               const threadRows = yield* selectShellThreadRows(
@@ -9967,8 +9961,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 threadId === undefined ? { location: "active", listedOnly: true } : {},
               );
               const ids = threadRows.map((row) => ThreadId.make(row.thread_id));
-              const providerThreadRows =
-                ids.length === 0 ? [] : yield* selectShellProviderThreadRows(ids);
+              const harnessThreadRows =
+                ids.length === 0 ? [] : yield* selectShellHarnessThreadRows(ids);
               const pendingTurnItemRows =
                 ids.length === 0
                   ? []
@@ -9984,11 +9978,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               SELECT MAX(sequence) AS snapshot_sequence FROM orchestration_events
               WHERE application_event_version = 2 AND aggregate_kind = 'thread'
             `;
-              return { threadRows, providerThreadRows, pendingTurnItemRows, sequenceRows };
+              return { threadRows, harnessThreadRows, pendingTurnItemRows, sequenceRows };
             }),
           );
-        const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
-          yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
+        const { harnessThreadsByThreadId, pendingTurnItemsByThreadId } =
+          yield* pendingBackgroundDataByThreadId({ harnessThreadRows, pendingTurnItemRows });
         const threads = yield* Effect.forEach(threadRows, (row) =>
           shellThreadStateFromRow({
             row,
@@ -9996,7 +9990,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             runsByThreadId: new Map(),
             itemCountsByThreadId: new Map(),
             shellItemCountsByThreadId: new Map(),
-            providerThreadsByThreadId,
+            harnessThreadsByThreadId,
             pendingTurnItemsByThreadId,
           }).pipe(
             Effect.map((state): AgentAwarenessThread => ({
@@ -10127,10 +10121,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               WHERE link_request.type = 'link_request' AND link_request.status = 'waiting'
             )
             OR t.thread_id IN (
-              SELECT provider_thread.thread_id
-              FROM orchestration_v2_projection_provider_threads provider_thread
-              WHERE CASE WHEN json_valid(provider_thread.payload_json)
-                THEN json_array_length(provider_thread.payload_json, '$.pendingBackgroundTasks') > 0
+              SELECT harness_thread.thread_id
+              FROM orchestration_v2_projection_harness_threads harness_thread
+              WHERE CASE WHEN json_valid(harness_thread.payload_json)
+                THEN json_array_length(harness_thread.payload_json, '$.pendingBackgroundTasks') > 0
                 ELSE 0 END
             )
             -- Only a thread with a pull request link reads its payload. CASE, not AND: SQLite
@@ -10374,7 +10368,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               runRows,
               itemCountRows,
               shellItemCountRows,
-              providerThreadRows,
+              harnessThreadRows,
               pendingTurnItemRows,
             ] = yield* Effect.all([
               forkSourceIds.length === 0
@@ -10384,7 +10378,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 ? Effect.succeed([] as ReadonlyArray<ShellRunItemCountRow>)
                 : selectShellRunItemCounts(forkSourceIds),
               selectShellItemCounts(threadIds),
-              selectShellProviderThreadRows(threadIds),
+              selectShellHarnessThreadRows(threadIds),
               selectShellPendingTurnItemRows(
                 threadIds,
                 [...rowsByThreadId.values()].flatMap((row) =>
@@ -10399,8 +10393,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               itemCountRows,
             });
             const shellItemCountsByThreadId = shellItemCountMap(shellItemCountRows);
-            const { providerThreadsByThreadId, pendingTurnItemsByThreadId } =
-              yield* pendingBackgroundDataByThreadId({ providerThreadRows, pendingTurnItemRows });
+            const { harnessThreadsByThreadId, pendingTurnItemsByThreadId } =
+              yield* pendingBackgroundDataByThreadId({ harnessThreadRows, pendingTurnItemRows });
 
             const states = yield* Effect.forEach([...rowsByThreadId.values()], (row) =>
               shellThreadStateFromRow({
@@ -10408,7 +10402,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 runsByThreadId,
                 itemCountsByThreadId,
                 shellItemCountsByThreadId,
-                providerThreadsByThreadId,
+                harnessThreadsByThreadId,
                 pendingTurnItemsByThreadId,
               }),
             );
@@ -10444,7 +10438,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       readShellSnapshot: readOnReader(readShellSnapshot),
       listOlderSettledThreads: readOnReader(listOlderSettledThreads),
       getThreadShell: readOnReader(getThreadShell),
-      hasProviderThread: readOnReader(hasProviderThread),
+      hasHarnessThread: readOnReader(hasHarnessThread),
       findGuestShareThreadId: readOnReader(findGuestShareThreadId),
       getThread: readOnReader(getThread),
       findThread: readOnReader(findThread),
@@ -10459,7 +10453,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTurnStartHistory: readOnReader(getTurnStartHistory),
       getRuntimeRecoveryProjection: readOnReader(getRuntimeRecoveryProjection),
       getRunningTurnContext: readOnReader(getRunningTurnContext),
-      getThreadProviderContext: readOnReader(getThreadProviderContext),
+      getThreadHarnessContext: readOnReader(getThreadHarnessContext),
       getRuntimeResponseContext: readOnReader(getRuntimeResponseContext),
       getCheckpointContext: readOnReader(getCheckpointContext),
       getCheckpointCaptureContext: readOnReader(getCheckpointCaptureContext),
@@ -10472,7 +10466,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPendingNativeUserInputs: readOnReader(getPendingNativeUserInputs),
       hasUnpairedRunInterruptRequest: readOnReader(hasUnpairedRunInterruptRequest),
       hasRunInterruptRequest: readOnReader(hasRunInterruptRequest),
-      getRunProviderRecords: readOnReader(getRunProviderRecords),
+      getRunHarnessRecords: readOnReader(getRunHarnessRecords),
       getRunCardRecords: readOnReader(getRunCardRecords),
       isNodeStored: readOnReader(isNodeStored),
       getMessageCount: readOnReader(getMessageCount),
@@ -10490,7 +10484,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         getThreadRecords(threadId, fields, filter).pipe(NodeSqliteClient.readOnly),
       getRuntimeRequest: readOnReader(getRuntimeRequest),
       getPlan: readOnReader(getPlan),
-      getProviderControlContext: readOnReader(getProviderControlContext),
+      getHarnessControlContext: readOnReader(getHarnessControlContext),
       getLimitRecoveryCandidates: readOnReader(getLimitRecoveryCandidates),
       getLimitRecoveryWakeAt: readOnReader(getLimitRecoveryWakeAt),
       getRecoveryThreadIds: readOnReader(getRecoveryThreadIds),

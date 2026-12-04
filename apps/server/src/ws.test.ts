@@ -26,7 +26,7 @@ import {
   AuthEnvironmentScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type ManagedPolicySummary,
   type WorkflowRun,
   type WorkflowStep,
@@ -44,14 +44,14 @@ import {
   ProjectId,
   ThreadId,
   TurnItemId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   SourceControlRepositoryError,
   WS_METHODS,
   WsRpcGroup,
-  WsServerRefreshProvidersRpc,
+  WsServerRefreshHarnessesRpc,
   WsSubscribeServerConfigRpc,
   type AuthAccessStreamEvent,
   type OrchestrationV2AppThread,
@@ -63,11 +63,11 @@ import {
   type ServerConfigStreamEvent,
   type ProjectTerminalMetadataStreamEvent,
   TerminalToolError,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { SOCKET_FRAME_PARTS_QUERY_PARAM } from "@xcode/shared/socketFrameParts";
 import * as Deferred from "effect/Deferred";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -83,7 +83,7 @@ import { Headers, HttpRouter, HttpServer } from "effect/http";
 import * as Context from "effect/Context";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as VcsProcess from "./vcs/VcsProcess.ts";
-import * as ProviderInstallationGate from "./provider/ProviderInstallationGate.ts";
+import * as HarnessInstallationGate from "./harness/HarnessInstallationGate.ts";
 import * as Ws from "./ws.ts";
 import { RpcGroup, RpcMessage, RpcServer } from "effect/rpc";
 import * as RpcTest from "effect/rpc/RpcTest";
@@ -95,22 +95,22 @@ import * as AssetSigner from "./assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./assets/WorkspacePreviewRevisions.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
-import * as AntigravityInstallation from "./provider/AntigravityInstallation.ts";
-import * as ProviderInstallation from "./provider/providerInstallation.ts";
+import * as AntigravityInstallation from "./harness/AntigravityInstallation.ts";
+import * as HarnessInstallation from "./harness/harnessInstallation.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as BuiltInDrivers from "./sourceControl/builtInDrivers.ts";
-import * as CodexInstallation from "./provider/CodexInstallation.ts";
+import * as CodexInstallation from "./harness/CodexInstallation.ts";
 import * as DeviceService from "./device/DeviceService.ts";
-import * as DocumentText from "./provider/DocumentText.ts";
+import * as DocumentText from "./harness/DocumentText.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -122,7 +122,7 @@ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as PluginPackageStore from "./plugins/PluginPackageStore.ts";
 import * as PluginService from "./plugins/PluginService.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
-import * as ModelManifest from "./provider/ModelManifest.ts";
+import * as ModelManifest from "./harness/ModelManifest.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
@@ -139,13 +139,13 @@ import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
 import * as ProjectSetupScriptRunner from "./project/ProjectSetupScriptRunner.ts";
-import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
-import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
-import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
-import * as ProviderLatestVersions from "@xcode/provider-core/server/ProviderLatestVersions";
-import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
-import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessAuthService from "./harness/HarnessAuthService.ts";
+import * as AcpRegistrySessions from "./harness/AcpRegistrySessions.ts";
+import * as HarnessInstanceRegistry from "./harness/HarnessInstanceRegistry.ts";
+import * as HarnessLatestVersions from "@xcode/harness-core/server/HarnessLatestVersions";
+import * as HarnessMaintenanceRunner from "./harness/harnessMaintenanceRunner.ts";
+import * as HarnessRegistry from "./harness/HarnessRegistry.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as ThreadIssueService from "./orchestration-v2/ThreadIssueService.ts";
@@ -207,7 +207,7 @@ import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as EventSink from "./orchestration-v2/EventSink.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as ThreadCommandExecutor from "./orchestration-v2/ThreadCommandExecutor.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { projectIdentitiesDigest } from "./orchestration-v2/ShellStream.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
@@ -250,8 +250,8 @@ it.effect("resends late editors without rolling back updates already sent", () =
   Effect.gen(function* () {
     const settingsSent = yield* Deferred.make<void>();
     const events = yield* withLateConfigDiscovery(
-      snapshotConfig({ settings: { enableProviderUpdateChecks: true } as never }),
-      Stream.make(settingsUpdated({ enableProviderUpdateChecks: false })),
+      snapshotConfig({ settings: { enableHarnessUpdateChecks: true } as never }),
+      Stream.make(settingsUpdated({ enableHarnessUpdateChecks: false })),
       {
         resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
         resolveFileManagerRevealKind: () =>
@@ -273,7 +273,7 @@ it.effect("resends late editors without rolling back updates already sent", () =
     if (second?.type === "snapshot") {
       assert.deepEqual(second.config.availableEditors, ["file-manager"]);
       assert.equal(second.config.shellRevealInFileManagerKind, "file-explorer");
-      assert.deepEqual(second.config.settings, { enableProviderUpdateChecks: false } as never);
+      assert.deepEqual(second.config.settings, { enableHarnessUpdateChecks: false } as never);
     }
   }),
 );
@@ -369,10 +369,10 @@ const resumeSkipsUnknownTypes = (scope: "thread" | "shell") =>
         ) VALUES (
           ${`replay:${version}`}, ${scope === "thread" ? "thread" : "project"},
           ${scope === "thread" ? threadId : projectId}, ${version},
-          ${unknown ? "future.event" : scope === "thread" ? "provider-session.detached" : "project.meta-updated"},
+          ${unknown ? "future.event" : scope === "thread" ? "harness-session.detached" : "project.meta-updated"},
           ${now}, 'server', ${JSON.stringify(
             scope === "thread"
-              ? { providerSessionId: "session:replay", detachedAt: now }
+              ? { harnessSessionId: "session:replay", detachedAt: now }
               : { projectId, updatedAt: now },
           )}, '{}', 2
         ) RETURNING sequence
@@ -543,10 +543,10 @@ it.effect("shell groups read distinct threads once and keep each event's own seq
         occurred_at, actor_kind, payload_json, metadata_json, application_event_version
       ) VALUES (
         ${`shell-group:${streamId}:${version}`}, ${aggregateKind}, ${streamId}, ${version},
-        ${aggregateKind === "thread" ? "provider-session.detached" : "project.meta-updated"},
+        ${aggregateKind === "thread" ? "harness-session.detached" : "project.meta-updated"},
         ${now}, 'server', ${JSON.stringify(
           aggregateKind === "thread"
-            ? { providerSessionId: "session:shell-group", detachedAt: now }
+            ? { harnessSessionId: "session:shell-group", detachedAt: now }
             : { projectId: streamId, updatedAt: now },
         )}, '{}', 2
       ) RETURNING sequence
@@ -663,9 +663,9 @@ it.effect("shell resume keeps a repeated unpin receipt from a later replay batch
     const now = "2026-10-27T00:00:00.000Z";
     const threadId = ThreadId.make("thread:unpin-replay");
     const payload = `{"id":"${threadId}","projectId":"project:unpin-replay","title":"Unpin",
-      "createdBy":"user","creationSource":"web","providerInstanceId":"codex","branch":null,
+      "createdBy":"user","creationSource":"web","harnessInstanceId":"codex","branch":null,
       "modelSelection":{"instanceId":"codex","model":"default"},"worktreePath":null,
-      "runtimeMode":"full-access","interactionMode":"default","activeProviderThreadId":null,
+      "runtimeMode":"full-access","interactionMode":"default","activeHarnessThreadId":null,
       "lineage":{"parentThreadId":null,"relationshipToParent":null,"rootThreadId":"${threadId}"},
       "forkedFrom":null,"createdAt":"${now}","updatedAt":"${now}","archivedAt":null,
       "deletedAt":null,"settledOverride":null,"settledAt":null,"lastVisitedAt":null}`;
@@ -745,7 +745,7 @@ it.effect("shares each live event item across subscribers and dedupes bodies per
             attachments: [],
             streaming: false,
             createdBy: "agent",
-            creationSource: "provider",
+            creationSource: "harness",
           },
         },
       },
@@ -761,8 +761,8 @@ it.effect("shares each live event item across subscribers and dedupes bodies per
             ...owner,
             id: TurnItemId.make("item:shared-live:reply"),
             type: "assistant_message",
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -989,12 +989,12 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
     Layer.mock(ProjectService.ProjectService)({}),
     Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
     Layer.mock(ProjectStore.ProjectStoreV2)({}),
-    Layer.mock(ProviderAuthService.ProviderAuthService)({}),
-    Layer.mock(ProviderInstallation.ProviderInstallation)({}),
-    Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({}),
-    Layer.mock(ProviderLatestVersions.ProviderLatestVersions)({}),
-    Layer.mock(ProviderMaintenanceRunner.ProviderMaintenanceRunner)({}),
-    Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
+    Layer.mock(HarnessAuthService.HarnessAuthService)({}),
+    Layer.mock(HarnessInstallation.HarnessInstallation)({}),
+    Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({}),
+    Layer.mock(HarnessLatestVersions.HarnessLatestVersions)({}),
+    Layer.mock(HarnessMaintenanceRunner.HarnessMaintenanceRunner)({}),
+    Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({}),
     Layer.mock(PullRequestReviewGuideService.PullRequestReviewGuideService)({}),
     Layer.mock(PullRequestService.PullRequestService)({}),
     Layer.mock(IssueService.IssueService)({}),
@@ -1076,7 +1076,7 @@ it.effect(
       const services = Layer.mergeAll(
         layerUnusedConfigRpcServices,
         Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
         Layer.mock(UsageLimitSources.UsageLimitSources)({}),
         Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
         Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -1202,7 +1202,7 @@ it.live.each([
           namedProjectsRoot: process.cwd(),
         }),
         Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
         Layer.mock(UsageLimitSources.UsageLimitSources)({}),
         Layer.mock(ExternalLauncher.ExternalLauncher)({}),
         Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
@@ -1219,7 +1219,7 @@ it.live.each([
               }),
             ),
         }),
-        ProviderInstallationGate.layer,
+        HarnessInstallationGate.layer,
         FetchHttpClient.layer,
       );
       const context = yield* Layer.build(
@@ -1309,8 +1309,8 @@ it.effect.each([
             ),
           resolveFileManagerRevealKind: () => Effect.succeed("file-explorer"),
         }),
-        Layer.mock(ProviderRegistry.ProviderRegistry)({
-          getProviders: Effect.succeed([]),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({
+          getHarnesses: Effect.succeed([]),
           streamChanges: Stream.never,
         }),
         Layer.mock(UsageLimitSources.UsageLimitSources)({ streamChanges: Stream.make([]) }),
@@ -1442,7 +1442,7 @@ it.effect.each([
       yield* Deferred.await(settingsSubscribed);
 
       // Later updates expose a dropped buffered event as a value mismatch, not a timeout.
-      const latestSettings = yield* settings.updateSettings({ enableProviderUpdateChecks: false });
+      const latestSettings = yield* settings.updateSettings({ enableHarnessUpdateChecks: false });
       const latestKeybindings = yield* keybindings.upsertKeybindingRule({
         key: "mod+alt+z",
         command: "terminal.split",
@@ -1579,7 +1579,7 @@ it.effect("access changes made while the snapshot loads reach the client after i
             Layer.mergeAll(
               layerUnusedConfigRpcServices,
               Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-              Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+              Layer.mock(HarnessRegistry.HarnessRegistry)({}),
               Layer.mock(UsageLimitSources.UsageLimitSources)({}),
               Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
               Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -1650,16 +1650,16 @@ it.effect("access changes made while the snapshot loads reach the client after i
 
 it.effect("on-demand clients get provider config without workspace snapshots", () =>
   Effect.gen(function* () {
-    const instanceId = ProviderInstanceId.make("claudeAgent");
+    const instanceId = HarnessInstanceId.make("claudeAgent");
     const snapshotFor = (cwd: string, checkedAt: string) => ({
       cwd,
       checkedAt,
       slashCommands: [{ name: `${cwd.slice(1)}-command` }],
       skills: [],
     });
-    const provider: ServerProvider = {
+    const harness: ServerHarness = {
       instanceId,
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       enabled: true,
       installed: true,
       version: "1.0.0",
@@ -1682,8 +1682,8 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       ],
     };
     let scansCwd = true;
-    let registryProviders: ReadonlyArray<ServerProvider> = [provider];
-    const providerChanges = yield* Queue.unbounded<ReadonlyArray<ServerProvider>>();
+    let registryHarnesses: ReadonlyArray<ServerHarness> = [harness];
+    const harnessChanges = yield* Queue.unbounded<ReadonlyArray<ServerHarness>>();
     const pulled = yield* Queue.unbounded<void>();
     const responses = yield* Queue.unbounded<unknown>();
     const configRpcServices = Layer.mergeAll(
@@ -1692,18 +1692,18 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
         resolveAvailableEditors: () => Effect.succeed([]),
         resolveFileManagerRevealKind: () => Effect.undefined,
       }),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({
-        getProviders: Effect.sync(() => registryProviders),
-        streamChanges: Stream.fromQueue(providerChanges).pipe(
+      Layer.mock(HarnessRegistry.HarnessRegistry)({
+        getHarnesses: Effect.sync(() => registryHarnesses),
+        streamChanges: Stream.fromQueue(harnessChanges).pipe(
           Stream.tap(() => Queue.offer(pulled, undefined)),
         ),
-        refresh: () => Effect.sync(() => registryProviders),
-        refreshWorkspaceSnapshot: () => Effect.sync(() => registryProviders),
+        refresh: () => Effect.sync(() => registryHarnesses),
+        refreshWorkspaceSnapshot: () => Effect.sync(() => registryHarnesses),
       }),
       Layer.mock(ProjectService.ProjectService)({
         workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
       }),
-      Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+      Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
         listInstances: Effect.sync(() => [
           (scansCwd
             ? { instanceId, snapshotForCwd: () => Effect.die("unused") }
@@ -1754,7 +1754,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       }),
     );
     const server = yield* RpcServer.makeNoSerialization(
-      RpcGroup.make(WsSubscribeServerConfigRpc, WsServerRefreshProvidersRpc),
+      RpcGroup.make(WsSubscribeServerConfigRpc, WsServerRefreshHarnessesRpc),
       {
         ...WS_RPC_SERVER_OPTIONS,
         onFromServer: (response) =>
@@ -1788,66 +1788,66 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       _tag: "Request",
       id: configRequest,
       tag: WS_METHODS.subscribeServerConfig,
-      payload: { workspaceSnapshotsOnDemand: true, providerCatalogsOnDemand: true },
+      payload: { workspaceSnapshotsOnDemand: true, harnessCatalogsOnDemand: true },
       headers: Headers.empty,
     });
     const snapshot = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
     if (snapshot.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
-    assert.isUndefined(snapshot.config.providers[0]?.workspaceSnapshots);
+    assert.isUndefined(snapshot.config.harnesses[0]?.workspaceSnapshots);
     // The cwd snapshot the client fetches carries the catalog, so only command names are sent.
-    assert.deepEqual(snapshot.config.providers[0]?.slashCommands, [{ name: "machine-command" }]);
-    assert.deepEqual(snapshot.config.providers[0]?.skills, [
+    assert.deepEqual(snapshot.config.harnesses[0]?.slashCommands, [{ name: "machine-command" }]);
+    assert.deepEqual(snapshot.config.harnesses[0]?.skills, [
       { name: "machine-skill", path: "/skills/machine-skill", enabled: true },
     ]);
     yield* server.write(0, { _tag: "Ack", requestId: configRequest });
 
     // A rescan that only touches a snapshot sends nothing; the next real change does.
-    yield* Queue.offer(providerChanges, [
-      { ...provider, workspaceSnapshots: [snapshotFor("/a", "2026-10-25T00:05:00.000Z")] },
+    yield* Queue.offer(harnessChanges, [
+      { ...harness, workspaceSnapshots: [snapshotFor("/a", "2026-10-25T00:05:00.000Z")] },
     ]);
     yield* Queue.take(pulled);
     yield* TestClock.adjust("1 second");
     // Late /usage-limits discovery still reaches the client, so it refetches its cwd snapshot.
-    yield* Queue.offer(providerChanges, [
+    yield* Queue.offer(harnessChanges, [
       {
-        ...provider,
+        ...harness,
         status: "warning",
-        slashCommands: [...provider.slashCommands, USAGE_LIMITS_COMMAND],
+        slashCommands: [...harness.slashCommands, USAGE_LIMITS_COMMAND],
       },
     ]);
     yield* Queue.take(pulled);
     yield* TestClock.adjust("1 second");
     const update = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
-    if (update.type !== "providerStatuses") return yield* Effect.die("Expected provider update");
-    assert.equal(update.payload.providers[0]?.status, "warning");
-    assert.isUndefined(update.payload.providers[0]?.workspaceSnapshots);
-    assert.deepEqual(update.payload.providers[0]?.slashCommands, [
+    if (update.type !== "harnessStatuses") return yield* Effect.die("Expected provider update");
+    assert.equal(update.payload.harnesses[0]?.status, "warning");
+    assert.isUndefined(update.payload.harnesses[0]?.workspaceSnapshots);
+    assert.deepEqual(update.payload.harnesses[0]?.slashCommands, [
       { name: "machine-command" },
       { name: USAGE_LIMITS_COMMAND.name },
     ]);
     yield* server.write(0, { _tag: "Ack", requestId: configRequest });
     // A replacement that cannot scan a cwd sends its full machine catalog.
     scansCwd = false;
-    yield* Queue.offer(providerChanges, [{ ...provider, status: "warning" }]);
+    yield* Queue.offer(harnessChanges, [{ ...harness, status: "warning" }]);
     yield* Queue.take(pulled);
     yield* TestClock.adjust("1 second");
     const replaced = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
-    if (replaced.type !== "providerStatuses") return yield* Effect.die("Expected provider update");
-    assert.deepEqual(replaced.payload.providers[0]?.slashCommands, provider.slashCommands);
-    assert.deepEqual(replaced.payload.providers[0]?.skills, provider.skills);
+    if (replaced.type !== "harnessStatuses") return yield* Effect.die("Expected provider update");
+    assert.deepEqual(replaced.payload.harnesses[0]?.slashCommands, harness.slashCommands);
+    assert.deepEqual(replaced.payload.harnesses[0]?.skills, harness.skills);
 
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("refresh"),
-      tag: WS_METHODS.serverRefreshProviders,
+      tag: WS_METHODS.serverRefreshHarnesses,
       payload: { instanceId, cwd: "/b", workspaceSnapshotsOnDemand: true },
       headers: Headers.empty,
     });
     const refreshed = (yield* Queue.take(responses)) as {
-      readonly providers: ReadonlyArray<ServerProvider>;
+      readonly harnesses: ReadonlyArray<ServerHarness>;
     };
     assert.deepEqual(
-      refreshed.providers.map((entry) => [entry.workspaceSnapshots, entry.slashCommands]),
+      refreshed.harnesses.map((entry) => [entry.workspaceSnapshots, entry.slashCommands]),
       [[[snapshotFor("/b", "2026-10-25T00:00:00.000Z")], []]],
     );
     // A failed scan still gives a client without the machine catalog its commands.
@@ -1855,32 +1855,32 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("refresh-failed-scan"),
-      tag: WS_METHODS.serverRefreshProviders,
+      tag: WS_METHODS.serverRefreshHarnesses,
       payload: {
         instanceId,
         cwd: "/c",
         workspaceSnapshotsOnDemand: true,
-        providerCatalogsOnDemand: true,
+        harnessCatalogsOnDemand: true,
       },
       headers: Headers.empty,
     });
     const fallback = (yield* Queue.take(responses)) as {
-      readonly providers: ReadonlyArray<ServerProvider>;
+      readonly harnesses: ReadonlyArray<ServerHarness>;
     };
-    assert.deepEqual(fallback.providers[0]?.workspaceSnapshots, [
+    assert.deepEqual(fallback.harnesses[0]?.workspaceSnapshots, [
       {
         cwd: "/c",
-        checkedAt: provider.checkedAt,
-        slashCommands: provider.slashCommands,
+        checkedAt: harness.checkedAt,
+        slashCommands: harness.slashCommands,
         slashCommandsPending: true,
-        skills: provider.skills,
+        skills: harness.skills,
       },
     ]);
     yield* server.write(0, { _tag: "Interrupt", requestId: configRequest, interruptors: [] });
 
     // A client that takes digests and deltas, against a catalog of over 200 KB.
-    const heavy: ServerProvider = {
-      ...provider,
+    const heavy: ServerHarness = {
+      ...harness,
       slashCommands: Array.from({ length: 250 }, (_, index) => ({
         name: `command-${index}`,
         description: "d".repeat(400),
@@ -1892,7 +1892,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
         enabled: true,
       })),
     };
-    registryProviders = [heavy];
+    registryHarnesses = [heavy];
     const lightRequest = RpcMessage.RequestId("light-config");
     yield* server.write(0, {
       _tag: "Request",
@@ -1900,32 +1900,32 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
       tag: WS_METHODS.subscribeServerConfig,
       payload: {
         workspaceSnapshotsOnDemand: true,
-        providerCatalogsOnDemand: true,
-        providerCatalogDigests: true,
-        providerStatusDeltas: true,
+        harnessCatalogsOnDemand: true,
+        harnessCatalogDigests: true,
+        harnessStatusDeltas: true,
       },
       headers: Headers.empty,
     });
     const light = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
     if (light.type !== "snapshot") return yield* Effect.die("Missing light snapshot");
-    const digest = light.config.providers[0]?.catalogDigest;
+    const digest = light.config.harnesses[0]?.catalogDigest;
     assert.isString(digest);
     assert.deepEqual(
-      [light.config.providers[0]?.slashCommands, light.config.providers[0]?.skills],
+      [light.config.harnesses[0]?.slashCommands, light.config.harnesses[0]?.skills],
       [[], []],
     );
     // Budget for the first config a phone decodes: the catalog stays out of it.
-    assert.isBelow(JSON.stringify(light.config.providers).length, 1024);
+    assert.isBelow(JSON.stringify(light.config.harnesses).length, 1024);
     yield* server.write(0, { _tag: "Ack", requestId: lightRequest });
 
     // A health check sends the provider without the lists the client already holds.
-    yield* Queue.offer(providerChanges, [{ ...heavy, checkedAt: "2026-10-25T00:10:00.000Z" }]);
+    yield* Queue.offer(harnessChanges, [{ ...heavy, checkedAt: "2026-10-25T00:10:00.000Z" }]);
     yield* Queue.take(pulled);
     yield* TestClock.adjust("1 second");
     const delta = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
-    if (delta.type !== "providerStatusDeltas") return yield* Effect.die("Expected provider deltas");
+    if (delta.type !== "harnessStatusDeltas") return yield* Effect.die("Expected provider deltas");
     assert.deepEqual(
-      delta.payload.providers.map((entry) => [
+      delta.payload.harnesses.map((entry) => [
         entry.checkedAt,
         entry.catalogDigest,
         entry.models,
@@ -1937,7 +1937,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     yield* server.write(0, { _tag: "Ack", requestId: lightRequest });
 
     // A changed description changes the digest, so the client loads the lists again.
-    yield* Queue.offer(providerChanges, [
+    yield* Queue.offer(harnessChanges, [
       {
         ...heavy,
         checkedAt: "2026-10-25T00:20:00.000Z",
@@ -1949,48 +1949,48 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     yield* Queue.take(pulled);
     yield* TestClock.adjust("1 second");
     const redescribed = (yield* Queue.take(responses)) as ServerConfigStreamEvent;
-    if (redescribed.type !== "providerStatusDeltas") {
+    if (redescribed.type !== "harnessStatusDeltas") {
       return yield* Effect.die("Expected provider deltas");
     }
-    assert.notEqual(redescribed.payload.providers[0]?.catalogDigest, digest);
+    assert.notEqual(redescribed.payload.harnesses[0]?.catalogDigest, digest);
     yield* server.write(0, { _tag: "Ack", requestId: lightRequest });
 
     // A caller that only waits for a machine refresh gets no provider list back.
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("refresh-omitted"),
-      tag: WS_METHODS.serverRefreshProviders,
-      payload: { workspaceSnapshotsOnDemand: true, omitProviders: true },
+      tag: WS_METHODS.serverRefreshHarnesses,
+      payload: { workspaceSnapshotsOnDemand: true, omitHarnesses: true },
       headers: Headers.empty,
     });
-    assert.deepEqual(yield* Queue.take(responses), { providers: [] });
+    assert.deepEqual(yield* Queue.take(responses), { harnesses: [] });
 
     // The cwd snapshot brings the lists the digest stands for, under the same digest.
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("refresh-machine-catalog"),
-      tag: WS_METHODS.serverRefreshProviders,
+      tag: WS_METHODS.serverRefreshHarnesses,
       payload: {
         instanceId,
         cwd: "/b",
         workspaceSnapshotsOnDemand: true,
-        providerCatalogsOnDemand: true,
-        omitProviders: true,
+        harnessCatalogsOnDemand: true,
+        omitHarnesses: true,
         machineCatalog: true,
       },
       headers: Headers.empty,
     });
     const loaded = (yield* Queue.take(responses)) as {
-      readonly providers: ReadonlyArray<ServerProvider>;
+      readonly harnesses: ReadonlyArray<ServerHarness>;
     };
-    assert.equal(loaded.providers[0]?.catalogDigest, digest);
-    assert.deepEqual(loaded.providers[0]?.slashCommands[0], { name: "command-0" });
-    assert.deepEqual(loaded.providers[0]?.skills[0], {
+    assert.equal(loaded.harnesses[0]?.catalogDigest, digest);
+    assert.deepEqual(loaded.harnesses[0]?.slashCommands[0], { name: "command-0" });
+    assert.deepEqual(loaded.harnesses[0]?.skills[0], {
       name: "skill-0",
       path: "/home/user/.claude/skills/skill-0/SKILL.md",
       enabled: true,
     });
-    assert.lengthOf(loaded.providers[0]?.workspaceSnapshots ?? [], 1);
+    assert.lengthOf(loaded.harnesses[0]?.workspaceSnapshots ?? [], 1);
     yield* server.write(0, { _tag: "Interrupt", requestId: lightRequest, interruptors: [] });
   }).pipe(
     Effect.provide(
@@ -2008,7 +2008,7 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const serverConfig = yield* ServerConfigModule.ServerConfig;
-    const instanceId = ProviderInstanceId.make("claudeAgent");
+    const instanceId = HarnessInstanceId.make("claudeAgent");
     const projectId = ProjectId.make("project:skills");
     const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped({
       prefix: "xcode-missing-worktree-project-",
@@ -2034,9 +2034,9 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
       createdAt: "2026-11-07T00:00:00.000Z",
       updatedAt: "2026-11-07T00:00:00.000Z",
     } satisfies OrchestrationProjectShell;
-    const provider: ServerProvider = {
+    const harness: ServerHarness = {
       instanceId,
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       enabled: true,
       installed: true,
       version: "1.0.0",
@@ -2063,22 +2063,22 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
       );
     const responses = yield* Queue.unbounded<unknown>();
     const sourcesStarted = yield* Deferred.make<void>();
-    const providersStarted = yield* Deferred.make<void>();
+    const harnessesStarted = yield* Deferred.make<void>();
     const releaseLimits = yield* Deferred.make<void>();
     const services = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      Layer.mock(ProviderRegistry.ProviderRegistry)({
-        getProviders: Effect.succeed([provider]),
+      Layer.mock(HarnessRegistry.HarnessRegistry)({
+        getHarnesses: Effect.succeed([harness]),
         refreshUsageLimits: () =>
-          Deferred.succeed(providersStarted, undefined).pipe(
+          Deferred.succeed(harnessesStarted, undefined).pipe(
             Effect.andThen(Deferred.await(releaseLimits)),
           ),
         refreshWorkspaceSnapshot: (input) =>
           Effect.map(scan(input.scanCwd ?? input.cwd), (snapshot) => [
-            { ...provider, workspaceSnapshots: [{ ...snapshot, cwd: input.cwd }] },
+            { ...harness, workspaceSnapshots: [{ ...snapshot, cwd: input.cwd }] },
           ]),
       }),
-      Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+      Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
         listInstances: Effect.succeed([]),
         getInstance: () => Effect.succeed({ instanceId, snapshotForCwd: scan } as never),
       }),
@@ -2130,7 +2130,7 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
       Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
     );
     const server = yield* RpcServer.makeNoSerialization(
-      RpcGroup.make(WsServerRefreshProvidersRpc),
+      RpcGroup.make(WsServerRefreshHarnessesRpc),
       {
         ...WS_RPC_SERVER_OPTIONS,
         onFromServer: (response) =>
@@ -2161,14 +2161,14 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("refresh"),
-      tag: WS_METHODS.serverRefreshProviders,
+      tag: WS_METHODS.serverRefreshHarnesses,
       payload: { instanceId, cwd: worktreePath, workspaceSnapshotsOnDemand: true },
       headers: Headers.empty,
     });
     const refreshed = (yield* Queue.take(responses)) as {
-      readonly providers: ReadonlyArray<ServerProvider>;
+      readonly harnesses: ReadonlyArray<ServerHarness>;
     };
-    const snapshot = refreshed.providers[0]?.workspaceSnapshots?.find(
+    const snapshot = refreshed.harnesses[0]?.workspaceSnapshots?.find(
       (candidate) => candidate.cwd === worktreePath,
     );
     assert.deepEqual(
@@ -2180,14 +2180,14 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     yield* server.write(0, {
       _tag: "Request",
       id: RpcMessage.RequestId("limits-only"),
-      tag: WS_METHODS.serverRefreshProviders,
+      tag: WS_METHODS.serverRefreshHarnesses,
       payload: { limitsOnly: true },
       headers: Headers.empty,
     });
     yield* Deferred.await(sourcesStarted);
-    yield* Deferred.await(providersStarted);
+    yield* Deferred.await(harnessesStarted);
     yield* Deferred.succeed(releaseLimits, undefined);
-    assert.deepEqual(yield* Queue.take(responses), { providers: [] });
+    assert.deepEqual(yield* Queue.take(responses), { harnesses: [] });
   }).pipe(
     Effect.provide(
       Layer.mergeAll(
@@ -2222,7 +2222,7 @@ it.effect(
             refreshStatus: () => Effect.die("unused"),
           }),
           Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({}),
           Layer.mock(UsageLimitSources.UsageLimitSources)({}),
           Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
           Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -2315,7 +2315,7 @@ it.effect(
           }),
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
           Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-          Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+          Layer.mock(HarnessRegistry.HarnessRegistry)({}),
           Layer.mock(UsageLimitSources.UsageLimitSources)({}),
           Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
           Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -2402,7 +2402,7 @@ it.effect("a git action that fails partway still refreshes the repository status
           Deferred.succeed(refreshed, cwd).pipe(Effect.andThen(Effect.fail(refreshFailure))),
       }),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(HarnessRegistry.HarnessRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
       Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -2484,7 +2484,7 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
           Queue.offer(refreshes, `status ${cwd}`).pipe(Effect.andThen(Effect.die("unused"))),
       }),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(HarnessRegistry.HarnessRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
       Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -2564,8 +2564,8 @@ it.effect.each([
           event_id, aggregate_kind, stream_id, stream_version, event_type,
           occurred_at, actor_kind, payload_json, metadata_json, application_event_version
         ) VALUES (
-          ${`pruned:${version}`}, 'thread', ${threadId}, ${version}, 'provider-session.detached',
-          ${now}, 'server', ${JSON.stringify({ providerSessionId: "session:pruned", detachedAt: now })},
+          ${`pruned:${version}`}, 'thread', ${threadId}, ${version}, 'harness-session.detached',
+          ${now}, 'server', ${JSON.stringify({ harnessSessionId: "session:pruned", detachedAt: now })},
           '{}', 2
         ) RETURNING sequence
       `;
@@ -2632,22 +2632,22 @@ it.effect("thread resume replays a deleted thread's deletion and nothing recorde
         ${now}, 'server', ${JSON.stringify(payload)}, '{}', 2
       )
     `;
-    const detached = { providerSessionId: "session:deleted-resume", detachedAt: now };
-    yield* insert(0, "provider-session.detached", detached);
-    yield* insert(1, "provider-session.detached", detached);
+    const detached = { harnessSessionId: "session:deleted-resume", detachedAt: now };
+    yield* insert(0, "harness-session.detached", detached);
+    yield* insert(1, "harness-session.detached", detached);
     yield* insert(2, "thread.deleted", {
       createdBy: "user",
       creationSource: "web",
       id: threadId,
       projectId: "project:deleted-resume",
       title: "Deleted",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       modelSelection: { instanceId: "codex", model: "default" },
       runtimeMode: "approval-required",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: now,
@@ -2686,8 +2686,8 @@ it.effect.each(["thread", "shell"] as const)(
           event_id, aggregate_kind, stream_id, stream_version, event_type,
           occurred_at, actor_kind, payload_json, metadata_json, application_event_version
         ) VALUES (
-          ${`prune-race:${version}`}, 'thread', ${threadId}, ${version}, 'provider-session.detached',
-          ${now}, 'server', ${JSON.stringify({ providerSessionId: "session:race", detachedAt: now })},
+          ${`prune-race:${version}`}, 'thread', ${threadId}, ${version}, 'harness-session.detached',
+          ${now}, 'server', ${JSON.stringify({ harnessSessionId: "session:race", detachedAt: now })},
           '{}', 2
         ) RETURNING sequence
       `;
@@ -2784,8 +2784,8 @@ it.effect.each([
           event_id, aggregate_kind, stream_id, stream_version, event_type,
           occurred_at, actor_kind, payload_json, metadata_json, application_event_version
         ) VALUES (
-          'idle:0', 'thread', ${threadId}, 0, 'provider-session.detached',
-          ${now}, 'server', ${JSON.stringify({ providerSessionId: "session:idle", detachedAt: now })},
+          'idle:0', 'thread', ${threadId}, 0, 'harness-session.detached',
+          ${now}, 'server', ${JSON.stringify({ harnessSessionId: "session:idle", detachedAt: now })},
           '{}', 2
         ) RETURNING sequence
       `;
@@ -2878,13 +2878,13 @@ it.effect.each([
     }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
 
-const acpDriver = ProviderDriverKind.make("acpRegistry");
-const acpInstanceId = ProviderInstanceId.make("acpRegistry_test");
+const acpDriver = HarnessDriverKind.make("acpRegistry");
+const acpInstanceId = HarnessInstanceId.make("acpRegistry_test");
 const acpProjectId = ProjectId.make("project:acp");
 const acpThreadId = (sessionId: string) =>
-  IdAllocator.deriveThreadFromProviderThread({
+  IdAllocator.deriveThreadFromHarnessThread({
     driver: acpDriver,
-    providerInstanceId: acpInstanceId,
+    harnessInstanceId: acpInstanceId,
     nativeThreadId: sessionId,
   });
 const acpSessionTags = [
@@ -2921,13 +2921,13 @@ const seedAcpThread = Effect.fn(function* (
     id: threadId,
     projectId: acpProjectId,
     title: sessionId,
-    providerInstanceId: acpInstanceId,
+    harnessInstanceId: acpInstanceId,
     modelSelection: { instanceId: acpInstanceId, model: "default" },
     runtimeMode: "approval-required",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     ...(state.imported ? { historyOrigin: "v1_import" as const } : {}),
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
@@ -2951,16 +2951,16 @@ const seedAcpThread = Effect.fn(function* (
   if (state.nativeId !== undefined) {
     events.push({
       id: EventId.make(`${threadId}:provider`),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: ProviderThreadId.make(`${threadId}:provider`),
+        id: HarnessThreadId.make(`${threadId}:provider`),
         appThreadId: threadId,
         ownerNodeId: null,
         driver: acpDriver,
-        providerInstanceId: acpInstanceId,
-        providerSessionId: null,
+        harnessInstanceId: acpInstanceId,
+        harnessSessionId: null,
         nativeThreadRef: { driver: acpDriver, nativeId: state.nativeId, strength: "strong" },
         nativeConversationHeadRef: null,
         status: "idle",
@@ -2984,9 +2984,9 @@ const seedAcpThread = Effect.fn(function* (
         id: RunId.make(`${threadId}:run`),
         threadId,
         ordinal: 1,
-        providerInstanceId: acpInstanceId,
+        harnessInstanceId: acpInstanceId,
         modelSelection: thread.modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make(`${threadId}:prompt`),
         rootNodeId: null,
         activeAttemptId: null,
@@ -3058,12 +3058,12 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
             deleted.push(sessionId);
           }),
       },
-    } as unknown as ProviderInstance;
+    } as unknown as HarnessInstance;
     const dependencies = Layer.mergeAll(
       layerUnusedConfigRpcServices,
       Layer.fresh(layerConfigSources),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-      Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+      Layer.mock(HarnessRegistry.HarnessRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
       Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -3084,7 +3084,7 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
             deletedAt: null,
           }),
       }),
-      Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+      Layer.mock(HarnessInstanceRegistry.HarnessInstanceRegistry)({
         getInstance: () => Effect.succeed(instance),
       }),
       Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
@@ -3297,7 +3297,7 @@ const makeWorkflowClient = Effect.fn("test.makeWorkflowClient")(function* (
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
     Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+    Layer.mock(HarnessRegistry.HarnessRegistry)({}),
     Layer.mock(UsageLimitSources.UsageLimitSources)({}),
     Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
     Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -3356,15 +3356,15 @@ const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* 
     readonly managedPolicy?: ManagedPolicySummary;
   },
 ) {
-  const scopes = [AuthOrchestrationReadScope, AuthProvidersManageScope];
+  const scopes = [AuthOrchestrationReadScope, AuthHarnessesManageScope];
   const instance = {
     driverKind: acpDriver,
     snapshot: { getSnapshot: Effect.succeed({ nativeSessions: options.nativeSessions }) },
-  } as unknown as ProviderInstance;
+  } as unknown as HarnessInstance;
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
     Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+    Layer.mock(HarnessRegistry.HarnessRegistry)({}),
     Layer.mock(UsageLimitSources.UsageLimitSources)({}),
     Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
     Layer.mock(DirectEndpoints.DirectEndpoints)({}),
@@ -3389,7 +3389,7 @@ const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* 
               Effect.sync(() => calls.push("listSessions")).pipe(
                 Effect.as({ sessions: [], nextCursor: null }),
               ),
-          } as unknown as NonNullable<ProviderInstance["acpSessionManagement"]>,
+          } as unknown as NonNullable<HarnessInstance["acpSessionManagement"]>,
         }),
     }),
   );
@@ -3440,10 +3440,10 @@ it.effect("preparing an ACP Registry agent follows the policy's allowed provider
       organization: "Example Corp",
       lockedSettings: [],
       limits: {
-        providers: {
+        harnesses: {
           allowedDrivers: [
-            ProviderDriverKind.make("codex"),
-            ...allowedDrivers.map((driver) => ProviderDriverKind.make(driver)),
+            HarnessDriverKind.make("codex"),
+            ...allowedDrivers.map((driver) => HarnessDriverKind.make(driver)),
           ],
           lockedInstanceFields: {},
         },

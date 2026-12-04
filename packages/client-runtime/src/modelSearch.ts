@@ -2,11 +2,11 @@ import { normalizeSearchQuery, scoreQueryMatch } from "@xcode/shared/searchRanki
 
 export type ModelPickerSearchableModel = {
   driverKind: string;
-  providerDisplayName: string;
+  harnessDisplayName: string;
   name: string;
   slug?: string;
   shortName?: string;
-  subProvider?: string;
+  provider?: string;
   isFavorite?: boolean;
 };
 
@@ -17,9 +17,9 @@ function getModelPickerSearchFields(model: ModelPickerSearchableModel): string[]
   return [
     normalizeSearchQuery(model.name),
     ...(model.shortName ? [normalizeSearchQuery(model.shortName)] : []),
-    ...(model.subProvider ? [normalizeSearchQuery(model.subProvider)] : []),
+    ...(model.provider ? [normalizeSearchQuery(model.provider)] : []),
     normalizeSearchQuery(model.driverKind),
-    normalizeSearchQuery(model.providerDisplayName),
+    normalizeSearchQuery(model.harnessDisplayName),
     buildModelPickerSearchText(model),
     ...(model.slug ? [normalizeSearchQuery(model.slug)] : []),
   ];
@@ -48,7 +48,7 @@ function normalizeModelName(name: string): string {
 
 function buildModelPickerSearchText(model: ModelPickerSearchableModel): string {
   return normalizeSearchQuery(
-    [model.name, model.shortName, model.subProvider, model.driverKind, model.providerDisplayName]
+    [model.name, model.shortName, model.provider, model.driverKind, model.harnessDisplayName]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .join(" "),
   );

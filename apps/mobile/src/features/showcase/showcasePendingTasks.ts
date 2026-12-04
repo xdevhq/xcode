@@ -1,10 +1,10 @@
 import type { EnvironmentProject } from "@xcode/client-runtime/state/shell";
 import {
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
   MessageId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 
@@ -30,7 +30,7 @@ export const SHOWCASE_PENDING_TASK_DEFINITIONS = [
 ] as const;
 
 const FALLBACK_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4",
 } as const;
 
@@ -52,7 +52,7 @@ export function buildShowcasePendingTasks(
         attachments: [],
         modelSelection: project.defaultModelSelection ?? FALLBACK_MODEL_SELECTION,
         runtimeMode: DEFAULT_RUNTIME_MODE,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+        interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
         creation: {
           projectId: project.id,
           projectTitle: project.title,

@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
+import { OrchestratorMcpFailure, HARNESS_SEND_TURN_MAX_IMAGE_BYTES } from "@xcode/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -78,9 +78,9 @@ const make = Effect.gen(function* () {
     if (Option.isNone(info) || info.value.type !== "File") {
       return yield* refuse(`${requested} is not a file.`);
     }
-    if (Number(info.value.size) > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+    if (Number(info.value.size) > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
       return yield* refuse(
-        `${requested} is larger than the ${PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / 1024 / 1024} MiB limit.`,
+        `${requested} is larger than the ${HARNESS_SEND_TURN_MAX_IMAGE_BYTES / 1024 / 1024} MiB limit.`,
       );
     }
     const header = yield* fileSystem.open(file.value, { flag: "r" }).pipe(

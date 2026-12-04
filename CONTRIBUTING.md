@@ -24,7 +24,7 @@ Things we are explicitly NOT interested in (and we will auto close):
 
 - New features (vouched contributors have [an exception](#vouched-features))
 - UI overhauls
-- New providers
+- New harnesses
 - Architecture overhauls (extensions, plugins, new connection methods)
 - New source control methods and providers
 - Different auth methods
@@ -70,7 +70,7 @@ A maintainer can ask you to open a PR that is not a bug fix. Link the request.
 
 Vouched contributors in [.github/VOUCHED.td](.github/VOUCHED.td) can also open a small, focused
 feature PR without a request. Everything else on the list above is still closed: UI overhauls, new
-providers, architecture overhauls, source control, auth, and platforms.
+harnesses, architecture overhauls, source control, auth, and platforms.
 
 You can have 3 of these feature PRs open. A fourth is closed. Get one merged or closed, then open it
 again. Bug fix PRs do not count.

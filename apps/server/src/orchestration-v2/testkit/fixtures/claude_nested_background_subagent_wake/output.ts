@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
-  assertNoExtraAppRunsForProviderChildren,
+  assertNoExtraAppRunsForHarnessChildren,
   assertSemanticProjectionIntegrity,
   backgroundNotifications,
   projectionFor,
@@ -16,7 +16,7 @@ const GRANDCHILD_TASK_ID = "a412f30077dfd84dd";
 // Grandchild completion notifies its owning child; only that child's completion wakes the root.
 export function assertClaudeNestedBackgroundSubagentWakeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -26,7 +26,7 @@ export function assertClaudeNestedBackgroundSubagentWakeOutput(
   });
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertNoExtraAppRunsForProviderChildren({ projection, expectedAppRuns: 2 });
+  assertNoExtraAppRunsForHarnessChildren({ projection, expectedAppRuns: 2 });
 
   const byTask = (taskId: string) => {
     const subagent = projection.subagents.find((agent) => agent.nativeTaskRef?.nativeId === taskId);

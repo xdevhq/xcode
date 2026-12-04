@@ -6,14 +6,14 @@ import {
   ModelSelection,
   NodeId,
   NonNegativeInt,
-  OrchestrationV2ProviderThread,
-  ProviderSessionId,
+  OrchestrationV2HarnessThread,
+  HarnessSessionId,
   ProjectId,
   RunAttemptId,
-  ProviderApprovalDecision,
-  ProviderUserInputAnswers,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessApprovalDecision,
+  HarnessUserInputAnswers,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -55,62 +55,62 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     control: OwnerDeadlineControlPayload,
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-runtime.continue"),
+    type: Schema.Literal("harness-runtime.continue"),
     sourceRunId: RunId,
     processLossCount: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
     /** Set when the provider process exited under a live server; absent means a server restart. */
-    cause: Schema.optional(Schema.Literal("provider_exit")),
+    cause: Schema.optional(Schema.Literal("harness_exit")),
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-session.detach"),
-    providerSessionId: ProviderSessionId,
+    type: Schema.Literal("harness-session.detach"),
+    harnessSessionId: HarnessSessionId,
     detail: Schema.optional(Schema.String),
     revokeMcpCredential: Schema.optional(Schema.Boolean),
-    handoffProviderThread: Schema.optional(Schema.toCodecJson(OrchestrationV2ProviderThread)),
+    handoffHarnessThread: Schema.optional(Schema.toCodecJson(OrchestrationV2HarnessThread)),
     handoffRunId: Schema.optional(RunId),
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-session.apply-model-selection"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
+    type: Schema.Literal("harness-session.apply-model-selection"),
+    harnessSessionId: HarnessSessionId,
+    harnessThreadId: HarnessThreadId,
     modelSelection: ModelSelection,
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-session.apply-thread-title"),
+    type: Schema.Literal("harness-session.apply-thread-title"),
     title: Schema.String,
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-turn.start"),
+    type: Schema.Literal("harness-turn.start"),
     runId: RunId,
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-turn.interrupt"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
+    type: Schema.Literal("harness-turn.interrupt"),
+    harnessSessionId: HarnessSessionId,
+    harnessThreadId: HarnessThreadId,
+    harnessTurnId: HarnessTurnId,
     subagent: Schema.optional(Schema.Struct({ id: NodeId, nativeTaskId: Schema.String })),
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-turn.steer"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
+    type: Schema.Literal("harness-turn.steer"),
+    harnessSessionId: HarnessSessionId,
+    harnessThreadId: HarnessThreadId,
+    harnessTurnId: HarnessTurnId,
     messageId: MessageId,
     modelSelection: Schema.optional(ModelSelection),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-turn.restart"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
+    type: Schema.Literal("harness-turn.restart"),
+    harnessSessionId: HarnessSessionId,
+    harnessThreadId: HarnessThreadId,
+    harnessTurnId: HarnessTurnId,
     interruptedAttemptId: RunAttemptId,
     runId: RunId,
     sessionTransition: Schema.optional(
       Schema.Union([
         Schema.Struct({
           type: Schema.Literal("replace"),
-          replacementProviderSessionId: ProviderSessionId,
+          replacementHarnessSessionId: HarnessSessionId,
         }),
         Schema.Struct({ type: Schema.Literal("detach") }),
       ]),
@@ -118,16 +118,16 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
-    providerSessionId: ProviderSessionId,
+    harnessSessionId: HarnessSessionId,
     requestId: RuntimeRequestId,
-    decision: Schema.optional(ProviderApprovalDecision),
+    decision: Schema.optional(HarnessApprovalDecision),
     feedback: Schema.optional(Schema.String),
-    answers: Schema.optional(ProviderUserInputAnswers),
+    answers: Schema.optional(HarnessUserInputAnswers),
   }),
   Schema.Struct({
-    type: Schema.Literal("provider-thread.rollback"),
+    type: Schema.Literal("harness-thread.rollback"),
     restoreFiles: Schema.optional(Schema.Boolean),
-    providerThreadId: ProviderThreadId,
+    harnessThreadId: HarnessThreadId,
     checkpointId: CheckpointId,
     scopeId: CheckpointScopeId,
   }),
@@ -171,9 +171,9 @@ export type OrchestrationEffectRequestV2 = typeof OrchestrationEffectRequestV2.T
 
 export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "owner-deadline.expire",
-  "provider-runtime.continue",
-  "provider-session.detach",
-  "provider-thread.rollback",
+  "harness-runtime.continue",
+  "harness-session.detach",
+  "harness-thread.rollback",
   "checkpoint.capture",
   "scheduled-tasks.cleanup",
   "terminal.cleanup",
@@ -185,12 +185,12 @@ export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
 ] as const satisfies ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
 
 export const PROCESS_BOUND_EFFECT_TYPES = [
-  "provider-session.apply-model-selection",
-  "provider-session.apply-thread-title",
-  "provider-turn.start",
-  "provider-turn.interrupt",
-  "provider-turn.steer",
-  "provider-turn.restart",
+  "harness-session.apply-model-selection",
+  "harness-session.apply-thread-title",
+  "harness-turn.start",
+  "harness-turn.interrupt",
+  "harness-turn.steer",
+  "harness-turn.restart",
   "runtime-request.respond",
 ] as const satisfies ReadonlyArray<OrchestrationEffectRequestV2["type"]>;
 
@@ -425,7 +425,7 @@ export const layerWithOptions = ({
                 AND active.rowid < candidate.rowid
                 AND ${
                   excludeRestartContinuations
-                    ? sql`active.effect_type != 'provider-runtime.continue'`
+                    ? sql`active.effect_type != 'harness-runtime.continue'`
                     : sql`1 = 1`
                 }
               )
@@ -549,7 +549,7 @@ export const layerWithOptions = ({
             SELECT *
             FROM orchestration_v2_effect_outbox
             WHERE thread_id = ${threadId}
-              AND effect_type = 'provider-turn.steer'
+              AND effect_type = 'harness-turn.steer'
               AND json_extract(payload_json, '$.messageId') = ${messageId}
             ORDER BY rowid ASC
             LIMIT 1
@@ -683,7 +683,7 @@ export const layerWithOptions = ({
               SELECT candidate.effect_id
               FROM orchestration_v2_effect_outbox AS candidate
               WHERE ${claimableCandidatePredicate(nowIso, excludeRestartContinuations, consumer, maxRunningTitleGenerations)}
-                AND ${excludeRestartContinuations ? sql`candidate.effect_type != 'provider-runtime.continue'` : sql`1 = 1`}
+                AND ${excludeRestartContinuations ? sql`candidate.effect_type != 'harness-runtime.continue'` : sql`1 = 1`}
               ORDER BY candidate.available_at ASC, candidate.created_at ASC, candidate.effect_id ASC
               LIMIT 1
             )
@@ -857,7 +857,7 @@ export const layerWithOptions = ({
             WHERE status IN ('succeeded', 'cancelled')
               AND completed_at < ${cutoff}
               AND NOT (
-                effect_type = 'provider-runtime.continue'
+                effect_type = 'harness-runtime.continue'
                 AND EXISTS (
                   SELECT 1 FROM orchestration_v2_projection_runs AS recovery_run
                   WHERE recovery_run.thread_id = orchestration_v2_effect_outbox.thread_id

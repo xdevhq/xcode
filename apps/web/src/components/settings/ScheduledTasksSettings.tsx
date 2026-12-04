@@ -41,7 +41,7 @@ import {
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
   MAX_WEBHOOK_FILTERS,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
-  ProviderInstanceId,
+  HarnessInstanceId,
   resolveEnvironmentMachineKind,
   scheduledTaskThreadMode,
   trimAsciiWhitespace,
@@ -56,7 +56,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 import { formatRelativeTime } from "../../timestampFormat";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress, webhookRelayAddress } from "@xcode/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -78,7 +78,7 @@ import { scopeThreadRef } from "@xcode/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
-import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { EMPTY_SERVER_HARNESSES, serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
@@ -118,7 +118,7 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/men
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { HarnessModelPicker } from "../chat/HarnessModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { createModelSelection } from "@xcode/shared/model";
 import { Badge } from "../ui/badge";
@@ -1591,8 +1591,8 @@ function ScheduledTaskEditorForm({
     );
   const scopedProjects = projectsOn(environmentId);
   const settings = useEnvironmentSettings(environmentId);
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const harnesses =
+    useAtomValue(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES;
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
@@ -1646,8 +1646,8 @@ function ScheduledTaskEditorForm({
     selectedProject !== undefined &&
     automaticBaseRefs.data === null &&
     automaticBaseRefs.error === null;
-  const instanceEntries = providerInstanceEntriesFor(
-    providers,
+  const instanceEntries = harnessInstanceEntriesFor(
+    harnesses,
     settings,
     selectedProject?.id ?? null,
   );
@@ -1660,7 +1660,7 @@ function ScheduledTaskEditorForm({
       ? draftSelection
       : scheduledTaskDefaultModel(settings, selectedProject ?? null, instanceEntries);
   const activeInstanceId =
-    activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as ProviderInstanceId);
+    activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as HarnessInstanceId);
   const activeModel = activeSelection?.model ?? "";
   const boundThread = useScheduledTaskThread(
     environmentId,
@@ -1675,7 +1675,7 @@ function ScheduledTaskEditorForm({
   const activeEntry = instanceEntries.find((entry) => entry.instanceId === activeInstanceId);
   const modelOptionsByInstance = getCustomModelOptionsByInstance(
     settings,
-    providers,
+    harnesses,
     shownInstanceId,
     shownModel,
   );
@@ -2036,13 +2036,13 @@ function ScheduledTaskEditorForm({
 
           <Field label={gt("Model")}>
             <div className="flex flex-wrap items-center gap-1.5">
-              <ProviderModelPicker
+              <HarnessModelPicker
                 environmentId={environmentId}
                 // The saved selection only seeds new threads; bound runs ignore it.
                 disabled={saving || !connected || draft.threadId !== ""}
                 activeInstanceId={shownInstanceId}
                 model={shownModel}
-                lockedProvider={null}
+                lockedHarness={null}
                 instanceEntries={instanceEntries}
                 modelOptionsByInstance={modelOptionsByInstance}
                 isComposerOwned={false}
@@ -2058,7 +2058,7 @@ function ScheduledTaskEditorForm({
               />
               {!draft.threadId && activeSelection && activeEntry ? (
                 <TraitsPicker
-                  provider={activeEntry.driverKind}
+                  harness={activeEntry.driverKind}
                   models={activeEntry.models}
                   model={activeModel}
                   modelOptions={activeSelection.options ?? []}

@@ -4,8 +4,8 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -13,7 +13,7 @@ import {
   type ModelSelection,
   type OrchestrationMessageContext,
   type OrchestrationV2ThreadProjection,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RuntimeMode,
   type ServerConfig,
 } from "@xcode/contracts";
@@ -40,7 +40,7 @@ const state = vi.hoisted(() => ({
     context: undefined as OrchestrationMessageContext | undefined,
     modelSelection: undefined as ModelSelection | undefined,
     runtimeMode: undefined as RuntimeMode | undefined,
-    interactionMode: undefined as ProviderInteractionMode | undefined,
+    interactionMode: undefined as HarnessInteractionMode | undefined,
   },
   ownerKind: "ordinary" as "offline" | "unknown" | "ordinary" | "canonical" | "child",
   serverConfig: null as ServerConfig | null,
@@ -279,7 +279,7 @@ beforeEach(() => {
   state.thread.latestRun = null;
   state.projection = null;
   state.serverConfig = {
-    providers: [{ instanceId: "codex", driver: "codex", enabled: true }],
+    harnesses: [{ instanceId: "codex", driver: "codex", enabled: true }],
     environment: { capabilities: {} },
   } as unknown as ServerConfig;
   state.pendingRequests = {
@@ -365,16 +365,16 @@ describe("mobile task permissions", () => {
     state.projection = {
       thread: {
         ...state.thread,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { rootThreadId: "thread", parentThreadId: null, relationshipToParent: null },
       },
       runs: [],
       attempts: [],
       nodes: [],
       subagents: [],
-      providerSessions: [],
-      providerThreads: [],
-      providerTurns: [],
+      harnessSessions: [],
+      harnessThreads: [],
+      harnessTurns: [],
       runtimeRequests: [],
       messages: [],
       plans: [],
@@ -405,7 +405,7 @@ describe("mobile task permissions", () => {
     // A model picked after the last render still decides the send.
     state.draft = {
       ...state.draft,
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.5" },
     };
     await composer.onSendMessage();
     expect(state.enqueue).toHaveBeenLastCalledWith(
@@ -460,7 +460,7 @@ describe("mobile task permissions", () => {
     } as ServerConfig;
     // The thread gets the composer's mode and model only on its next send.
     const selection: ModelSelection = {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5.4",
       options: [{ id: "reasoningEffort", value: "xhigh" }],
     };
@@ -546,7 +546,7 @@ describe("mobile task permissions", () => {
     vi.clearAllMocks();
     state.serverConfig = {
       ...state.serverConfig,
-      providers: [{ instanceId: "codex", driver: "codex", enabled: false }],
+      harnesses: [{ instanceId: "codex", driver: "codex", enabled: false }],
     } as unknown as ServerConfig;
     state.draft = { ...state.draft, attachments: [] };
     expect(await useThreadComposerState({ startSideChat }).onSendMessage()).toBeNull();
@@ -575,7 +575,7 @@ describe("mobile task permissions", () => {
   it("queues a goal command with the thread's settings and leaves the draft alone", async () => {
     state.grantedEnvironments.add("secondary");
     state.draft.modelSelection = {
-      instanceId: ProviderInstanceId.make("claudeAgent"),
+      instanceId: HarnessInstanceId.make("claudeAgent"),
       model: "claude-sonnet-5-5",
     };
     Object.assign(state.draft, { runtimeMode: "approval-required" });
@@ -704,12 +704,12 @@ it.each(["cancelled", "expired"] as const)(
 describe("mobile handoff preview and submission", () => {
   it("follows project enablement and provider availability for the selected destination", async () => {
     state.grantedEnvironments.add("secondary");
-    const instanceId = ProviderInstanceId.make("antigravity");
+    const instanceId = HarnessInstanceId.make("antigravity");
     const projectId = ProjectId.make(state.thread.projectId);
     const selection = { instanceId, model: "gemini" };
-    const provider = {
+    const harness = {
       instanceId,
-      driver: ProviderDriverKind.make("antigravity"),
+      driver: HarnessDriverKind.make("antigravity"),
       enabled: false,
       installed: true,
       auth: { status: "authenticated" as const },
@@ -720,12 +720,12 @@ describe("mobile handoff preview and submission", () => {
     const projectOverride = { enabled: false };
     state.serverConfig = {
       ...state.serverConfig,
-      providers: [provider],
+      harnesses: [harness],
       settings: {
         ...DEFAULT_SERVER_SETTINGS,
-        providerInstances: { [instanceId]: { driver: provider.driver, enabled: false } },
+        harnessInstances: { [instanceId]: { driver: harness.driver, enabled: false } },
         projectSettingsOverrides: {
-          [projectId]: { providerInstances: { [instanceId]: projectOverride } },
+          [projectId]: { harnessInstances: { [instanceId]: projectOverride } },
         },
       },
     } as unknown as ServerConfig;
@@ -738,9 +738,9 @@ describe("mobile handoff preview and submission", () => {
           id: RunId.make("source-run"),
           threadId: v2Projection.thread.id,
           ordinal: 1,
-          providerInstanceId: source.instanceId,
+          harnessInstanceId: source.instanceId,
           modelSelection: source,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("source-message"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -763,8 +763,8 @@ describe("mobile handoff preview and submission", () => {
             threadId: v2Projection.thread.id,
             runId: RunId.make("source-run"),
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -794,14 +794,14 @@ describe("mobile handoff preview and submission", () => {
       to: selection,
     });
 
-    provider.availability = "unavailable";
+    harness.availability = "unavailable";
     const unavailable = useThreadComposerState(NO_SIDE_CHATS);
     expect(unavailable.pendingHandoff).toBeNull();
     expect(await unavailable.onSendMessage()).toBeNull();
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
 
-    provider.availability = "available";
+    harness.availability = "available";
     const available = useThreadComposerState(NO_SIDE_CHATS);
     expect(available.pendingHandoff).toEqual({ from: [source], to: selection });
     expect(await available.onSendMessage()).toBe("message");
@@ -819,7 +819,7 @@ describe("mobile agent-owned composer settings", () => {
   function stageConflictingOverrides() {
     state.grantedEnvironments.add("secondary");
     state.draft.modelSelection = {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "old-model",
     };
     state.draft.runtimeMode = "approval-required";
@@ -895,7 +895,7 @@ describe("mobile agent-owned composer settings", () => {
   it("keeps a canonical home's settings out of local drafts", () => {
     state.ownerKind = "canonical";
     const composer = useThreadComposerState(NO_SIDE_CHATS);
-    composer.onUpdateModelSelection({ instanceId: ProviderInstanceId.make("codex"), model: "x" });
+    composer.onUpdateModelSelection({ instanceId: HarnessInstanceId.make("codex"), model: "x" });
     composer.onUpdateRuntimeMode("approval-required");
     expect(state.updateSettings).not.toHaveBeenCalled();
   });
@@ -906,7 +906,7 @@ describe("mobile agent-owned composer settings", () => {
       stageConflictingOverrides();
       state.ownerKind = kind;
       const composer = useThreadComposerState(NO_SIDE_CHATS);
-      composer.onUpdateModelSelection({ instanceId: ProviderInstanceId.make("codex"), model: "x" });
+      composer.onUpdateModelSelection({ instanceId: HarnessInstanceId.make("codex"), model: "x" });
       composer.onUpdateRuntimeMode("full-access");
       expect(state.updateSettings).not.toHaveBeenCalled();
       expect(await composer.onSendMessage()).toBeNull();

@@ -8,9 +8,9 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   TextGenerationError,
   ThreadId,
@@ -28,30 +28,30 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
 import { placeholderThreadTitle } from "./placeholderThreadTitle.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 const projectId = ProjectId.make("project:title-regeneration");
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.1-codex",
 } as const;
 
 const adapter = {
   instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in title regeneration tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 function makeHarness(
   options: {
@@ -60,8 +60,8 @@ function makeHarness(
   } = {},
 ) {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([adapter]);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdapters([adapter]);
+  const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     { name: "thread-title-regeneration" },
     layerRegistry,
     { databaseLayer: layerDatabase, runEffectWorker: false },
@@ -186,7 +186,7 @@ function recordRun(input: {
   return Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
     const now = yield* DateTime.now;
-    const providerThreadId = ProviderThreadId.make(`${input.threadId}:provider`);
+    const harnessThreadId = HarnessThreadId.make(`${input.threadId}:provider`);
     const message = (role: "user" | "assistant", text: string) => ({
       id: EventId.make(`${input.runId}:${role}`),
       type: "message.updated" as const,
@@ -220,9 +220,9 @@ function recordRun(input: {
             id: input.runId,
             threadId: input.threadId,
             ordinal: input.ordinal,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             modelSelection,
-            providerThreadId,
+            harnessThreadId,
             userMessageId: MessageId.make(`${input.runId}:user`),
             rootNodeId: null,
             activeAttemptId: null,
@@ -235,15 +235,15 @@ function recordRun(input: {
           },
         },
         {
-          id: EventId.make(`${input.runId}:provider-thread`),
-          type: "provider-thread.updated",
+          id: EventId.make(`${input.runId}:harness-thread`),
+          type: "harness-thread.updated",
           threadId: input.threadId,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver: adapter.driver,
-            providerInstanceId: modelSelection.instanceId,
-            providerSessionId: null,
+            harnessInstanceId: modelSelection.instanceId,
+            harnessSessionId: null,
             appThreadId: input.threadId,
             ownerNodeId: null,
             nativeThreadRef: { driver: adapter.driver, nativeId: "native", strength: "strong" },

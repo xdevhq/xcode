@@ -6,16 +6,16 @@ import {
   type CachedFile,
   type ScanCache,
 } from "./usageScanCache.ts";
-import type { UsageRecord } from "@xcode/provider-core/server/usage";
+import type { UsageRecord } from "@xcode/harness-core/server/usage";
 
 import { TEST_FORMAT_MAP } from "./usageTestFormats.ts";
-import { initialCodexScanState, parseCodexLine } from "../provider/Drivers/codexUsage.ts";
+import { initialCodexScanState, parseCodexLine } from "../harness/Drivers/codexUsage.ts";
 
 const parse = (parts: Iterable<string>) => JSON.parse([...parts].join(""));
 
 function record(overrides: Partial<UsageRecord> = {}): UsageRecord {
   return {
-    provider: "claude",
+    harness: "claude",
     timestampMs: 1_786_000_000_000,
     model: "claude-fable-5",
     sessionId: "session-a",
@@ -49,7 +49,7 @@ function cacheWith(entries: readonly [string, number, readonly UsageRecord[]][])
     cache.set(path, {
       size: records.length * 10,
       mtimeMs,
-      provider: "claude",
+      harness: "claude",
       records,
       tailRecords: [],
       malformedRecords: [],
@@ -97,17 +97,17 @@ describe("scan cache round trip", () => {
       size: 40,
       malformedRecords: [1, 2],
       mtimeMs: 300,
-      provider: "grok",
+      harness: "grok",
       records: [
         record({
-          provider: "grok",
+          harness: "grok",
           model: "grok-4.5-build",
           modelCalls: 8,
           dedupeKey: "s:p:grok-4.5-build",
         }),
-        record({ provider: "grok", model: "<synthetic>", dedupeKey: "s:p:<synthetic>" }),
+        record({ harness: "grok", model: "<synthetic>", dedupeKey: "s:p:<synthetic>" }),
       ],
-      tailRecords: [record({ provider: "grok", model: "<synthetic>", dedupeKey: null })],
+      tailRecords: [record({ harness: "grok", model: "<synthetic>", dedupeKey: null })],
       position: position({ fileId: "2049:131", resumeOffset: 30, guardLength: 30, guardHash: 123 }),
     });
     const state = initialCodexScanState();
@@ -126,7 +126,7 @@ describe("scan cache round trip", () => {
       parseCodexLine(JSON.stringify(line), state);
     const pending = {
       ...record({
-        provider: "codex",
+        harness: "codex",
         model: "gpt-6-astra",
         sessionId: "session-c",
         dedupeKey: null,
@@ -138,10 +138,10 @@ describe("scan cache round trip", () => {
       size: 80,
       malformedRecords: [1, 2, 3],
       mtimeMs: 400,
-      provider: "codex",
+      harness: "codex",
       records: [
         record({
-          provider: "codex",
+          harness: "codex",
           model: "gpt-6-astra",
           rateModel: "gpt-6",
           dedupeKey: null,
@@ -189,9 +189,9 @@ describe("scan cache round trip", () => {
       const original = cacheWith([["/gone.jsonl", 100, [record({ speed: "fast" })]]]);
       original.set("/gone-codex.jsonl", {
         ...original.get("/gone.jsonl")!,
-        provider: "codex",
+        harness: "codex",
         malformedRecords: [1],
-        records: [record({ provider: "codex", speed: "fast", dedupeKey: null })],
+        records: [record({ harness: "codex", speed: "fast", dedupeKey: null })],
         position: position({
           state: {
             ...(version >= 6 ? initialCodexScanState() : {}),
@@ -208,8 +208,8 @@ describe("scan cache round trip", () => {
       original.set("/gone-pi.jsonl", {
         ...original.get("/gone.jsonl")!,
         size: 256,
-        provider: "pi",
-        records: [record({ provider: "pi", model: "anthropic/claude-fable-5" })],
+        harness: "pi",
+        records: [record({ harness: "pi", model: "anthropic/claude-fable-5" })],
         malformedRecords: [1, 2, 3],
         position: position({ state: { sessionId: "session-a" } }),
       });
@@ -275,8 +275,8 @@ describe("scan cache round trip", () => {
     const codex = (malformedRecords: readonly number[]): CachedFile => ({
       size: 10,
       mtimeMs: 100,
-      provider: "codex",
-      records: [record({ provider: "codex", model: "gpt-6-astra", dedupeKey: null })],
+      harness: "codex",
+      records: [record({ harness: "codex", model: "gpt-6-astra", dedupeKey: null })],
       tailRecords: [],
       malformedRecords,
       position: position({
@@ -318,8 +318,8 @@ describe("scan cache round trip", () => {
     const entry: CachedFile = {
       size: 10,
       mtimeMs: 100,
-      provider: "codex",
-      records: [record({ provider: "codex", model: "gpt-6-astra", dedupeKey: null })],
+      harness: "codex",
+      records: [record({ harness: "codex", model: "gpt-6-astra", dedupeKey: null })],
       tailRecords: [],
       malformedRecords: [],
       position: position({
@@ -358,11 +358,11 @@ describe("scan cache round trip", () => {
     "re-parses v16 Grok transcripts with key %s",
     (dedupeKey) => {
       const original = cacheWith([
-        ["/grok/updates.jsonl", 100, [record({ provider: "grok", model: "grok-4.5", dedupeKey })]],
+        ["/grok/updates.jsonl", 100, [record({ harness: "grok", model: "grok-4.5", dedupeKey })]],
       ]);
       original.set("/grok/updates.jsonl", {
         ...original.get("/grok/updates.jsonl")!,
-        provider: "grok",
+        harness: "grok",
       });
       const encoded = parse(makeScanCacheWriter()(original, {}));
       const restored = decodeScanCache({ ...encoded, version: 16 }, TEST_FORMAT_MAP);
@@ -371,7 +371,7 @@ describe("scan cache round trip", () => {
         size: -1,
         position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
         records: [
-          record({ provider: "grok", model: "grok-4.5", dedupeKey: "s:p:1786000000000:grok-4.5" }),
+          record({ harness: "grok", model: "grok-4.5", dedupeKey: "s:p:1786000000000:grok-4.5" }),
         ],
       });
     },

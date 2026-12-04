@@ -38,7 +38,7 @@ const terminal: ProjectTerminalSummary = {
   updatedAt: "2026-01-01T00:00:00.000Z",
 };
 const ordinaryAuthority =
-  '{"runId":"run","nativeTarget":{"runAttemptId":"attempt","providerThreadId":"provider-thread","providerSessionId":"session"}}';
+  '{"runId":"run","nativeTarget":{"runAttemptId":"attempt","harnessThreadId":"harness-thread","harnessSessionId":"session"}}';
 const admission = { check: () => Effect.succeed({ _tag: "ordinary" as const }) };
 const memory = NodeSqliteClient.layer({ filename: ":memory:" });
 it.effect("late completion and repeated startup reuse one durable V2 notice/wake identity", () =>
@@ -130,15 +130,15 @@ it.effect("finished-run completions keep retained root limits and reject success
       expiresAt: "2026-01-01T00:30:00.000Z",
       runId: "run",
       runAttemptId: "attempt",
-      providerThreadId: "provider-thread",
-      providerSessionId: "ended-session",
+      harnessThreadId: "harness-thread",
+      harnessSessionId: "ended-session",
     };
     const authorityJson = yield* encodeCompletionAuthority({
       runId: "run",
       nativeTarget: {
         runAttemptId: "attempt",
-        providerThreadId: "provider-thread",
-        providerSessionId: "ended-session",
+        harnessThreadId: "harness-thread",
+        harnessSessionId: "ended-session",
       },
       owner,
     });
@@ -149,7 +149,7 @@ it.effect("finished-run completions keep retained root limits and reject success
       runId: RunId.make(owner.runId),
       runAttemptId: RunAttemptId.make(owner.runAttemptId),
       configuration: {
-        providerInstanceId: "codex",
+        harnessInstanceId: "codex",
         model: "model",
         instructionsHash: "hash",
         toolIds: [],

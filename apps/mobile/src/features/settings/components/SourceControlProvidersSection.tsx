@@ -334,14 +334,14 @@ type HostSettings = NonNullable<SourceControlDefinition["settings"]>;
 
 /** The fields a host declares, in its own order, with what its schema says about each. */
 function hostSettingsFields(settings: HostSettings) {
-  const order = Schema.resolveAnnotations(settings)?.providerSettingsFormSchema?.order ?? [];
+  const order = Schema.resolveAnnotations(settings)?.harnessSettingsFormSchema?.order ?? [];
   const position = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
   return Object.keys(settings.fields)
     .sort((left, right) => position(left) - position(right))
     .flatMap((key) => {
       const field = settings.fields[key]!;
       const annotations = Schema.resolveAnnotationsKey(field) ?? Schema.resolveAnnotations(field);
-      const form = annotations?.providerSettingsForm ?? {};
+      const form = annotations?.harnessSettingsForm ?? {};
       if (form.hidden) return [];
       return [
         {

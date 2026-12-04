@@ -89,7 +89,7 @@ export function ResourcesSettings({ thread }: { thread?: string | undefined }) {
     environmentId,
     projectId,
     threadId: threadMatches ? threadShell.id : null,
-    providerInstanceId: threadMatches ? threadShell.providerInstanceId : null,
+    harnessInstanceId: threadMatches ? threadShell.harnessInstanceId : null,
   };
   return (
     <SettingsPageContainer>

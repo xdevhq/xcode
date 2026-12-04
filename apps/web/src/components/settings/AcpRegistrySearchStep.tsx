@@ -2,7 +2,7 @@ import { pipe } from "effect/Function";
 import {
   ACP_REGISTRY_MAX_AGENTS,
   ACP_REGISTRY_SEARCH_QUERY_MAX_LENGTH,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
 } from "@xcode/contracts";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import {
@@ -13,7 +13,7 @@ import type {
   AcpRegistryPrepareResult,
   AcpRegistrySearchAgent,
   EnvironmentId,
-  ProviderInstanceConfig,
+  HarnessInstanceConfig,
 } from "@xcode/contracts";
 import { ExternalLinkIcon, SearchIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -28,10 +28,10 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { ScrollArea } from "../ui/scroll-area";
-import { isConfiguredAcpRegistryAgent } from "./AddProviderInstanceDialog.logic";
-import { ProviderDriverKind } from "@xcode/contracts";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { providerClients } from "./providerDriverMeta";
+import { isConfiguredAcpRegistryAgent } from "./AddHarnessInstanceDialog.logic";
+import { HarnessDriverKind } from "@xcode/contracts";
+import { HarnessInstanceIcon } from "../chat/HarnessInstanceIcon";
+import { harnessClients } from "./harnessDriverMeta";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 function errorMessage(error: unknown): string {
@@ -42,7 +42,7 @@ function errorMessage(error: unknown): string {
 
 const ACP_REGISTRY_SEARCH_DEBOUNCE_MS = 300;
 const FIRST_CLASS_REGISTRY_AGENT_IDS = new Set(
-  providerClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
+  harnessClients.definitions.flatMap((definition) => definition.acpRegistryAgentIds ?? []),
 );
 
 function applyAcpRegistryPrepareResult(
@@ -113,7 +113,7 @@ export function useAcpRegistrySearch(environmentId: EnvironmentId, enabled: bool
       agent: AcpRegistrySearchAgent,
       onPrepared: (agent: AcpRegistrySearchAgent) => void,
     ) => {
-      if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
+      if (!readEnvironmentScope(environmentId, AuthHarnessesManageScope)) return;
       setPrepareError(null);
       setPreparingId(agent.id);
       const result = await prepareAgent({ environmentId, input: { agentId: agent.id } });
@@ -134,7 +134,7 @@ export type AcpRegistrySearch = ReturnType<typeof useAcpRegistrySearch>;
 interface AcpRegistrySearchStepProps {
   readonly environmentId: EnvironmentId;
   readonly registry: AcpRegistrySearch;
-  readonly providerInstances: Readonly<Record<string, ProviderInstanceConfig>>;
+  readonly harnessInstances: Readonly<Record<string, HarnessInstanceConfig>>;
   readonly onPrepared: (agent: AcpRegistrySearchAgent) => void;
   readonly onManualConfiguration: () => void;
   readonly onLocalConfiguration?: () => void;
@@ -143,13 +143,13 @@ interface AcpRegistrySearchStepProps {
 export function AcpRegistrySearchStep({
   environmentId,
   registry,
-  providerInstances,
+  harnessInstances,
   onPrepared,
   onManualConfiguration,
   onLocalConfiguration,
 }: AcpRegistrySearchStepProps) {
   const gt = useGT();
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const canManageHarnesses = useEnvironmentScope(environmentId, AuthHarnessesManageScope);
   const { query, search, preparingId, prepareError } = registry;
 
   const handleSearch = (event: FormEvent<HTMLFormElement>) => {
@@ -265,8 +265,8 @@ export function AcpRegistrySearchStep({
               {results.map((agent) => (
                 <AcpRegistryAgentRow
                   agent={agent}
-                  alreadyAdded={isConfiguredAcpRegistryAgent(providerInstances, agent.id)}
-                  canAdd={canManageProviders && preparingId === null}
+                  alreadyAdded={isConfiguredAcpRegistryAgent(harnessInstances, agent.id)}
+                  canAdd={canManageHarnesses && preparingId === null}
                   isPreparing={preparingId === agent.id}
                   key={agent.id}
                   onAdd={handlePrepare}
@@ -300,8 +300,8 @@ function AcpRegistryAgentRow({
     <article className="min-w-0 py-2.5">
       <div className="flex min-w-0 items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <ProviderInstanceIcon
-            driverKind={ProviderDriverKind.make("acpRegistry")}
+          <HarnessInstanceIcon
+            driverKind={HarnessDriverKind.make("acpRegistry")}
             displayName={agent.name}
             acpRegistryAgentId={agent.id}
             acpRegistryIconUrl={agent.icon ?? undefined}

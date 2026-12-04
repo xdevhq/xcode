@@ -1,5 +1,5 @@
 import { scopeProjectRef, scopeThreadRef } from "@xcode/client-runtime/environment";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@xcode/contracts/settings";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -42,9 +42,9 @@ function setup(thread: "server" | "local-draft") {
   useComposerDraftStore.setState({
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
-    stickyModelSelectionByProvider: {},
-    stickyOptionsByModelByProvider: {},
-    stickyActiveProvider: null,
+    stickyModelSelectionByHarness: {},
+    stickyOptionsByModelByHarness: {},
+    stickyActiveHarness: null,
   });
   const activeThread = makeThreadFixture();
   const composerDraftTarget = scopeThreadRef(activeThread.environmentId, activeThread.id);
@@ -57,17 +57,19 @@ function setup(thread: "server" | "local-draft") {
         { threadId: activeThread.id },
       );
   }
-  const instanceId = ProviderInstanceId.make("codex");
-  const provider: ServerProvider = {
+  const instanceId = HarnessInstanceId.make("codex");
+  const harness: ServerHarness = {
     instanceId,
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: "2026-01-01T00:00:00.000Z",
-    models: [{ slug: "gpt-5.5", name: "GPT-5.5", isCustom: false, capabilities: {} }],
+    models: [
+      { slug: "gpt-5.5", name: "GPT-5.5", provider: "test", isCustom: false, capabilities: {} },
+    ],
     slashCommands: [],
     skills: [],
   };
@@ -79,9 +81,9 @@ function setup(thread: "server" | "local-draft") {
     activeRuntime: null,
     activeProjectSettings: { settings: { newWorktreesStartFromOrigin: false } },
     settings: DEFAULT_UNIFIED_SETTINGS,
-    providerStatuses: [provider],
-    lockedProvider: null,
-    supportsProviderSwitchingViaHandoff: false,
+    harnessStatuses: [harness],
+    lockedHarness: null,
+    supportsHarnessSwitchingViaHandoff: false,
     multipleModelSelections: null,
     runtimeMode: activeThread.runtimeMode,
     interactionMode: activeThread.interactionMode,
@@ -102,7 +104,7 @@ function changeSettings(context: ReturnType<typeof setup>, edit: (typeof edits)[
       context.selection.handleRuntimeModeChangeStable("approval-required");
       break;
     case "model":
-      context.selection.onProviderModelSelectStable(context.instanceId, "gpt-5.5");
+      context.selection.onHarnessModelSelectStable(context.instanceId, "gpt-5.5");
       break;
   }
 }
@@ -115,11 +117,11 @@ it.each(["server", "local-draft"] as const)(
     const state = useComposerDraftStore.getState();
     expect(state.getComposerDraft(context.composerDraftTarget)).toMatchObject({
       runtimeMode: "approval-required",
-      modelSelectionByProvider: {
+      modelSelectionByHarness: {
         [context.instanceId]: { instanceId: context.instanceId, model: "gpt-5.5" },
       },
     });
-    expect(state.stickyModelSelectionByProvider[context.instanceId]).toEqual({
+    expect(state.stickyModelSelectionByHarness[context.instanceId]).toEqual({
       instanceId: context.instanceId,
       model: "gpt-5.5",
     });

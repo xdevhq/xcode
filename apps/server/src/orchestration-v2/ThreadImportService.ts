@@ -7,7 +7,7 @@ import {
   type OrchestrationV2LinkOrigin,
   type OrchestratorMcpThreadImportInput,
   type OrchestratorMcpThreadImportResult,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   ProjectId,
   type RunId,
   type RuntimeMode,
@@ -93,7 +93,7 @@ export class ThreadImportService extends Context.Service<
     readonly importThread: <E = never>(
       input: OrchestratorMcpThreadImportInput & {
         readonly runtimeMode: RuntimeMode;
-        readonly interactionMode: ProviderInteractionMode;
+        readonly interactionMode: HarnessInteractionMode;
         readonly linkOrigin: OrchestrationV2LinkOrigin | undefined;
         /** Prepares the thread's checkout, only when this import creates the thread. */
         readonly workspace?: Effect.Effect<ImportedWorkspace, E>;
@@ -167,7 +167,7 @@ const make = Effect.gen(function* () {
             id: threadId,
             projectId: input.projectId,
             title: input.title,
-            providerInstanceId: input.modelSelection.instanceId,
+            harnessInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             runtimeMode: input.runtimeMode,
             interactionMode: input.interactionMode,
@@ -176,7 +176,7 @@ const make = Effect.gen(function* () {
               workspace === undefined ? (input.worktreePath ?? null) : workspace.worktreePath,
             linkedPullRequest: null,
             branchPullRequest: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             historyOrigin: "v1_import",
             ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
@@ -202,7 +202,7 @@ const make = Effect.gen(function* () {
                   id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${threadId}:created`),
                   type: "thread.created",
                   threadId,
-                  providerInstanceId: input.modelSelection.instanceId,
+                  harnessInstanceId: input.modelSelection.instanceId,
                   occurredAt: now,
                   payload: thread,
                 },

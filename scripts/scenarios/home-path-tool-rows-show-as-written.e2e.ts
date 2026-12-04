@@ -63,7 +63,7 @@ test(
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);
-    settings.providerInstances["home-path-agent"] = {
+    settings.harnessInstances["home-path-agent"] = {
       driver: "acpRegistry",
       displayName: "Home path agent",
       enabled: true,

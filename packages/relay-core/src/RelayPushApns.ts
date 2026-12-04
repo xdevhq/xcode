@@ -84,7 +84,7 @@ export const make = Effect.fn("RelayPushApns.make")(function* (
     );
     const response = yield* execute(outgoing).pipe(Effect.timeout(STAGE_TIMEOUT), Effect.result);
     if (response._tag === "Failure") {
-      const reason = response.failure._tag === "TimeoutError" ? "timeout" : "provider_error";
+      const reason = response.failure._tag === "TimeoutError" ? "timeout" : "harness_error";
       return { result: { status: "uncertain", reason } satisfies RelayPushResult, expired: false };
     }
     const { status, headers } = response.success;

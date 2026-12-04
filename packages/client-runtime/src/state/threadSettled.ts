@@ -18,7 +18,7 @@ interface SettlementRunLike {
 
 interface SettlementRuntimeLike {
   readonly threadId?: unknown;
-  readonly providerName?: unknown;
+  readonly harnessName?: unknown;
   readonly runtimeMode?: unknown;
   readonly activeTurnId?: unknown;
   readonly lastError?: unknown;

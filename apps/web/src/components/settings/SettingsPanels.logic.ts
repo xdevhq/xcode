@@ -1,9 +1,9 @@
 import type {
   BackgroundActivityProfile,
   BackgroundActivitySettings,
-  ProviderInstanceConfig,
+  HarnessInstanceConfig,
   PreviewViewportSetting,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ServerSettings,
   SidebarProjectGroupingMode,
   UnifiedSettings,
@@ -62,7 +62,7 @@ export function hasChangedBackgroundActivitySettings(
     | "backgroundActivity"
     | "backgroundActivityProfile"
     | "automaticGitFetchInterval"
-    | "providerHealthRefreshInterval"
+    | "harnessHealthRefreshInterval"
   >,
 ): boolean {
   return (
@@ -73,8 +73,8 @@ export function hasChangedBackgroundActivitySettings(
       DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
     ) ||
     !Equal.equals(
-      settings.providerHealthRefreshInterval,
-      DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
+      settings.harnessHealthRefreshInterval,
+      DEFAULT_UNIFIED_SETTINGS.harnessHealthRefreshInterval,
     )
   );
 }
@@ -191,7 +191,7 @@ export function resolveBackgroundActivityProfileOption(
     baseProfile: resolved.profile,
     overrides: {
       automaticGitFetchInterval: resolved.automaticGitFetchInterval,
-      providerHealthRefreshInterval: resolved.providerHealthRefreshInterval,
+      harnessHealthRefreshInterval: resolved.harnessHealthRefreshInterval,
       hostPowerMonitorActiveInterval: resolved.hostPowerMonitorActiveInterval,
       hostPowerMonitorIdleInterval: resolved.hostPowerMonitorIdleInterval,
       pauseWhenHostLocked: resolved.pauseWhenHostLocked,
@@ -216,17 +216,17 @@ export function backgroundActivitySharedPolicySettings(
   };
 }
 
-export function buildProviderInstanceUpdatePatch(input: {
-  readonly settings: Pick<ServerSettings, "providerInstances">;
-  readonly instanceId: ProviderInstanceId;
-  readonly instance: ProviderInstanceConfig;
+export function buildHarnessInstanceUpdatePatch(input: {
+  readonly settings: Pick<ServerSettings, "harnessInstances">;
+  readonly instanceId: HarnessInstanceId;
+  readonly instance: HarnessInstanceConfig;
   readonly textGenerationModelSelection?:
     | ServerSettings["textGenerationModelSelection"]
     | undefined;
 }): Partial<UnifiedSettings> {
   return {
-    providerInstances: {
-      ...input.settings.providerInstances,
+    harnessInstances: {
+      ...input.settings.harnessInstances,
       [input.instanceId]: input.instance,
     },
     ...(input.textGenerationModelSelection !== undefined
@@ -235,7 +235,7 @@ export function buildProviderInstanceUpdatePatch(input: {
   };
 }
 
-export const PROVIDER_HEALTH_INTERVAL_STEP_SECONDS = 30;
+export const HARNESS_HEALTH_INTERVAL_STEP_SECONDS = 30;
 
 type BackgroundActivityOverridePatch = Partial<{
   [K in keyof BackgroundActivitySettings["overrides"]]:
@@ -261,7 +261,7 @@ export function backgroundActivityOverrideSettings(
 ) {
   const nextOverrides: BackgroundActivityOverridePatch = {
     automaticGitFetchInterval: resolved.automaticGitFetchInterval,
-    providerHealthRefreshInterval: resolved.providerHealthRefreshInterval,
+    harnessHealthRefreshInterval: resolved.harnessHealthRefreshInterval,
     hostPowerMonitorActiveInterval: resolved.hostPowerMonitorActiveInterval,
     hostPowerMonitorIdleInterval: resolved.hostPowerMonitorIdleInterval,
     pauseWhenHostLocked: resolved.pauseWhenHostLocked,

@@ -1,8 +1,8 @@
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   UsageLimitSourceError,
-  type ProviderConsumeResetCreditResult,
-  type ServerProviderUsageWindow,
+  type HarnessConsumeResetCreditResult,
+  type ServerHarnessUsageWindow,
   type UsageLimitSourceAccount,
   type UsageLimitSourceConfig,
 } from "@xcode/contracts";
@@ -15,14 +15,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
 
-import { codexPlanLabel } from "../provider/CodexProvider.ts";
-import { codexRateLimitsToLimits } from "../provider/codexUsageLimits.ts";
-import { claudeUsageResponseToLimits } from "../provider/claudeUsageLimits.ts";
+import { codexPlanLabel } from "../harness/CodexHarness.ts";
+import { codexRateLimitsToLimits } from "../harness/codexUsageLimits.ts";
+import { claudeUsageResponseToLimits } from "../harness/claudeUsageLimits.ts";
 import {
   clampPercent,
   makeUnavailableUsageLimits,
   makeUsageLimits,
-} from "@xcode/provider-core/server/usageLimits";
+} from "@xcode/harness-core/server/usageLimits";
 
 /** A hub with its management key already read from wherever the setting keeps it. */
 export interface CliproxyHub {
@@ -171,7 +171,7 @@ function grokUsageResponseToLimits(response: typeof GrokUsageResponse.Type, chec
     return makeUsageLimits({ checkedAt, windows: [] });
   }
   const reset = period?.end ? DateTime.make(period.end) : Option.none();
-  const window: ServerProviderUsageWindow = {
+  const window: ServerHarnessUsageWindow = {
     id: "subscription",
     kind,
     label: kind === "weekly" ? "Weekly" : kind === "monthly" ? "Monthly" : "Subscription",
@@ -258,8 +258,8 @@ type HubCall = (
   data?: unknown,
 ) => Effect.Effect<string, UsageLimitSourceError | Schema.SchemaError>;
 type HubReading = Omit<UsageLimitSourceAccount, "id" | "driver">;
-interface HubProvider {
-  readonly driver: ProviderDriverKind;
+interface HubHarness {
+  readonly driver: HarnessDriverKind;
   readonly header: (account: AuthFile) => Record<string, string>;
   readonly read: (input: {
     readonly account: AuthFile;
@@ -288,8 +288,8 @@ const credits = Effect.fn("CliproxyApi.credits")(function* (call: HubCall) {
     .toSorted((a, b) => Date.parse(a.expires_at) - Date.parse(b.expires_at));
 });
 
-const CODEX_HUB: HubProvider = {
-  driver: ProviderDriverKind.make("codex"),
+const CODEX_HUB: HubHarness = {
+  driver: HarnessDriverKind.make("codex"),
   header: (account) => ({
     Authorization: "Bearer $TOKEN$",
     "Content-Type": "application/json",
@@ -357,12 +357,12 @@ const CODEX_HUB: HubProvider = {
 const GROK_CLI_VERSION = "1.0.77";
 
 // Keyed by the auth-files `provider`; accounts of any other provider are skipped.
-const HUB_PROVIDERS = new Map<string, HubProvider>([
+const HUB_HARNESSES = new Map<string, HubHarness>([
   ["codex", CODEX_HUB],
   [
     "claude",
     {
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       header: () => ({
         Authorization: "Bearer $TOKEN$",
         "anthropic-beta": "oauth-2025-04-20",
@@ -405,7 +405,7 @@ const HUB_PROVIDERS = new Map<string, HubProvider>([
   [
     "xai",
     {
-      driver: ProviderDriverKind.make("grok"),
+      driver: HarnessDriverKind.make("grok"),
       header: () => ({
         Authorization: "Bearer $TOKEN$",
         "x-xai-token-auth": "xai-grok-cli",
@@ -502,11 +502,11 @@ export const makeCliproxyApi = Effect.gen(function* () {
   const readAccount = Effect.fn("CliproxyApi.readAccount")(function* (
     hub: CliproxyHub,
     account: AuthFile,
-    provider: HubProvider,
+    harness: HubHarness,
   ) {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
-    const call: HubCall = (url, data) => apiCall(hub, account, provider.header(account), url, data);
-    const reading = yield* provider.read({ account, call, checkedAt }).pipe(
+    const call: HubCall = (url, data) => apiCall(hub, account, harness.header(account), url, data);
+    const reading = yield* harness.read({ account, call, checkedAt }).pipe(
       Effect.catch((error) =>
         Effect.succeed({
           ...listedIdentity(account),
@@ -521,7 +521,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
         }),
       ),
     );
-    return { id: account.id, driver: provider.driver, ...reading };
+    return { id: account.id, driver: harness.driver, ...reading };
   });
 
   const readAccounts = Effect.fn("CliproxyApi.readAccounts")(function* (
@@ -541,13 +541,13 @@ export const makeCliproxyApi = Effect.gen(function* () {
       ),
     );
     const readable = accounts.flatMap((account) => {
-      const provider = HUB_PROVIDERS.get(account.provider);
-      return provider && !account.disabled ? [{ account, provider }] : [];
+      const harness = HUB_HARNESSES.get(account.provider);
+      return harness && !account.disabled ? [{ account, harness }] : [];
     });
     const unreadProviders = [
       ...new Set(
         accounts.flatMap((account) =>
-          account.disabled || HUB_PROVIDERS.has(account.provider) || !account.provider.trim()
+          account.disabled || HUB_HARNESSES.has(account.provider) || !account.provider.trim()
             ? []
             : [account.provider.trim()],
         ),
@@ -557,7 +557,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     // short deadline; a slow lookup must not push a refresh past its budget.
     const [readings, models] = yield* Effect.all(
       [
-        Effect.forEach(readable, ({ account, provider }) => readAccount(hub, account, provider), {
+        Effect.forEach(readable, ({ account, harness }) => readAccount(hub, account, harness), {
           concurrency: 16,
         }),
         Effect.forEach(
@@ -585,7 +585,7 @@ export const makeCliproxyApi = Effect.gen(function* () {
     hub: CliproxyHub,
     accountId: string,
     creditId: string,
-  ): Effect.fn.Return<ProviderConsumeResetCreditResult, UsageLimitSourceError> {
+  ): Effect.fn.Return<HarnessConsumeResetCreditResult, UsageLimitSourceError> {
     const operation = Effect.gen(function* () {
       const account = (yield* authFiles(hub)).find((account) => account.id === accountId);
       if (!account || account.disabled || account.provider !== "codex") {

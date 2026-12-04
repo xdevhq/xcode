@@ -1,15 +1,15 @@
 import { assert } from "@effect/vitest";
 import type {
   OrchestrationV2ThreadProjection,
-  ProviderReplayTranscript,
+  HarnessReplayTranscript,
   ThreadId,
 } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
-  assertNoExtraAppRunsForProviderChildren,
-  assertRunProviderTurnCardinality,
+  assertNoExtraAppRunsForHarnessChildren,
+  assertRunHarnessTurnCardinality,
   assertSemanticProjectionIntegrity,
   assertTurnItemTypes,
   assertUserMessagesInclude,
@@ -26,7 +26,7 @@ function projectionById(
   return projection;
 }
 
-function assertCompletedProviderNativeSubagent(input: {
+function assertCompletedHarnessNativeSubagent(input: {
   readonly projection: OrchestrationV2ThreadProjection;
   readonly parentPath: string;
   readonly result: string;
@@ -39,14 +39,14 @@ function assertCompletedProviderNativeSubagent(input: {
   );
 
   const subagent = input.projection.subagents[0]!;
-  assert.equal(subagent.origin, "provider_native");
+  assert.equal(subagent.origin, "harness_native");
   assert.equal(subagent.createdBy, "agent");
   assert.equal(subagent.driver, "codex");
   assert.match(subagent.title ?? "", new RegExp(`^${input.parentPath}/[^/]+$`, "u"));
   assert.equal(subagent.status, "completed");
   assert.equal(subagent.result, input.result);
   assert.isNotNull(subagent.childThreadId);
-  assert.isNotNull(subagent.providerThreadId);
+  assert.isNotNull(subagent.harnessThreadId);
   assert.isNotNull(subagent.nativeTaskRef);
   assert.isNotNull(subagent.completedAt);
   return subagent;
@@ -54,7 +54,7 @@ function assertCompletedProviderNativeSubagent(input: {
 
 export function assertSubagentV2NestedOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -66,12 +66,12 @@ export function assertSubagentV2NestedOutput(
   const rootProjection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(rootProjection);
   assertTurnItemTypes(rootProjection, ["user_message", "subagent", "assistant_message"]);
-  assertRunProviderTurnCardinality({ projection: rootProjection, rootRunCount: 1 });
-  assertNoExtraAppRunsForProviderChildren({ projection: rootProjection, expectedAppRuns: 1 });
+  assertRunHarnessTurnCardinality({ projection: rootProjection, rootRunCount: 1 });
+  assertNoExtraAppRunsForHarnessChildren({ projection: rootProjection, expectedAppRuns: 1 });
   assertUserMessagesInclude(rootProjection, [SUBAGENT_V2_NESTED_PROMPT]);
   assert.lengthOf(result.shellSnapshot.threads, 4);
 
-  const first = assertCompletedProviderNativeSubagent({
+  const first = assertCompletedHarnessNativeSubagent({
     projection: rootProjection,
     parentPath: "/root",
     result: "Hello.",
@@ -85,10 +85,10 @@ export function assertSubagentV2NestedOutput(
   assert.equal(firstProjection.thread.lineage.relationshipToParent, "subagent");
   assert.equal(firstProjection.thread.lineage.rootThreadId, rootProjection.thread.id);
   assert.lengthOf(firstProjection.runs, 0);
-  assert.lengthOf(firstProjection.providerTurns, 1);
+  assert.lengthOf(firstProjection.harnessTurns, 1);
   assertTurnItemTypes(firstProjection, ["subagent", "assistant_message"]);
 
-  const second = assertCompletedProviderNativeSubagent({
+  const second = assertCompletedHarnessNativeSubagent({
     projection: firstProjection,
     parentPath: first.title ?? "",
     result: "Hello.",
@@ -102,10 +102,10 @@ export function assertSubagentV2NestedOutput(
   assert.equal(secondProjection.thread.lineage.relationshipToParent, "subagent");
   assert.equal(secondProjection.thread.lineage.rootThreadId, rootProjection.thread.id);
   assert.lengthOf(secondProjection.runs, 0);
-  assert.lengthOf(secondProjection.providerTurns, 1);
+  assert.lengthOf(secondProjection.harnessTurns, 1);
   assertTurnItemTypes(secondProjection, ["subagent", "assistant_message"]);
 
-  const third = assertCompletedProviderNativeSubagent({
+  const third = assertCompletedHarnessNativeSubagent({
     projection: secondProjection,
     parentPath: second.title ?? "",
     result: "Hello.",
@@ -119,7 +119,7 @@ export function assertSubagentV2NestedOutput(
   assert.equal(thirdProjection.thread.lineage.relationshipToParent, "subagent");
   assert.equal(thirdProjection.thread.lineage.rootThreadId, rootProjection.thread.id);
   assert.lengthOf(thirdProjection.runs, 0);
-  assert.lengthOf(thirdProjection.providerTurns, 1);
+  assert.lengthOf(thirdProjection.harnessTurns, 1);
   assert.lengthOf(thirdProjection.subagents, 0);
   assertTurnItemTypes(thirdProjection, ["assistant_message"]);
   assert.isTrue(

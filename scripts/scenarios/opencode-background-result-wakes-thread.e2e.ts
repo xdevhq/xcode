@@ -187,7 +187,7 @@ test(
       const { port } = opencode.server.address() as NodeNet.AddressInfo;
       const settingsPath = NodePath.join(XCODEAPP_HOME, "userdata/settings.json");
       const settings = JSON.parse(await NodeFSP.readFile(settingsPath, "utf8"));
-      settings.providerInstances.opencode = {
+      settings.harnessInstances.opencode = {
         driver: "opencode",
         enabled: true,
         config: { serverUrl: `http://127.0.0.1:${port}` },

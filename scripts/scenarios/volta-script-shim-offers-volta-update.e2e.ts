@@ -15,7 +15,7 @@ const FAKE_VOLTA = '#!/bin/sh\n[ "$1 $3" = "run --version" ] && echo 2.1.2 && ex
 
 const SettingsJson = Schema.fromJsonString(
   Schema.StructWithRest(
-    Schema.Struct({ providerInstances: Schema.Record(Schema.String, Schema.Unknown) }),
+    Schema.Struct({ harnessInstances: Schema.Record(Schema.String, Schema.Unknown) }),
     [Schema.Record(Schema.String, Schema.Unknown)],
   ),
 );
@@ -46,7 +46,7 @@ const installVoltaOpenCode = Effect.gen(function* () {
     settingsPath,
     yield* encodeSettings({
       ...settings,
-      providerInstances: { ...settings.providerInstances, opencode },
+      harnessInstances: { ...settings.harnessInstances, opencode },
     }),
   );
 });
@@ -58,7 +58,7 @@ test(
     await browser.emulateMedia({ colorScheme: "dark" });
     await xcode.project("demo");
     await runPromise(installVoltaOpenCode);
-    await xcode.open("/settings/providers?instanceId=opencode");
+    await xcode.open("/settings/harnesses?instanceId=opencode");
 
     // The list row and the detail header both carry the button; take the header's.
     const details = screen.getByRole("button", /view details/).last();

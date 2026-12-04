@@ -26,7 +26,7 @@ import {
 } from "@xcode/shared/managedPolicyFile";
 
 import { telemetryChannel } from "../config.ts";
-import * as ManagedProviders from "./managedProviders.ts";
+import * as ManagedHarnesses from "./managedHarnesses.ts";
 import * as ManagedSettings from "./managedSettings.ts";
 
 export class ManagedPolicy extends Context.Service<
@@ -36,7 +36,7 @@ export class ManagedPolicy extends Context.Service<
     readonly path: string;
     readonly document: ManagedPolicyDocument | undefined;
     readonly settings: ManagedSettings.ManagedSettings;
-    readonly providers: ManagedProviders.ManagedProviders;
+    readonly harnesses: ManagedHarnesses.ManagedHarnesses;
     /** What clients are told; absent when no policy applies. */
     readonly summary: ManagedPolicySummary | undefined;
   }
@@ -84,7 +84,7 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
       path,
       document: undefined,
       settings: ManagedSettings.unmanagedSettings,
-      providers: ManagedProviders.unmanagedProviders,
+      harnesses: ManagedHarnesses.unmanagedHarnesses,
       summary: undefined,
     });
   }
@@ -94,24 +94,24 @@ export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
     return yield* new ManagedPolicyFileError({ path, reason: settings.reason });
   }
   // A ceiling alone also shapes providers: their launch configuration becomes the administrator's.
-  const providerLimits = document.limits?.providers;
-  const providers =
-    providerLimits === undefined && maxRuntimeMode === undefined
+  const harnessLimits = document.limits?.harnesses;
+  const harnesses =
+    harnessLimits === undefined && maxRuntimeMode === undefined
       ? undefined
-      : ManagedProviders.makeManagedProviders(
-          providerLimits ?? {},
+      : ManagedHarnesses.makeManagedHarnesses(
+          harnessLimits ?? {},
           maxRuntimeMode,
           yield* HostProcess.Platform,
         );
-  if (providers?._tag === "Invalid") {
-    return yield* new ManagedPolicyFileError({ path, reason: providers.reason });
+  if (harnesses?._tag === "Invalid") {
+    return yield* new ManagedPolicyFileError({ path, reason: harnesses.reason });
   }
-  const lockedInstanceFields = providers?.providers.lockedInstanceFields ?? {};
+  const lockedInstanceFields = harnesses?.harnesses.lockedInstanceFields ?? {};
   return ManagedPolicy.of({
     path,
     document,
     settings: settings.settings,
-    providers: providers?.providers ?? ManagedProviders.unmanagedProviders,
+    harnesses: harnesses?.harnesses ?? ManagedHarnesses.unmanagedHarnesses,
     summary: {
       organization: document.organization,
       ...(document.supportUrl === undefined ? {} : { supportUrl: document.supportUrl }),
@@ -136,7 +136,7 @@ function summarizeLimits(
     browserCookieImport,
     previewTunnel,
     worktreeLayoutCommands,
-    providers,
+    harnesses,
     updates,
   } = document.limits ?? {};
   return {
@@ -147,13 +147,13 @@ function summarizeLimits(
     ...(browserCookieImport === undefined ? {} : { browserCookieImport }),
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),
-    ...(providers?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
+    ...(harnesses?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {
-          providers: {
-            ...(providers?.allowedDrivers === undefined
+          harnesses: {
+            ...(harnesses?.allowedDrivers === undefined
               ? {}
-              : { allowedDrivers: providers.allowedDrivers }),
+              : { allowedDrivers: harnesses.allowedDrivers }),
             ...(Object.keys(lockedInstanceFields).length === 0 ? {} : { lockedInstanceFields }),
           },
         }),
@@ -180,7 +180,7 @@ const make = Effect.gen(function* () {
     onSome: load,
     onNone: () =>
       readManagedPolicy(platform, [
-        ...ManagedProviders.knownDriverLabels().map(({ driver }) => driver),
+        ...ManagedHarnesses.knownDriverLabels().map(({ driver }) => driver),
         "grok",
       ]).pipe(
         Effect.flatMap((found) =>

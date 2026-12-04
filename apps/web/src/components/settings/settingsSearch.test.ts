@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
   EnvironmentId,
-  makeProviderSettingsSchema,
+  makeHarnessSettingsSchema,
   SourceControlProviderKind,
 } from "@xcode/contracts";
 import { UNKNOWN_SOURCE_CONTROL_CLIENT } from "@xcode/client-runtime/source-control-clients";
@@ -40,11 +40,11 @@ const ITEMS: ReadonlyArray<SettingsSearchItem> = [
   {
     id: "providers",
     title: "Providers",
-    to: "/settings/providers",
+    to: "/settings/harnesses",
     searchTerms: ["claude codex agents"],
   },
   {
-    id: "provider-updates",
+    id: "harness-updates",
     title: "Update checks",
     to: "/settings/general",
   },
@@ -120,7 +120,7 @@ describe("searchSettings", () => {
     const availability = {
       hasCloudPublicConfig: false,
       hasEnvironment: true,
-      hasProviderSettingsEnvironment: true,
+      hasHarnessSettingsEnvironment: true,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
@@ -195,7 +195,7 @@ describe("searchSettings", () => {
   it("hides settings whose controls are unavailable", () => {
     const available = filterAvailableSettingsSearchItems({
       hasEnvironment: false,
-      hasProviderSettingsEnvironment: false,
+      hasHarnessSettingsEnvironment: false,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
@@ -205,7 +205,7 @@ describe("searchSettings", () => {
       "follow-change-request-templates",
       "git-fetch-interval",
       "network-access",
-      "provider-health-check-interval",
+      "harness-health-check-interval",
       "source-control-writer-model",
       "review-guide-model",
       "review-guide-instructions",
@@ -224,7 +224,7 @@ describe("searchSettings", () => {
   it("finds linked environments on a remote host without local maintenance access", () => {
     const availability = {
       hasEnvironment: true,
-      hasProviderSettingsEnvironment: true,
+      hasHarnessSettingsEnvironment: true,
       canManageLocalBackend: false,
       localEnvironmentDisabled: true,
       isWslSettingsRowVisible: false,
@@ -248,7 +248,7 @@ describe("searchSettings", () => {
   it("finds the Welcome page only where a primary computer can open it", () => {
     const availability = {
       hasEnvironment: true,
-      hasProviderSettingsEnvironment: true,
+      hasHarnessSettingsEnvironment: true,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
@@ -290,10 +290,10 @@ describe("searchSettings", () => {
       ["Delete old browser artifacts", "storage-artifacts"],
       ["Delete old rotated logs", "storage-artifacts"],
       ["Custom search URL", "browser-search-engine"],
-      ["Native sessions", "providers"],
-      ["CODEX_HOME path", "providers"],
-      ["Shadow home path", "providers"],
-      ["ChatGPT account", "providers"],
+      ["Native sessions", "harnesses"],
+      ["CODEX_HOME path", "harnesses"],
+      ["Shadow home path", "harnesses"],
+      ["ChatGPT account", "harnesses"],
       ["Live Processes", "diagnostics"],
       ["Most Common Failures", "diagnostics"],
       ["Top Span Names", "diagnostics"],
@@ -332,7 +332,7 @@ describe("settings search targets", () => {
   });
 
   it("keeps environment-wide settings out of project scopes", () => {
-    const updates = getSettingsSearchTargetScope("provider-update-checks")!;
+    const updates = getSettingsSearchTargetScope("harness-update-checks")!;
     expect(updates.scope).toBe("environment-defaults");
     expect(isSettingsSearchScopeAvailable(updates.scope, "environment")).toBe(true);
     expect(isSettingsSearchScopeAvailable(updates.scope, "all")).toBe(true);
@@ -373,7 +373,7 @@ describe("auto-settlement search availability", () => {
     expect(availability.eligibleEnvironmentIds).toEqual([capable.environmentId]);
     const items = filterAvailableSettingsSearchItems({
       hasEnvironment: true,
-      hasProviderSettingsEnvironment: true,
+      hasHarnessSettingsEnvironment: true,
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: availability.eligibleEnvironmentIds.length > 0,
@@ -415,7 +415,7 @@ describe("source control host search items", () => {
     kind: SourceControlProviderKind.make("example"),
     label: "Example",
     searchKeywords: ["sample"],
-    settings: makeProviderSettingsSchema({ apiToken: Schema.String }),
+    settings: makeHarnessSettingsSchema({ apiToken: Schema.String }),
   };
 
   it("lists a host by its label, its keywords, and its settings fields", () => {

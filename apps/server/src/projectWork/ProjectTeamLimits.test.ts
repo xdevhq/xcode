@@ -1,6 +1,6 @@
 import {
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ProjectWorkTaskId,
   ProjectTeamLimits,
@@ -101,7 +101,7 @@ const binding = (id: string, idTask = taskId, parentRunId?: string) =>
     attemptId: `${id}-attempt`,
     memberId: "member",
     roleRevisionId: "role",
-    providerInstanceId: "pi",
+    harnessInstanceId: "pi",
     threadId: `${id}-thread`,
     environmentId: "env",
     model: "configured-model",
@@ -151,18 +151,18 @@ describe("resolveProjectTeamLimits", () => {
   it("resolves the policy for the member's own provider when two share a model slug", () => {
     const codex = limits({
       recordId: "codex-limits",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessInstanceId: HarnessInstanceId.make("codex"),
       modelCalls: 3,
     });
     const claude = limits({
       recordId: "claude-limits",
-      providerInstanceId: ProviderInstanceId.make("claude"),
+      harnessInstanceId: HarnessInstanceId.make("claude"),
       modelCalls: 1,
     });
     expect(
       eligible(
         fixture([
-          role({ providerInstanceId: ProviderInstanceId.make("claude") }),
+          role({ harnessInstanceId: HarnessInstanceId.make("claude") }),
           codex,
           claude,
           membership(),
@@ -172,7 +172,7 @@ describe("resolveProjectTeamLimits", () => {
     expect(
       eligible(
         fixture([
-          role({ providerInstanceId: ProviderInstanceId.make("codex") }),
+          role({ harnessInstanceId: HarnessInstanceId.make("codex") }),
           codex,
           claude,
           membership(),
@@ -185,7 +185,7 @@ describe("resolveProjectTeamLimits", () => {
       eligible(
         fixture([
           role(),
-          limits({ providerInstanceId: ProviderInstanceId.make("codex") }),
+          limits({ harnessInstanceId: HarnessInstanceId.make("codex") }),
           membership(),
         ]),
       ),

@@ -41,7 +41,7 @@ export const reviewerConfiguration = (b: typeof ProjectTeamRunBinding.Type) =>
     leaseGeneration: b.leaseGeneration,
     memberId: b.memberId,
     roleRevisionId: b.roleRevisionId,
-    providerInstanceId: b.providerInstanceId,
+    harnessInstanceId: b.harnessInstanceId,
     threadId: b.threadId,
     environmentId: b.environmentId,
     model: b.model,
@@ -263,7 +263,7 @@ export function assertReviewFindingCurrent(
     b.generation !== p.generation ||
     b.leaseGeneration !== p.generation ||
     b.memberId !== p.memberId ||
-    b.providerInstanceId !== p.providerInstanceId ||
+    b.harnessInstanceId !== p.harnessInstanceId ||
     b.threadId !== p.threadId ||
     b.runId !== p.runId ||
     b.runAttemptId !== p.runAttemptId ||

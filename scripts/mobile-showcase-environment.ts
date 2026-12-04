@@ -382,8 +382,8 @@ function insertThread(
   database
     .prepare(
       `INSERT INTO projection_thread_sessions (
-        thread_id, status, provider_name, provider_instance_id, provider_session_id,
-        provider_thread_id, runtime_mode, active_turn_id, last_error, updated_at
+        thread_id, status, provider_name, harness_instance_id, harness_session_id,
+        harness_thread_id, runtime_mode, active_turn_id, last_error, updated_at
       ) VALUES (?, ?, 'Codex', 'codex', NULL, NULL, 'full-access', ?, NULL, ?)`,
     )
     .run(input.id, isWorking ? "running" : "ready", isWorking ? turnId : null, updatedAt);

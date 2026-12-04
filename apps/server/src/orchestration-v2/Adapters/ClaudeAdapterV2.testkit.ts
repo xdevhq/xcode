@@ -13,10 +13,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { SpawnExecutableResolution } from "@xcode/shared/shell";
 import {
-  ProviderReplayEntry,
+  HarnessReplayEntry,
   type ModelSelection,
-  type ProviderApprovalDecision,
-  type ProviderReplayTranscript,
+  type HarnessApprovalDecision,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -33,19 +33,19 @@ import * as ServerConfig from "../../config.ts";
 import {
   isWindowsClaudeLauncherShimPath,
   resolveClaudeSdkExecutablePath,
-} from "../../provider/Drivers/ClaudeExecutable.ts";
+} from "../../harness/Drivers/ClaudeExecutable.ts";
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
 import { claudeTaskOutputRoot } from "./ClaudeTaskOutputTail.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
-import { ProviderAdapterDriverCreateError } from "@xcode/provider-core/server/adapterDriver";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessInstallationGate from "../../harness/HarnessInstallationGate.ts";
+import { HarnessAdapterDriverCreateError } from "@xcode/harness-core/server/adapterDriver";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 import {
   makeReplayServerConfig,
-  type OrchestratorV2ProviderReplayHarness,
-} from "../testkit/ProviderReplayHarness.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
+  type OrchestratorV2HarnessReplayHarness,
+} from "../testkit/HarnessReplayHarness.ts";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
 
 export const CLAUDE_AGENT_SDK_REPLAY_PROTOCOL = "claude-agent-sdk.query" as const;
 export const claudeBackgroundWakeResultLabel = (wakeNumber: number) =>
@@ -54,12 +54,12 @@ export const claudeBackgroundWakeResultLabel = (wakeNumber: number) =>
 const DEFAULT_CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)({});
 
 const ClaudeAgentSdkReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  harness: Schema.Literal(ClaudeAdapterV2.CLAUDE_HARNESS),
   protocol: Schema.Literal(CLAUDE_AGENT_SDK_REPLAY_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 type ClaudeAgentSdkReplayTranscript = typeof ClaudeAgentSdkReplayTranscript.Type;
 
@@ -170,7 +170,7 @@ export const ClaudeAgentSdkReplayError = Schema.Union([
 export type ClaudeAgentSdkReplayError = typeof ClaudeAgentSdkReplayError.Type;
 export const ClaudeOrchestratorReplayHarnessError = Schema.Union([
   ClaudeAgentSdkReplayError,
-  ProviderAdapterDriverCreateError,
+  HarnessAdapterDriverCreateError,
 ]);
 export type ClaudeOrchestratorReplayHarnessError = typeof ClaudeOrchestratorReplayHarnessError.Type;
 
@@ -490,7 +490,7 @@ function makeClaudeSessionForkFrame(
 
 function makeReplayQueryRunner(
   transcript: ClaudeAgentSdkReplayTranscript,
-  replayOptions: { readonly replayGate?: ProviderReplayGate } = {},
+  replayOptions: { readonly replayGate?: HarnessReplayGate } = {},
 ): ClaudeQueryRunner {
   let cursor = 0;
   let failure: ClaudeAgentSdkReplayError | null = null;
@@ -897,13 +897,13 @@ function makeReplayQueryRunner(
   };
 }
 
-function metadataFromTranscript(transcript: ProviderReplayTranscript): {
-  readonly provider?: string;
+function metadataFromTranscript(transcript: HarnessReplayTranscript): {
+  readonly harness?: string;
   readonly protocol?: string;
   readonly scenario?: string;
 } {
   return {
-    provider: transcript.provider,
+    harness: transcript.harness,
     protocol: transcript.protocol,
     scenario: transcript.scenario,
   };
@@ -957,7 +957,7 @@ function replayQueryRunnerService(
 function layerClaudeAgentSdkReplay(
   transcript: ClaudeAgentSdkReplayTranscript,
   options: {
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly queryRunner?: ClaudeQueryRunner;
   } = {},
 ): Layer.Layer<ClaudeAdapterV2.ClaudeAgentSdkQueryRunner> {
@@ -1027,10 +1027,10 @@ const writeReplayTaskOutputFiles = Effect.fn("ClaudeReplay.writeTaskOutputFiles"
   return tmpRoot;
 });
 
-function layerClaudeProviderAdapterRegistryReplay(
+function layerClaudeHarnessAdapterRegistryReplay(
   transcript: ClaudeAgentSdkReplayTranscript,
   options: {
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly queryRunner?: ClaudeQueryRunner;
   } = {},
 ) {
@@ -1042,7 +1042,7 @@ function layerClaudeProviderAdapterRegistryReplay(
     writeReplayTaskOutputFiles(transcript).pipe(
       Effect.orDie,
       Effect.map((tmpRoot) =>
-        ProviderAdapterRegistry.layerFromAdaptersEffect(
+        HarnessAdapterRegistry.layerFromAdaptersEffect(
           ClaudeAdapterV2.createClaudeAdapterV2(
             {
               instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
@@ -1062,7 +1062,7 @@ function layerClaudeProviderAdapterRegistryReplay(
       Layer.mergeAll(
         layerClaudeAgentSdkReplay(transcript, options),
         IdAllocator.layer,
-        ProviderInstallationGate.layer,
+        HarnessInstallationGate.layer,
         NodeServices.layer,
         NodeCrypto.layer,
         layerServerConfig,
@@ -1084,7 +1084,7 @@ function serializeReplayError(error: unknown, scenario?: string): unknown {
 }
 
 function permissionResultForRecording(input: {
-  readonly decision: ProviderApprovalDecision;
+  readonly decision: HarnessApprovalDecision;
   readonly toolInput: Record<string, unknown>;
   readonly toolUseID: string;
   readonly suggestions?: Parameters<CanUseTool>[2]["suggestions"];
@@ -1298,7 +1298,7 @@ class RecordingPromptQueue implements AsyncIterable<SDKUserMessage> {
 
 async function recordMessagesUntilTurnResult(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
 }): Promise<boolean> {
   while (true) {
@@ -1323,7 +1323,7 @@ async function recordMessagesUntilTurnResult(input: {
 
 async function recordMessagesUntilTurnResultAndFinalize(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
   readonly finalize: () => void;
 }): Promise<boolean> {
@@ -1336,7 +1336,7 @@ async function recordMessagesUntilTurnResultAndFinalize(input: {
 
 async function recordMessagesUntilTurnResultWithCursor(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
 }): Promise<{
   readonly completed: boolean;
@@ -1381,7 +1381,7 @@ function requireAssistantCursor(input: {
 
 async function recordMessagesUntilTurnResults(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
   readonly resultCount: number;
 }): Promise<boolean> {
@@ -1411,7 +1411,7 @@ async function recordMessagesUntilTurnResults(input: {
 
 async function recordMessagesUntilIteratorDone(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
 }): Promise<void> {
   while (true) {
@@ -1459,7 +1459,7 @@ function sdkMessageHasRootToolUse(message: SDKMessage): boolean {
 
 async function recordMessagesUntilToolUse(input: {
   readonly iterator: AsyncIterator<SDKMessage>;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly scenario: string;
   readonly toolUseCount: number;
 }): Promise<void> {
@@ -1527,7 +1527,7 @@ async function recordClaudeStreamingQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
   readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
@@ -1535,7 +1535,7 @@ async function recordClaudeStreamingQuery(input: {
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly enablePermissionCallback?: boolean;
-  readonly permissionDecision?: ProviderApprovalDecision;
+  readonly permissionDecision?: HarnessApprovalDecision;
   readonly backgroundWakeCounts?: ReadonlyArray<number>;
   readonly offerNextPromptImmediately?: boolean;
 }): Promise<void> {
@@ -1684,7 +1684,7 @@ async function recordClaudeActiveSteeringQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
   readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
@@ -1692,7 +1692,7 @@ async function recordClaudeActiveSteeringQuery(input: {
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly enablePermissionCallback?: boolean;
-  readonly permissionDecision?: ProviderApprovalDecision;
+  readonly permissionDecision?: HarnessApprovalDecision;
 }): Promise<void> {
   if (input.prompts.length < 2) {
     throw new Error("Claude active steering replay recording requires at least two prompts.");
@@ -1812,7 +1812,7 @@ async function recordClaudeRestartingQueries(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
   readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
@@ -1899,7 +1899,7 @@ async function recordClaudeResumeAtCursorQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly metadata: Record<string, unknown>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
@@ -2059,7 +2059,7 @@ async function recordClaudeForkSessionQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly metadata: Record<string, unknown>;
   readonly forkFromPromptIndex?: 1 | 2;
   readonly sourcePromptCount?: number;
@@ -2336,7 +2336,7 @@ async function recordInterruptedClaudeQuery(input: {
   readonly cwd: string;
   readonly sessionId: string;
   readonly resume: boolean;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly queryOpenLabel: string;
   readonly promptOfferLabel: string;
   readonly interruptLabel: string;
@@ -2445,7 +2445,7 @@ async function recordClaudeInterruptQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
   readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
@@ -2493,7 +2493,7 @@ async function recordClaudeInterruptRestartQuery(input: {
   readonly modelSelection: ModelSelection;
   readonly cwd: string;
   readonly sessionId: string;
-  readonly entries: Array<ProviderReplayEntry>;
+  readonly entries: Array<HarnessReplayEntry>;
   readonly enableTools?: boolean;
   readonly tools?: ClaudeAdapterV2.ClaudeAgentSdkQueryTools;
   readonly permissionMode?: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions["permissionMode"];
@@ -2614,7 +2614,7 @@ export async function recordClaudeAgentSdkReplayTranscript(input: {
   readonly disallowedTools?: ReadonlyArray<string>;
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly enablePermissionCallback?: boolean;
-  readonly permissionDecision?: ProviderApprovalDecision;
+  readonly permissionDecision?: HarnessApprovalDecision;
   readonly backgroundWakeCounts?: ReadonlyArray<number>;
   readonly offerNextPromptImmediately?: boolean;
   readonly interruptAfter?: "prompt_offer" | "tool_use";
@@ -2626,7 +2626,7 @@ export async function recordClaudeAgentSdkReplayTranscript(input: {
     );
   }
 
-  const entries: Array<ProviderReplayEntry> = [];
+  const entries: Array<HarnessReplayEntry> = [];
   const sessionId = input.sessionId ?? (await Effect.runPromise(randomUuidV4));
   const queryMode = input.queryMode ?? "streaming";
   const recordingMetadata: Record<string, unknown> = {};
@@ -2789,7 +2789,7 @@ export async function recordClaudeAgentSdkReplayTranscript(input: {
   }
 
   return {
-    provider: ClaudeAdapterV2.CLAUDE_PROVIDER,
+    harness: ClaudeAdapterV2.CLAUDE_HARNESS,
     protocol: CLAUDE_AGENT_SDK_REPLAY_PROTOCOL,
     version: "0.2.111",
     scenario: input.scenario,
@@ -2827,11 +2827,11 @@ const decodeClaudeAgentSdkReplayTranscript = Schema.decodeUnknownEffect(
   ClaudeAgentSdkReplayTranscript,
 );
 
-export const ClaudeOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const ClaudeOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   ClaudeAgentSdkReplayTranscript,
   ClaudeOrchestratorReplayHarnessError
 > = {
-  driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+  driver: ClaudeAdapterV2.CLAUDE_HARNESS,
   decodeTranscript: (transcript) =>
     decodeClaudeAgentSdkReplayTranscript(transcript).pipe(
       Effect.mapError(
@@ -2842,8 +2842,8 @@ export const ClaudeOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarnes
           }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: (transcript, options) =>
-    layerClaudeProviderAdapterRegistryReplay(transcript, options),
+  makeHarnessAdapterRegistryLayer: (transcript, options) =>
+    layerClaudeHarnessAdapterRegistryReplay(transcript, options),
 };
 
 export function makeClaudeRestartReplayHarness(transcript: ClaudeAgentSdkReplayTranscript) {
@@ -2851,8 +2851,8 @@ export function makeClaudeRestartReplayHarness(transcript: ClaudeAgentSdkReplayT
   return {
     harness: {
       ...ClaudeOrchestratorReplayHarness,
-      makeProviderAdapterRegistryLayer: (replayed) =>
-        layerClaudeProviderAdapterRegistryReplay(replayed, { queryRunner }),
+      makeHarnessAdapterRegistryLayer: (replayed) =>
+        layerClaudeHarnessAdapterRegistryReplay(replayed, { queryRunner }),
     } satisfies typeof ClaudeOrchestratorReplayHarness,
     assertComplete: replayQueryRunnerService(transcript, queryRunner).assertComplete,
   };

@@ -1,12 +1,12 @@
 import {
   MessageId,
   type ModelSelection,
-  type OrchestrationV2ProviderSession,
-  type OrchestrationV2ProviderThread,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
-  ProviderTurnId,
+  type OrchestrationV2HarnessSession,
+  type OrchestrationV2HarnessThread,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
+  HarnessTurnId,
   type ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -17,20 +17,20 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import * as CodexAdapterV2 from "../Adapters/CodexAdapterV2.ts";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 /** A turn the adapter was asked to run: its thread and the text the provider got. */
 export interface CapturedTurn {
   readonly threadId: ThreadId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
   readonly text: string;
 }
 
-const driver = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("codex");
+const driver = HarnessDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("codex");
 
 const unimplemented = (detail: string) =>
-  Effect.fail(new ProviderAdapter.ProviderAdapterProtocolError({ driver, detail }));
+  Effect.fail(new HarnessAdapter.HarnessAdapterProtocolError({ driver, detail }));
 
 /**
  * A Codex-shaped adapter that records every turn's input text and completes
@@ -48,35 +48,35 @@ export const makeCapturingCodexAdapter = (
   ({
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexAdapterV2.CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexAdapterV2.CodexHarnessCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (sessionInput) =>
       Effect.gen(function* () {
-        const events = yield* PubSub.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+        const events = yield* PubSub.unbounded<HarnessAdapter.HarnessAdapterV2Event>();
         const now = yield* DateTime.now;
-        const providerSession: OrchestrationV2ProviderSession = {
-          id: sessionInput.providerSessionId,
+        const harnessSession: OrchestrationV2HarnessSession = {
+          id: sessionInput.harnessSessionId,
           driver,
-          providerInstanceId: instanceId,
+          harnessInstanceId: instanceId,
           status: "ready",
           cwd: sessionInput.runtimePolicy.cwd ?? process.cwd(),
           model: options.modelSelection.model,
-          capabilities: CodexAdapterV2.CodexProviderCapabilitiesV2,
+          capabilities: CodexAdapterV2.CodexHarnessCapabilitiesV2,
           createdAt: now,
           updatedAt: now,
           lastError: null,
         };
-        const providerTurnUpdate = (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        const harnessTurnUpdate = (
+          turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
           status: "running" | "completed",
           startedAt: DateTime.Utc,
           completedAt: DateTime.Utc | null,
-        ): ProviderAdapter.ProviderAdapterV2Event => ({
-          type: "provider_turn.updated",
+        ): HarnessAdapter.HarnessAdapterV2Event => ({
+          type: "harness_turn.updated",
           driver,
-          providerTurn: {
-            id: ProviderTurnId.make(`provider-turn:${turnInput.threadId}:${turnInput.runOrdinal}`),
-            providerThreadId: turnInput.providerThread.id,
+          harnessTurn: {
+            id: HarnessTurnId.make(`harness-turn:${turnInput.threadId}:${turnInput.runOrdinal}`),
+            harnessThreadId: turnInput.harnessThread.id,
             nodeId: turnInput.rootNodeId,
             runAttemptId: turnInput.attemptId,
             nativeTurnRef: {
@@ -90,14 +90,14 @@ export const makeCapturingCodexAdapter = (
             completedAt,
           },
         });
-        const finishTurn = (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+        const finishTurn = (turnInput: HarnessAdapter.HarnessAdapterV2TurnInput) =>
           Effect.gen(function* () {
             const eventTime = yield* DateTime.now;
-            const providerTurnId = ProviderTurnId.make(
-              `provider-turn:${turnInput.threadId}:${turnInput.runOrdinal}`,
+            const harnessTurnId = HarnessTurnId.make(
+              `harness-turn:${turnInput.threadId}:${turnInput.runOrdinal}`,
             );
             yield* PubSub.publishAll(events, [
-              providerTurnUpdate(turnInput, "completed", eventTime, eventTime),
+              harnessTurnUpdate(turnInput, "completed", eventTime, eventTime),
               {
                 type: "turn_item.updated",
                 driver,
@@ -108,8 +108,8 @@ export const makeCapturingCodexAdapter = (
                   threadId: turnInput.threadId,
                   runId: turnInput.runId,
                   nodeId: turnInput.rootNodeId,
-                  providerThreadId: turnInput.providerThread.id,
-                  providerTurnId,
+                  harnessThreadId: turnInput.harnessThread.id,
+                  harnessTurnId,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: turnInput.runOrdinal * 100 + 1,
@@ -129,30 +129,30 @@ export const makeCapturingCodexAdapter = (
               {
                 type: "turn.terminal",
                 driver,
-                providerThreadId: turnInput.providerThread.id,
-                providerTurnId,
+                harnessThreadId: turnInput.harnessThread.id,
+                harnessTurnId,
                 runOrdinal: turnInput.runOrdinal,
                 status: "completed",
                 failure: null,
                 threadDisposition: "reusable",
               },
-            ] satisfies ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>);
+            ] satisfies ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event>);
           });
         return {
           instanceId,
           driver,
-          providerSessionId: sessionInput.providerSessionId,
-          providerSession,
+          harnessSessionId: sessionInput.harnessSessionId,
+          harnessSession,
           events: Stream.fromPubSub(events),
           ensureThread: (threadInput) =>
             Effect.gen(function* () {
               const createdAt = yield* DateTime.now;
               const nativeThreadId = `${driver}:${threadInput.threadId}`;
               return {
-                id: ProviderThreadId.make(`provider-thread:${nativeThreadId}`),
+                id: HarnessThreadId.make(`harness-thread:${nativeThreadId}`),
                 driver,
-                providerInstanceId: instanceId,
-                providerSessionId: sessionInput.providerSessionId,
+                harnessInstanceId: instanceId,
+                harnessSessionId: sessionInput.harnessSessionId,
                 appThreadId: threadInput.threadId,
                 ownerNodeId: null,
                 nativeThreadRef: {
@@ -168,16 +168,16 @@ export const makeCapturingCodexAdapter = (
                 forkedFrom: null,
                 createdAt,
                 updatedAt: createdAt,
-              } satisfies OrchestrationV2ProviderThread;
+              } satisfies OrchestrationV2HarnessThread;
             }),
-          resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
+          resumeThread: ({ harnessThread }) => Effect.succeed(harnessThread),
           startTurn: (turnInput) =>
             Effect.gen(function* () {
               yield* Ref.update(capturedTurns, (turns) => [
                 ...turns,
                 {
                   threadId: turnInput.threadId,
-                  providerThreadId: turnInput.providerThread.id,
+                  harnessThreadId: turnInput.harnessThread.id,
                   text: turnInput.message.text,
                 },
               ]);
@@ -186,7 +186,7 @@ export const makeCapturingCodexAdapter = (
                 // Until then the turn is running, so Stop and steering can target it.
                 yield* PubSub.publish(
                   events,
-                  providerTurnUpdate(turnInput, "running", yield* DateTime.now, null),
+                  harnessTurnUpdate(turnInput, "running", yield* DateTime.now, null),
                 );
                 yield* Effect.forkDetach(
                   options.holdTurn.pipe(Effect.andThen(finishTurn(turnInput))),
@@ -203,4 +203,4 @@ export const makeCapturingCodexAdapter = (
           forkThread: () => unimplemented("forkThread unused in this test"),
         };
       }),
-  }) satisfies ProviderAdapter.ProviderAdapterV2["Service"];
+  }) satisfies HarnessAdapter.HarnessAdapterV2["Service"];

@@ -49,17 +49,17 @@ export const otlpExportAttemptFailuresTotal = Metric.counter(
   },
 );
 
-export const providerSessionsTotal = Metric.counter("xcode_provider_sessions_total", {
+export const harnessSessionsTotal = Metric.counter("xcode_harness_sessions_total", {
   description: "Total provider session lifecycle operations.",
   incremental: true,
 });
 
-export const providerTurnsTotal = Metric.counter("xcode_provider_turns_total", {
+export const harnessTurnsTotal = Metric.counter("xcode_harness_turns_total", {
   description: "Total provider turn lifecycle operations.",
   incremental: true,
 });
 
-export const providerTurnDuration = Metric.timer("xcode_provider_turn_duration", {
+export const harnessTurnDuration = Metric.timer("xcode_harness_turn_duration", {
   description: "Time for the provider adapter to start a turn, not how long the turn runs.",
 });
 

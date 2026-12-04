@@ -149,8 +149,8 @@ export const PREVIEW_RECORDING_INPUT_CHANNEL = "desktop:preview-recording-input"
 export const PREVIEW_ANNOTATION_VOICE_EVENT_CHANNEL = "desktop:preview-annotation-voice-event";
 export const PREVIEW_ANNOTATION_VOICE_STATE_CHANNEL = "desktop:preview-annotation-voice-state";
 
-export const RECEIVE_PROVIDER_AUTH_CALLBACK_CHANNEL = "desktop:receive-provider-auth-callback";
-export const CANCEL_PROVIDER_AUTH_CALLBACK_CHANNEL = "desktop:cancel-provider-auth-callback";
+export const RECEIVE_HARNESS_AUTH_CALLBACK_CHANNEL = "desktop:receive-harness-auth-callback";
+export const CANCEL_HARNESS_AUTH_CALLBACK_CHANNEL = "desktop:cancel-harness-auth-callback";
 
 export const GET_PRIMARY_BACKEND_STATE_CHANNEL = "desktop:get-primary-backend-state";
 export const ATTACH_PRIMARY_BACKEND_CHANNEL = "desktop:attach-primary-backend";

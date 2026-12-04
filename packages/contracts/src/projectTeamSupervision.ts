@@ -121,7 +121,7 @@ const Binding = Schema.Union([
     attemptId: Id,
     memberId: Id,
     roleRevisionId: Id,
-    providerInstanceId: Text,
+    harnessInstanceId: Text,
     model: Text,
     runId: Schema.optionalKey(RunId),
     runAttemptId: Schema.optionalKey(RunAttemptId),

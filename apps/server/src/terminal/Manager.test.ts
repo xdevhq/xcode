@@ -1,4 +1,4 @@
-import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
+import { deriveHarnessInstanceConfigMap } from "../harness/HarnessInstanceRegistryHydration.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -14,12 +14,12 @@ import {
   TerminalAttachStreamEvent,
   type TerminalEvent,
   type TerminalOpenInput,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   retainedTerminalHistory,
   terminalSequenceEnd,
   terminalSequenceStateAfter,
-  TerminalProviderInstanceNotFoundError,
+  TerminalHarnessInstanceNotFoundError,
 } from "@xcode/contracts";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import { SpawnExecutableResolution } from "@xcode/shared/shell";
@@ -55,7 +55,7 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as TerminalManager from "./Manager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import { makePrepareTerminalLaunch } from "../workspace/restoreMissingWorktree.ts";
-import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "../orchestration-v2/HarnessTurnStartService.testkit.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@xcode/shared/PtyAdapter";
@@ -264,9 +264,9 @@ interface CreateManagerOptions {
   maxRetainedInactiveSessions?: number;
   historyByteLimit?: number;
   ptyAdapter?: FakePtyAdapter;
-  resolveProviderInstanceEnvironment?: Parameters<
+  resolveHarnessInstanceEnvironment?: Parameters<
     typeof TerminalManager.makeWithOptions
-  >[0]["resolveProviderInstanceEnvironment"];
+  >[0]["resolveHarnessInstanceEnvironment"];
   managedBinaryCacheDir?: string;
   managedBinaryToolsDir?: string;
 }
@@ -319,8 +319,8 @@ const createManager = (
         ...(options.maxRetainedInactiveSessions !== undefined
           ? { maxRetainedInactiveSessions: options.maxRetainedInactiveSessions }
           : {}),
-        ...(options.resolveProviderInstanceEnvironment !== undefined
-          ? { resolveProviderInstanceEnvironment: options.resolveProviderInstanceEnvironment }
+        ...(options.resolveHarnessInstanceEnvironment !== undefined
+          ? { resolveHarnessInstanceEnvironment: options.resolveHarnessInstanceEnvironment }
           : {}),
         ...(options.managedBinaryCacheDir === undefined
           ? {}
@@ -2410,7 +2410,7 @@ it.layer(
     {
       label: "subagent",
       threadId:
-        "thread:provider:claudeAgent:native-thread:provider-thread%3Aprovider%3AclaudeAgent%3Anative-thread%3Apending%253Arun%253Athread%253A9175fb53-52d7-4d4d-9be7-25a76cf84b91%253Aordinal%253A7%3Aad899ae84c7a131b0",
+        "thread:provider:claudeAgent:native-thread:harness-thread%3Aharness%3AclaudeAgent%3Anative-thread%3Apending%253Arun%253Athread%253A9175fb53-52d7-4d4d-9be7-25a76cf84b91%253Aordinal%253A7%3Aad899ae84c7a131b0",
     },
     // Also too long for the legacy `<sanitized id>.log` lookup.
     { label: "300-character", threadId: "x".repeat(300) },
@@ -3273,27 +3273,27 @@ it.layer(
 
   it.effect("resolves a provider instance environment before spawning", () =>
     Effect.gen(function* () {
-      const providerInstanceId = ProviderInstanceId.make("codex_work");
+      const harnessInstanceId = HarnessInstanceId.make("codex_work");
       const { manager, ptyAdapter } = yield* createManager(5, {
         env: { XCODEAPP_SECRET: "server-only" },
-        resolveProviderInstanceEnvironment: (requestedId, env) =>
+        resolveHarnessInstanceEnvironment: (requestedId, env) =>
           Effect.succeed({
             ...env,
-            PROVIDER_SECRET: requestedId === providerInstanceId ? "secret-value" : "wrong",
+            HARNESS_SECRET: requestedId === harnessInstanceId ? "secret-value" : "wrong",
             CODEX_HOME: "/accounts/codex-work",
           }),
       });
 
       const snapshot = yield* manager.open(
-        openInput({ providerInstanceId, env: { CLIENT_FLAG: "1" } }),
+        openInput({ harnessInstanceId, env: { CLIENT_FLAG: "1" } }),
       );
 
-      expect(ptyAdapter.spawnInputs[0]?.env.PROVIDER_SECRET).toBe("secret-value");
+      expect(ptyAdapter.spawnInputs[0]?.env.HARNESS_SECRET).toBe("secret-value");
       expect(ptyAdapter.spawnInputs[0]?.env.CODEX_HOME).toBe("/accounts/codex-work");
       expect(ptyAdapter.spawnInputs[0]?.env.CLIENT_FLAG).toBe("1");
       expect(ptyAdapter.spawnInputs[0]?.env.XCODEAPP_SECRET).toBeUndefined();
       expect(snapshot).not.toHaveProperty("env");
-      expect(snapshot).not.toHaveProperty("providerInstanceId");
+      expect(snapshot).not.toHaveProperty("harnessInstanceId");
     }),
   );
 
@@ -3313,21 +3313,21 @@ it.layer(
 
   it.effect("fails closed when a provider instance is missing", () =>
     Effect.gen(function* () {
-      const providerInstanceId = ProviderInstanceId.make("deleted_instance");
+      const harnessInstanceId = HarnessInstanceId.make("deleted_instance");
       const { manager, ptyAdapter } = yield* createManager(5, {
-        resolveProviderInstanceEnvironment: (requestedId) =>
+        resolveHarnessInstanceEnvironment: (requestedId) =>
           Effect.fail(
-            new TerminalProviderInstanceNotFoundError({
-              providerInstanceId: ProviderInstanceId.make(requestedId),
+            new TerminalHarnessInstanceNotFoundError({
+              harnessInstanceId: HarnessInstanceId.make(requestedId),
             }),
           ),
       });
 
-      const error = yield* manager.open(openInput({ providerInstanceId })).pipe(Effect.flip);
+      const error = yield* manager.open(openInput({ harnessInstanceId })).pipe(Effect.flip);
 
       assert.deepStrictEqual(
         error,
-        new TerminalProviderInstanceNotFoundError({ providerInstanceId }),
+        new TerminalHarnessInstanceNotFoundError({ harnessInstanceId }),
       );
       expect(ptyAdapter.spawnInputs).toHaveLength(0);
     }),
@@ -3359,11 +3359,11 @@ it.layer(
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
-      const environment = yield* TerminalManager.resolveProviderInstanceTerminalEnvironment({
-        deriveProviderInstanceConfigMap,
+      const environment = yield* TerminalManager.resolveHarnessInstanceTerminalEnvironment({
+        deriveHarnessInstanceConfigMap,
         serverSettings,
         path,
-        rawProviderInstanceId: "configured_home",
+        rawHarnessInstanceId: "configured_home",
         env: undefined,
       });
 
@@ -3371,9 +3371,9 @@ it.layer(
     }).pipe(
       Effect.provide(
         ServerSettings.layerTest({
-          providerInstances: {
-            [ProviderInstanceId.make("configured_home")]: {
-              driver: ProviderDriverKind.make(driver),
+          harnessInstances: {
+            [HarnessInstanceId.make("configured_home")]: {
+              driver: HarnessDriverKind.make(driver),
               environment: [{ name: variable, value: "~/.environment-account", sensitive: false }],
               config,
             },
@@ -3385,20 +3385,19 @@ it.layer(
 
   it.effect("restarts a running terminal when the resolved provider environment changes", () =>
     Effect.gen(function* () {
-      const providerInstanceId = ProviderInstanceId.make("codex_work");
-      let providerSecret = "first-secret";
+      const harnessInstanceId = HarnessInstanceId.make("codex_work");
+      let harnessSecret = "first-secret";
       const { manager, ptyAdapter } = yield* createManager(5, {
-        resolveProviderInstanceEnvironment: () =>
-          Effect.succeed({ PROVIDER_SECRET: providerSecret }),
+        resolveHarnessInstanceEnvironment: () => Effect.succeed({ HARNESS_SECRET: harnessSecret }),
       });
 
-      yield* manager.open(openInput({ providerInstanceId }));
-      providerSecret = "second-secret";
-      yield* manager.open(openInput({ providerInstanceId }));
+      yield* manager.open(openInput({ harnessInstanceId }));
+      harnessSecret = "second-secret";
+      yield* manager.open(openInput({ harnessInstanceId }));
 
       expect(ptyAdapter.processes[0]?.killed).toBe(true);
       expect(ptyAdapter.spawnInputs).toHaveLength(2);
-      expect(ptyAdapter.spawnInputs[1]?.env.PROVIDER_SECRET).toBe("second-secret");
+      expect(ptyAdapter.spawnInputs[1]?.env.HARNESS_SECRET).toBe("second-secret");
     }),
   );
 
@@ -3431,24 +3430,24 @@ it.layer(
 
   it.effect("attaches to a running provider terminal without resolving the provider again", () =>
     Effect.gen(function* () {
-      const providerInstanceId = ProviderInstanceId.make("codex_work");
-      let providerAvailable = true;
+      const harnessInstanceId = HarnessInstanceId.make("codex_work");
+      let harnessAvailable = true;
       const { manager, ptyAdapter } = yield* createManager(5, {
-        resolveProviderInstanceEnvironment: (requestedId) =>
-          providerAvailable
-            ? Effect.succeed({ PROVIDER_SECRET: "secret-value" })
+        resolveHarnessInstanceEnvironment: (requestedId) =>
+          harnessAvailable
+            ? Effect.succeed({ HARNESS_SECRET: "secret-value" })
             : Effect.fail(
-                new TerminalProviderInstanceNotFoundError({
-                  providerInstanceId: ProviderInstanceId.make(requestedId),
+                new TerminalHarnessInstanceNotFoundError({
+                  harnessInstanceId: HarnessInstanceId.make(requestedId),
                 }),
               ),
       });
-      yield* manager.open(openInput({ providerInstanceId }));
-      providerAvailable = false;
+      yield* manager.open(openInput({ harnessInstanceId }));
+      harnessAvailable = false;
       const events: TerminalAttachStreamEvent[] = [];
 
       const unsubscribe = yield* manager.attachStream(
-        { ...openInput({ providerInstanceId }), restartIfNotRunning: true },
+        { ...openInput({ harnessInstanceId }), restartIfNotRunning: true },
         (event) => Effect.sync(() => events.push(event)),
       );
       unsubscribe();

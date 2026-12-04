@@ -74,7 +74,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   what its shell can already do crosses no boundary, though it can still be an
   ordinary bug. That stops at what a shell as the server's OS user cannot reach:
   another client's device, what another scope guards by name (as
-  `providers:manage` does for secret references), a managed-policy ceiling or
+  `harnesses:manage` does for secret references), a managed-policy ceiling or
   lock, and access that outlives the session's revocation. Where the session
   can obtain that shell, file contents are within its reach, so reading a file
   via a route that does not check `filesystem:read` crosses no boundary.
@@ -96,7 +96,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   none is made, or when the app does for the content what the content could
   not do from where it runs (see 7 and 8).
 - A full-access agent can do whatever the user can. Prompt injection that stays
-  within the agent's mode is the provider's concern; one that lets it act above
+  within the agent's mode is the harness's concern; one that lets it act above
   that mode is in scope (see 3).
 - The relay is the owner's own service and is trusted to forward traffic. It
   holds no environment session, and clients send a saved credential over a
@@ -110,7 +110,7 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   a request starts a different task, runs without a signature the task
   requires, or has its values treated as anything but untrusted data. Tokens in
   or around the request remain covered by 6.
-- The machine owner's own configuration. Whoever sets a provider's launch
+- The machine owner's own configuration. Whoever sets a harness's launch
   arguments, an environment variable, a binary path, or the endpoint or file X Code
   Code points at already holds the OS account, so a value weakening their own
   setup is their choice. It is a finding when a narrower principal can set it

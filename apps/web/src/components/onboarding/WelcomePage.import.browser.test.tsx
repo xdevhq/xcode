@@ -5,12 +5,12 @@ import {
   AuthTerminalOperateScope,
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type AgentSessionProjectCandidate,
   type AuthEnvironmentScope,
   type AuthSessionState,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -27,13 +27,13 @@ type CreateProjectInput = {
 const state = vi.hoisted(() => ({
   sessions: new Map<string, unknown>(),
   projects: null as unknown,
-  providers: null as unknown,
+  harnesses: null as unknown,
   config: null as unknown,
   candidates: null as unknown,
   createProject: vi.fn(),
   importThreads: vi.fn(),
-  refreshProviders: vi.fn(),
-  mutateProviderInstance: vi.fn(),
+  refreshHarnesses: vi.fn(),
+  mutateHarnessInstance: vi.fn(),
   completeOnboarding: vi.fn(),
   onDone: vi.fn(),
   scan: vi.fn(),
@@ -74,10 +74,10 @@ vi.mock(import("../../state/server"), async (original) => {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
-      providersValueAtom: (() => state.providers) as never,
+      harnessesValueAtom: (() => state.harnesses) as never,
       configValueAtom: (() => state.config) as never,
-      refreshProviders: "refreshProviders" as never,
-      mutateProviderInstance: "mutateProviderInstance" as never,
+      refreshHarnesses: "refreshHarnesses" as never,
+      mutateHarnessInstance: "mutateHarnessInstance" as never,
     },
   };
 });
@@ -149,8 +149,8 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
     command:
       | "createProject"
       | "importThreads"
-      | "refreshProviders"
-      | "mutateProviderInstance"
+      | "refreshHarnesses"
+      | "mutateHarnessInstance"
       | "openTerminal"
       | "writeTerminal"
       | "closeTerminal",
@@ -163,9 +163,9 @@ import { toastManager } from "../ui/toast";
 import { WelcomePage } from "./WelcomePage";
 
 const primaryId = EnvironmentId.make("primary");
-const readyClaude: ServerProvider = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
-  driver: ProviderDriverKind.make("claudeAgent"),
+const readyClaude: ServerHarness = {
+  instanceId: HarnessInstanceId.make("claudeAgent"),
+  driver: HarnessDriverKind.make("claudeAgent"),
   enabled: true,
   installed: true,
   version: "1.0.0",
@@ -312,7 +312,7 @@ function setup() {
     );
   }
   state.projects = Atom.make<ReadonlyArray<Project>>([]).pipe(Atom.keepAlive);
-  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([readyClaude]).pipe(Atom.keepAlive);
+  state.harnesses = Atom.make<ReadonlyArray<ServerHarness>>([readyClaude]).pipe(Atom.keepAlive);
   state.config = Atom.make(null).pipe(Atom.keepAlive);
   state.candidates = Atom.make<ReadonlyArray<AgentSessionProjectCandidate>>([
     candidate("/projects/first"),
@@ -324,8 +324,8 @@ function setup() {
   state.importThreads
     .mockReset()
     .mockResolvedValue(AsyncResult.success({ importedCount: 1, skippedCount: 0 }));
-  state.refreshProviders.mockReset().mockResolvedValue(AsyncResult.success(undefined));
-  state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.refreshHarnesses.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.mutateHarnessInstance.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.completeOnboarding.mockReset().mockResolvedValue(undefined);
   state.onDone.mockReset();
   state.scan.mockReset();
@@ -344,7 +344,7 @@ function setup() {
 it("reads no agent history until Find my projects is pressed, which can also allow usage stats", async () => {
   using _now = setup();
   appAtomRegistry.set(state.config as Atom.Writable<unknown>, {
-    settings: { providerInstances: {} },
+    settings: { harnessInstances: {} },
   });
   await using _screen = await mountWelcome({ findProjects: false });
   expect(pageText()).toContain("Bring in your projects");
@@ -352,11 +352,11 @@ it("reads no agent history until Find my projects is pressed, which can also all
 
   await click("Find my projects");
   expect(state.scan).toHaveBeenCalledWith({ environmentId: primaryId });
-  expect(state.mutateProviderInstance).toHaveBeenCalledWith({
+  expect(state.mutateHarnessInstance).toHaveBeenCalledWith({
     environmentId: primaryId,
     input: {
       patch: {},
-      providerInstanceMutation: {
+      harnessInstanceMutation: {
         operation: "upsert",
         instanceId: readyClaude.instanceId,
         instance: { driver: readyClaude.driver, usageAccess: "allowed" },
@@ -443,7 +443,7 @@ it("finishes setup without landing when the imported project never reaches the c
 
 it("waits for a ready agent to start, and Start without an agent still finishes setup", async () => {
   using _now = setup();
-  appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
+  appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, []);
   await using _screen = await mountWelcome();
   expect(button("Start").disabled).toBe(true);
   // With no agent turned on there is no history to look through.
@@ -650,7 +650,7 @@ it("keeps saved picks when Start comes before the project list loads", async () 
 
 it("offers Update for a signed-in agent whose version is broken, and keeps Start off", async () => {
   using _now = setup();
-  appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
+  appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, [
     {
       ...readyClaude,
       compatibilityAdvisory: {
@@ -666,7 +666,7 @@ it("offers Update for a signed-in agent whose version is broken, and keeps Start
   const update = [...document.querySelectorAll("a")].find(
     (element) => element.textContent?.trim() === "Update",
   );
-  expect(update?.getAttribute("href")).toContain("/settings/providers");
+  expect(update?.getAttribute("href")).toContain("/settings/harnesses");
   expect(button("Import 2 projects and start").disabled).toBe(true);
 });
 
@@ -680,9 +680,9 @@ it("checks an agent again once its install command finishes in the setup termina
     cwd: "/Users/dev",
     environment: { platform: { os: "darwin" } },
     keybindings: [],
-    settings: { providerInstances: {}, projectSettingsOverrides: {} },
+    settings: { harnessInstances: {}, projectSettingsOverrides: {} },
   });
-  appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
+  appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, [
     { ...readyClaude, installed: false, status: "error", auth: { status: "unknown" } },
   ]);
   await using _screen = await mountWelcome();
@@ -694,10 +694,10 @@ it("checks an agent again once its install command finishes in the setup termina
   const recheck = { environmentId: primaryId, input: { instanceId: readyClaude.instanceId } };
 
   await act(async () => appAtomRegistry.set(runningTerminalIds, [terminalId]));
-  expect(state.refreshProviders).not.toHaveBeenCalledWith(recheck);
+  expect(state.refreshHarnesses).not.toHaveBeenCalledWith(recheck);
   // The shell stays open at its prompt after the install, so only the command exits.
   await act(async () => appAtomRegistry.set(runningTerminalIds, []));
-  expect(state.refreshProviders).toHaveBeenCalledWith(recheck);
+  expect(state.refreshHarnesses).toHaveBeenCalledWith(recheck);
   expect(state.closeTerminal).not.toHaveBeenCalled();
 });
 
@@ -719,16 +719,16 @@ it("opens the list of agents to add once the checks find none, even after a wron
   using _now = setup();
   const pi = {
     ...readyClaude,
-    instanceId: ProviderInstanceId.make("pi"),
-    driver: ProviderDriverKind.make("pi"),
+    instanceId: HarnessInstanceId.make("pi"),
+    driver: HarnessDriverKind.make("pi"),
   };
   // Pi's first status says installed before its check runs.
-  appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
+  appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, [
     { ...pi, status: "warning", auth: { status: "unknown" } },
   ]);
   await using _screen = await mountWelcome();
   await act(async () =>
-    appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
+    appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, [
       { ...pi, installed: false, status: "error", auth: { status: "unknown" } },
     ]),
   );
@@ -740,7 +740,7 @@ it("opens the list of agents to add once the checks find none, even after a wron
 
   // Turning an agent on starts a new check; the open list stays where the user is working.
   await act(async () =>
-    appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, [
+    appAtomRegistry.set(state.harnesses as Atom.Writable<ReadonlyArray<ServerHarness>>, [
       { ...pi, installed: false, status: "warning", auth: { status: "unknown" } },
     ]),
   );

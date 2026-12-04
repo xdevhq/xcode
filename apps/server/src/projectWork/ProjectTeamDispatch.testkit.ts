@@ -6,9 +6,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { vi } from "@effect/vitest";
 import {
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,28 +19,28 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
-import { layerNoTaskFolders } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "../orchestration-v2/HarnessTurnStartService.testkit.ts";
 import type * as TaskFolders from "../workspace/TaskFolders.ts";
 import { layerRestoredWorktreeSetups } from "../workspace/restoreMissingWorktree.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+import * as HarnessRegistryMock from "../harness/testUtils/harnessRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as WorkAdmission from "./ProjectWorkRunAdmission.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
-import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import * as HarnessReplayHarness from "../orchestration-v2/testkit/HarnessReplayHarness.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 export const projectId = ProjectId.make("project:launch-test");
 export const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.1-codex",
 } as const;
 const project = {
@@ -59,26 +59,26 @@ const project = {
 
 const adapter = {
   instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  driver: HarnessDriverKind.make("codex"),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as HarnessAdapter.HarnessAdapterV2["Service"];
 
 export interface HarnessOptions {
   readonly closeAndDrain?: TerminalManager.TerminalManager["Service"]["closeAndDrain"];
   readonly closeTerminal?: TerminalManager.TerminalManager["Service"]["close"];
   readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
-  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly harnesses: ReadonlyArray<ServerHarness>;
   /** Defaults to a project that tracks no Git folder. */
   readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
 }
 
 export function makeHarness(options: HarnessOptions) {
   const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([adapter]);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
+  const layerRegistry = HarnessAdapterRegistry.layerFromAdapters([adapter]);
+  const layerOrchestrator = HarnessReplayHarness.layerWithRegistry(
     { name: "thread-launch" },
     layerRegistry,
     { databaseLayer: layerDatabase, runEffectWorker: false },
@@ -158,7 +158,7 @@ export function makeHarness(options: HarnessOptions) {
         options.generateBranchName ?? (() => Effect.succeed({ branch: "generated-branch" })),
     }),
     layerServerSettings,
-    ProviderRegistryMock.layer(options.providers),
+    HarnessRegistryMock.layer(options.harnesses),
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
       namedProjectsRoot: "/projects",
       isScratchProject: () => Effect.succeed(false),

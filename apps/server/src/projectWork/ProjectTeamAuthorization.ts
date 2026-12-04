@@ -9,8 +9,8 @@ import {
   ThreadId,
   RunId,
   RunAttemptId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessThreadId,
+  HarnessSessionId,
   ProjectTeamGuidedIntent,
   type ProjectWorkAttribution,
   type ProjectWorkCommand,
@@ -126,16 +126,16 @@ const make = Effect.gen(function* () {
       generation: number;
       fence: number;
       attempt_id: string;
-      provider_thread_id: string;
-      provider_session_id: string;
+      harness_thread_id: string;
+      harness_session_id: string;
     }>`
-      SELECT r.thread_id,r.run_id,d.binding_id,d.generation,d.fence,a.attempt_id,p.provider_thread_id,s.provider_session_id
-      FROM orchestration_v2_projection_provider_sessions s
-      JOIN orchestration_v2_projection_provider_threads p ON p.provider_session_id=s.provider_session_id AND p.thread_id=s.thread_id
-      JOIN orchestration_v2_projection_run_attempts a ON a.provider_thread_id=p.provider_thread_id AND a.thread_id=s.thread_id
+      SELECT r.thread_id,r.run_id,d.binding_id,d.generation,d.fence,a.attempt_id,p.harness_thread_id,s.harness_session_id
+      FROM orchestration_v2_projection_harness_sessions s
+      JOIN orchestration_v2_projection_harness_threads p ON p.harness_session_id=s.harness_session_id AND p.thread_id=s.thread_id
+      JOIN orchestration_v2_projection_run_attempts a ON a.harness_thread_id=p.harness_thread_id AND a.thread_id=s.thread_id
       JOIN orchestration_v2_projection_runs r ON r.run_id=a.run_id AND r.thread_id=a.thread_id
       JOIN xcode_workflow_v2_run_admissions d ON d.thread_id=r.thread_id AND d.run_id=r.run_id
-      WHERE s.provider_session_id=${principal.source.id} AND s.thread_id=${principal.actor.id}
+      WHERE s.harness_session_id=${principal.source.id} AND s.thread_id=${principal.actor.id}
         AND d.project_id=${input.projectId} AND json_extract(r.payload_json,'$.activeAttemptId')=a.attempt_id
         AND r.completed_at IS NULL AND r.status IN ('starting','running','waiting')
         AND a.status IN ('pending','running') AND p.status IN ('idle','active')
@@ -175,8 +175,8 @@ const make = Effect.gen(function* () {
         operation: "completion",
         nativeTarget: {
           runAttemptId: RunAttemptId.make(row.attempt_id),
-          providerThreadId: ProviderThreadId.make(row.provider_thread_id),
-          providerSessionId: ProviderSessionId.make(row.provider_session_id),
+          harnessThreadId: HarnessThreadId.make(row.harness_thread_id),
+          harnessSessionId: HarnessSessionId.make(row.harness_session_id),
         },
         now: DateTime.formatIso(now),
       })

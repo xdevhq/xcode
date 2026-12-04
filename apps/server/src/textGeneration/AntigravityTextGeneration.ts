@@ -1,4 +1,4 @@
-import { ProviderSetupError, TextGenerationError } from "@xcode/contracts";
+import { HarnessSetupError, TextGenerationError } from "@xcode/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -14,20 +14,20 @@ import { type AcpError, AcpRequestError } from "effect-acp/errors";
 import {
   antigravityThinkingConfig,
   applyAntigravityAcpModelSelection,
-} from "../provider/acp/AntigravityAcpSupport.ts";
-import { removeAntigravitySessionFiles } from "../provider/acp/AntigravitySessionFiles.ts";
+} from "../harness/acp/AntigravityAcpSupport.ts";
+import { removeAntigravitySessionFiles } from "../harness/acp/AntigravitySessionFiles.ts";
 import {
   ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE,
   isAntigravitySignInRequiredError,
-} from "../provider/antigravityAuthSupport.ts";
-import type * as AcpSessionRuntime from "@xcode/provider-acp/server/AcpSessionRuntime";
-import { collectSessionConfigOptionValues } from "@xcode/provider-acp/server/runtimeModel";
-import * as TextGenerationOperations from "@xcode/provider-core/server/textGenerationOperations";
+} from "../harness/antigravityAuthSupport.ts";
+import type * as AcpSessionRuntime from "@xcode/harness-acp/server/AcpSessionRuntime";
+import { collectSessionConfigOptionValues } from "@xcode/harness-acp/server/runtimeModel";
+import * as TextGenerationOperations from "@xcode/harness-core/server/textGenerationOperations";
 
 const ANTIGRAVITY_TIMEOUT_MS = 180_000;
 const MAX_OUTPUT_CHARS = 128_000;
 const isTextGenerationError = Schema.is(TextGenerationError);
-const isProviderSetupError = Schema.is(ProviderSetupError);
+const isHarnessSetupError = Schema.is(HarnessSetupError);
 const isNativeSessionId = Schema.is(Schema.String.check(Schema.isUUID(4)));
 const Configuration = Schema.Record(Schema.String, Schema.Unknown);
 const decodeConfiguration = Schema.decodeEffect(Schema.fromJsonString(Configuration));
@@ -61,11 +61,11 @@ export interface AntigravityTextGenerationOptions {
   readonly defaultModel?: Effect.Effect<string | undefined>;
   readonly makeRuntime: (
     cwd: string,
-  ) => Effect.Effect<AntigravityTextRuntime, AcpError | ProviderSetupError, Scope.Scope>;
+  ) => Effect.Effect<AntigravityTextRuntime, AcpError | HarnessSetupError, Scope.Scope>;
   readonly withProcess: <A, E, R>(
     stop: Effect.Effect<void>,
     task: Effect.Effect<A, E, R>,
-  ) => Effect.Effect<A, E | ProviderSetupError, R | Scope.Scope>;
+  ) => Effect.Effect<A, E | HarnessSetupError, R | Scope.Scope>;
 }
 
 /** Global hooks and MCP servers can run before a helper can deny a tool request. */
@@ -360,7 +360,7 @@ export const makeAntigravityTextGeneration = Effect.fn("makeAntigravityTextGener
             ? cause
             : new TextGenerationError({
                 operation: input.operation,
-                detail: isProviderSetupError(cause)
+                detail: isHarnessSetupError(cause)
                   ? cause.detail
                   : isAntigravitySignInRequiredError(cause)
                     ? ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE

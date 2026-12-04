@@ -1,9 +1,9 @@
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   UsageLimitSourceId,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -23,10 +23,10 @@ const window = {
 } as const;
 const limits = { checkedAt, windows: [window] };
 const deepLink = "xcodeapp-dev://settings/usage?tab=limits";
-function provider(overrides: Partial<ServerProvider> = {}): ServerProvider {
+function harness(overrides: Partial<ServerHarness> = {}): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make("codex"),
-    driver: ProviderDriverKind.make("codex"),
+    instanceId: HarnessInstanceId.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
@@ -40,11 +40,11 @@ function provider(overrides: Partial<ServerProvider> = {}): ServerProvider {
     ...overrides,
   };
 }
-function presentations(providers: readonly ServerProvider[] = [provider()]) {
+function presentations(harnesses: readonly ServerHarness[] = [harness()]) {
   return new Map([
     [
       EnvironmentId.make("env"),
-      { entry: { target: { label: "Remote" } }, serverConfig: { providers } },
+      { entry: { target: { label: "Remote" } }, serverConfig: { harnesses } },
     ],
   ]);
 }
@@ -52,11 +52,11 @@ function presentations(providers: readonly ServerProvider[] = [provider()]) {
 describe("subscription widget snapshots", () => {
   it("uses provider data and its observation time without exposing account emails", () => {
     const snapshot = buildSubscriptionUsageSnapshot(
-      presentations([provider({ displayName: "private@example.com" })]),
+      presentations([harness({ displayName: "private@example.com" })]),
       deepLink,
     );
     expect(snapshot.checkedAt).toBe(now);
-    expect(snapshot.providers[0]).toMatchObject({
+    expect(snapshot.harnesses[0]).toMatchObject({
       name: "Codex",
       windows: [{ remaining: 60 }],
       expiresAt: now + 10 * 60_000,
@@ -65,10 +65,10 @@ describe("subscription widget snapshots", () => {
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
   });
   it("splits a pooled window by account without exposing emails", () => {
-    const claude = (id: string, overrides: Partial<ServerProvider>) =>
-      provider({
-        instanceId: ProviderInstanceId.make(id),
-        driver: ProviderDriverKind.make("claudeAgent"),
+    const claude = (id: string, overrides: Partial<ServerHarness>) =>
+      harness({
+        instanceId: HarnessInstanceId.make(id),
+        driver: HarnessDriverKind.make("claudeAgent"),
         auth: { status: "authenticated", email: `${id}@example.com` },
         ...overrides,
       });
@@ -98,7 +98,7 @@ describe("subscription widget snapshots", () => {
       ]),
       deepLink,
     );
-    const session = snapshot.providers[0]?.windows.find((w) => w.kind === "session");
+    const session = snapshot.harnesses[0]?.windows.find((w) => w.kind === "session");
     expect(session?.accounts).toStrictEqual([
       { name: "RE", remaining: 60, refill: 0 },
       {
@@ -127,8 +127,8 @@ describe("subscription widget snapshots", () => {
     const snapshot = buildSubscriptionUsageSnapshot(
       presentations(
         names.map((displayName, index) =>
-          provider({
-            instanceId: ProviderInstanceId.make(`account${index}`),
+          harness({
+            instanceId: HarnessInstanceId.make(`account${index}`),
             displayName,
             auth: { status: "authenticated", email: `account${index}@example.com` },
             usageLimits: {
@@ -140,7 +140,7 @@ describe("subscription widget snapshots", () => {
       ),
       deepLink,
     );
-    expect(snapshot.providers[0]?.windows[0]?.accounts?.map((a) => a.name)).toStrictEqual(expected);
+    expect(snapshot.harnesses[0]?.windows[0]?.accounts?.map((a) => a.name)).toStrictEqual(expected);
   });
   it("uses upstream deduplication for a native account also present in a proxy hub", () => {
     const input = new Map([
@@ -149,7 +149,7 @@ describe("subscription widget snapshots", () => {
         {
           entry: { target: { label: "Remote" } },
           serverConfig: {
-            providers: [provider()],
+            harnesses: [harness()],
             usageLimitSources: [
               {
                 id: UsageLimitSourceId.make("hub"),
@@ -159,7 +159,7 @@ describe("subscription widget snapshots", () => {
                 accounts: [
                   {
                     id: "account",
-                    driver: ProviderDriverKind.make("codex"),
+                    driver: HarnessDriverKind.make("codex"),
                     email: " PRIVATE@example.com ",
                     usageLimits: limits,
                   },
@@ -170,12 +170,12 @@ describe("subscription widget snapshots", () => {
         },
       ],
     ]);
-    expect(buildSubscriptionUsageSnapshot(input, deepLink).providers[0]?.detail).toBe(
+    expect(buildSubscriptionUsageSnapshot(input, deepLink).harnesses[0]?.detail).toBe(
       "Subscription remaining",
     );
-    input.get(EnvironmentId.make("env"))!.serverConfig.providers = [];
+    input.get(EnvironmentId.make("env"))!.serverConfig.harnesses = [];
     const snapshot = buildSubscriptionUsageSnapshot(input, deepLink);
-    expect(snapshot.providers[0]?.name).toBe("Codex");
+    expect(snapshot.harnesses[0]?.name).toBe("Codex");
     expect(JSON.stringify(snapshot)).not.toContain("example.com");
   });
   it("bounds OS storage and puts the most constrained windows first", () => {
@@ -185,20 +185,20 @@ describe("subscription widget snapshots", () => {
       usedPercent: index * 5,
     }));
     const snapshot = buildSubscriptionUsageSnapshot(
-      presentations([provider({ usageLimits: { checkedAt, windows } })]),
+      presentations([harness({ usageLimits: { checkedAt, windows } })]),
       deepLink,
     );
-    expect(snapshot.providers[0]?.windows).toHaveLength(6);
-    expect(snapshot.providers[0]?.totalWindows).toBe(20);
-    expect(snapshot.providers[0]?.windows[0]?.remaining).toBe(5);
+    expect(snapshot.harnesses[0]?.windows).toHaveLength(6);
+    expect(snapshot.harnesses[0]?.totalWindows).toBe(20);
+    expect(snapshot.harnesses[0]?.windows[0]?.remaining).toBe(5);
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();
     input.set(EnvironmentId.make("other"), {
       entry: { target: { label: "Other" } },
       serverConfig: {
-        providers: [
-          provider({
+        harnesses: [
+          harness({
             usageLimits: {
               checkedAt: new Date(now + 60_000).toISOString(),
               windows: [{ ...window, usedPercent: 80 }],
@@ -208,8 +208,8 @@ describe("subscription widget snapshots", () => {
       },
     });
     const snapshot = buildSubscriptionUsageSnapshot(input, deepLink);
-    expect(snapshot.providers[0]?.detail).toBe("Subscription remaining");
-    expect(snapshot.providers[0]?.windows[0]?.remaining).toBe(20);
+    expect(snapshot.harnesses[0]?.detail).toBe("Subscription remaining");
+    expect(snapshot.harnesses[0]?.windows[0]?.remaining).toBe(20);
   });
 });
 
@@ -217,9 +217,9 @@ describe("subscription widget expiry", () => {
   const maxAgeDeadline = now + 15 * 60_000;
   function single(resetsAt: string) {
     return buildSubscriptionUsageSnapshot(
-      presentations([provider({ usageLimits: { checkedAt, windows: [{ ...window, resetsAt }] } })]),
+      presentations([harness({ usageLimits: { checkedAt, windows: [{ ...window, resetsAt }] } })]),
       deepLink,
-    ).providers[0];
+    ).harnesses[0];
   }
 
   it.each(["2026-09-05T11:50:00.000Z", checkedAt])(
@@ -243,8 +243,8 @@ describe("subscription widget expiry", () => {
       const snapshot = buildSubscriptionUsageSnapshot(
         presentations(
           [checkedAt, "2026-09-05T12:05:00.000Z"].map((accountCheckedAt, index) =>
-            provider({
-              instanceId: ProviderInstanceId.make(`codex-${index}`),
+            harness({
+              instanceId: HarnessInstanceId.make(`codex-${index}`),
               auth: { status: "authenticated", email: `account-${index}@example.com` },
               usageLimits: {
                 checkedAt: accountCheckedAt,
@@ -263,7 +263,7 @@ describe("subscription widget expiry", () => {
         ),
         deepLink,
       );
-      expect(snapshot.providers[0]).toMatchObject({
+      expect(snapshot.harnesses[0]).toMatchObject({
         detail: "2 accounts · pooled",
         expiresAt,
         windows: [{ remaining: 60, reset: expect.stringMatching(label) }],

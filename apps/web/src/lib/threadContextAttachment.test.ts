@@ -15,8 +15,8 @@ describe("threadContextAttachment", () => {
       threadId: sourceThreadId,
       runId: null,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -58,7 +58,7 @@ describe("threadContextAttachment", () => {
     expect(header.description).toContain("files at those paths are not copied");
     expect(savedRow).toEqual(JSON.parse(JSON.stringify(row)));
     expect(savedRow.item.output.text).toBe(text);
-    expect(header).not.toHaveProperty("providerSessions");
+    expect(header).not.toHaveProperty("harnessSessions");
     expect(file.type).toBe("application/x-ndjson");
   });
 

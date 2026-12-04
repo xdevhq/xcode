@@ -17,7 +17,7 @@ import type {
   EnvironmentId,
   OrchestrationV2Subagent,
   OrchestrationV2ThreadProjection,
-  ServerProvider,
+  ServerHarness,
   ThreadId,
 } from "@xcode/contracts";
 import { resolveSelectableModel } from "@xcode/shared/model";
@@ -255,16 +255,16 @@ function capitalize(value: string): string {
 
 export function workflowMemberMetadata(
   member: Pick<RuntimeSubagent, "model" | "effort" | "speed">,
-  provider: Pick<ServerProvider, "driver" | "models"> | undefined,
+  harness: Pick<ServerHarness, "driver" | "models"> | undefined,
   resolve: MessageResolver = m,
 ) {
   const model = member.model?.trim()
-    ? resolveSubagentMetadata({ model: member.model, provider }, resolve).modelLabel
+    ? resolveSubagentMetadata({ model: member.model, harness }, resolve).modelLabel
     : null;
-  const slug = provider
-    ? resolveSelectableModel(provider.driver, member.model, provider.models)
+  const slug = harness
+    ? resolveSelectableModel(harness.driver, member.model, harness.models)
     : null;
-  const effortChoice = provider?.models
+  const effortChoice = harness?.models
     .find((candidate) => candidate.slug === slug)
     ?.capabilities?.optionDescriptors?.flatMap((descriptor) =>
       descriptor.type === "select" &&
@@ -307,7 +307,7 @@ export function resolveSubagentStopTarget(
   if (!isActiveSubagentStatus(subagent.status)) return null;
   if (subagent.workflow !== undefined) {
     return subagent.status === "running" &&
-      subagent.origin === "provider_native" &&
+      subagent.origin === "harness_native" &&
       subagent.driver === "claudeAgent" &&
       Boolean(subagent.nativeTaskRef?.nativeId)
       ? {
@@ -323,7 +323,7 @@ export function resolveSubagentStopTarget(
     };
   }
   if (
-    subagent.origin === "provider_native" &&
+    subagent.origin === "harness_native" &&
     subagent.driver === "claudeAgent" &&
     subagent.runId !== null &&
     subagent.nativeTaskRef?.strength === "strong" &&

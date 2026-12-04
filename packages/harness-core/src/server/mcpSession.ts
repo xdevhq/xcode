@@ -1,0 +1,84 @@
+import type {
+  EnvironmentId,
+  HarnessInstanceId,
+  ResolvedMcpServer,
+  ThreadId,
+} from "@xcode/contracts";
+import type * as Effect from "effect/Effect";
+
+/**
+ * Sent by MCP clients that cannot defer tools themselves. `"deferred"` lists a core set plus
+ * `tool_search` (for clients that reload on `notifications/tools/list_changed`); `"deferred-proxy"`
+ * keeps a fixed core set plus `tool_search` (with schemas) and `tool_call` (for clients that
+ * freeze their toolbox per turn).
+ */
+export const MCP_TOOL_EXPOSURE_HEADER = "xcode-tool-exposure";
+
+export type McpToolExposureMode = "deferred" | "deferred-proxy";
+
+export function parseMcpToolExposureMode(
+  value: string | undefined,
+): McpToolExposureMode | undefined {
+  const trimmed = value?.trim();
+  return trimmed === "deferred" || trimmed === "deferred-proxy" ? trimmed : undefined;
+}
+
+/**
+ * The user's tools for one thread, resolved from settings and the thread's overrides when the
+ * session is prepared. Adapters add the servers next to `xcode` and hide
+ * the skills where their provider can.
+ */
+export interface McpHarnessSessionTools {
+  /** Enabled servers with secrets materialized, sorted by name. */
+  readonly servers: ReadonlyArray<ResolvedMcpServer>;
+  /** Skill names hidden from the agent, sorted. */
+  readonly disabledSkills: ReadonlyArray<string>;
+  /**
+   * Changes whenever `servers` or `disabledSkills` do, without exposing a
+   * secret. Adapters compare it to decide when a live process is stale.
+   */
+  readonly fingerprint: string;
+}
+
+export const EMPTY_MCP_HARNESS_SESSION_TOOLS: McpHarnessSessionTools = {
+  servers: [],
+  disabledSkills: [],
+  fingerprint: "",
+};
+
+export interface McpHarnessSessionConfig {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly harnessSessionId: string;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly endpoint: string;
+  readonly catalogEndpoint?: string;
+  readonly catalogRevision?: number;
+  readonly appliesMcpCatalogOnTurn?: boolean;
+  readonly nativeRuntimeId?: string;
+  readonly authorizationHeader: string;
+  /** Omit preview_* instructions when the user withholds agent browser access. */
+  readonly browserToolsAvailable: boolean;
+  readonly capabilities?: ReadonlySet<string>;
+  readonly agentDeviceEnvironment?: Readonly<Record<string, string>>;
+  /** True while a delegated task this thread started will wake it with its result. */
+  readonly hasPendingWake?: Effect.Effect<boolean>;
+  /** The user's servers and skill switches; absent means none. */
+  readonly tools?: McpHarnessSessionTools;
+}
+
+export function withAgentDeviceEnvironment(
+  base: NodeJS.ProcessEnv,
+  config: Pick<McpHarnessSessionConfig, "agentDeviceEnvironment"> | undefined,
+): NodeJS.ProcessEnv {
+  const extra = config?.agentDeviceEnvironment;
+  if (!extra) return base;
+  const separator = extra.PATH_SEPARATOR ?? ":";
+  const basePath = base.PATH ?? base.Path;
+  const { PATH: shimDir, PATH_SEPARATOR: _separator, ...rest } = extra;
+  return {
+    ...base,
+    ...rest,
+    ...(shimDir ? { PATH: basePath ? `${shimDir}${separator}${basePath}` : shimDir } : {}),
+  };
+}

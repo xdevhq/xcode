@@ -1,4 +1,4 @@
-import type { ServerProviderUsageWindow } from "@xcode/contracts";
+import type { ServerHarnessUsageWindow } from "@xcode/contracts";
 import { remainingPercent } from "@xcode/shared/usageLimits";
 
 const FINISHED_AGENT_STATUSES = new Set([
@@ -52,10 +52,10 @@ export function markFailedAgentsSeen(
 const PLAN_NOISE_WORDS = new Set(["subscription", "chatgpt", "claude"]);
 
 /** The plan's own name ("Pro 200", "Max 20x"), or null when nothing but brand words remain. */
-export function shortPlanLabel(plan: string, providerLabel: string): string | null {
+export function shortPlanLabel(plan: string, harnessLabel: string): string | null {
   const noise = new Set([
     ...PLAN_NOISE_WORDS,
-    ...providerLabel
+    ...harnessLabel
       .toLowerCase()
       .split(/\s+/)
       .filter((word) => word.length > 0),
@@ -67,7 +67,7 @@ export function shortPlanLabel(plan: string, providerLabel: string): string | nu
 }
 
 /** Room for two gauges: the two windows closest to running out, in the provider's own order. */
-export function usageSummaryWindows<Window extends ServerProviderUsageWindow>(
+export function usageSummaryWindows<Window extends ServerHarnessUsageWindow>(
   windows: ReadonlyArray<Window>,
 ): ReadonlyArray<Window> {
   const tightestTwo = [...windows]

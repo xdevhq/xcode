@@ -5,7 +5,7 @@ import {
   totalTokens,
   type TranscriptUsageFormat,
   type UsageRecord,
-} from "@xcode/provider-core/server/usage";
+} from "@xcode/harness-core/server/usage";
 
 export const GROK_COST_USD_TICKS_PER_DOLLAR = 10_000_000_000;
 
@@ -124,7 +124,7 @@ function parseGrokRecord(parsed: unknown): readonly UsageRecord[] {
     if (totalTokens(grokTotalsToUsage(topLevel)) === 0) return [];
     return [
       {
-        provider: "grok",
+        harness: "grok",
         timestampMs,
         model: "grok",
         sessionId,
@@ -170,7 +170,7 @@ function parseGrokRecord(parsed: unknown): readonly UsageRecord[] {
           : 1;
 
     results.push({
-      provider: "grok",
+      harness: "grok",
       timestampMs,
       model: entry.model,
       sessionId,

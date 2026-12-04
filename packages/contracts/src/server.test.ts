@@ -3,21 +3,21 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import {
-  applyServerProviderDeltas,
+  applyServerHarnessDeltas,
   OtlpEndpointCheckInput,
   resolveEnvironmentMachineKind,
-  ServerConfigProviderStatusDeltasPayload,
+  ServerConfigHarnessStatusDeltasPayload,
   ServerObservability,
-  ServerProvider,
-  serverProviderDeltas,
-  ServerProviders,
+  ServerHarness,
+  serverHarnessDeltas,
+  ServerHarnesses,
 } from "./server.ts";
 import { ServerSettings } from "./settings.ts";
 
-const decodeServerProvider = Schema.decodeUnknownSync(ServerProvider);
-const decodeServerProviders = Schema.decodeUnknownSync(ServerProviders);
+const decodeServerHarness = Schema.decodeUnknownSync(ServerHarness);
+const decodeServerHarnesses = Schema.decodeUnknownSync(ServerHarnesses);
 
-const baseProviderSnapshot = {
+const baseHarnessSnapshot = {
   instanceId: "codex",
   driver: "codex",
   enabled: true,
@@ -29,69 +29,69 @@ const baseProviderSnapshot = {
   models: [],
 };
 
-describe("ServerProvider", () => {
+describe("ServerHarness", () => {
   it("preserves installed-version presence through the provider wire codec", () => {
-    const encode = Schema.encodeSync(ServerProvider);
+    const encode = Schema.encodeSync(ServerHarness);
     for (const installation of [{}, { installedVersion: null }, { installedVersion: "1.2.3" }]) {
-      const decoded = decodeServerProvider({ ...baseProviderSnapshot, ...installation });
+      const decoded = decodeServerHarness({ ...baseHarnessSnapshot, ...installation });
       const wire = JSON.parse(JSON.stringify(encode(decoded)));
       expect(wire).toMatchObject({ version: "1.0.0", ...installation });
       expect(Object.hasOwn(wire, "installedVersion")).toBe(
         Object.hasOwn(installation, "installedVersion"),
       );
-      expect(decodeServerProvider(wire)).toEqual(decoded);
+      expect(decodeServerHarness(wire)).toEqual(decoded);
     }
   });
 });
 
 describe("provider status deltas", () => {
   it("send a provider's lists only when they change and rebuild the full list", () => {
-    const codex = decodeServerProvider({
-      ...baseProviderSnapshot,
-      models: [{ slug: "gpt", name: "GPT", isCustom: false, capabilities: null }],
+    const codex = decodeServerHarness({
+      ...baseHarnessSnapshot,
+      models: [{ slug: "gpt", name: "GPT", provider: "test", isCustom: false, capabilities: null }],
       slashCommands: [{ name: "compact" }],
       skills: [{ name: "review", path: "/skills/review", enabled: true }],
     });
-    const claude = decodeServerProvider({ ...baseProviderSnapshot, instanceId: "claudeAgent" });
+    const claude = decodeServerHarness({ ...baseHarnessSnapshot, instanceId: "claudeAgent" });
     const previous = [codex];
     const next = [
       claude,
       { ...codex, checkedAt: "2026-04-10T00:05:00.000Z", skills: [], message: "Checked" },
     ];
 
-    const deltas = serverProviderDeltas(previous, next);
+    const deltas = serverHarnessDeltas(previous, next);
     // Unchanged lists stay home; a provider the reader never saw travels whole.
     expect(deltas[0]).toEqual(claude);
     expect(deltas[1]).not.toHaveProperty("models");
     expect(deltas[1]).not.toHaveProperty("slashCommands");
     expect(deltas[1]).toMatchObject({ skills: [], message: "Checked" });
 
-    const codec = Schema.toCodecJson(ServerConfigProviderStatusDeltasPayload);
-    const wire = JSON.parse(JSON.stringify(Schema.encodeSync(codec)({ providers: deltas })));
-    const received = Schema.decodeUnknownSync(codec)(wire).providers;
+    const codec = Schema.toCodecJson(ServerConfigHarnessStatusDeltasPayload);
+    const wire = JSON.parse(JSON.stringify(Schema.encodeSync(codec)({ harnesses: deltas })));
+    const received = Schema.decodeUnknownSync(codec)(wire).harnesses;
     // A decoding default would turn the absent slash commands into an empty list.
     expect(received[1]).not.toHaveProperty("slashCommands");
-    expect(applyServerProviderDeltas(previous, received)).toEqual(next);
+    expect(applyServerHarnessDeltas(previous, received)).toEqual(next);
     // Without the provider the delta builds on, its lists are unknown.
-    expect(applyServerProviderDeltas([], received)).toEqual([claude]);
+    expect(applyServerHarnessDeltas([], received)).toEqual([claude]);
   });
 });
 
 describe("server config forward compatibility", () => {
   it("drops providers this build cannot decode instead of failing the whole array", () => {
-    const decodedBase = decodeServerProvider(baseProviderSnapshot);
+    const decodedBase = decodeServerHarness(baseHarnessSnapshot);
 
-    const parsed = decodeServerProviders([
-      baseProviderSnapshot,
-      { ...baseProviderSnapshot, instanceId: "future", status: "some-future-status" },
+    const parsed = decodeServerHarnesses([
+      baseHarnessSnapshot,
+      { ...baseHarnessSnapshot, instanceId: "future", status: "some-future-status" },
     ]);
 
     expect(parsed).toEqual([decodedBase]);
   });
 
   it("drops usage windows this build cannot decode instead of failing the provider", () => {
-    const parsed = decodeServerProvider({
-      ...baseProviderSnapshot,
+    const parsed = decodeServerHarness({
+      ...baseHarnessSnapshot,
       usageLimits: {
         checkedAt: "2026-04-10T00:00:00.000Z",
         windows: [

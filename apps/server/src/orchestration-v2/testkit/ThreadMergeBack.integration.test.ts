@@ -7,19 +7,19 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2ThreadProjection,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  type ProviderReplayTranscript,
+  HarnessInstanceId,
+  HarnessDriverKind,
+  type HarnessReplayTranscript,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
 
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
 import { CodexOrchestratorReplayHarness } from "../Adapters/CodexAdapterV2.testkit.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import { provideDeterministicTestRuntime } from "./DeterministicRuntime.ts";
 import {
   CODEX_MODEL_SELECTION,
@@ -31,20 +31,20 @@ import {
   THREAD_MERGE_BACK_SIBLINGS_SECOND_HANDOFF_PROMPT,
   THREAD_MERGE_BACK_SIBLINGS_SOURCE_PROMPT,
 } from "./fixtures/shared.ts";
-import { runOrchestratorV2ProviderReplayScenario } from "./ProviderReplayHarness.ts";
-import { makeCheckpointWorkspace } from "@xcode/provider-testing/replayWorkspace";
+import { runOrchestratorV2HarnessReplayScenario } from "./HarnessReplayHarness.ts";
+import { makeCheckpointWorkspace } from "@xcode/harness-testing/replayWorkspace";
 import {
-  decodeProviderReplayNdjson,
+  decodeHarnessReplayNdjson,
   materializeReplayTranscriptWorkspace,
-} from "@xcode/provider-testing/replayTranscript";
+} from "@xcode/harness-testing/replayTranscript";
 
 const CodexHistoryReplayHarness: typeof CodexOrchestratorReplayHarness = {
   ...CodexOrchestratorReplayHarness,
-  makeProviderAdapterRegistryLayer: (transcript, options) =>
+  makeHarnessAdapterRegistryLayer: (transcript, options) =>
     Layer.effect(
-      ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+      HarnessAdapterRegistry.HarnessAdapterRegistryV2,
       Effect.gen(function* () {
-        const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+        const registry = yield* HarnessAdapterRegistry.HarnessAdapterRegistryV2;
         return {
           ...registry,
           get: (id) =>
@@ -84,13 +84,13 @@ const CodexHistoryReplayHarness: typeof CodexOrchestratorReplayHarness = {
       }),
     ).pipe(
       Layer.provide(
-        CodexOrchestratorReplayHarness.makeProviderAdapterRegistryLayer(transcript, options),
+        CodexOrchestratorReplayHarness.makeHarnessAdapterRegistryLayer(transcript, options),
       ),
     ),
 };
 
 const CLAUDE_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("claudeAgent"),
+  instanceId: HarnessInstanceId.make("claudeAgent"),
   model: "claude-sonnet-4-6",
 } as const;
 const FIRST_SIBLING_MERGE_USER_TEXT =
@@ -98,33 +98,33 @@ const FIRST_SIBLING_MERGE_USER_TEXT =
 const SECOND_SIBLING_MERGE_USER_TEXT =
   "Retain the second transferred marker for later. Respond with exactly: second merge delta stored";
 
-interface ProviderVariant {
-  readonly driver: ProviderDriverKind;
+interface HarnessVariant {
+  readonly driver: HarnessDriverKind;
   readonly modelSelection: ModelSelection;
 }
 
-const PROVIDERS: ReadonlyArray<ProviderVariant> = [
+const PROVIDERS: ReadonlyArray<HarnessVariant> = [
   {
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     // Recorded on gpt-6-sol: gpt-6-luna tends to recall an acknowledgement instead of the markers.
     modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-6-sol" },
   },
   {
-    driver: ProviderDriverKind.make("claudeAgent"),
+    driver: HarnessDriverKind.make("claudeAgent"),
     modelSelection: CLAUDE_MODEL_SELECTION,
   },
 ];
 
-function transcriptPath(scenario: string, driver: ProviderDriverKind): string {
+function transcriptPath(scenario: string, driver: HarnessDriverKind): string {
   const fileName = driver === "codex" ? "codex_transcript.ndjson" : "claude_transcript.ndjson";
   return `${import.meta.dirname}/fixtures/${scenario}/${fileName}`;
 }
 
-function readTranscript(scenario: string, driver: ProviderDriverKind) {
+function readTranscript(scenario: string, driver: HarnessDriverKind) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(transcriptPath(scenario, driver));
-    return yield* decodeProviderReplayNdjson(text);
+    return yield* decodeHarnessReplayNdjson(text);
   });
 }
 
@@ -152,7 +152,7 @@ function forkDeltaSummary(input: {
   ].join("\n");
 }
 
-function providerMessage(summary: string, userText: string): string {
+function harnessMessage(summary: string, userText: string): string {
   return [
     "Context handoff (merge_back / fork_delta_summary):",
     summary,
@@ -178,18 +178,18 @@ function replaceExactString(value: unknown, from: string, to: string): unknown {
 }
 
 function parameterizeHandoffs(
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
   replacements: ReadonlyArray<readonly [recorded: string, generated: string]>,
-): ProviderReplayTranscript {
+): HarnessReplayTranscript {
   return replacements.reduce(
     (current, [recorded, generated]) =>
-      replaceExactString(current, recorded, generated) as ProviderReplayTranscript,
+      replaceExactString(current, recorded, generated) as HarnessReplayTranscript,
     transcript,
   );
 }
 
-function nativeSourceThreadId(transcript: ProviderReplayTranscript): string {
-  if (transcript.provider === "claudeAgent") {
+function nativeSourceThreadId(transcript: HarnessReplayTranscript): string {
+  if (transcript.harness === "claudeAgent") {
     const value = transcript.metadata?.nativeSessionId;
     if (typeof value !== "string") {
       throw new Error(`${transcript.scenario} is missing metadata.nativeSessionId.`);
@@ -409,13 +409,13 @@ describe("orchestration V2 merge-back provider replay", () => {
             THREAD_MERGE_BACK_SIBLINGS_FIRST_HANDOFF_PROMPT,
             variant.driver === "codex"
               ? FIRST_SIBLING_MERGE_USER_TEXT
-              : providerMessage(firstSummary, FIRST_SIBLING_MERGE_USER_TEXT),
+              : harnessMessage(firstSummary, FIRST_SIBLING_MERGE_USER_TEXT),
           ],
           [
             THREAD_MERGE_BACK_SIBLINGS_SECOND_HANDOFF_PROMPT,
             variant.driver === "codex"
               ? SECOND_SIBLING_MERGE_USER_TEXT
-              : providerMessage(secondSummary, SECOND_SIBLING_MERGE_USER_TEXT),
+              : harnessMessage(secondSummary, SECOND_SIBLING_MERGE_USER_TEXT),
           ],
         ]);
         const cwd = yield* Effect.acquireRelease(
@@ -459,7 +459,7 @@ describe("orchestration V2 merge-back provider replay", () => {
         };
         const result =
           variant.driver === "codex"
-            ? yield* runOrchestratorV2ProviderReplayScenario(
+            ? yield* runOrchestratorV2HarnessReplayScenario(
                 {
                   ...scenario,
                   transcript: yield* CodexOrchestratorReplayHarness.decodeTranscript(
@@ -468,7 +468,7 @@ describe("orchestration V2 merge-back provider replay", () => {
                 },
                 CodexHistoryReplayHarness,
               ).pipe(provideDeterministicTestRuntime)
-            : yield* runOrchestratorV2ProviderReplayScenario(
+            : yield* runOrchestratorV2HarnessReplayScenario(
                 {
                   ...scenario,
                   transcript: yield* ClaudeOrchestratorReplayHarness.decodeTranscript(transcript),
@@ -483,16 +483,16 @@ describe("orchestration V2 merge-back provider replay", () => {
         assert.isDefined(firstFork);
         assert.isDefined(secondFork);
         assert.equal(
-          source.providerThreads[0]?.nativeThreadRef?.nativeId,
+          source.harnessThreads[0]?.nativeThreadRef?.nativeId,
           nativeSourceThreadId(rawTranscript),
         );
-        const firstForkNativeId = firstFork.providerThreads[0]?.nativeThreadRef?.nativeId;
-        const secondForkNativeId = secondFork.providerThreads[0]?.nativeThreadRef?.nativeId;
+        const firstForkNativeId = firstFork.harnessThreads[0]?.nativeThreadRef?.nativeId;
+        const secondForkNativeId = secondFork.harnessThreads[0]?.nativeThreadRef?.nativeId;
         assert.isDefined(firstForkNativeId);
         assert.isDefined(secondForkNativeId);
         assert.notEqual(firstForkNativeId, secondForkNativeId);
-        assert.notEqual(firstForkNativeId, source.providerThreads[0]?.nativeThreadRef?.nativeId);
-        assert.notEqual(secondForkNativeId, source.providerThreads[0]?.nativeThreadRef?.nativeId);
+        assert.notEqual(firstForkNativeId, source.harnessThreads[0]?.nativeThreadRef?.nativeId);
+        assert.notEqual(secondForkNativeId, source.harnessThreads[0]?.nativeThreadRef?.nativeId);
         assert.deepEqual(
           source.contextHandoffs.map((handoff) => handoff.summaryText),
           [firstSummary, secondSummary],

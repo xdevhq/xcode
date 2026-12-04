@@ -17,10 +17,10 @@ import { managedRuntimeModeDenial } from "@xcode/client-runtime/contract-labels"
 import {
   AuthOrchestrationOperateScope,
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   DEFAULT_RUNTIME_MODE,
   MessageId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
   type EnvironmentId,
 } from "@xcode/contracts";
 import { buildTemporaryWorktreeBranchName } from "@xcode/shared/git";
@@ -480,13 +480,13 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
       const addedAttachmentCount = queuedMessage.attachments.filter(
         (attachment) => !existingAttachmentIds.has(attachment.id),
       ).length;
-      if (existingAttachmentIds.size + addedAttachmentCount > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+      if (existingAttachmentIds.size + addedAttachmentCount > HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
         setThreadComposerError(
           threadKey,
           m(
             msg(
               "Remove attachments from the draft before restoring this message. Messages can contain at most {max} attachments.",
-              { max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS },
+              { max: HARNESS_SEND_TURN_MAX_ATTACHMENTS },
             ),
           ),
           queuedMessage.messageId,
@@ -859,7 +859,7 @@ export function createThreadOutboxDelivery(): {
       serverEnvironment.configValueAtom(queuedMessage.environmentId),
     );
     if (!serverConfig) return yield* retryDelivery;
-    const settings = resolveQueuedThreadSettings(queuedMessage, thread, serverConfig.providers);
+    const settings = resolveQueuedThreadSettings(queuedMessage, thread, serverConfig.harnesses);
     if (isModelSelectionUnavailable(serverConfig, settings.modelSelection, thread.projectId)) {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
@@ -954,7 +954,7 @@ export function createThreadOutboxDelivery(): {
     const sendSettings = resolveQueuedThreadSettings(
       queuedMessage,
       settings,
-      currentConfig.providers,
+      currentConfig.harnesses,
     );
     if (queuedMessage.compactBeforeSend === true) {
       if (!hasAccess()) return;
@@ -1060,9 +1060,9 @@ export function createThreadOutboxDelivery(): {
       {
         modelSelection,
         runtimeMode: DEFAULT_RUNTIME_MODE,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+        interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
       },
-      serverConfig.providers,
+      serverConfig.harnesses,
     );
     if (isModelSelectionUnavailable(serverConfig, settings.modelSelection, creation.projectId)) {
       const { title, detail } = describeUnavailableModelSelection(
@@ -1121,7 +1121,7 @@ export function createThreadOutboxDelivery(): {
     const sendSettings = resolveQueuedThreadSettings(
       queuedMessage,
       settings,
-      currentConfig.providers,
+      currentConfig.harnesses,
     );
     if (!hasAccess()) return;
     let workspace = creation;

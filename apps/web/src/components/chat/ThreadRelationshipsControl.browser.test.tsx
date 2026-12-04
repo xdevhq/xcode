@@ -3,12 +3,12 @@ import * as DateTime from "effect/DateTime";
 import {
   EnvironmentId,
   NodeId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   ThreadId,
   type OrchestrationV2ThreadFamily,
   type OrchestrationV2ThreadProjection,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -25,7 +25,7 @@ const state = vi.hoisted(() => ({
   connectedEnvironment: null as EnvironmentId | null,
   family: null as OrchestrationV2ThreadFamily | null,
   familyQuery: {},
-  providers: new Map<EnvironmentId, ReadonlyArray<ServerProvider>>(),
+  harnesses: new Map<EnvironmentId, ReadonlyArray<ServerHarness>>(),
   threadTitles: {} as Record<string, string>,
   archivedThreads: [] as unknown[],
 }));
@@ -80,7 +80,7 @@ vi.mock(import("../../state/environments"), () => ({
     id !== null && id === state.connectedEnvironment
       ? { label: "Linked machine", connection: { phase: "connected" } }
       : null) as never,
-  useEnvironmentProviders: () => state.providers,
+  useEnvironmentHarnesses: () => state.harnesses,
 }));
 vi.mock(import("../../state/peerLinks"), () => ({
   peerLinkEnvironment: { readThread: {} } as never,
@@ -118,22 +118,22 @@ function setup() {
   state.remoteShells.clear();
   state.connectedEnvironment = null;
   state.family = null;
-  state.providers = new Map();
+  state.harnesses = new Map();
   state.threadTitles = { source: "Source" };
   state.archivedThreads = [];
   state.projection = {
     thread: {
       id: threadId,
       title: "Fork",
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: ThreadId.make("source"), relationshipToParent: "fork" },
       forkedFrom: null,
     },
     runs: [{ id: "run", ordinal: 1, status: "completed" }],
     subagents: [],
     contextTransfers: [],
-    providerThreads: [],
-    providerSessions: [{ id: "session", status: "ready" }],
+    harnessThreads: [],
+    harnessSessions: [{ id: "session", status: "ready" }],
   };
 }
 
@@ -230,8 +230,8 @@ it("opens an idle child beside the thread, and in its place with the modifier", 
         origin: "app_owned",
         createdBy: "agent",
         driver: "codex",
-        providerInstanceId: projection.thread.providerInstanceId,
-        providerThreadId: null,
+        harnessInstanceId: projection.thread.harnessInstanceId,
+        harnessThreadId: null,
         childThreadId: childId,
         nativeTaskRef: null,
         prompt: "Inspect the change",
@@ -289,8 +289,8 @@ it("keeps focus on the list when Show more pages reveal the last rows", async ()
       origin: "app_owned",
       createdBy: "agent",
       driver: "codex",
-      providerInstanceId: projection.thread.providerInstanceId,
-      providerThreadId: null,
+      harnessInstanceId: projection.thread.harnessInstanceId,
+      harnessThreadId: null,
       childThreadId: ThreadId.make(`omitted-child-${index}`),
       nativeTaskRef: null,
       prompt: `Inspect the change part ${index}`,
@@ -345,7 +345,7 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
   setup();
   const projection = makeThreadProjectionFixture();
   const childId = ThreadId.make("opus-child");
-  const instanceId = ProviderInstanceId.make("claudeAgent");
+  const instanceId = HarnessInstanceId.make("claudeAgent");
   const model = "claude-opus-5-5";
   const title = "Opus child";
   const selection = (fastMode: boolean) => ({
@@ -353,9 +353,9 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
     model,
     options: [{ id: "fastMode", value: fastMode }],
   });
-  const provider: ServerProvider = {
+  const harness: ServerHarness = {
     instanceId,
-    driver: ProviderDriverKind.make("claudeAgent"),
+    driver: HarnessDriverKind.make("claudeAgent"),
     enabled: true,
     installed: true,
     version: null,
@@ -366,6 +366,7 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
       {
         slug: model,
         name: "Opus 5.5",
+        provider: "test",
         isCustom: false,
         capabilities: {
           optionDescriptors: [{ id: "fastMode", label: "Fast", type: "boolean" }],
@@ -375,7 +376,7 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
     slashCommands: [],
     skills: [],
   };
-  state.providers.set(environmentId, [provider]);
+  state.harnesses.set(environmentId, [harness]);
   const running = {
     ...projection,
     subagents: [
@@ -385,15 +386,15 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
         runId: null,
         parentNodeId: NodeId.make("parent"),
         childThreadId: childId,
-        providerThreadId: null,
+        harnessThreadId: null,
         nativeTaskRef: null,
         prompt: "Inspect the change",
         title,
         origin: "app_owned",
         createdBy: "agent",
         status: "running",
-        driver: provider.driver,
-        providerInstanceId: instanceId,
+        driver: harness.driver,
+        harnessInstanceId: instanceId,
         model,
         modelSelection: selection(false),
         result: null,
@@ -408,7 +409,7 @@ it("shows the current Fast mode while a child runs and after its shell is omitte
     makeThreadFixture({
       id: childId,
       title,
-      providerInstanceId: instanceId,
+      harnessInstanceId: instanceId,
       modelSelection: selection(fastMode),
       lineage: {
         parentThreadId: projection.thread.id,
@@ -504,8 +505,8 @@ it("shows a remote subagent's current title and falls back when disconnected", a
         origin: "app_owned",
         createdBy: "agent",
         driver: "codex",
-        providerInstanceId: "provider",
-        providerThreadId: null,
+        harnessInstanceId: "provider",
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: null,
         prompt: "Run remote task",
@@ -595,8 +596,8 @@ it("shows how long a running remote subagent has been running, as a local one do
         origin: "app_owned",
         createdBy: "agent",
         driver: "remote",
-        providerInstanceId: "provider",
-        providerThreadId: null,
+        harnessInstanceId: "provider",
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: null,
         prompt: "Run remote task",

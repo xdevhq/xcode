@@ -43,8 +43,8 @@ export function asLaunchingThread<T extends EnvironmentThreadShell>(thread: T): 
     runtime: {
       status: "preparing",
       activeRunId: null,
-      providerInstanceId: thread.providerInstanceId,
-      providerName: null,
+      harnessInstanceId: thread.harnessInstanceId,
+      harnessName: null,
       lastError: null,
       updatedAt: thread.updatedAt,
     },

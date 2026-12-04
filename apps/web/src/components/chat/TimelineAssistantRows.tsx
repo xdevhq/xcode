@@ -143,7 +143,7 @@ function AssistantForkButton({
   });
   const canFork = canForkProjectedAssistantItem({
     projectedItem,
-    capabilities: support.providerSession?.capabilities,
+    capabilities: support.harnessSession?.capabilities,
   });
 
   const onForkFromRun = ctx.onForkFromRun;

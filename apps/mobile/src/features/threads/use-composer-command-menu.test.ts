@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@xcode/contracts";
+import { HarnessDriverKind, HarnessInstanceId, type ServerHarness } from "@xcode/contracts";
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 
@@ -25,8 +25,8 @@ vi.mock("../../state/resources", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
-    providersValueAtom: vi.fn(),
-    refreshProviders: Symbol("refreshProviders"),
+    harnessesValueAtom: vi.fn(),
+    refreshHarnesses: Symbol("refreshHarnesses"),
   },
 }));
 
@@ -80,14 +80,14 @@ describe("mobile slash commands", () => {
       query: "pl",
       atMessageStart: true,
       hasThread: true,
-      selectedProviderStatus: {
-        driver: ProviderDriverKind.make("antigravity"),
+      selectedHarnessStatus: {
+        driver: HarnessDriverKind.make("antigravity"),
         slashCommands: [{ name: "plan", description: "Plan with Antigravity" }],
       },
     });
 
     expect(items).toHaveLength(1);
-    expect(items[0]?.type).toBe("provider-slash-command");
+    expect(items[0]?.type).toBe("harness-slash-command");
     const item = items[0];
     if (!item) throw new Error("Expected the native plan command");
     expect(
@@ -101,7 +101,7 @@ describe("mobile slash commands", () => {
 
   it("offers X Code's /clear in place of the provider's, only at the message start", () => {
     const claude = {
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: HarnessDriverKind.make("claudeAgent"),
       slashCommands: [{ name: "clear", description: "Clear conversation history" }],
     };
     const build = (offersFreshSession: boolean, atMessageStart = true) =>
@@ -110,7 +110,7 @@ describe("mobile slash commands", () => {
         atMessageStart,
         hasThread: true,
         offersFreshSession,
-        selectedProviderStatus: claude,
+        selectedHarnessStatus: claude,
       }).map((item) => item.id);
     expect(build(true)).toEqual(["cmd:clear"]);
     expect(build(false)).toEqual(["pcmd:clear"]);
@@ -119,12 +119,9 @@ describe("mobile slash commands", () => {
 });
 
 describe("mobile model mentions", () => {
-  const provider = (
-    instanceId: string,
-    overrides: Partial<ServerProvider> = {},
-  ): ServerProvider => ({
-    instanceId: ProviderInstanceId.make(instanceId),
-    driver: ProviderDriverKind.make("codex"),
+  const harness = (instanceId: string, overrides: Partial<ServerHarness> = {}): ServerHarness => ({
+    instanceId: HarnessInstanceId.make(instanceId),
+    driver: HarnessDriverKind.make("codex"),
     enabled: true,
     installed: true,
     version: null,
@@ -142,13 +139,13 @@ describe("mobile model mentions", () => {
       key,
       label: "GPT-6.1",
       subtitle: "",
-      providerKey: instanceId,
-      providerLabel: "Traex",
-      providerDriver: "codex",
+      harnessKey: instanceId,
+      harnessLabel: "Traex",
+      harnessDriver: "codex",
       isDefault: false,
       isLegacy: false,
       capabilities: null,
-      selection: { instanceId: ProviderInstanceId.make(instanceId), model },
+      selection: { instanceId: HarnessInstanceId.make(instanceId), model },
       ...overrides,
     };
   };
@@ -159,15 +156,15 @@ describe("mobile model mentions", () => {
         option("traex:gpt-6.1"),
         option("opencode:traex/gpt-6.1", {
           subtitle: "Traex",
-          providerLabel: "OpenCode",
-          providerDriver: "opencode",
+          harnessLabel: "OpenCode",
+          harnessDriver: "opencode",
         }),
         option("hidden:gpt-6.1", { isHidden: true }),
         option("gone:gpt-6.1", { isUnavailable: true }),
         option("old:gpt-5", { label: "GPT-5", isLegacy: true }),
       ],
       "gpt",
-      ["traex", "opencode", "hidden", "gone", "old"].map((id) => provider(id)),
+      ["traex", "opencode", "hidden", "gone", "old"].map((id) => harness(id)),
     );
     expect(items.map((item) => [item.id, item.description]).toSorted()).toEqual([
       ["model:opencode:traex/gpt-6.1", "OpenCode · Traex"],
@@ -177,12 +174,12 @@ describe("mobile model mentions", () => {
 
   it.each([
     ["missing", []],
-    ["not installed", [provider("traex", { installed: false })]],
-    ["signed out", [provider("traex", { auth: { status: "unauthenticated" } })]],
-    ["not ready", [provider("traex", { status: "error" })]],
-    ["unavailable", [provider("traex", { availability: "unavailable" })]],
-  ] as const)("does not suggest a preserved selection whose provider is %s", (_, providers) => {
-    expect(buildComposerModelItems([option("traex:gpt-6.1")], "gpt", providers)).toEqual([]);
+    ["not installed", [harness("traex", { installed: false })]],
+    ["signed out", [harness("traex", { auth: { status: "unauthenticated" } })]],
+    ["not ready", [harness("traex", { status: "error" })]],
+    ["unavailable", [harness("traex", { availability: "unavailable" })]],
+  ] as const)("does not suggest a preserved selection whose provider is %s", (_, harnesses) => {
+    expect(buildComposerModelItems([option("traex:gpt-6.1")], "gpt", harnesses)).toEqual([]);
   });
 });
 

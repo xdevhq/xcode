@@ -5,7 +5,7 @@ import {
 } from "@xcode/client-runtime/state/subagentRuntime";
 import type { SideThreadOpenIntent } from "@xcode/client-runtime/side-thread";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import type { ProviderDriverKind, ProviderInstanceId, ServerProvider } from "@xcode/contracts";
+import type { HarnessDriverKind, HarnessInstanceId, ServerHarness } from "@xcode/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { AgentElapsed } from "./AgentElapsed";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { ThreadRelationshipIcon } from "./ThreadRelationshipIcon";
-import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { HarnessInstanceEntry } from "../../harnessInstances";
 import { cn } from "../../lib/utils";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { CollapsibleSectionHeader, SectionHeaderStatus } from "../ui/collapsible-section-header";
@@ -63,19 +63,19 @@ function phaseStatusLabel(phase: SubagentWorkflowGroup["phases"][number]) {
 
 function WorkflowMemberRow({
   member,
-  providerInstanceId,
-  provider,
-  providers,
-  providerEntries,
+  harnessInstanceId,
+  harness,
+  harnesses,
+  harnessEntries,
   driver,
   onOpen,
 }: {
   member: RuntimeSubagent;
-  providerInstanceId: ProviderInstanceId;
-  provider: ServerProvider | undefined;
-  providers: ReadonlyArray<ServerProvider> | undefined;
-  providerEntries: ReadonlyArray<ProviderInstanceEntry>;
-  driver: ProviderDriverKind | undefined;
+  harnessInstanceId: HarnessInstanceId;
+  harness: ServerHarness | undefined;
+  harnesses: ReadonlyArray<ServerHarness> | undefined;
+  harnessEntries: ReadonlyArray<HarnessInstanceEntry>;
+  driver: HarnessDriverKind | undefined;
   onOpen: (threadId: string, intent: SideThreadOpenIntent) => void;
 }) {
   const gt = useGT();
@@ -98,8 +98,8 @@ function WorkflowMemberRow({
         >
           <ThreadRelationshipIcon
             driver={driver}
-            provider={provider}
-            providerEntries={providerEntries}
+            harness={harness}
+            harnessEntries={harnessEntries}
             status={member.status}
           />
           <span className="min-w-0 flex-1 truncate">{member.title}</span>
@@ -114,11 +114,11 @@ function WorkflowMemberRow({
           <SubagentTooltipContent
             title={member.title}
             model={member.model}
-            providerInstanceId={providerInstanceId}
-            origin="provider_native"
-            modelSelection={workflowMemberModelSelection(member, providerInstanceId)}
-            provider={provider}
-            providers={providers}
+            harnessInstanceId={harnessInstanceId}
+            origin="harness_native"
+            modelSelection={workflowMemberModelSelection(member, harnessInstanceId)}
+            harness={harness}
+            harnesses={harnesses}
             driver={driver}
             elapsed={<AgentElapsed agent={member} />}
             status={member.status}
@@ -134,10 +134,10 @@ function WorkflowMemberRow({
 export function ThreadLineageWorkflowRow({
   group,
   header,
-  providerInstanceId,
-  provider,
-  providers,
-  providerEntries,
+  harnessInstanceId,
+  harness,
+  harnesses,
+  harnessEntries,
   driver,
   onOpenThread,
   onStop,
@@ -146,11 +146,11 @@ export function ThreadLineageWorkflowRow({
 }: {
   readonly group: SubagentWorkflowGroup;
   readonly header: ReactNode;
-  readonly providerInstanceId: ProviderInstanceId;
-  readonly provider: ServerProvider | undefined;
-  readonly providers: ReadonlyArray<ServerProvider> | undefined;
-  readonly providerEntries: ReadonlyArray<ProviderInstanceEntry>;
-  readonly driver: ProviderDriverKind | undefined;
+  readonly harnessInstanceId: HarnessInstanceId;
+  readonly harness: ServerHarness | undefined;
+  readonly harnesses: ReadonlyArray<ServerHarness> | undefined;
+  readonly harnessEntries: ReadonlyArray<HarnessInstanceEntry>;
+  readonly driver: HarnessDriverKind | undefined;
   readonly onOpenThread: (threadId: string, intent: SideThreadOpenIntent) => void;
   readonly onStop?: (() => void) | undefined;
   readonly stopping: boolean;
@@ -265,10 +265,10 @@ export function ThreadLineageWorkflowRow({
                       <WorkflowMemberRow
                         key={member.id}
                         member={member}
-                        providerInstanceId={providerInstanceId}
-                        provider={provider}
-                        providers={providers}
-                        providerEntries={providerEntries}
+                        harnessInstanceId={harnessInstanceId}
+                        harness={harness}
+                        harnesses={harnesses}
+                        harnessEntries={harnessEntries}
                         driver={driver}
                         onOpen={onOpenThread}
                       />
@@ -282,10 +282,10 @@ export function ThreadLineageWorkflowRow({
             <WorkflowMemberRow
               key={member.id}
               member={member}
-              providerInstanceId={providerInstanceId}
-              provider={provider}
-              providers={providers}
-              providerEntries={providerEntries}
+              harnessInstanceId={harnessInstanceId}
+              harness={harness}
+              harnesses={harnesses}
+              harnessEntries={harnessEntries}
               driver={driver}
               onOpen={onOpenThread}
             />

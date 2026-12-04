@@ -6,8 +6,8 @@ import {
   NodeId,
   type OrchestrationV2ThreadDetailSnapshot,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -27,8 +27,8 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { encodeThreadSnapshotBody } from "./threadSnapshotBody.ts";
 import { projectThreadProjectionForWire } from "./WireProjection.ts";
 
-const provider = ProviderInstanceId.make("codex");
-const modelSelection = { instanceId: provider, model: "gpt-5.4" };
+const harness = HarnessInstanceId.make("codex");
+const modelSelection = { instanceId: harness, model: "gpt-5.4" };
 const PARENT = ThreadId.make("thread:snapshot-body:parent");
 const FORK = ThreadId.make("thread:snapshot-body:fork");
 const parentRun = RunId.make("run:snapshot-body:parent");
@@ -71,13 +71,13 @@ const threadCreated = (
     id,
     projectId: ProjectId.make("project:snapshot-body"),
     title: `${id} ${TEXT}`,
-    providerInstanceId: provider,
+    harnessInstanceId: harness,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage:
       forkOf === undefined
         ? { parentThreadId: null, relationshipToParent: null, rootThreadId: id }
@@ -101,15 +101,15 @@ const runCreated = (threadId: ThreadId, runId: RunId, at: DateTime.Utc) => {
     threadId,
     runId,
     nodeId: rootNodeId,
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     occurredAt: at,
     payload: {
       id: runId,
       threadId,
       ordinal: 1,
-      providerInstanceId: provider,
+      harnessInstanceId: harness,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${runId}`),
       rootNodeId,
       activeAttemptId: null,
@@ -135,8 +135,8 @@ const item = (
     threadId,
     runId,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal,
@@ -181,8 +181,8 @@ const item = (
       type: "subagent",
       subagentId: NodeId.make(`node:${threadId}:task:${ordinal}`),
       origin: "app_owned",
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId: provider,
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId: harness,
       childThreadId: null,
       prompt: `Look into ${TEXT}`,
       result: ordinal % 2 === 0 ? null : TEXT,
@@ -248,7 +248,7 @@ const runtimeRequests = (answerSets: ReadonlyArray<Readonly<Record<string, unkno
   return answerSets.map((answers, index) => ({
     id: RuntimeRequestId.make(`runtime-request:snapshot-body:${index}`),
     nodeId: NodeId.make(`node:${parentRun}`),
-    providerTurnId: null,
+    harnessTurnId: null,
     nativeRequestRef: null,
     kind: "user_input" as const,
     status: "resolved" as const,

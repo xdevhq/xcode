@@ -42,7 +42,7 @@ describe("sanitizeLinkedPrompt", () => {
 describe("parseNewThreadLink", () => {
   it("reads a shared prompt with its optional repository and model", () => {
     const result = parseNewThreadLink(
-      "?prompt=Rate+me&repo=https://github.com/northwind/xcode.git&provider=Codex&model=gpt-5",
+      "?prompt=Rate+me&repo=https://github.com/northwind/xcode.git&harness=Codex&model=gpt-5",
     );
     expect(result).toEqual({
       ok: true,
@@ -50,7 +50,7 @@ describe("parseNewThreadLink", () => {
         kind: "new",
         prompt: { text: "Rate me", hiddenCharacters: 0 },
         repository: { owner: "northwind", name: "xcode" },
-        provider: "codex",
+        harness: "codex",
         model: "gpt-5",
       },
     });
@@ -113,7 +113,7 @@ describe("link round trips", () => {
     const link = buildNewThreadLink({
       prompt: "Swear count & rating?",
       repository: { owner: "xcastdev", name: "xcode" },
-      provider: "claudeAgent",
+      harness: "claudeAgent",
       model: "opus",
       origin: `${origin}/settings`,
     });

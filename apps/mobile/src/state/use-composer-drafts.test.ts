@@ -23,7 +23,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ThreadShell,
@@ -579,7 +579,7 @@ describe("mobile composer drafts", () => {
     const environmentId = EnvironmentId.make("environment-1");
     const threadId = ThreadId.make("thread-1");
     const key = `${environmentId}:${threadId}`;
-    const pick = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" };
+    const pick = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.5" };
     setComposerDraftText(key, "keep this unsent follow-up");
     appendComposerDraftAttachments(
       key,
@@ -617,7 +617,7 @@ describe("mobile composer drafts", () => {
 
     h.update({
       modelSelection: {
-        instanceId: ProviderInstanceId.make("claudeAgent"),
+        instanceId: HarnessInstanceId.make("claudeAgent"),
         model: "claude-opus-5-5",
       },
     });
@@ -630,7 +630,7 @@ describe("mobile composer drafts", () => {
     const threadId = ThreadId.make("thread-1");
     const key = `${environmentId}:${threadId}`;
     const pick: ModelSelection = {
-      instanceId: ProviderInstanceId.make("codex-secondary"),
+      instanceId: HarnessInstanceId.make("codex-secondary"),
       model: "gpt-5.5",
       options: [
         { id: "reasoningEffort", value: "high" },
@@ -642,7 +642,7 @@ describe("mobile composer drafts", () => {
     const h = modelReconciliationHarness(environmentId, threadId);
     expect(getComposerDraftSnapshot(key)).toEqual(before);
     for (const modelSelection of [
-      { ...pick, instanceId: ProviderInstanceId.make("codex") },
+      { ...pick, instanceId: HarnessInstanceId.make("codex") },
       { ...pick, model: "gpt-5.4" },
       { ...pick, options: [{ id: "reasoningEffort", value: "high" }] },
       {
@@ -2190,7 +2190,7 @@ describe("mobile composer drafts", () => {
       "environment-2:thread-2": { text: "keep", attachments: [] },
     });
     setStickyComposerModelSelection({
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5.6-sol",
     });
     await vi.advanceTimersByTimeAsync(200);
@@ -2223,7 +2223,7 @@ describe("mobile composer drafts", () => {
       attachments: [],
       importedShareIds: ["share-1"],
       modelSelection: {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-5.4",
         options: [{ id: "reasoningEffort", value: "xhigh" }],
       },

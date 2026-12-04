@@ -8,7 +8,7 @@ import {
   type ProjectSnapshot,
   ProjectId,
 } from "@xcode/contracts";
-import { expandHomePath } from "@xcode/provider-core/server/pathExpansion";
+import { expandHomePath } from "@xcode/harness-core/server/pathExpansion";
 import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as Console from "effect/Console";

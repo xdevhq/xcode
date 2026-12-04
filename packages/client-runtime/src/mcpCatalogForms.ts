@@ -19,7 +19,7 @@ import {
   type McpCatalogWriteInput,
   type ProjectId,
   type ProjectMcpTransport,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type ThreadId,
 } from "@xcode/contracts";
 import * as Redacted from "effect/Redacted";
@@ -54,9 +54,9 @@ export type McpAuthorizationForm =
 export interface McpServerForm {
   readonly name: string;
   readonly enabled: boolean;
-  readonly providerInstanceIds: ReadonlyArray<ProviderInstanceId>;
+  readonly harnessInstanceIds: ReadonlyArray<HarnessInstanceId>;
   /** Every provider, including ones added later. */
-  readonly allProviders: boolean;
+  readonly allHarnesses: boolean;
   readonly transport: "streamable-http" | "legacy-sse" | "stdio";
   readonly url: string;
   readonly headers: ReadonlyArray<McpNamedCredential>;
@@ -71,8 +71,8 @@ export interface McpServerForm {
 export const EMPTY_MCP_SERVER_FORM: McpServerForm = {
   name: "",
   enabled: true,
-  providerInstanceIds: [],
-  allProviders: false,
+  harnessInstanceIds: [],
+  allHarnesses: false,
   transport: "streamable-http",
   url: "",
   headers: [],
@@ -92,7 +92,7 @@ const stored = (ref: ProjectMcpCredentialRef): McpCredentialField => ({
 export function mcpFormFromDefinition(
   definition: Pick<
     McpCatalogDefinition,
-    "name" | "enabled" | "providerInstanceIds" | "allProviders"
+    "name" | "enabled" | "harnessInstanceIds" | "allHarnesses"
   > & {
     readonly transport: ProjectMcpTransport;
   },
@@ -102,8 +102,8 @@ export function mcpFormFromDefinition(
     ...EMPTY_MCP_SERVER_FORM,
     name: definition.name,
     enabled: definition.enabled,
-    providerInstanceIds: definition.providerInstanceIds,
-    allProviders: definition.allProviders === true,
+    harnessInstanceIds: definition.harnessInstanceIds,
+    allHarnesses: definition.allHarnesses === true,
   };
   if (transport.type === "stdio") {
     return {
@@ -336,8 +336,8 @@ export function mcpDefinitionInputFromForm(form: McpServerForm) {
     value: {
       name: name.value,
       enabled: form.enabled,
-      providerInstanceIds: [...form.providerInstanceIds],
-      allProviders: form.allProviders,
+      harnessInstanceIds: [...form.harnessInstanceIds],
+      allHarnesses: form.allHarnesses,
       transport: transport.value,
     },
   };
@@ -350,8 +350,8 @@ export interface McpCatalogRow {
   readonly inherited: boolean;
   readonly enabled: boolean;
   readonly name: string;
-  readonly providerInstanceIds: ReadonlyArray<ProviderInstanceId>;
-  readonly allProviders: boolean;
+  readonly harnessInstanceIds: ReadonlyArray<HarnessInstanceId>;
+  readonly allHarnesses: boolean;
   /** The connection this destination uses: its override's, else the definition's. */
   readonly transport: ProjectMcpTransport;
   /** Identifies `transport`; OAuth grants belong to it. */
@@ -377,11 +377,11 @@ export function mcpCatalogRows(input: {
       inherited,
       enabled: override?.enabled ?? definition.enabled,
       name: override?.name ?? definition.name,
-      providerInstanceIds: override?.providerInstanceIds ?? definition.providerInstanceIds,
-      allProviders:
-        override?.providerInstanceIds !== undefined || override?.allProviders !== undefined
-          ? override.allProviders === true
-          : definition.allProviders === true,
+      harnessInstanceIds: override?.harnessInstanceIds ?? definition.harnessInstanceIds,
+      allHarnesses:
+        override?.harnessInstanceIds !== undefined || override?.allHarnesses !== undefined
+          ? override.allHarnesses === true
+          : definition.allHarnesses === true,
       transport: override?.transport ?? definition.transport,
       transportDefinitionId: override?.transportDefinitionId ?? definition.definitionId,
     };
@@ -408,8 +408,8 @@ export function effectiveMcpDefinitions(
     ...row.definition,
     name: row.name as McpCatalogDefinition["name"],
     enabled: row.enabled,
-    providerInstanceIds: row.providerInstanceIds,
-    allProviders: row.allProviders,
+    harnessInstanceIds: row.harnessInstanceIds,
+    allHarnesses: row.allHarnesses,
     transport: row.transport,
   }));
 }
@@ -422,8 +422,8 @@ function mcpTransportInputFromPersisted(
     mcpFormFromDefinition({
       name: "",
       enabled: true,
-      providerInstanceIds: [],
-      allProviders: false,
+      harnessInstanceIds: [],
+      allHarnesses: false,
       transport,
     }),
   );
@@ -495,9 +495,9 @@ export interface McpOverridePatch {
   /** A pinned value, or null to follow the definition's again. */
   readonly enabled?: boolean | null;
   /** A pinned provider selection, or null to follow the definition's again. */
-  readonly providerInstanceIds?: ReadonlyArray<ProviderInstanceId> | null;
-  /** Pinned with `providerInstanceIds`; null follows the definition's again. */
-  readonly allProviders?: boolean | null;
+  readonly harnessInstanceIds?: ReadonlyArray<HarnessInstanceId> | null;
+  /** Pinned with `harnessInstanceIds`; null follows the definition's again. */
+  readonly allHarnesses?: boolean | null;
   /** A new name, or null to follow the definition's name again. */
   readonly name?: string | null;
   /** A replacement connection, or null to use the definition's again. */
@@ -523,12 +523,12 @@ export function mcpOverrideInput(input: {
   if (name?._tag === "None")
     return { ok: false as const, error: "Name the server (up to 120 characters)." };
   const enabled = patch.enabled === undefined ? previous?.enabled : (patch.enabled ?? undefined);
-  const providerInstanceIds =
-    patch.providerInstanceIds === undefined
-      ? previous?.providerInstanceIds
-      : (patch.providerInstanceIds ?? undefined);
-  const allProviders =
-    patch.allProviders === undefined ? previous?.allProviders : (patch.allProviders ?? undefined);
+  const harnessInstanceIds =
+    patch.harnessInstanceIds === undefined
+      ? previous?.harnessInstanceIds
+      : (patch.harnessInstanceIds ?? undefined);
+  const allHarnesses =
+    patch.allHarnesses === undefined ? previous?.allHarnesses : (patch.allHarnesses ?? undefined);
   let transport: McpCatalogTransportInput | undefined;
   if (patch.transport !== undefined) transport = patch.transport ?? undefined;
   else if (previous?.transport !== undefined) {
@@ -545,10 +545,8 @@ export function mcpOverrideInput(input: {
       targetId: input.row.definition.logicalServerId,
       ...(enabled === undefined ? {} : { enabled }),
       ...(name === undefined ? {} : { name: name.value }),
-      ...(providerInstanceIds === undefined
-        ? {}
-        : { providerInstanceIds: [...providerInstanceIds] }),
-      ...(allProviders === undefined ? {} : { allProviders }),
+      ...(harnessInstanceIds === undefined ? {} : { harnessInstanceIds: [...harnessInstanceIds] }),
+      ...(allHarnesses === undefined ? {} : { allHarnesses }),
       ...(transport === undefined
         ? {}
         : {
@@ -568,18 +566,17 @@ export function mcpOverrideInput(input: {
 export interface McpOverrideFields {
   readonly name: string;
   readonly enabled: boolean | null;
-  readonly providerInstanceIds: ReadonlyArray<ProviderInstanceId> | null;
-  readonly allProviders: boolean | null;
+  readonly harnessInstanceIds: ReadonlyArray<HarnessInstanceId> | null;
+  readonly allHarnesses: boolean | null;
 }
 
 export function mcpOverrideFieldsFromRow(row: McpCatalogRow): McpOverrideFields {
   return {
     name: row.override?.name ?? "",
     enabled: row.override?.enabled ?? null,
-    providerInstanceIds: row.override?.providerInstanceIds ?? null,
-    allProviders:
-      row.override?.allProviders ??
-      (row.override?.providerInstanceIds === undefined ? null : false),
+    harnessInstanceIds: row.override?.harnessInstanceIds ?? null,
+    allHarnesses:
+      row.override?.allHarnesses ?? (row.override?.harnessInstanceIds === undefined ? null : false),
   };
 }
 
@@ -595,8 +592,8 @@ export function mcpOverridePatchFromFields(
   return {
     name: name.length === 0 ? null : name,
     enabled: fields.enabled,
-    providerInstanceIds: fields.providerInstanceIds,
-    allProviders: fields.allProviders,
+    harnessInstanceIds: fields.harnessInstanceIds,
+    allHarnesses: fields.allHarnesses,
   };
 }
 

@@ -2,15 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentId,
   ModelSelection,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RuntimeMode,
 } from "@xcode/contracts";
 import type { ClientSettings } from "@xcode/contracts/settings";
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
-import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
+import { harnessInstanceEntriesFor } from "../../harnessInstances";
+import { EMPTY_SERVER_HARNESSES, serverEnvironment } from "../../state/server";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 import {
   ComposerEffortColumn,
@@ -18,7 +18,7 @@ import {
   describeComposerEffort,
   hasComposerSpeedControl,
 } from "./ComposerModelEffort";
-import { ProviderModelPicker } from "./ProviderModelPicker";
+import { HarnessModelPicker } from "./HarnessModelPicker";
 import { resolveCompatibleRuntimeMode, runtimeModeConfig } from "./runtimeModeConfig";
 import type { TraitsSelectionInput } from "./TraitsPicker";
 
@@ -28,12 +28,12 @@ import type { TraitsSelectionInput } from "./TraitsPicker";
  */
 function useModelSelectionChoices(environmentId: EnvironmentId, selection: ModelSelection | null) {
   const settings = useEnvironmentSettings(environmentId);
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const instanceEntries = providerInstanceEntriesFor(providers, settings, null);
+  const harnesses =
+    useAtomValue(serverEnvironment.harnessesValueAtom(environmentId)) ?? EMPTY_SERVER_HARNESSES;
+  const instanceEntries = harnessInstanceEntriesFor(harnesses, settings, null);
   const fallback = instanceEntries.find((entry) => entry.enabled) ?? instanceEntries[0];
   const activeInstanceId =
-    selection?.instanceId ?? fallback?.instanceId ?? ("" as ProviderInstanceId);
+    selection?.instanceId ?? fallback?.instanceId ?? ("" as HarnessInstanceId);
   const activeModel = selection?.model ?? "";
   return {
     instanceEntries,
@@ -41,7 +41,7 @@ function useModelSelectionChoices(environmentId: EnvironmentId, selection: Model
     activeModel,
     modelOptionsByInstance: getCustomModelOptionsByInstance(
       settings,
-      providers,
+      harnesses,
       activeInstanceId,
       activeModel,
     ),
@@ -79,7 +79,7 @@ export function ModelSelectionPicker({
     selection === null || entry === null
       ? null
       : {
-          provider: entry.driverKind,
+          harness: entry.driverKind,
           instanceId: selection.instanceId,
           models: entry.models,
           model: selection.model,
@@ -96,12 +96,12 @@ export function ModelSelectionPicker({
     entry?.snapshot.supportedRuntimeModes,
   );
   return (
-    <ProviderModelPicker
+    <HarnessModelPicker
       environmentId={environmentId}
       disabled={disabled}
       activeInstanceId={choices.activeInstanceId}
       model={choices.activeModel}
-      lockedProvider={null}
+      lockedHarness={null}
       instanceEntries={choices.instanceEntries}
       modelOptionsByInstance={choices.modelOptionsByInstance}
       isComposerOwned={false}

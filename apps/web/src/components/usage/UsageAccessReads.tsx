@@ -1,8 +1,8 @@
-import type { ProviderDriverKind } from "@xcode/contracts";
+import type { HarnessDriverKind } from "@xcode/contracts";
 import { T } from "gt-react";
 
 /** What turning on usage access lets X Code read for this agent. Keep in step with its usage reader. */
-export function UsageAccessReads({ driver }: { readonly driver: ProviderDriverKind }) {
+export function UsageAccessReads({ driver }: { readonly driver: HarnessDriverKind }) {
   switch (driver) {
     case "claudeAgent":
       return (

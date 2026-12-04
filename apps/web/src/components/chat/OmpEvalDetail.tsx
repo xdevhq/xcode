@@ -44,7 +44,7 @@ function EvalArtifact(props: {
     threadId && turnItemId && artifactId
       ? {
           environmentId,
-          resource: { _tag: "provider-output-artifact" as const, threadId, turnItemId, artifactId },
+          resource: { _tag: "harness-output-artifact" as const, threadId, turnItemId, artifactId },
         }
       : undefined;
   if (!asset)

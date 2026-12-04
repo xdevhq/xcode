@@ -1,14 +1,14 @@
 import { errorDisplayMessage } from "@xcode/client-runtime/errors";
-import { resolveProviderInstanceDisplayName } from "@xcode/client-runtime/state/provider-instance-display";
+import { resolveHarnessInstanceDisplayName } from "@xcode/client-runtime/state/harness-instance-display";
 import { usageAccessReadsLabel } from "@xcode/client-runtime/state/usage-access";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@xcode/client-runtime/state/runtime";
 import {
-  withProviderUsageAccess,
+  withHarnessUsageAccess,
   type EnvironmentId,
-  type ProviderUsageAccess,
+  type HarnessUsageAccess,
   type UsageAccessRequest,
 } from "@xcode/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -16,7 +16,7 @@ import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
@@ -40,11 +40,11 @@ const promptKey = (prompt: UsageAccessPrompt) => `${prompt.environmentId}\0${pro
 export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageAccessPrompt[] }) {
   const gt = useGT();
   const messages = useMessages();
-  const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
+  const mutateHarnessInstance = useAtomCommand(serverEnvironment.mutateHarnessInstance, {
     reportFailure: false,
     reportDefect: false,
   });
-  const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const harnessesByEnvironment = useAtomValue(environmentPresentations.harnessesByEnvironmentAtom);
   const [declined, setDeclined] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,18 +63,18 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
     setError(null);
     const results = await Promise.all(
       prompts.map((prompt, index) => {
-        const access: ProviderUsageAccess =
+        const access: HarnessUsageAccess =
           allowSelected && !declined.has(promptKey(prompt)) ? "allowed" : "denied";
         const config = configs[index];
-        return mutateProviderInstance({
+        return mutateHarnessInstance({
           environmentId: prompt.environmentId,
           input: {
             patch: {},
-            providerInstanceMutation: {
+            harnessInstanceMutation: {
               operation: "upsert",
               instanceId: prompt.instanceId,
-              instance: withProviderUsageAccess(
-                config?.settings.providerInstances[prompt.instanceId],
+              instance: withHarnessUsageAccess(
+                config?.settings.harnessInstances[prompt.instanceId],
                 prompt.driver,
                 access,
               ),
@@ -106,14 +106,14 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
       />
       <View className="gap-5">
         <SettingsSection
-          footer={gt("You can change this for each agent in web or desktop Settings → Providers.")}
+          footer={gt("You can change this for each agent in web or desktop Settings → Harnesses.")}
         >
           {prompts.map((prompt) => {
             const key = promptKey(prompt);
-            const snapshot = providersByEnvironment
+            const snapshot = harnessesByEnvironment
               .get(prompt.environmentId)
-              ?.find((provider) => provider.instanceId === prompt.instanceId);
-            const label = resolveProviderInstanceDisplayName(
+              ?.find((harness) => harness.instanceId === prompt.instanceId);
+            const label = resolveHarnessInstanceDisplayName(
               snapshot ?? { instanceId: prompt.instanceId, driver: prompt.driver },
             );
             const allowed = !declined.has(key);
@@ -121,7 +121,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
               <ListRowLayout
                 key={key}
                 leading={
-                  <ProviderIcon provider={prompt.driver} iconUrl={snapshot?.iconUrl} size={20} />
+                  <HarnessIcon harness={prompt.driver} iconUrl={snapshot?.iconUrl} size={20} />
                 }
                 label={label}
                 description={

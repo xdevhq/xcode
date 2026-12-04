@@ -29,7 +29,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
-import * as Registry from "../provider/ProviderRegistry.ts";
+import * as Registry from "../harness/HarnessRegistry.ts";
 import * as Environment from "../environment/ServerEnvironment.ts";
 import * as Repository from "./ProjectWorkRepository.ts";
 import * as Journal from "./ProjectTeamDispatchJournal.ts";
@@ -78,7 +78,7 @@ const make = Effect.gen(function* () {
   const threads = yield* Threads.ThreadManagementService;
   const journal = yield* Journal.ProjectTeamDispatchJournal;
   const launch = yield* Launch.ThreadLaunchService;
-  const registry = yield* Registry.ProviderRegistry;
+  const registry = yield* Registry.HarnessRegistry;
   const environment = yield* Environment.ServerEnvironment;
   const receipts = yield* Receipts.CommandReceiptStoreV2;
   const terminals = yield* Effect.serviceOption(Terminals.TerminalManager);
@@ -257,12 +257,12 @@ const make = Effect.gen(function* () {
         if (existing.value.fingerprint !== fingerprint) return yield* rejected();
         return yield* resume(existing.value);
       }
-      const provider = (yield* registry.getProviders).find(
-        (provider) => provider.instanceId === input.modelSelection.instanceId,
+      const harness = (yield* registry.getHarnesses).find(
+        (harness) => harness.instanceId === input.modelSelection.instanceId,
       );
       if (
-        !provider?.enabled ||
-        !provider.models.some((model) => model.slug === input.modelSelection.model)
+        !harness?.enabled ||
+        !harness.models.some((model) => model.slug === input.modelSelection.model)
       )
         return yield* rejected();
       const environmentId = yield* environment.getEnvironmentId;
@@ -290,7 +290,7 @@ const make = Effect.gen(function* () {
           role?.kind !== "role-revision" ||
           !projectTeamRouteMatches(role, {
             model: input.modelSelection.model,
-            providerInstanceId: input.modelSelection.instanceId,
+            harnessInstanceId: input.modelSelection.instanceId,
           }) ||
           task === undefined
         )
@@ -341,7 +341,7 @@ const make = Effect.gen(function* () {
           attemptId: ProjectWorkAttemptId.make(`${dispatchId}:attempt`),
           memberId: member.recordId,
           roleRevisionId: role.recordId,
-          providerInstanceId: input.modelSelection.instanceId,
+          harnessInstanceId: input.modelSelection.instanceId,
           threadId: ThreadId.make(`${dispatchId}:thread`),
           environmentId,
           model: role.model,
@@ -1007,7 +1007,7 @@ export const workerLayer = Layer.effectDiscard(
       Stream.filter(
         ({ event }) =>
           event.type === "run.updated" ||
-          (event.type === "provider-turn.updated" &&
+          (event.type === "harness-turn.updated" &&
             !["pending", "running"].includes(event.payload.status)),
       ),
     );

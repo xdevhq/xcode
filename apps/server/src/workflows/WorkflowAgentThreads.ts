@@ -4,11 +4,11 @@ import {
   MessageId,
   type ModelSelection,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type RunId,
   ThreadId,
 } from "@xcode/contracts";
-import { subagentResultForRun } from "@xcode/provider-core/server/subagentProjection";
+import { subagentResultForRun } from "@xcode/harness-core/server/subagentProjection";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@xcode/shared/usageLimits";
 import * as Digest from "effect/crypto/Digest";
@@ -24,7 +24,7 @@ import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as WorkflowAgentLinks from "./WorkflowAgentLinks.ts";
@@ -50,7 +50,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const projects = yield* ProjectService.ProjectService;
-  const providers = yield* ProviderRegistry.ProviderRegistry;
+  const harnesses = yield* HarnessRegistry.HarnessRegistry;
   const settings = yield* ServerSettings.ServerSettingsService;
   const digest = yield* Digest.Digest;
   const linked = yield* WorkflowAgentLinks.make;
@@ -191,13 +191,13 @@ const make = Effect.gen(function* () {
           ? (resolveNewThreadModelSelection({
               defaultSelection: defaults.defaultModelSelection,
               fallbackSelection: defaults.fallbackModelSelection,
-              providers: yield* providers.getProviders,
+              harnesses: yield* harnesses.getHarnesses,
               settings: defaults,
               projectId,
               now: DateTime.toEpochMillis(yield* DateTime.now),
             }).selection ?? undefined)
           : {
-              instanceId: ProviderInstanceId.make(input.model.instanceId),
+              instanceId: HarnessInstanceId.make(input.model.instanceId),
               model: input.model.model,
               ...(input.model.options === undefined ? {} : { options: input.model.options }),
             };
@@ -298,7 +298,7 @@ const make = Effect.gen(function* () {
           return { ending, detail: run.status, reply: "" };
         }
         const records = yield* threads
-          .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"])
+          .getThreadRecords(threadId, ["messages", "turnItems", "harnessTurns"])
           .pipe(Effect.mapError(failed("Could not read the turn's reply")));
         return {
           ending: "completed" as const,

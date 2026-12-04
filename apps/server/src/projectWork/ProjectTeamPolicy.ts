@@ -19,7 +19,7 @@ export const projectTeamDerivedRecordId = (commandId: string, suffix: string) =>
 
 interface ModelRoute {
   readonly model: string;
-  readonly providerInstanceId?: string | undefined;
+  readonly harnessInstanceId?: string | undefined;
 }
 /**
  * Whether two records name the same model on the same provider. Records from before members chose
@@ -27,9 +27,9 @@ interface ModelRoute {
  */
 export const projectTeamRouteMatches = (a: ModelRoute, b: ModelRoute) =>
   a.model === b.model &&
-  (a.providerInstanceId === undefined ||
-    b.providerInstanceId === undefined ||
-    a.providerInstanceId === b.providerInstanceId);
+  (a.harnessInstanceId === undefined ||
+    b.harnessInstanceId === undefined ||
+    a.harnessInstanceId === b.harnessInstanceId);
 
 /** Ordinary successors cannot replace the canonical semantic repair debit. */
 export const projectTeamRequiresSemanticRepair = (state: ProjectWorkState, taskId: string) => {

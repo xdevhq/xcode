@@ -21,7 +21,7 @@ import { AssistantId } from "./memoryOwner.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { PluginId, PluginOperationName } from "./plugins.ts";
 import { ProjectTeamAvatar } from "./projectTeams.ts";
-import { ProviderInteractionMode, RuntimeMode } from "./providerPolicy.ts";
+import { HarnessInteractionMode, RuntimeMode } from "./harnessPolicy.ts";
 import { ManagedSkillId, SkillRevisionRef } from "./skills.ts";
 
 export const AssistantConfigurationRevision = NonNegativeInt.pipe(
@@ -87,7 +87,7 @@ export const AssistantConfiguration = Schema.Struct({
   personality: AssistantText,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
-  interactionMode: ProviderInteractionMode,
+  interactionMode: HarnessInteractionMode,
   resources: AssistantResourceSelection,
   memory: AssistantMemoryPolicy,
 });

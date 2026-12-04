@@ -1,12 +1,12 @@
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   EnvironmentId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ServerSelfUpdateError,
-  ProviderInstanceId,
-  type ProviderInstallState,
-  type ProviderSetupInput,
+  HarnessInstanceId,
+  type HarnessInstallState,
+  type HarnessSetupInput,
   ServerObservability,
   EnvironmentThemeId,
   UsageLimitSourceId,
@@ -84,7 +84,7 @@ const CONFIG = {
   keybindings: {},
   keybindingsConfigPath: null,
   observability: null,
-  providers: [],
+  harnesses: [],
   settings: {},
   environment: { capabilities: { environmentThemes: true } },
 } as unknown as ServerConfig;
@@ -108,8 +108,8 @@ const grantedSettingsSessions = Atom.family((_id: EnvironmentId) =>
         sessionMethods: [],
         sessionCookieName: "test",
       },
-      scopes: [AuthSettingsWriteScope, AuthProvidersManageScope],
-      permissions: [AuthSettingsWriteScope, AuthProvidersManageScope],
+      scopes: [AuthSettingsWriteScope, AuthHarnessesManageScope],
+      permissions: [AuthSettingsWriteScope, AuthHarnessesManageScope],
     }),
   ),
 );
@@ -583,17 +583,17 @@ describe("server state projection", () => {
       const checked = (checkedAt: string, enabled = true) =>
         snapshotEvent({
           ...CONFIG,
-          providers: [
+          harnesses: [
             {
-              instanceId: ProviderInstanceId.make("codex"),
+              instanceId: HarnessInstanceId.make("codex"),
               enabled,
               checkedAt,
               usageLimits: { checkedAt },
-            } as unknown as ServerConfig["providers"][number],
+            } as unknown as ServerConfig["harnesses"][number],
           ],
         });
       const savedStamps = Effect.map(Ref.get(saved), (configs) =>
-        configs.map((config) => config.providers[0]?.checkedAt),
+        configs.map((config) => config.harnesses[0]?.checkedAt),
       );
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -690,15 +690,15 @@ describe("server state projection", () => {
     Effect.gen(function* () {
       const saved = yield* Ref.make<ReadonlyArray<ServerConfig>>([]);
       const catalogs = yield* Queue.unbounded<ReadonlyArray<FetchedMachineCatalog>>();
-      const instanceId = ProviderInstanceId.make("claudeAgent");
-      const otherInstanceId = ProviderInstanceId.make("codex");
-      const thirdInstanceId = ProviderInstanceId.make("cursor");
+      const instanceId = HarnessInstanceId.make("claudeAgent");
+      const otherInstanceId = HarnessInstanceId.make("codex");
+      const thirdInstanceId = HarnessInstanceId.make("cursor");
       const slashCommands = [{ name: "compact" }];
       // What the server sends: a digest in place of the two lists.
       const snapshot = (catalogDigest = "d1") =>
         snapshotEvent({
           ...CONFIG,
-          providers: [
+          harnesses: [
             { instanceId, slashCommands: [], skills: [], catalogDigest },
             { instanceId: otherInstanceId, slashCommands: [], skills: [], catalogDigest: "c1" },
             { instanceId: thirdInstanceId, slashCommands: [], skills: [], catalogDigest: "t1" },
@@ -713,21 +713,21 @@ describe("server state projection", () => {
           yield* h.send(snapshot());
           yield* Queue.offer(catalogs, [{ instanceId, digest: "d1", slashCommands, skills: [] }]);
           const loaded = yield* SubscriptionRef.changes(h.state).pipe(
-            Stream.map((value) => Option.getOrThrow(value).config.providers[0]),
-            Stream.filter((provider) => provider?.loadedCatalogDigest === "d1"),
+            Stream.map((value) => Option.getOrThrow(value).config.harnesses[0]),
+            Stream.filter((harness) => harness?.loadedCatalogDigest === "d1"),
             Stream.runHead,
           );
           expect(Option.getOrThrow(loaded)?.slashCommands).toEqual(slashCommands);
 
           yield* TestClock.adjust("10 seconds");
-          expect((yield* Ref.get(saved)).at(-1)?.providers[0]).toMatchObject({
+          expect((yield* Ref.get(saved)).at(-1)?.harnesses[0]).toMatchObject({
             slashCommands,
             loadedCatalogDigest: "d1",
           });
 
           // A reconnect sends the digest again, and the loaded lists stay.
           const reconnected = yield* h.send(snapshot());
-          expect(reconnected.config.providers[0]).toMatchObject({
+          expect(reconnected.config.harnesses[0]).toMatchObject({
             slashCommands,
             loadedCatalogDigest: "d1",
           });
@@ -740,8 +740,8 @@ describe("server state projection", () => {
             { instanceId: otherInstanceId, digest: "c1", slashCommands: [], skills: [] },
           ]);
           const settled = yield* SubscriptionRef.changes(h.state).pipe(
-            Stream.map((value) => Option.getOrThrow(value).config.providers),
-            Stream.filter((providers) => providers[1]?.loadedCatalogDigest === "c1"),
+            Stream.map((value) => Option.getOrThrow(value).config.harnesses),
+            Stream.filter((harnesses) => harnesses[1]?.loadedCatalogDigest === "c1"),
             Stream.runHead,
           );
           expect(Option.getOrThrow(settled)[0]).toMatchObject({
@@ -757,13 +757,13 @@ describe("server state projection", () => {
             { instanceId: thirdInstanceId, digest: "t1", slashCommands: [], skills: [] },
           ]);
           const kept = yield* SubscriptionRef.changes(h.state).pipe(
-            Stream.map((value) => Option.getOrThrow(value).config.providers),
-            Stream.filter((providers) => providers[2]?.loadedCatalogDigest === "t1"),
+            Stream.map((value) => Option.getOrThrow(value).config.harnesses),
+            Stream.filter((harnesses) => harnesses[2]?.loadedCatalogDigest === "t1"),
             Stream.runHead,
           );
           expect(Option.getOrThrow(kept)[0]).toMatchObject({ loadedCatalogDigest: "d1" });
           const advanced = yield* h.send(snapshot("d2"));
-          expect(advanced.config.providers[0]).toMatchObject({
+          expect(advanced.config.harnesses[0]).toMatchObject({
             slashCommands: newer.slashCommands,
             loadedCatalogDigest: "d2",
           });
@@ -1304,16 +1304,16 @@ describe("server state projection", () => {
   });
 
   it("merges fetched workspace snapshots only from servers that omit them", () => {
-    const claude = ProviderInstanceId.make("claudeAgent");
-    const codex = ProviderInstanceId.make("codex");
+    const claude = HarnessInstanceId.make("claudeAgent");
+    const codex = HarnessInstanceId.make("codex");
     const snapshot = (cwd: string, command: string) => ({
       cwd,
       checkedAt: "2026-10-25T00:00:00.000Z",
       slashCommands: [{ name: command }],
       skills: [],
     });
-    const provider = (
-      instanceId: ProviderInstanceId,
+    const harness = (
+      instanceId: HarnessInstanceId,
       workspaceSnapshots?: ReadonlyArray<ReturnType<typeof snapshot>>,
       slashCommands: ReadonlyArray<{ readonly name: string }> = [],
     ) =>
@@ -1323,38 +1323,38 @@ describe("server state projection", () => {
         slashCommands,
         skills: [],
         ...(workspaceSnapshots ? { workspaceSnapshots } : {}),
-      }) as unknown as ServerConfig["providers"][number];
-    const configWith = (onDemand: boolean, providers: ServerConfig["providers"]) =>
+      }) as unknown as ServerConfig["harnesses"][number];
+    const configWith = (onDemand: boolean, harnesses: ServerConfig["harnesses"]) =>
       ({
         ...CONFIG,
-        environment: { capabilities: { providerWorkspaceSnapshotsOnDemand: onDemand } },
-        providers,
+        environment: { capabilities: { harnessWorkspaceSnapshotsOnDemand: onDemand } },
+        harnesses,
       }) as unknown as ServerConfig;
     const claudeA = snapshot("/a", "claude");
     const record = (
       current: Parameters<typeof recordFetchedWorkspaceSnapshot>[0],
-      instanceId: ProviderInstanceId,
+      instanceId: HarnessInstanceId,
       fresh: boolean,
-      reply: ServerConfig["providers"],
+      reply: ServerConfig["harnesses"],
     ) =>
       recordFetchedWorkspaceSnapshot(
         current,
         { instanceId, cwd: "/a", fresh },
         reply,
-        provider(instanceId),
+        harness(instanceId),
       );
 
-    let fetched = record([], claude, false, [provider(claude, [claudeA])]);
-    fetched = record(fetched, codex, false, [provider(codex, [snapshot("/a", "codex")])]);
+    let fetched = record([], claude, false, [harness(claude, [claudeA])]);
+    fetched = record(fetched, codex, false, [harness(codex, [snapshot("/a", "codex")])]);
     const merged = withFetchedWorkspaceSnapshots(
-      configWith(true, [provider(claude), provider(codex)]),
+      configWith(true, [harness(claude), harness(codex)]),
       fetched,
     );
-    expect(merged.providers[0]?.workspaceSnapshots).toEqual([claudeA]);
+    expect(merged.harnesses[0]?.workspaceSnapshots).toEqual([claudeA]);
     // An unchanged answer keeps the cache, so config readers do not re-render.
     expect(
       record(fetched, claude, false, [
-        provider(claude, [JSON.parse(JSON.stringify(claudeA)) as typeof claudeA]),
+        harness(claude, [JSON.parse(JSON.stringify(claudeA)) as typeof claudeA]),
       ]),
     ).toBe(fetched);
 
@@ -1362,49 +1362,49 @@ describe("server state projection", () => {
     expect(
       withFetchedWorkspaceSnapshots(
         configWith(true, [
-          { ...provider(claude), checkedAt: "2026-10-25T00:09:00.000Z", usageLimits: {} },
-        ] as unknown as ServerConfig["providers"]),
+          { ...harness(claude), checkedAt: "2026-10-25T00:09:00.000Z", usageLimits: {} },
+        ] as unknown as ServerConfig["harnesses"]),
         fetched,
-      ).providers[0]?.workspaceSnapshots,
+      ).harnesses[0]?.workspaceSnapshots,
     ).toEqual([claudeA]);
 
-    // New provider-wide commands, such as a live session's, retire the old snapshot.
+    // New harness-wide commands, such as a live session's, retire the old snapshot.
     expect(
       withFetchedWorkspaceSnapshots(
-        configWith(true, [provider(claude, undefined, [{ name: "live" }])]),
+        configWith(true, [harness(claude, undefined, [{ name: "live" }])]),
         fetched,
-      ).providers[0]?.workspaceSnapshots,
+      ).harnesses[0]?.workspaceSnapshots,
     ).toBeUndefined();
 
     // A server rescan that changed the skills retires the snapshot fetched before it.
     expect(
       withFetchedWorkspaceSnapshots(
         configWith(true, [
-          { ...provider(claude), workspaceRescannedAt: "2026-10-25T00:09:00.000Z" },
-        ] as unknown as ServerConfig["providers"]),
+          { ...harness(claude), workspaceRescannedAt: "2026-10-25T00:09:00.000Z" },
+        ] as unknown as ServerConfig["harnesses"]),
         fetched,
-      ).providers[0]?.workspaceSnapshots,
+      ).harnesses[0]?.workspaceSnapshots,
     ).toBeUndefined();
 
     // A catalog digest stands for the lists: loading them keeps the snapshot, a new digest retires it.
     const digested = (catalogDigest: string, slashCommands: ReadonlyArray<{ name: string }> = []) =>
-      ({ ...provider(claude, undefined, slashCommands), catalogDigest }) as ReturnType<
-        typeof provider
+      ({ ...harness(claude, undefined, slashCommands), catalogDigest }) as ReturnType<
+        typeof harness
       >;
     const fetchedByDigest = recordFetchedWorkspaceSnapshot(
       [],
       { instanceId: claude, cwd: "/a", fresh: false },
-      [provider(claude, [claudeA])],
+      [harness(claude, [claudeA])],
       digested("d1"),
     );
-    const snapshotsFor = (current: ReturnType<typeof provider>) =>
-      withFetchedWorkspaceSnapshots(configWith(true, [current]), fetchedByDigest).providers[0]
+    const snapshotsFor = (current: ReturnType<typeof harness>) =>
+      withFetchedWorkspaceSnapshots(configWith(true, [current]), fetchedByDigest).harnesses[0]
         ?.workspaceSnapshots;
     expect(snapshotsFor(digested("d1", [{ name: "loaded" }]))).toEqual([claudeA]);
     expect(snapshotsFor(digested("d2"))).toBeUndefined();
 
     // Older servers send every snapshot and every drop; their config stands.
-    const legacy = configWith(false, [provider(claude)]);
+    const legacy = configWith(false, [harness(claude)]);
     expect(withFetchedWorkspaceSnapshots(legacy, fetched)).toBe(legacy);
 
     // A fresh scan drops the cwd's other provider snapshots, as the server does.
@@ -1794,10 +1794,10 @@ describe("launcher update resume", () => {
 describe("provider setup commands", () => {
   it.effect("starts installs for two instances in one environment separately", () =>
     Effect.gen(function* () {
-      const requested = yield* Queue.unbounded<ProviderInstanceId>();
+      const requested = yield* Queue.unbounded<HarnessInstanceId>();
       const release = yield* Deferred.make<void>();
-      const installState = (driver: string): ProviderInstallState => ({
-        driver: ProviderDriverKind.make(driver),
+      const installState = (driver: string): HarnessInstallState => ({
+        driver: HarnessDriverKind.make(driver),
         operationId: null,
         phase: "downloading",
         downloadedBytes: 0,
@@ -1808,7 +1808,7 @@ describe("provider setup commands", () => {
         message: null,
       });
       const client = {
-        [WS_METHODS.providerInstallStart]: ({ instanceId }: ProviderSetupInput) =>
+        [WS_METHODS.harnessInstallStart]: ({ instanceId }: HarnessSetupInput) =>
           Queue.offer(requested, instanceId).pipe(
             Effect.andThen(Deferred.await(release)),
             Effect.as(installState(instanceId)),
@@ -1848,9 +1848,9 @@ describe("provider setup commands", () => {
       const install = (instanceId: string) =>
         Effect.forkChild(
           Effect.exit(
-            atoms.startProviderInstall.run(registry, {
+            atoms.startHarnessInstall.run(registry, {
               environmentId: TARGET.environmentId,
-              input: { instanceId: ProviderInstanceId.make(instanceId) },
+              input: { instanceId: HarnessInstanceId.make(instanceId) },
             }),
           ),
           { startImmediately: true },
@@ -1880,7 +1880,7 @@ describe("provider setup commands", () => {
       const updateStarted = yield* Deferred.make<void>();
       const settingsSaved = yield* Deferred.make<void>();
       const client = {
-        [WS_METHODS.serverUpdateProvider]: () =>
+        [WS_METHODS.serverUpdateHarness]: () =>
           Deferred.succeed(updateStarted, undefined).pipe(Effect.andThen(Effect.never)),
         [WS_METHODS.serverUpdateSettings]: () =>
           Deferred.succeed(settingsSaved, undefined).pipe(Effect.as(CONFIG.settings)),
@@ -1918,22 +1918,22 @@ describe("provider setup commands", () => {
       );
 
       yield* Effect.forkChild(
-        atoms.updateProvider.run(registry, {
+        atoms.updateHarness.run(registry, {
           environmentId: TARGET.environmentId,
-          input: { provider: ProviderDriverKind.make("opencode") },
+          input: { harness: HarnessDriverKind.make("opencode") },
         }),
         { startImmediately: true },
       );
       yield* Deferred.await(updateStarted);
       yield* Effect.forkChild(
-        atoms.mutateProviderInstance.run(registry, {
+        atoms.mutateHarnessInstance.run(registry, {
           environmentId: TARGET.environmentId,
           input: {
             patch: {},
-            providerInstanceMutation: {
+            harnessInstanceMutation: {
               operation: "upsert",
-              instanceId: ProviderInstanceId.make("codex"),
-              instance: { driver: ProviderDriverKind.make("codex"), enabled: false },
+              instanceId: HarnessInstanceId.make("codex"),
+              instance: { driver: HarnessDriverKind.make("codex"), enabled: false },
             },
           },
         }),

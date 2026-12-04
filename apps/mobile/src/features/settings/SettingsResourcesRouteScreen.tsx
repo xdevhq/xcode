@@ -16,7 +16,7 @@ import {
   type ManagedTextResourceCatalogRevision,
   type ManagedTextResourceKind,
   type ManagedTextResourceSummary,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type SkillCatalogListResult,
   type SkillCatalogRevision,
   type SkillContentDetail,
@@ -527,7 +527,7 @@ function SkillsSection({ target }: { target: MobileResourceTarget }) {
       environmentId: target.environmentId,
       input: {
         ...catalogInputFor(target),
-        ...(thread?.providerInstanceId ? { providerInstanceId: thread.providerInstanceId } : {}),
+        ...(thread?.harnessInstanceId ? { harnessInstanceId: thread.harnessInstanceId } : {}),
       },
     }),
   );
@@ -581,7 +581,7 @@ function SkillsSection({ target }: { target: MobileResourceTarget }) {
       {runner.failure !== null ? (
         <Notice tone="danger" message={runner.failure} onDismiss={runner.clear} />
       ) : null}
-      {thread !== undefined && thread.providerInstanceId === null ? (
+      {thread !== undefined && thread.harnessInstanceId === null ? (
         <WorkText muted>This thread has no provider yet, so its skills can't change.</WorkText>
       ) : null}
       <ListSection
@@ -646,19 +646,19 @@ function SkillsSection({ target }: { target: MobileResourceTarget }) {
           );
         })}
       </ListSection>
-      {thread !== undefined && canWrite && data !== null && thread.providerInstanceId !== null ? (
+      {thread !== undefined && canWrite && data !== null && thread.harnessInstanceId !== null ? (
         <Button
           label="Reset all thread skill changes"
           tone="secondary"
           onPress={() => {
-            const providerInstanceId = thread.providerInstanceId;
-            if (providerInstanceId === null) return;
+            const harnessInstanceId = thread.harnessInstanceId;
+            if (harnessInstanceId === null) return;
             void runner
               .runSkill("session-reset", target.environmentId, {
                 command: "sessionReset",
                 input: {
                   threadId: thread.threadId,
-                  providerInstanceId,
+                  harnessInstanceId,
                   expectedRevision: data.catalogRevision,
                 },
               })
@@ -677,7 +677,7 @@ function SkillsSection({ target }: { target: MobileResourceTarget }) {
               icon="cube"
               label={`${entry.name}  $${entry.key}`}
               description={[
-                entry.origin === "native" ? entry.providerInstanceId : null,
+                entry.origin === "native" ? entry.harnessInstanceId : null,
                 collisions.has(entry.key) ? "Same name as a managed skill" : null,
               ]
                 .filter((note): note is string => note !== null)
@@ -704,14 +704,14 @@ function InstalledCopiesSection({
   target: MobileResourceTarget;
   catalog: SkillCatalogListResult;
 }) {
-  const providers = catalog.installProviderInstances ?? [];
-  const [selected, setSelected] = useState<ProviderInstanceId | null>(null);
-  const providerInstanceId = selected ?? providers[0] ?? null;
+  const harnesses = catalog.installHarnessInstances ?? [];
+  const [selected, setSelected] = useState<HarnessInstanceId | null>(null);
+  const harnessInstanceId = selected ?? harnesses[0] ?? null;
   const input =
-    providerInstanceId === null
+    harnessInstanceId === null
       ? null
       : {
-          providerInstanceId,
+          harnessInstanceId,
           ...(target.projectId === null ? {} : { projectId: target.projectId }),
         };
   const deployments = useEnvironmentQuery(
@@ -723,7 +723,7 @@ function InstalledCopiesSection({
     skillsEnvironment.deploymentChange.permissionAtom(target.environmentId),
   );
   const runner = useMutationRunner();
-  if (providerInstanceId === null || input === null) return null;
+  if (harnessInstanceId === null || input === null) return null;
   const managedKeys = new Set(
     catalog.entries.flatMap((entry) => (entry.origin === "managed" ? [entry.key] : [])),
   );
@@ -733,11 +733,11 @@ function InstalledCopiesSection({
       title="Installed copies"
       footer="Skill folders X Code wrote for providers that read skills from disk."
     >
-      {providers.length > 1 ? (
+      {harnesses.length > 1 ? (
         <WorkBlock>
           <SegmentedControl
-            options={providers.map((id) => ({ value: id, label: id }))}
-            selected={providerInstanceId}
+            options={harnesses.map((id) => ({ value: id, label: id }))}
+            selected={harnessInstanceId}
             onSelect={setSelected}
           />
         </WorkBlock>
@@ -1111,7 +1111,7 @@ export function SettingsThreadResourcesRouteScreen({ route }: ThreadResourcesPro
       : {
           environmentId,
           projectId: thread.projectId,
-          thread: { threadId: thread.id, providerInstanceId: thread.providerInstanceId },
+          thread: { threadId: thread.id, harnessInstanceId: thread.harnessInstanceId },
         };
   useResourceCatalogSubscriptions(
     target === null ? null : { environmentId, projectId: thread!.projectId, threadId: thread!.id },
@@ -1175,15 +1175,15 @@ export function SettingsSkillInstallRouteScreen({ route }: SkillInstallProps) {
       (candidate): candidate is SkillManagedCatalogSummary =>
         candidate.origin === "managed" && candidate.id === route.params.skillId,
     ) ?? null;
-  const providers = catalog.data?.installProviderInstances ?? [];
-  const [selected, setSelected] = useState<ProviderInstanceId | null>(null);
-  const providerInstanceId = selected ?? providers[0] ?? null;
+  const harnesses = catalog.data?.installHarnessInstances ?? [];
+  const [selected, setSelected] = useState<HarnessInstanceId | null>(null);
+  const harnessInstanceId = selected ?? harnesses[0] ?? null;
   const input =
-    entry === null || providerInstanceId === null
+    entry === null || harnessInstanceId === null
       ? null
       : {
           skillId: entry.id,
-          providerInstanceId,
+          harnessInstanceId,
           ...(target.projectId === null ? {} : { projectId: target.projectId }),
         };
   const deployments = useEnvironmentQuery(
@@ -1209,7 +1209,7 @@ export function SettingsSkillInstallRouteScreen({ route }: SkillInstallProps) {
           <WorkText muted>Loading…</WorkText>
         ) : entry === null ? (
           <WorkText muted>This skill was removed.</WorkText>
-        ) : providers.length === 0 ? (
+        ) : harnesses.length === 0 ? (
           <WorkText muted>No provider on this environment accepts installed skills.</WorkText>
         ) : (
           <>
@@ -1217,10 +1217,10 @@ export function SettingsSkillInstallRouteScreen({ route }: SkillInstallProps) {
               Copies this revision into a provider's own skills folder. X Code never overwrites a
               copy someone edited.
             </WorkText>
-            {providers.length > 1 ? (
+            {harnesses.length > 1 ? (
               <SegmentedControl
-                options={providers.map((id) => ({ value: id, label: id }))}
-                selected={providerInstanceId ?? providers[0]!}
+                options={harnesses.map((id) => ({ value: id, label: id }))}
+                selected={harnessInstanceId ?? harnesses[0]!}
                 onSelect={setSelected}
               />
             ) : null}

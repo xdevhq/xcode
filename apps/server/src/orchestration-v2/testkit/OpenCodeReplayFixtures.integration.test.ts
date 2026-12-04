@@ -1,5 +1,5 @@
 import { describe, it } from "@effect/vitest";
-import type { ProviderReplayEntry } from "@xcode/contracts";
+import type { HarnessReplayEntry } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 
 import { OpenCodeOrchestratorReplayHarness } from "../Adapters/OpenCodeAdapterV2.testkit.ts";
@@ -13,7 +13,7 @@ import {
   readReplayFixtureTranscript,
   runReplayFixture,
   type ReplayFixtureCase,
-} from "./ProviderReplayFixtures.ts";
+} from "./HarnessReplayFixtures.ts";
 
 // OpenCode fixtures are recorded against either the v1 or the v2 HTTP protocol.
 function runOpenCodeReplayFixture(input: ReplayFixtureCase) {
@@ -37,18 +37,18 @@ describe("OpenCode replay fixtures", () => {
       ] as const
     ).flatMap(([fixtureName, label]) => {
       const fixture = findReplayFixture(fixtureName);
-      const provider = fixture?.providers[0];
-      return fixture === undefined || provider === undefined
+      const harness = fixture?.harnesses[0];
+      return fixture === undefined || harness === undefined
         ? []
-        : [[fixtureName, label, fixture, provider] as const];
+        : [[fixtureName, label, fixture, harness] as const];
     }),
   )(
     "runs %s when %s is an execution start this build cannot decode",
-    ([fixtureName, label, fixture, provider]) =>
+    ([fixtureName, label, fixture, harness]) =>
       runOpenCodeReplayFixture({
         fixtureName,
         buildInput: fixture.buildInput,
-        driver: provider,
+        driver: harness,
         transformTranscript: (transcript) => ({
           ...transcript,
           entries: transcript.entries.map((entry) =>
@@ -61,7 +61,7 @@ describe("OpenCode replay fixtures", () => {
   );
 });
 
-function undecodableEvent(entry: ProviderReplayEntry): ProviderReplayEntry {
+function undecodableEvent(entry: HarnessReplayEntry): HarnessReplayEntry {
   if (entry.type !== "emit_inbound") return entry;
   const frame = entry.frame as { readonly event: Record<string, unknown> };
   return { ...entry, frame: { ...frame, event: { ...frame.event, durable: "not-an-envelope" } } };

@@ -18,7 +18,7 @@ import {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListState,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@xcode/contracts";
@@ -194,7 +194,7 @@ export interface Preferences {
   readonly useLastProjectForNewThreads?: boolean;
   readonly lastThreadProject?: typeof ThreadProject.Type;
   readonly modelFavorites?: ReadonlyArray<{
-    readonly provider: ProviderInstanceId;
+    readonly harness: HarnessInstanceId;
     readonly model: string;
   }>;
   readonly threadListSettledShelfExpanded?: boolean;
@@ -470,8 +470,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
       (favorite) =>
         typeof favorite === "object" &&
         favorite !== null &&
-        typeof favorite.provider === "string" &&
-        favorite.provider.length > 0 &&
+        typeof favorite.harness === "string" &&
+        favorite.harness.length > 0 &&
         typeof favorite.model === "string" &&
         favorite.model.trim().length > 0,
     );

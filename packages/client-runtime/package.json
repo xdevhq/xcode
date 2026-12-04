@@ -199,17 +199,17 @@
       "types": "./src/platform/index.ts",
       "default": "./src/platform/index.ts"
     },
-    "./providerSkills": {
-      "types": "./src/providerSkills.ts",
-      "default": "./src/providerSkills.ts"
+    "./harnessSkills": {
+      "types": "./src/harnessSkills.ts",
+      "default": "./src/harnessSkills.ts"
     },
-    "./providerUpdateRequiredModels": {
-      "types": "./src/providerUpdateRequiredModels.ts",
-      "default": "./src/providerUpdateRequiredModels.ts"
+    "./harnessUpdateRequiredModels": {
+      "types": "./src/harnessUpdateRequiredModels.ts",
+      "default": "./src/harnessUpdateRequiredModels.ts"
     },
-    "./providerSubProviders": {
-      "types": "./src/providerSubProviders.ts",
-      "default": "./src/providerSubProviders.ts"
+    "./harnessProviders": {
+      "types": "./src/harnessProviders.ts",
+      "default": "./src/harnessProviders.ts"
     },
     "./voice-input": {
       "types": "./src/voice-input/index.ts",
@@ -343,9 +343,9 @@
       "types": "./src/state/projectWork.ts",
       "default": "./src/state/projectWork.ts"
     },
-    "./state/provider-instance-display": {
-      "types": "./src/state/providerInstanceDisplay.ts",
-      "default": "./src/state/providerInstanceDisplay.ts"
+    "./state/harness-instance-display": {
+      "types": "./src/state/harnessInstanceDisplay.ts",
+      "default": "./src/state/harnessInstanceDisplay.ts"
     },
     "./state/issues": {
       "types": "./src/state/issues.ts",
@@ -811,17 +811,17 @@
       "types": "./src/pullRequestSelection.ts",
       "default": "./src/pullRequestSelection.ts"
     },
-    "./provider-clients": {
-      "types": "./src/providerClients.ts",
-      "default": "./src/providerClients.ts"
+    "./harness-clients": {
+      "types": "./src/harnessClients.ts",
+      "default": "./src/harnessClients.ts"
     },
     "./work-log/omp-eval": {
       "types": "./src/work-log/ompEval.ts",
       "default": "./src/work-log/ompEval.ts"
     },
-    "./provider-instance-ids": {
-      "types": "./src/providerInstanceIds.ts",
-      "default": "./src/providerInstanceIds.ts"
+    "./harness-instance-ids": {
+      "types": "./src/harnessInstanceIds.ts",
+      "default": "./src/harnessInstanceIds.ts"
     },
     "./pull-request-references": {
       "types": "./src/pullRequestReferences.ts",
@@ -835,16 +835,16 @@
   "dependencies": {
     "@pierre/diffs": "catalog:",
     "@xcode/contracts": "workspace:*",
+    "@xcode/harness-acp-registry": "workspace:*",
+    "@xcode/harness-core": "workspace:*",
+    "@xcode/harness-cursor": "workspace:*",
+    "@xcode/harness-fx": "workspace:*",
+    "@xcode/harness-kiro": "workspace:*",
+    "@xcode/harness-muse": "workspace:*",
+    "@xcode/harness-omp": "workspace:*",
+    "@xcode/harness-opencode": "workspace:*",
+    "@xcode/harness-pi": "workspace:*",
     "@xcode/issue-tracker-linear": "workspace:*",
-    "@xcode/provider-acp-registry": "workspace:*",
-    "@xcode/provider-core": "workspace:*",
-    "@xcode/provider-cursor": "workspace:*",
-    "@xcode/provider-fx": "workspace:*",
-    "@xcode/provider-kiro": "workspace:*",
-    "@xcode/provider-muse": "workspace:*",
-    "@xcode/provider-omp": "workspace:*",
-    "@xcode/provider-opencode": "workspace:*",
-    "@xcode/provider-pi": "workspace:*",
     "@xcode/secret-provider-definitions": "workspace:*",
     "@xcode/shared": "workspace:*",
     "@xcode/source-control-core": "workspace:*",

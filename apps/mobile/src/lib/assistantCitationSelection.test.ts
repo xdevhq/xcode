@@ -3,7 +3,7 @@ import { collectMobileAssistantTextSelectors } from "./assistantCitationSelectio
 import {
   findAssistantCitationText,
   serializeAssistantCitation,
-  expandAssistantCitationsForProvider,
+  expandAssistantCitationsForHarness,
 } from "@xcode/shared/assistantCitations";
 import { EnvironmentId, ThreadId, MessageId } from "@xcode/contracts";
 
@@ -27,7 +27,7 @@ it("offers distinct source choices within a block and maps recursive folds witho
     }),
   );
   expect(markers[0]).not.toBe(markers[1]);
-  expect(expandAssistantCitationsForProvider(markers.join(" "))).toContain(
+  expect(expandAssistantCitationsForHarness(markers.join(" "))).toContain(
     '"id": "assistant-quote-2"',
   );
   const [reference] = collectMobileAssistantTextSelectors(

@@ -236,11 +236,11 @@ export function SecretSourceInput({
   // A provider picked here applies once a reference for it is committed.
   const gt = useGT();
   const messages = useMessages();
-  const [pendingProvider, setPendingProvider] = useState<SecretProviderId | null>(null);
+  const [pendingHarness, setPendingProvider] = useState<SecretProviderId | null>(null);
   const [rejectedReference, setRejectedReference] = useState<string | null>(null);
   const secret = typeof value === "string" ? undefined : value;
   const input = { ...rest, value: typeof value === "string" ? value : "" };
-  const provider = pendingProvider ?? secret?.provider ?? null;
+  const provider = pendingHarness ?? secret?.provider ?? null;
   const reference = secret !== undefined && secret.provider === provider ? secret.reference : "";
   const providerSource = sources.find((source) => source.id === provider);
   const definition = providerSource && builtInSecretProviderDefinitions.find(providerSource.kind);
@@ -280,8 +280,8 @@ export function SecretSourceInput({
             onCommit={(next) => {
               if (next.trim().length === 0) {
                 setRejectedReference(null);
-                onValidityChange?.(pendingProvider === null && secret !== undefined);
-                if (pendingProvider === null && secret !== undefined) onSecretChange(undefined);
+                onValidityChange?.(pendingHarness === null && secret !== undefined);
+                if (pendingHarness === null && secret !== undefined) onSecretChange(undefined);
                 return;
               }
               const decoded = decodeSecretReference({ provider, reference: next });
@@ -306,7 +306,7 @@ export function SecretSourceInput({
           />
           {environmentId !== undefined &&
           secret !== undefined &&
-          pendingProvider === null &&
+          pendingHarness === null &&
           rejectedReference === null ? (
             <SecretCheckButton
               environmentId={environmentId}

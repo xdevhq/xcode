@@ -13,7 +13,7 @@ export const REPO = NodePath.resolve(
   "../../../..",
 );
 const BASE_WEB_PORT = 5733; // dev-runner.ts BASE_WEB_PORT
-const REAL_PROVIDERS = [
+const REAL_HARNESSES = [
   "codex",
   "claudeAgent",
   "cursor",
@@ -66,8 +66,8 @@ export function prepareHome(home, { label, machine = "laptop", settings = {}, mo
       defaultModelSelection: claude
         ? { instanceId: "claudeAgent", model: model ?? "claude-opus-5-5" }
         : { instanceId: "devReplay", model: model ?? "showcase" },
-      providerInstances: Object.fromEntries(
-        REAL_PROVIDERS.map((driver) => [
+      harnessInstances: Object.fromEntries(
+        REAL_HARNESSES.map((driver) => [
           driver,
           driver === "claudeAgent" && claude
             ? { driver, enabled: true, config: { binaryPath: FAKE_CLAUDE } }

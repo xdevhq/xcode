@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   TerminalResizeInput,
@@ -209,7 +209,7 @@ export const ProjectTerminalCreateInput = Schema.Struct({
   command: Schema.optional(TerminalCommand),
   args: Schema.optional(TerminalArguments),
   env: Schema.optional(TerminalLaunchEnvironment),
-  providerInstanceId: Schema.optional(ProviderInstanceId),
+  harnessInstanceId: Schema.optional(HarnessInstanceId),
 }).check(
   Schema.makeFilter((input) => {
     if (input.args !== undefined && input.command === undefined) {

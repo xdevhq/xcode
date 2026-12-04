@@ -7,9 +7,9 @@ import {
 } from "@xcode/client-runtime/state/runtime";
 import {
   isManagedSettingPath,
-  type ProviderInstanceId,
-  type ProviderInstanceMutation,
-  type ServerProvider,
+  type HarnessInstanceId,
+  type HarnessInstanceMutation,
+  type ServerHarness,
 } from "@xcode/contracts";
 import { useRef, useState } from "react";
 import { TextInput, View } from "react-native";
@@ -30,23 +30,23 @@ import {
 } from "./claude-accounts";
 import type { SettingsTarget } from "./settings-environment-filter";
 
-function useProviderInstanceMutation(environment: SettingsTarget) {
+function useHarnessInstanceMutation(environment: SettingsTarget) {
   const gt = useGT();
-  const mutate = useAtomCommand(serverEnvironment.mutateProviderInstance, {
+  const mutate = useAtomCommand(serverEnvironment.mutateHarnessInstance, {
     reportFailure: false,
     reportDefect: false,
   });
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function run(providerInstanceMutation: ProviderInstanceMutation) {
+  async function run(harnessInstanceMutation: HarnessInstanceMutation) {
     if (pendingRef.current) return false;
     pendingRef.current = true;
     setPending(true);
     setError(null);
     const result = await mutate({
       environmentId: environment.environmentId,
-      input: { patch: {}, providerInstanceMutation },
+      input: { patch: {}, harnessInstanceMutation },
     });
     pendingRef.current = false;
     setPending(false);
@@ -66,31 +66,31 @@ function useProviderInstanceMutation(environment: SettingsTarget) {
 
 export function ClaudeAccount({
   environment,
-  provider,
+  harness,
 }: {
   readonly environment: SettingsTarget;
-  readonly provider: ServerProvider;
+  readonly harness: ServerHarness;
 }) {
   const gt = useGT();
   const [editing, setEditing] = useState(false);
-  const { run, pending, error } = useProviderInstanceMutation(environment);
-  const instance = environment.serverConfig.settings.providerInstances[provider.instanceId];
+  const { run, pending, error } = useHarnessInstanceMutation(environment);
+  const instance = environment.serverConfig.settings.harnessInstances[harness.instanceId];
   const configDir = claudeConfigDir(instance);
-  const name = provider.displayName ?? "Claude";
-  const status = !provider.enabled
+  const name = harness.displayName ?? "Claude";
+  const status = !harness.enabled
     ? gt("Turned off")
-    : provider.auth.status === "authenticated"
+    : harness.auth.status === "authenticated"
       ? gt("Signed in")
-      : provider.auth.status === "unauthenticated"
+      : harness.auth.status === "unauthenticated"
         ? gt("Not signed in")
-        : !provider.installed
+        : !harness.installed
           ? gt("Not installed")
           : null;
   const removable =
-    provider.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID &&
+    harness.instanceId !== DEFAULT_CLAUDE_INSTANCE_ID &&
     !isManagedSettingPath(
       environment.serverConfig.managedPolicy,
-      `providerInstances.${provider.instanceId}`,
+      `harnessInstances.${harness.instanceId}`,
     );
   const actions: MenuAction[] = [
     { id: "edit", title: gt("Edit"), image: "pencil" },
@@ -118,7 +118,7 @@ export function ClaudeAccount({
           text: gt("Remove"),
           style: "destructive",
           onPress: () => {
-            void run({ operation: "remove", instanceId: provider.instanceId });
+            void run({ operation: "remove", instanceId: harness.instanceId });
           },
         },
       ],
@@ -159,7 +159,7 @@ export function ClaudeAccount({
       {editing ? (
         <ClaudeAccountForm
           environment={environment}
-          instanceId={provider.instanceId}
+          instanceId={harness.instanceId}
           initial={{ name: instance?.displayName ?? "", configDir }}
           onDone={() => setEditing(false)}
         />
@@ -206,16 +206,16 @@ function ClaudeAccountForm({
   onDone,
 }: {
   readonly environment: SettingsTarget;
-  readonly instanceId: ProviderInstanceId | null;
+  readonly instanceId: HarnessInstanceId | null;
   readonly initial: ClaudeAccountDraft;
   readonly onDone: () => void;
 }) {
   const gt = useGT();
   const [draft, setDraft] = useState(initial);
-  const { run, pending, error, setError } = useProviderInstanceMutation(environment);
+  const { run, pending, error, setError } = useHarnessInstanceMutation(environment);
   function save() {
     const plan = planClaudeAccountSave({
-      providerInstances: environment.serverConfig.settings.providerInstances,
+      harnessInstances: environment.serverConfig.settings.harnessInstances,
       policy: environment.serverConfig.managedPolicy,
       instanceId,
       draft,

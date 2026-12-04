@@ -32,8 +32,8 @@ describe("sideThreadKindOf", () => {
     ["an app subagent", { ...lineage({ relationshipToParent: "subagent" }) }, "subagent"],
     [
       "a provider's own subagent",
-      { ...lineage({ relationshipToParent: "subagent" }), creationSource: "provider" as const },
-      "provider-subagent",
+      { ...lineage({ relationshipToParent: "subagent" }), creationSource: "harness" as const },
+      "harness-subagent",
     ],
     ["a fork", lineage({ relationshipToParent: "fork" }), null],
     ["a top-level thread", lineage({ parentThreadId: null }), null],
@@ -52,7 +52,7 @@ describe("sideThreadComposer", () => {
   it.each([
     ["side-chat", "composer"],
     ["subagent", "composer"],
-    ["provider-subagent", "read-only"],
+    ["harness-subagent", "read-only"],
     ["linked", "read-only-connect"],
   ] as const)("gives %s the %s", (kind, composer) => {
     expect(sideThreadComposer(kind)).toBe(composer);

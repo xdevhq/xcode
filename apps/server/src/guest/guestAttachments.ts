@@ -1,7 +1,7 @@
 import {
   GUEST_MESSAGE_MAX_ATTACHMENT_BYTES,
   GUEST_MESSAGE_MAX_ATTACHMENTS,
-  isProviderSendTurnSupportedImageMimeType,
+  isHarnessSendTurnSupportedImageMimeType,
 } from "@xcode/contracts";
 import { splitsSurrogatePair } from "@xcode/shared/assistantCitations";
 import { markdownDestinationHostPath } from "@xcode/shared/markdownLinks";
@@ -120,7 +120,7 @@ export function classifyGuestUploads(
     if (upload.sizeBytes === 0) return { ok: false, reason: "unsupported_file" };
     if (mimeType.startsWith("image/")) {
       if (
-        !isProviderSendTurnSupportedImageMimeType(mimeType) ||
+        !isHarnessSendTurnSupportedImageMimeType(mimeType) ||
         !matchesImageSignature(mimeType, upload.header)
       ) {
         return { ok: false, reason: "unsupported_file" };

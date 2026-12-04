@@ -1,4 +1,4 @@
-import type { ServerProviderSkill } from "@xcode/contracts";
+import type { ServerHarnessSkill } from "@xcode/contracts";
 import { preloadPatchFile } from "@pierre/diffs/ssr";
 import { useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
@@ -18,7 +18,7 @@ import { PREFERRED_HIGHLIGHTER } from "../../lib/syntaxHighlighting";
 import { GhosttyTerminalSurface } from "~/terminal/ghostty/surface";
 import { Skeleton } from "../ui/skeleton";
 
-const PREVIEW_SKILLS: ReadonlyArray<ServerProviderSkill> = [
+const PREVIEW_SKILLS: ReadonlyArray<ServerHarnessSkill> = [
   { name: "frontend-design", path: ".agents/skills/frontend-design/SKILL.md", enabled: true },
 ];
 

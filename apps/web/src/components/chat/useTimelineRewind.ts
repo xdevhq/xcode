@@ -114,7 +114,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         activeThread.id,
         m(
           msg(
-            "This provider does not support reverting conversation history. Start a new thread instead.",
+            "This harness does not support reverting conversation history. Start a new thread instead.",
           ),
         ),
       );

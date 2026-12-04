@@ -216,9 +216,9 @@ export function describeResourceFailure(error: unknown): string {
       return "This thread started a new session. Reopen its servers and try again.";
     case "McpCatalogNameConflictError":
       return "Another server with this name reaches the same provider. Rename one of them.";
-    case "McpCatalogProviderLimitExceededError":
+    case "McpCatalogHarnessLimitExceededError":
       return "That provider already has the most MCP servers it can expose.";
-    case "McpCatalogUnsupportedProviderError":
+    case "McpCatalogUnsupportedHarnessError":
       return "That provider can't receive MCP servers from X Code.";
     case "McpCatalogOperationError":
       return field(error, "message") ?? "The environment rejected this change.";
@@ -343,14 +343,14 @@ export function effectiveMcpCatalogDefinitions(input: {
       (candidate) => candidate.targetId === definition.logicalServerId,
     );
     if (override === undefined) return definition;
-    const providersOverridden =
-      override.providerInstanceIds !== undefined || override.allProviders !== undefined;
+    const harnessesOverridden =
+      override.harnessInstanceIds !== undefined || override.allHarnesses !== undefined;
     return {
       ...definition,
       name: override.name ?? definition.name,
       enabled: override.enabled ?? definition.enabled,
-      providerInstanceIds: override.providerInstanceIds ?? definition.providerInstanceIds,
-      allProviders: providersOverridden ? override.allProviders === true : definition.allProviders,
+      harnessInstanceIds: override.harnessInstanceIds ?? definition.harnessInstanceIds,
+      allHarnesses: harnessesOverridden ? override.allHarnesses === true : definition.allHarnesses,
       transport: override.transport ?? definition.transport,
     };
   };

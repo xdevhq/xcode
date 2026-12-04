@@ -1,26 +1,26 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@xcode/contracts";
+import { type HarnessDriverKind, type HarnessInstanceId } from "@xcode/contracts";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
-import { getDisplayModelName } from "./providerIconUtils";
+import { getDisplayModelName } from "./harnessIconUtils";
 import { ComboboxItem } from "../ui/combobox";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
 import { modelPickerModelKey } from "./modelPickerKeys";
-import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./HarnessInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
   slug: string;
   name: string;
-  subProvider?: string | undefined;
-  instanceId: ProviderInstanceId;
-  driverKind: ProviderDriverKind;
-  providerDisplayName: string;
-  providerAccentColor?: string | undefined;
+  provider?: string | undefined;
+  instanceId: HarnessInstanceId;
+  driverKind: HarnessDriverKind;
+  harnessDisplayName: string;
+  harnessAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
   isFavorite: boolean;
@@ -33,13 +33,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
   unavailable?: boolean;
   jumpLabel?: string | null;
   disabledReason?: string | null;
-  onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
+  onToggleFavorite: (instanceId: HarnessInstanceId, slug: string) => void;
 }) {
   const gt = useGT();
   const model = {
     slug: props.slug,
     name: props.name,
-    subProvider: props.subProvider,
+    provider: props.provider,
   };
 
   const row = (
@@ -56,10 +56,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       {/* One row shape in every tab: the logo names the provider, so Favorites needs no second line. */}
-      <ProviderInstanceIcon
+      <HarnessInstanceIcon
         driverKind={props.driverKind}
-        displayName={props.providerDisplayName}
-        accentColor={props.providerAccentColor}
+        displayName={props.harnessDisplayName}
+        accentColor={props.harnessAccentColor}
         acpRegistryAgentId={props.acpRegistryAgentId}
         acpRegistryIconUrl={props.acpRegistryIconUrl}
         showBadge={props.showInstanceBadge}
@@ -79,12 +79,12 @@ export const ModelListRow = memo(function ModelListRow(props: {
         >
           {getDisplayModelName(model)}
           {/* The logo is decorative, so name the provider for screen readers. */}
-          <span className="sr-only">, {props.providerDisplayName}</span>
+          <span className="sr-only">, {props.harnessDisplayName}</span>
         </div>
         {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-        {props.subProvider ? (
+        {props.provider ? (
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
-            {props.subProvider}
+            {props.provider}
           </span>
         ) : null}
         {props.showNewBadge ? (

@@ -1,8 +1,8 @@
-import type { ProviderDriverKind } from "@xcode/contracts";
+import type { HarnessDriverKind } from "@xcode/contracts";
 import { T } from "gt-react";
 import { FolderGit2Icon, FolderIcon, GitBranchIcon } from "lucide-react";
 import { ProjectFavicon, type ProjectFaviconProject } from "./ProjectFavicon";
-import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
+import { HarnessInstanceIcon } from "./chat/HarnessInstanceIcon";
 import { cn } from "~/lib/utils";
 
 import { MiddleTruncate } from "./ui/middle-truncate";
@@ -37,8 +37,8 @@ export function ThreadCommandSubtitle(props: {
   branch: string | null;
   worktreePath: string | null;
   isCurrent: boolean;
-  driverKind?: ProviderDriverKind | null;
-  providerDisplayName?: string | null;
+  driverKind?: HarnessDriverKind | null;
+  harnessDisplayName?: string | null;
   acpRegistryAgentId?: string | undefined;
   acpRegistryIconUrl?: string | undefined;
   variant?: ThreadCommandSubtitleVariant;
@@ -47,7 +47,7 @@ export function ThreadCommandSubtitle(props: {
   const variant = props.variant ?? THREAD_COMMAND_SUBTITLE_VARIANT;
   const isWorktree = props.worktreePath != null && props.worktreePath.trim().length > 0;
   const showHarness =
-    variant !== "favicon-workspace" && props.driverKind != null && props.providerDisplayName;
+    variant !== "favicon-workspace" && props.driverKind != null && props.harnessDisplayName;
 
   const projectLabel = props.projectTitle?.trim() || null;
   const branchLabel = props.branch?.trim() || null;
@@ -91,9 +91,9 @@ export function ThreadCommandSubtitle(props: {
       {showHarness && props.driverKind ? (
         <>
           {projectLabel || branchLabel ? <CommandPaletteMetaDot /> : null}
-          <ProviderInstanceIcon
+          <HarnessInstanceIcon
             driverKind={props.driverKind}
-            displayName={props.providerDisplayName ?? props.driverKind}
+            displayName={props.harnessDisplayName ?? props.driverKind}
             acpRegistryAgentId={props.acpRegistryAgentId}
             acpRegistryIconUrl={props.acpRegistryIconUrl}
             iconClassName="size-3 shrink-0 opacity-70"

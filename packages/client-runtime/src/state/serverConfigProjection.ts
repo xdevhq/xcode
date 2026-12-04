@@ -1,6 +1,6 @@
 import {
   worstHostPressureLevel,
-  applyServerProviderDeltas,
+  applyServerHarnessDeltas,
   type ServerConfig,
   type ServerConfigStreamEvent,
 } from "@xcode/contracts";
@@ -75,25 +75,25 @@ export function reuseUnchanged<T>(previous: unknown, next: T): T {
   return (same ? previous : merged) as T;
 }
 
-type ServerProviders = ServerConfig["providers"];
+type ServerHarnesses = ServerConfig["harnesses"];
 
 /**
  * A provider sent with a catalog digest comes without its slash commands and skills. Keep the
  * lists this client holds, stale ones too, until it loads the lists the digest stands for.
  */
-function withHeldProviderCatalogs(
-  previous: ServerProviders | undefined,
-  next: ServerProviders,
-): ServerProviders {
+function withHeldHarnessCatalogs(
+  previous: ServerHarnesses | undefined,
+  next: ServerHarnesses,
+): ServerHarnesses {
   if (previous === undefined) return next;
-  return next.map((provider) => {
-    if (provider.catalogDigest === undefined || provider.loadedCatalogDigest !== undefined) {
-      return provider;
+  return next.map((harness) => {
+    if (harness.catalogDigest === undefined || harness.loadedCatalogDigest !== undefined) {
+      return harness;
     }
-    const held = previous.find((candidate) => candidate.instanceId === provider.instanceId);
-    if (held === undefined) return provider;
+    const held = previous.find((candidate) => candidate.instanceId === harness.instanceId);
+    if (held === undefined) return harness;
     return {
-      ...provider,
+      ...harness,
       slashCommands: held.slashCommands,
       skills: held.skills,
       ...(held.loadedCatalogDigest === undefined
@@ -125,9 +125,9 @@ export function applyServerConfigProjection(
           : undefined;
       const config: ServerConfig = {
         ...event.config,
-        providers: withHeldProviderCatalogs(
-          Option.getOrUndefined(current)?.config.providers,
-          event.config.providers,
+        harnesses: withHeldHarnessCatalogs(
+          Option.getOrUndefined(current)?.config.harnesses,
+          event.config.harnesses,
         ),
         ...(carriedThemes === undefined ? {} : { environmentThemes: carriedThemes }),
         ...(carriedSources === undefined ? {} : { usageLimitSources: carriedSources }),
@@ -150,18 +150,18 @@ export function applyServerConfigProjection(
         latestEvent: event,
         source: "live",
       }));
-    case "providerStatuses":
-    case "providerStatusDeltas":
+    case "harnessStatuses":
+    case "harnessStatusDeltas":
       return Option.map(current, (projection) => {
-        const previous = projection.config.providers;
-        const providers =
-          event.type === "providerStatuses"
-            ? event.payload.providers
-            : applyServerProviderDeltas(previous, event.payload.providers);
+        const previous = projection.config.harnesses;
+        const harnesses =
+          event.type === "harnessStatuses"
+            ? event.payload.harnesses
+            : applyServerHarnessDeltas(previous, event.payload.harnesses);
         return {
           config: {
             ...projection.config,
-            providers: reuseUnchanged(previous, withHeldProviderCatalogs(previous, providers)),
+            harnesses: reuseUnchanged(previous, withHeldHarnessCatalogs(previous, harnesses)),
           },
           latestEvent: event,
           source: "live",

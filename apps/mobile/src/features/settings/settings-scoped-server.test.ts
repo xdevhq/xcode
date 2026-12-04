@@ -159,7 +159,7 @@ describe("mobile project settings scope", () => {
       },
     ]);
     expect(
-      planMobileScopedSettingsPatch(targets, true, { enableProviderUpdateChecks: false }),
+      planMobileScopedSettingsPatch(targets, true, { enableHarnessUpdateChecks: false }),
     ).toEqual([]);
   });
 });

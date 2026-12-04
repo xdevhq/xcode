@@ -8,8 +8,8 @@ import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import {
   type EnvironmentId,
   type ModelSelection,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessInstanceId,
+  type ServerHarness,
   type ThreadId,
   RuntimeMode,
 } from "@xcode/contracts";
@@ -32,7 +32,7 @@ import {
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
-  deriveLockedProvider,
+  deriveLockedHarness,
   makeModelDisabledReason,
 } from "../ChatView.logic";
 interface ComposerSelectionInput {
@@ -45,9 +45,9 @@ interface ComposerSelectionInput {
     readonly settings: { readonly newWorktreesStartFromOrigin: boolean };
   };
   readonly settings: UnifiedSettings;
-  readonly providerStatuses: ReadonlyArray<ServerProvider>;
-  readonly lockedProvider: ReturnType<typeof deriveLockedProvider>;
-  readonly supportsProviderSwitchingViaHandoff: boolean;
+  readonly harnessStatuses: ReadonlyArray<ServerHarness>;
+  readonly lockedHarness: ReturnType<typeof deriveLockedHarness>;
+  readonly supportsHarnessSwitchingViaHandoff: boolean;
   readonly multipleModelSelections: ReadonlyArray<ModelSelection> | null;
   readonly runtimeMode: RuntimeMode;
   readonly isLocalDraftThread: boolean;
@@ -74,9 +74,9 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     activeRuntime,
     activeProjectSettings,
     settings,
-    providerStatuses,
-    lockedProvider,
-    supportsProviderSwitchingViaHandoff,
+    harnessStatuses,
+    lockedHarness,
+    supportsHarnessSwitchingViaHandoff,
     multipleModelSelections,
     runtimeMode,
     isLocalDraftThread,
@@ -106,56 +106,56 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   };
   const handleRuntimeModeChangeStable = useStableCallback(handleRuntimeModeChange);
 
-  const openProviderSetup = (instanceId: ProviderInstanceId) => {
+  const openHarnessSetup = (instanceId: HarnessInstanceId) => {
     void navigate({
-      to: "/settings/providers",
+      to: "/settings/harnesses",
       search: { environmentId, instanceId },
     });
   };
-  const openProviderSetupStable = useStableCallback(openProviderSetup);
+  const openHarnessSetupStable = useStableCallback(openHarnessSetup);
 
   // Keyed on the fields it reads: the thread and runtime objects change with
   // every streamed event, and a new function re-renders the whole model picker.
   const hasStartedSession = activeRuntime !== null;
-  const runtimeProviderInstanceId = activeRuntime?.providerInstanceId ?? null;
+  const runtimeHarnessInstanceId = activeRuntime?.harnessInstanceId ?? null;
   const currentModelSelection = activeThread?.modelSelection ?? null;
   const getModelDisabledReason = makeModelDisabledReason(
     currentModelSelection
       ? {
           hasStartedSession,
-          supportsProviderSwitchingViaHandoff,
+          supportsHarnessSwitchingViaHandoff,
           currentModelSelection,
-          currentProviderInstanceId: runtimeProviderInstanceId,
+          currentHarnessInstanceId: runtimeHarnessInstanceId,
         }
       : null,
     messages,
   );
 
-  const onProviderModelSelect = (
-    instanceId: ProviderInstanceId,
+  const onHarnessModelSelect = (
+    instanceId: HarnessInstanceId,
     model: string,
     options?: { focusComposer?: boolean },
   ) => {
     if (!activeThread) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
-    const entry = providerStatuses.find((snapshot) => snapshot.instanceId === instanceId);
+    const entry = harnessStatuses.find((snapshot) => snapshot.instanceId === instanceId);
     const resolvedDriverKind = entry?.driver ?? null;
     if (
-      !supportsProviderSwitchingViaHandoff &&
-      lockedProvider !== null &&
+      !supportsHarnessSwitchingViaHandoff &&
+      lockedHarness !== null &&
       resolvedDriverKind !== null &&
-      resolvedDriverKind !== lockedProvider
+      resolvedDriverKind !== lockedHarness
     ) {
       if (options?.focusComposer !== false) scheduleComposerFocus();
       return;
     }
     if (
-      !supportsProviderSwitchingViaHandoff &&
-      lockedProvider !== null &&
-      activeRuntime?.providerInstanceId
+      !supportsHarnessSwitchingViaHandoff &&
+      lockedHarness !== null &&
+      activeRuntime?.harnessInstanceId
     ) {
-      const currentEntry = providerStatuses.find(
-        (snapshot) => snapshot.instanceId === activeRuntime.providerInstanceId,
+      const currentEntry = harnessStatuses.find(
+        (snapshot) => snapshot.instanceId === activeRuntime.harnessInstanceId,
       );
       if (
         currentEntry?.continuation?.groupKey &&
@@ -170,7 +170,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     const resolvedModel = resolveAppModelSelectionForInstance(
       instanceId,
       settings,
-      providerStatuses,
+      harnessStatuses,
       model,
       { preserveUnavailableSelection: true },
     );
@@ -179,11 +179,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       ? storedDraft
       : null;
     const shownInstanceId =
-      draft?.activeProvider ??
-      activeRuntime?.providerInstanceId ??
+      draft?.activeHarness ??
+      activeRuntime?.harnessInstanceId ??
       activeThread.modelSelection.instanceId;
     const shownSelection =
-      draft?.modelSelectionByProvider[shownInstanceId] ?? activeThread.modelSelection;
+      draft?.modelSelectionByHarness[shownInstanceId] ?? activeThread.modelSelection;
     if (
       !resolvedModel ||
       (instanceId === shownInstanceId &&
@@ -196,7 +196,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       return;
     }
     const rememberedOptions =
-      useComposerDraftStore.getState().stickyOptionsByModelByProvider[instanceId]?.[resolvedModel];
+      useComposerDraftStore.getState().stickyOptionsByModelByHarness[instanceId]?.[resolvedModel];
     const threadSelection = activeThread.modelSelection;
     // This pick replaces the stored options, so the thread's own model carries them over.
     const pickOptions =
@@ -205,7 +205,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         : threadSelection.instanceId === instanceId &&
             entry !== undefined &&
             isSameModel(
-              { providers: providerStatuses, selectedProvider: entry.driver, settings },
+              { harnesses: harnessStatuses, selectedHarness: entry.driver, settings },
               threadSelection,
               { instanceId, model: resolvedModel },
             )
@@ -217,9 +217,9 @@ export function useComposerSelection(input: ComposerSelectionInput) {
         : { instanceId, model: resolvedModel };
     const modelChangeBlockReason = getStartedThreadModelChangeBlockReason({
       hasStartedSession: activeRuntime !== null,
-      supportsProviderSwitchingViaHandoff,
+      supportsHarnessSwitchingViaHandoff,
       currentModelSelection: activeThread.modelSelection,
-      currentProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
+      currentHarnessInstanceId: activeRuntime?.harnessInstanceId ?? null,
       nextModelSelection,
     });
     if (modelChangeBlockReason) {
@@ -239,7 +239,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     if (!isLocalDraftThread) applyThreadModelPick(composerDraftTarget);
     if (options?.focusComposer !== false) scheduleComposerFocus();
   };
-  const onProviderModelSelectStable = useStableCallback(onProviderModelSelect);
+  const onHarnessModelSelectStable = useStableCallback(onHarnessModelSelect);
   const onEnvModeChange = (mode: DraftThreadEnvMode) => {
     if (multipleModelSelections !== null) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
@@ -287,8 +287,8 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     getModelDisabledReason,
     handleRuntimeModeChangeStable,
     onEnvModeChangeStable,
-    onProviderModelSelectStable,
+    onHarnessModelSelectStable,
     onStartFromOriginChange,
-    openProviderSetupStable,
+    openHarnessSetupStable,
   };
 }

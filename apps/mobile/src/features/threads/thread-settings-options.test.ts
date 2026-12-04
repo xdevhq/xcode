@@ -3,18 +3,18 @@ import {
   getTraitSelectChange,
 } from "@xcode/client-runtime/model-traits";
 import {
-  ProviderInstanceId,
+  HarnessInstanceId,
   type ManagedPolicySummary,
-  type ProviderOptionDescriptor,
+  type HarnessOptionDescriptor,
   type RuntimeMode,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  applyProviderOptionSelection,
-  resolveProviderOptionDescriptors,
+  applyHarnessOptionSelection,
+  resolveHarnessOptionDescriptors,
   withImplicitFastModeSelection,
-} from "../../lib/providerOptions";
+} from "../../lib/harnessOptions";
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
@@ -55,7 +55,7 @@ describe("managed runtime mode limits", () => {
   });
 });
 
-const effortDescriptor: Extract<ProviderOptionDescriptor, { type: "select" }> = {
+const effortDescriptor: Extract<HarnessOptionDescriptor, { type: "select" }> = {
   id: "effort",
   label: "Reasoning",
   type: "select",
@@ -78,8 +78,8 @@ describe("fast mode switch", () => {
         { id: "fastMode", label: "Fast", type: "boolean", currentValue: true } as const,
       ],
     };
-    const selection = { instanceId: ProviderInstanceId.make("cursor"), model: "composer-2.5" };
-    const descriptors = resolveProviderOptionDescriptors({ capabilities, selections: undefined });
+    const selection = { instanceId: HarnessInstanceId.make("cursor"), model: "composer-2.5" };
+    const descriptors = resolveHarnessOptionDescriptors({ capabilities, selections: undefined });
     const shown = descriptors.find((descriptor) => descriptor.id === "fastMode")?.currentValue;
 
     expect({
@@ -87,7 +87,7 @@ describe("fast mode switch", () => {
       saved: withImplicitFastModeSelection(selection, [
         { instanceId: selection.instanceId, models: [{ slug: selection.model, capabilities }] },
       ]).options,
-      afterToggle: applyProviderOptionSelection(descriptors, { id: "fastMode", value: !shown }),
+      afterToggle: applyHarnessOptionSelection(descriptors, { id: "fastMode", value: !shown }),
     }).toEqual({
       shown: false,
       saved: [{ id: "fastMode", value: false }],

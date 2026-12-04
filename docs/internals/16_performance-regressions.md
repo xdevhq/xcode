@@ -116,7 +116,7 @@ spread and writes a floor per metric, and which are too noisy to gate on; pass i
 ## Mobile switch metrics
 
 `mobile:metrics` is the mobile counterpart of `report:client`, built on [mobile:behavior](../../scripts/mobile-behavior/README.md)'s stack: a
-Simlock iOS simulator, a server whose only provider is the scripted `evalbot`, a Metro serving the
+Simlock iOS simulator, a server whose only harness is the scripted `evalbot`, a Metro serving the
 checkout with the behavior probe, and the shared 40-file branch with its pull request on the
 fake GitHub. Every step is a real tap, swipe or typed string through agent-device inside a
 probe window that records the app's touches, React commits, the commit that first shows the target
@@ -161,7 +161,7 @@ thread's rows, composer keys, and JS and UI frames.
 
 - Event-store sequence cursors and startup recovery candidate selection must seek indexes rather
   than scan retained history or decode completed threads just to discover no work remains.
-- Trace and provider logs must use asynchronous, serialized writes and rotation—synchronous appends
+- Trace and harness logs must use asynchronous, serialized writes and rotation—synchronous appends
   stall the server event loop on slow disks (especially Windows).
 - Background awareness and settlement work must coalesce per thread and ignore high-frequency
   transcript/tool-output deltas.

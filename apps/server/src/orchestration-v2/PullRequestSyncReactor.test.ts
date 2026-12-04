@@ -6,7 +6,7 @@ import {
   EventId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   PullRequestOperationError,
   PullRequestUnavailableError,
   RunId,
@@ -85,7 +85,7 @@ function makeThread(
     projectId: PROJECT_ID,
     title: id,
     modelSelection: {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5",
     },
     runtimeMode: "full-access",
@@ -363,9 +363,9 @@ function runUpdated(
       id: runId,
       threadId,
       ordinal: 1,
-      providerInstanceId: ProviderInstanceId.make("codex"),
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
-      providerThreadId: null,
+      harnessInstanceId: HarnessInstanceId.make("codex"),
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${threadId}:1`),
       rootNodeId: null,
       activeAttemptId: null,
@@ -398,8 +398,8 @@ function commandRan(
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -1490,13 +1490,13 @@ describe("PullRequestSyncReactor", () => {
             id: threadId,
             projectId: PROJECT_ID,
             title: "settled",
-            providerInstanceId: ProviderInstanceId.make("codex"),
-            modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+            harnessInstanceId: HarnessInstanceId.make("codex"),
+            modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: at,
@@ -1807,7 +1807,7 @@ describe("PullRequestSyncReactor", () => {
         ]),
         summary: (input) =>
           input.number === 9
-            ? Effect.fail(new PullRequestUnavailableError({ reason: "provider-unsupported" }))
+            ? Effect.fail(new PullRequestUnavailableError({ reason: "harness-unsupported" }))
             : Effect.succeed(makeSummary(input)),
       });
       const unsupportedReads = Ref.get(fixture.summaryCalls).pipe(

@@ -1,9 +1,9 @@
 import {
   EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageLimits,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
+  type ServerHarnessUsageLimits,
   type UsageLimitSourceSnapshot,
   UsageLimitSourceId,
 } from "@xcode/contracts";
@@ -20,11 +20,11 @@ import {
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
 const checkedAt = "2026-10-30T11:59:00.000Z";
-const claude = ProviderDriverKind.make("claudeAgent");
-const codex = ProviderDriverKind.make("codex");
-const instanceId = ProviderInstanceId.make("claudeAgent");
+const claude = HarnessDriverKind.make("claudeAgent");
+const codex = HarnessDriverKind.make("codex");
+const instanceId = HarnessInstanceId.make("claudeAgent");
 
-function limitsAt(usedPercent: number): ServerProviderUsageLimits {
+function limitsAt(usedPercent: number): ServerHarnessUsageLimits {
   return {
     checkedAt,
     windows: [
@@ -40,13 +40,13 @@ function limitsAt(usedPercent: number): ServerProviderUsageLimits {
   };
 }
 
-const unsupported: ServerProviderUsageLimits = {
+const unsupported: ServerHarnessUsageLimits = {
   checkedAt,
   windows: [],
   unavailable: { reason: "unsupported" },
 };
 
-function claudeInstance(usageLimits: ServerProviderUsageLimits): ServerProvider {
+function claudeInstance(usageLimits: ServerHarnessUsageLimits): ServerHarness {
   return {
     instanceId,
     driver: claude,
@@ -70,9 +70,9 @@ function claudeInstance(usageLimits: ServerProviderUsageLimits): ServerProvider 
 
 interface HubAccountInput {
   readonly id: string;
-  readonly driver?: ProviderDriverKind;
+  readonly driver?: HarnessDriverKind;
   readonly models?: readonly string[];
-  readonly limits: ServerProviderUsageLimits;
+  readonly limits: ServerHarnessUsageLimits;
 }
 
 function hub(
@@ -96,7 +96,7 @@ function hub(
 }
 
 function shown(
-  own: ServerProviderUsageLimits,
+  own: ServerHarnessUsageLimits,
   sources: readonly UsageLimitSourceSnapshot[],
   model: string | null,
 ) {
@@ -121,7 +121,7 @@ function shown(
 
 describe("resolveThreadDetailsLimits", () => {
   it("keeps an instance's failed reading instead of a hub it is not sent to", () => {
-    const failed: ServerProviderUsageLimits = {
+    const failed: ServerHarnessUsageLimits = {
       checkedAt,
       windows: [],
       unavailable: { reason: "probeFailed" },
@@ -164,12 +164,12 @@ describe("resolveThreadHttpQuotas", () => {
       checkedAt,
       accounts: [],
       quotaAccounts: [
-        { id: "bound", label: "Work plan", providerInstanceId: instanceId, windows: [window] },
+        { id: "bound", label: "Work plan", harnessInstanceId: instanceId, windows: [window] },
         { id: "unbound", label: "Unbound", windows: [window] },
         {
           id: "other",
           label: "Other plan",
-          providerInstanceId: ProviderInstanceId.make("other"),
+          harnessInstanceId: HarnessInstanceId.make("other"),
           windows: [window],
         },
       ],
@@ -198,7 +198,7 @@ describe("resolveThreadUsage", () => {
   const own = account(`${environmentId}:${instanceId}`);
   // Another login of the driver, or one collectLimitAccounts merged this instance into.
   const other = account(`${environmentId}:claude-personal`);
-  const ownWindows: ServerProviderUsageLimits = {
+  const ownWindows: ServerHarnessUsageLimits = {
     checkedAt,
     windows: [{ id: "weekly", kind: "weekly", label: "Weekly", usedPercent: 20 }],
   };

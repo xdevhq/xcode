@@ -3,7 +3,7 @@ import { thrownErrorMessage } from "@xcode/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import {
   type EnvironmentId,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type RunId,
   type RuntimeMode,
 } from "@xcode/contracts";
@@ -44,7 +44,7 @@ interface ComposerResumeInput {
     createdAt: string;
     branch?: string;
     runtimeMode: RuntimeMode;
-    interactionMode: ProviderInteractionMode;
+    interactionMode: HarnessInteractionMode;
   }) => Promise<AtomCommandResult<void, unknown>>;
   readonly clearUsageLimitsFor: ReturnType<typeof useUsageLimitsPanel>["clearFor"];
   readonly scrollToEnd: ReturnType<typeof useTimelineFollow>["scrollToEnd"];

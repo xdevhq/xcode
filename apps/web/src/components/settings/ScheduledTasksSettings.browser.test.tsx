@@ -5,9 +5,9 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderDriverKind,
-  type ServerProvider,
+  HarnessInstanceId,
+  HarnessDriverKind,
+  type ServerHarness,
   type UnifiedSettings,
   ScheduledTaskId,
   ThreadId,
@@ -35,7 +35,7 @@ const task: ScheduledTask = {
   projectId,
   threadId: ThreadId.make("older-thread"),
   workspaceStrategy: { type: "root" },
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
   createdBy: "user",
@@ -56,7 +56,7 @@ const threadFamilyRead = {
     {
       id: task.threadId,
       title: "Fix login bug",
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
+      modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.5" },
     },
   ],
 };
@@ -67,7 +67,7 @@ const state = vi.hoisted(() => ({
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
   secondary: false,
-  providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
+  harnesses: null as unknown as Atom.Writable<ReadonlyArray<ServerHarness>>,
   settings: null as unknown as UnifiedSettings,
   upsert: vi.fn(),
 }));
@@ -92,7 +92,7 @@ function setup() {
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
   state.secondary = false;
-  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
+  state.harnesses = Atom.make<ReadonlyArray<ServerHarness>>([]);
   state.settings = DEFAULT_UNIFIED_SETTINGS;
   state.upsert.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   permissions.clear();
@@ -155,7 +155,7 @@ vi.mock(import("../../state/server"), async (original) => {
         ...actual.serverEnvironment.deleteScheduledTask,
         run: state.remove,
       },
-      providersValueAtom: (() => state.providers) as never,
+      harnessesValueAtom: (() => state.harnesses) as never,
       scheduledTasksLive: (({ environmentId }: { environmentId: string }) =>
         taskList(environmentId)) as never,
       upsertScheduledTask: {
@@ -208,10 +208,10 @@ function setupEffortTask() {
   };
   state.tasks = [{ ...task, threadId: null, modelSelection: selection }];
   state.settings = { ...DEFAULT_UNIFIED_SETTINGS, defaultModelSelection: selection };
-  state.providers = Atom.make<ReadonlyArray<ServerProvider>>([
+  state.harnesses = Atom.make<ReadonlyArray<ServerHarness>>([
     {
       instanceId: selection.instanceId,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       enabled: true,
       installed: true,
       version: null,
@@ -222,6 +222,7 @@ function setupEffortTask() {
         {
           slug: selection.model,
           name: "GPT-5.4",
+          provider: "test",
           isCustom: false,
           capabilities: createModelCapabilities({
             optionDescriptors: [
@@ -238,8 +239,20 @@ function setupEffortTask() {
             ],
           }),
         },
-        { slug: "plain", name: "Plain model", isCustom: false, capabilities: null },
-        { slug: "gpt-5.5", name: "Bound model", isCustom: false, capabilities: null },
+        {
+          slug: "plain",
+          name: "Plain model",
+          provider: "test",
+          isCustom: false,
+          capabilities: null,
+        },
+        {
+          slug: "gpt-5.5",
+          name: "Bound model",
+          provider: "test",
+          isCustom: false,
+          capabilities: null,
+        },
       ],
       skills: [],
       slashCommands: [],
@@ -432,7 +445,7 @@ describe("ScheduledTasksSettings", () => {
     await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
     await expect.element(page.getByRole("dialog").getByText("Fix login bug")).toBeVisible();
     const enabledPicker = document.querySelector(
-      '[role="dialog"] [data-chat-provider-model-picker]:not(:disabled)',
+      '[role="dialog"] [data-chat-harness-model-picker]:not(:disabled)',
     );
     expect(enabledPicker).toBeNull();
     expect(page.getByRole("button", { name: "High", exact: true }).query()).toBeNull();

@@ -120,8 +120,8 @@ export function recoverQueuedMessageEdit(input: {
     draft && strippedPrompt !== undefined && strippedPrompt !== draft.prompt
       ? { ...draft, prompt: strippedPrompt }
       : draft;
-  const modelSelection = draft?.activeProvider
-    ? draft.modelSelectionByProvider[draft.activeProvider]
+  const modelSelection = draft?.activeHarness
+    ? draft.modelSelectionByHarness[draft.activeHarness]
     : undefined;
   const modelChanged =
     modelSelection !== undefined && !Equal.equals(modelSelection, input.originalModelSelection);

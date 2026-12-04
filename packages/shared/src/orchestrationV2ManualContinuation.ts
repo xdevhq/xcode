@@ -1,18 +1,18 @@
 import {
-  isDeliveredProviderTurn,
+  isDeliveredHarnessTurn,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
 } from "@xcode/contracts";
 
 export function unsentManualContinuationSource(
   run: Pick<OrchestrationV2Run, "manualContinuationOfRunId"> | undefined,
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "attempts" | "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "attempts" | "harnessTurns">,
 ) {
   let sourceId = run?.manualContinuationOfRunId;
   if (sourceId === undefined) return undefined;
   const runs = new Map(projection.runs.map((source) => [source.id, source]));
   const acceptedAttempts = new Set(
-    projection.providerTurns.filter(isDeliveredProviderTurn).map((turn) => turn.runAttemptId),
+    projection.harnessTurns.filter(isDeliveredHarnessTurn).map((turn) => turn.runAttemptId),
   );
   const latestAttempt = (
     runId: OrchestrationV2Run["id"],

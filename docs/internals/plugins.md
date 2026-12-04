@@ -22,7 +22,7 @@ beyond that.
 
 ## Panels are not MCP Apps
 
-MCP Apps are bound to a tool-result item and a live provider session
+MCP Apps are bound to a tool-result item and a live harness session
 ([`McpAppRequests.ts`](../../apps/server/src/mcpApps/McpAppRequests.ts), reason `session-stopped`).
 A plugin panel must open with no chat and keep working after the agent stops, so it has its own
 `plugin-panel` asset resource and its own bridge. Reuse MCP only where it fits: agent tools and
@@ -163,8 +163,8 @@ progress, and the panel reconciles tracked replays by id after each snapshot.
 
 Plugin tools join the catalog gateway at request time
 ([`McpCatalogGateway.ts`](../../apps/server/src/mcp/McpCatalogGateway.ts)), so disabling takes
-effect on the next list or call with no provider restart. The gateway, not the provider, is
-authoritative: a provider that listed tools once still fails on a disabled plugin. The gateway
+effect on the next list or call with no harness restart. The gateway, not the harness, is
+authoritative: a harness that listed tools once still fails on a disabled plugin. The gateway
 sends no `tools/list_changed`, so a session started before a plugin update keeps the old tool
 schemas until it lists again; calls are validated against the new ones, and refusal text is what
 lets the model recover. Operations
@@ -173,7 +173,7 @@ mode; the gateway reads that from the projection store, not from the caller. Ass
 operations in their resource bindings; the key is `plugin:<pluginId>:<operation>` in the
 admitted snapshot, and plugin resources are hidden whenever an assistant policy applies.
 
-| Provider                                         | Plugin tools                       |
+| Harness                                          | Plugin tools                       |
 | ------------------------------------------------ | ---------------------------------- |
 | Codex, Claude, Cursor, OpenCode, Pi, OMP, Muse   | Supported through catalog endpoint |
 | Grok, Fx, Antigravity, trusted-bridge ACP agents | Supported through the ACP bridge   |

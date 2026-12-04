@@ -1,4 +1,4 @@
-import { ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -11,12 +11,12 @@ import * as NetAddress from "effect/net/NetAddress";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
-import * as McpProviderSession from "@xcode/provider-core/server/mcpSession";
+import * as McpHarnessSession from "@xcode/harness-core/server/mcpSession";
 import { routineSpan } from "@xcode/shared/observability";
 
 export interface McpCredentialRequest {
   readonly threadId: ThreadId;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   /** False omits the preview capability wherever the token is honored. Defaults to full access. */
   readonly browserToolsAvailable?: boolean;
   readonly capabilities?: ReadonlySet<McpInvocationContext.McpCapability>;
@@ -24,30 +24,30 @@ export interface McpCredentialRequest {
 }
 
 export interface McpIssuedCredential {
-  readonly config: McpProviderSession.McpProviderSessionConfig;
+  readonly config: McpHarnessSession.McpHarnessSessionConfig;
 }
 
 export interface McpNativeRuntimeBinding {
-  readonly providerSessionId: string;
+  readonly harnessSessionId: string;
   readonly threadId: ThreadId;
-  readonly providerInstanceId: ProviderInstanceId;
+  readonly harnessInstanceId: HarnessInstanceId;
   readonly runtimeId: string;
 }
 
 export interface McpSessionRegistryShape {
   readonly bindNativeRuntime: (identity: McpNativeRuntimeBinding) => Effect.Effect<void>;
   readonly resolveNativeRuntime: (
-    providerSessionId: string,
+    harnessSessionId: string,
   ) => Effect.Effect<McpNativeRuntimeBinding | undefined>;
   readonly onRevoke: (
-    listener: (providerSessionId: string) => Effect.Effect<void>,
+    listener: (harnessSessionId: string) => Effect.Effect<void>,
   ) => Effect.Effect<() => void>;
   readonly issue: (request: McpCredentialRequest) => Effect.Effect<McpIssuedCredential>;
   readonly resolve: (
     rawToken: string,
   ) => Effect.Effect<McpInvocationContext.McpThreadInvocationScope | undefined>;
   readonly touch: (threadId: ThreadId) => Effect.Effect<void>;
-  readonly revokeProviderSession: (providerSessionId: string) => Effect.Effect<void>;
+  readonly revokeHarnessSession: (harnessSessionId: string) => Effect.Effect<void>;
   readonly revokeThread: (threadId: ThreadId) => Effect.Effect<void>;
   readonly revokeAll: Effect.Effect<void>;
 }
@@ -113,7 +113,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const state = yield* SynchronizedRef.make<RegistryState>({ records: new Map() });
   const pendingBindings = new Map<string, symbol>();
   const nativeRuntimes = new Map<string, McpNativeRuntimeBinding>();
-  const revokeListeners = new Set<(providerSessionId: string) => Effect.Effect<void>>();
+  const revokeListeners = new Set<(harnessSessionId: string) => Effect.Effect<void>>();
   const { now } = options;
   const currentAliveMark: Effect.Effect<AliveMark> = now
     ? Effect.sync(() => {
@@ -139,17 +139,17 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
   const issue: McpSessionRegistryShape["issue"] = Effect.fn("McpSessionRegistry.issue")(
     function* (request) {
       const issuedAlive = yield* currentAliveMark;
-      const providerSessionId = yield* random.uuidV4();
+      const harnessSessionId = yield* random.uuidV4();
       const rawToken = yield* random.randomBytes(32).pipe(Effect.map(tokenFromBytes), Effect.orDie);
       const tokenHash = yield* hashToken(rawToken);
       const browserToolsAvailable = request.browserToolsAvailable ?? true;
       const scope: McpInvocationContext.McpThreadInvocationScope = {
         environmentId,
-        requestNamespace: providerSessionId,
+        requestNamespace: harnessSessionId,
         thread: {
           threadId: ThreadId.make(request.threadId),
-          providerSessionId,
-          providerInstanceId: ProviderInstanceId.make(request.providerInstanceId),
+          harnessSessionId,
+          harnessInstanceId: HarnessInstanceId.make(request.harnessInstanceId),
           subagent: request.subagent === true,
         },
         client: undefined,
@@ -172,10 +172,10 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
         config: {
           environmentId,
           threadId: scope.thread.threadId,
-          providerSessionId,
-          providerInstanceId: scope.thread.providerInstanceId,
+          harnessSessionId,
+          harnessInstanceId: scope.thread.harnessInstanceId,
           endpoint,
-          catalogEndpoint: `${endpoint}/catalog/${providerSessionId}`,
+          catalogEndpoint: `${endpoint}/catalog/${harnessSessionId}`,
           authorizationHeader: `Bearer ${rawToken}`,
           browserToolsAvailable: scope.capabilities.has("preview"),
           capabilities: scope.capabilities,
@@ -225,7 +225,7 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     const revoked = yield* SynchronizedRef.modify(state, ({ records }) => {
       const identities = [...records.values()]
         .filter(predicate)
-        .map((record) => record.scope.thread.providerSessionId);
+        .map((record) => record.scope.thread.harnessSessionId);
       return [
         identities,
         { records: new Map([...records].filter(([, record]) => !predicate(record))) },
@@ -243,34 +243,34 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     bindNativeRuntime: Effect.fn("McpSessionRegistry.bindNativeRuntime")(function* (binding) {
       const records = (yield* SynchronizedRef.get(state)).records;
       const record = [...records.values()].find(
-        (candidate) => candidate.scope.thread.providerSessionId === binding.providerSessionId,
+        (candidate) => candidate.scope.thread.harnessSessionId === binding.harnessSessionId,
       );
       if (
         !record ||
         record.scope.thread.threadId !== binding.threadId ||
-        record.scope.thread.providerInstanceId !== binding.providerInstanceId
+        record.scope.thread.harnessInstanceId !== binding.harnessInstanceId
       )
         return;
       const attempt = Symbol();
-      pendingBindings.set(binding.providerSessionId, attempt);
+      pendingBindings.set(binding.harnessSessionId, attempt);
       try {
-        const previous = nativeRuntimes.get(binding.providerSessionId);
+        const previous = nativeRuntimes.get(binding.harnessSessionId);
         if (previous && previous.runtimeId !== binding.runtimeId) {
-          nativeRuntimes.delete(binding.providerSessionId);
-          for (const listener of revokeListeners) yield* listener(binding.providerSessionId);
+          nativeRuntimes.delete(binding.harnessSessionId);
+          for (const listener of revokeListeners) yield* listener(binding.harnessSessionId);
         }
         const current = (yield* SynchronizedRef.get(state)).records;
         if (
-          pendingBindings.get(binding.providerSessionId) !== attempt ||
+          pendingBindings.get(binding.harnessSessionId) !== attempt ||
           ![...current.values()].some(
-            (candidate) => candidate.scope.thread.providerSessionId === binding.providerSessionId,
+            (candidate) => candidate.scope.thread.harnessSessionId === binding.harnessSessionId,
           )
         )
           return;
-        nativeRuntimes.set(binding.providerSessionId, binding);
+        nativeRuntimes.set(binding.harnessSessionId, binding);
       } finally {
-        if (pendingBindings.get(binding.providerSessionId) === attempt)
-          pendingBindings.delete(binding.providerSessionId);
+        if (pendingBindings.get(binding.harnessSessionId) === attempt)
+          pendingBindings.delete(binding.harnessSessionId);
       }
     }),
     resolveNativeRuntime: Effect.fn("McpSessionRegistry.resolveNativeRuntime")((identity) =>
@@ -287,9 +287,9 @@ const makeWithOptions = Effect.fn("McpSessionRegistry.make")(function* (
     issue,
     resolve,
     touch,
-    revokeProviderSession: Effect.fn("McpSessionRegistry.revokeProviderSession")(
-      function* (providerSessionId) {
-        yield* revokeWhere((record) => record.scope.thread.providerSessionId === providerSessionId);
+    revokeHarnessSession: Effect.fn("McpSessionRegistry.revokeHarnessSession")(
+      function* (harnessSessionId) {
+        yield* revokeWhere((record) => record.scope.thread.harnessSessionId === harnessSessionId);
       },
     ),
     revokeThread: Effect.fn("McpSessionRegistry.revokeThread")(function* (threadId) {

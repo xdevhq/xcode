@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import {
   ChatAttachment,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   SnapShotAccessibility,
 } from "./chatAttachment.ts";
 
@@ -33,7 +33,7 @@ it.effect("rejects malformed known attachment types instead of tolerating them",
       mimeType: "application/pdf",
     };
     const oversizedFile = yield* Effect.exit(
-      decodeAttachment({ ...base, type: "file", sizeBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1 }),
+      decodeAttachment({ ...base, type: "file", sizeBytes: HARNESS_SEND_TURN_MAX_FILE_BYTES + 1 }),
     );
     assert.strictEqual(Exit.isFailure(oversizedFile), true);
     const badMimeImage = yield* Effect.exit(

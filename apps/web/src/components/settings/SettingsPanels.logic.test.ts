@@ -21,7 +21,7 @@ describe("background activity settings restore", () => {
         backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
         backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
         automaticGitFetchInterval: Duration.seconds(45),
-        providerHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.providerHealthRefreshInterval,
+        harnessHealthRefreshInterval: DEFAULT_UNIFIED_SETTINGS.harnessHealthRefreshInterval,
       }),
     ).toBe(true);
     expect(
@@ -29,7 +29,7 @@ describe("background activity settings restore", () => {
         backgroundActivity: DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
         backgroundActivityProfile: DEFAULT_UNIFIED_SETTINGS.backgroundActivityProfile,
         automaticGitFetchInterval: DEFAULT_UNIFIED_SETTINGS.automaticGitFetchInterval,
-        providerHealthRefreshInterval: Duration.minutes(7),
+        harnessHealthRefreshInterval: Duration.minutes(7),
       }),
     ).toBe(true);
     expect(hasChangedBackgroundActivitySettings(DEFAULT_UNIFIED_SETTINGS)).toBe(false);

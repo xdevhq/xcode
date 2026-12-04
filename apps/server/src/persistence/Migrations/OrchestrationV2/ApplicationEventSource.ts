@@ -9,7 +9,7 @@ interface LegacyV2EventRow {
   readonly run_id: string | null;
   readonly node_id: string | null;
   readonly driver: string | null;
-  readonly provider_instance_id: string | null;
+  readonly harness_instance_id: string | null;
   readonly raw_event_id: string | null;
   readonly event_type: string;
   readonly occurred_at: string;
@@ -54,7 +54,7 @@ export default Effect.gen(function* () {
       run_id,
       node_id,
       driver,
-      provider_instance_id,
+      harness_instance_id,
       raw_event_id,
       event_type,
       occurred_at,
@@ -72,9 +72,9 @@ export default Effect.gen(function* () {
           ...(event.run_id === null ? {} : { runId: event.run_id }),
           ...(event.node_id === null ? {} : { nodeId: event.node_id }),
           ...(event.driver === null ? {} : { driver: event.driver }),
-          ...(event.provider_instance_id === null
+          ...(event.harness_instance_id === null
             ? {}
-            : { providerInstanceId: event.provider_instance_id }),
+            : { harnessInstanceId: event.harness_instance_id }),
           ...(event.raw_event_id === null ? {} : { rawEventId: event.raw_event_id }),
         });
         yield* sql`
@@ -110,7 +110,7 @@ export default Effect.gen(function* () {
           ${event.command_id},
           NULL,
           ${event.command_id},
-          ${event.raw_event_id === null ? "server" : "provider"},
+          ${event.raw_event_id === null ? "server" : "harness"},
           ${event.payload_json},
           ${metadata},
           2

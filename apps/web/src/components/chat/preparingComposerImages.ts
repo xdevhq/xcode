@@ -168,11 +168,11 @@ function composerSendSettingsChanged(
 ): boolean {
   const modelsChanged =
     before && after
-      ? !Equal.equals(before.modelSelectionByProvider, after.modelSelectionByProvider)
-      : Object.keys((before ?? after)?.modelSelectionByProvider ?? {}).length > 0;
+      ? !Equal.equals(before.modelSelectionByHarness, after.modelSelectionByHarness)
+      : Object.keys((before ?? after)?.modelSelectionByHarness ?? {}).length > 0;
   return (
     modelsChanged ||
-    (before?.activeProvider ?? null) !== (after?.activeProvider ?? null) ||
+    (before?.activeHarness ?? null) !== (after?.activeHarness ?? null) ||
     (before?.runtimeMode ?? null) !== (after?.runtimeMode ?? null) ||
     (before?.interactionMode ?? null) !== (after?.interactionMode ?? null)
   );

@@ -1,7 +1,7 @@
 import type {
   ModelSelection,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   RuntimeMode,
 } from "@xcode/contracts";
 import { isWindowsDrivePath } from "@xcode/shared/path";
@@ -33,7 +33,7 @@ export interface AgentLaunch {
   /** Where its files are: the project's checkout by default, or a worktree of its own. */
   readonly workspace?: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
   readonly runtimeMode?: RuntimeMode | undefined;
-  readonly interactionMode?: ProviderInteractionMode | undefined;
+  readonly interactionMode?: HarnessInteractionMode | undefined;
 }
 
 export const AgentTurn = Schema.Struct({

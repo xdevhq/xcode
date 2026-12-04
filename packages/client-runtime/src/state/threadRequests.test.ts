@@ -7,7 +7,7 @@ import {
   ThreadId,
   type ScopedThreadRef,
   NodeId,
-  ProviderSessionId,
+  HarnessSessionId,
   RuntimeRequestId,
   TurnItemId,
   type OrchestrationV2ThreadProjection,
@@ -102,7 +102,7 @@ describe("declining approvals before sending", () => {
           kind: "command",
           responseCapability: {
             type: "live",
-            providerSessionId: ProviderSessionId.make("claude-session"),
+            harnessSessionId: HarnessSessionId.make("claude-session"),
             supportsFeedback: true,
           },
         },
@@ -151,8 +151,8 @@ describe("a push hooks approval", () => {
           threadId: v2Projection.thread.id,
           runId: null,
           nodeId,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 0,
@@ -321,7 +321,7 @@ const projection: OrchestrationV2ThreadProjection = {
     {
       id: requestId,
       nodeId,
-      providerTurnId: null,
+      harnessTurnId: null,
       nativeRequestRef: null,
       kind: "user_input",
       status: "pending",
@@ -336,8 +336,8 @@ const projection: OrchestrationV2ThreadProjection = {
       threadId: v2Projection.thread.id,
       runId: null,
       nodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -365,7 +365,7 @@ const projection: OrchestrationV2ThreadProjection = {
 
 describe("pending v2 questions", () => {
   it("keeps message responses available after the originating runtime exits", () => {
-    expect(projection.providerSessions).toEqual([]);
+    expect(projection.harnessSessions).toEqual([]);
     expect(derivePendingThreadRequests(projection).userInputs).toEqual([
       {
         requestId,
@@ -395,7 +395,7 @@ describe("pending v2 questions", () => {
         ...request,
         responseCapability: {
           type: "live" as const,
-          providerSessionId: ProviderSessionId.make("live-session"),
+          harnessSessionId: HarnessSessionId.make("live-session"),
         },
       })),
       turnItems: projection.turnItems.map((item) =>
@@ -452,8 +452,8 @@ describe("question history through exact row replacements", () => {
     threadId: v2Projection.thread.id,
     runId: null,
     nodeId,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     status: "running" as const,

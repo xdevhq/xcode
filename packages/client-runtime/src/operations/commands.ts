@@ -20,9 +20,9 @@ import {
   type ProjectIconOverride,
   type ProjectScript,
   type ProjectTrackedFolder,
-  type ProviderApprovalDecision,
-  type ProviderInteractionMode,
-  type ProviderUserInputAnswers,
+  type HarnessApprovalDecision,
+  type HarnessInteractionMode,
+  type HarnessUserInputAnswers,
   type RunId,
   type RuntimeMode,
   type RuntimeRequestId,
@@ -102,7 +102,7 @@ export interface CreateThreadInput extends CommandMetadata {
   readonly title: string;
   readonly modelSelection: ModelSelection;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly branch: string | null;
   readonly worktreePath: string | null;
   /** Starts the thread as a chat under this thread, like an agent's chat under its home. */
@@ -172,7 +172,7 @@ export interface SetThreadRuntimeModeInput extends ThreadCommandInput {
 }
 
 export interface SetThreadInteractionModeInput extends ThreadCommandInput {
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 export interface SetThreadToolOverridesInput extends ThreadCommandInput {
@@ -185,7 +185,7 @@ interface StartThreadBootstrap {
     readonly title: string;
     readonly modelSelection: ModelSelection;
     readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
+    readonly interactionMode: HarnessInteractionMode;
     readonly branch: string | null;
     readonly worktreePath: string | null;
     readonly createdAt: string;
@@ -215,7 +215,7 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   readonly modelSelection?: ModelSelection;
   readonly titleSeed?: string;
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
   readonly bootstrap?: StartThreadBootstrap;
   readonly sourceProposedPlan?: { readonly threadId: ThreadId; readonly planId: PlanId };
   readonly dispatchMode?: "auto" | "queue" | "steer" | "restart" | "start";
@@ -233,13 +233,13 @@ export interface InterruptThreadTurnInput extends ThreadCommandInput {
 
 export interface RespondToThreadApprovalInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
-  readonly decision: ProviderApprovalDecision;
+  readonly decision: HarnessApprovalDecision;
   readonly feedback?: string;
 }
 
 export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
-  readonly answers: ProviderUserInputAnswers;
+  readonly answers: HarnessUserInputAnswers;
   readonly attachmentsByQuestionId?: import("@xcode/contracts").UserInputAttachments;
 }
 
@@ -1040,9 +1040,9 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
       if (
         derivePendingBackgroundWork({
           latestRun,
-          providerThreads: projection.providerThreads,
+          harnessThreads: projection.harnessThreads,
           turnItems: projection.turnItems,
-          activeProviderThreadId: projection.thread.activeProviderThreadId,
+          activeHarnessThreadId: projection.thread.activeHarnessThreadId,
           runs: projection.runs,
         }).length > 0
       ) {
@@ -1184,12 +1184,12 @@ export const stopThreadSession = Effect.fn("EnvironmentCommands.stopThreadSessio
   const projection = yield* getProjection(input.threadId);
   const commandId = yield* allocateCommandId(input);
   let result = { sequence: 0 };
-  for (const session of projection.providerSessions) {
+  for (const session of projection.harnessSessions) {
     result = yield* dispatch({
-      type: "provider-session.detach",
+      type: "harness-session.detach",
       commandId: CommandId.make(`${commandId}:detach:${session.id}`),
       threadId: input.threadId,
-      providerSessionId: session.id,
+      harnessSessionId: session.id,
       reason: "client-requested",
     });
   }

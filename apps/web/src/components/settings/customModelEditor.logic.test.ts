@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, type ModelCapabilities } from "@xcode/contracts";
+import { HarnessDriverKind, type ModelCapabilities } from "@xcode/contracts";
 
 import {
   DESCRIPTOR_PRESETS_BY_KIND,
@@ -87,7 +87,7 @@ describe("customModelEditor.logic", () => {
           },
         ],
       },
-      ProviderDriverKind.make("claudeAgent"),
+      HarnessDriverKind.make("claudeAgent"),
     );
     expect(descriptors[0]!.choices.map((choice) => choice.isDefault)).toEqual([false, true]);
     expect(
@@ -111,7 +111,7 @@ describe("customModelEditor.logic", () => {
           },
         ],
       },
-      ProviderDriverKind.make("claudeAgent"),
+      HarnessDriverKind.make("claudeAgent"),
     );
     expect(copied!.choices.map((choice) => choice.id)).toEqual(["high"]);
   });
@@ -128,7 +128,7 @@ describe("customModelEditor.logic", () => {
         { id: "thinking", label: "Thinking", type: "boolean", currentValue: true },
       ],
     };
-    const claude = ProviderDriverKind.make("claudeAgent");
+    const claude = HarnessDriverKind.make("claudeAgent");
     const copied = definitionFromDraft(
       draft({ descriptors: descriptorsFromCapabilities(capabilities, claude) }),
     );
@@ -141,7 +141,7 @@ describe("customModelEditor.logic", () => {
     expect(
       presets.capabilities?.optionDescriptors?.some((option) => option.id === "contextWindow"),
     ).toBe(false);
-    const cursorCopy = descriptorsFromCapabilities(capabilities, ProviderDriverKind.make("cursor"));
+    const cursorCopy = descriptorsFromCapabilities(capabilities, HarnessDriverKind.make("cursor"));
     expect(cursorCopy.map((option) => option.id)).toEqual(["contextWindow", "thinking"]);
     const authored = { slug: "custom", name: "Custom", capabilities };
     expect(

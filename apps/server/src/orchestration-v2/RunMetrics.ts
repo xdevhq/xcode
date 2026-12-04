@@ -65,7 +65,7 @@ export const makeRunOutcomeRecorder = <E>(
       outcomes.push({
         runId: run.id,
         attributes: metricAttributes({
-          provider: run.providerInstanceId,
+          harness: run.harnessInstanceId,
           modelFamily: normalizeModelMetricLabel(run.modelSelection.model),
           outcome: run.status,
           delegated,

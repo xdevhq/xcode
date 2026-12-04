@@ -7,8 +7,8 @@ import type {
   OrchestrationV2StoredEvent,
   OrchestrationV2ThreadProjection,
   OrchestrationV2TurnItem,
-  ProviderApprovalDecision,
-  ProviderUserInputAnswers,
+  HarnessApprovalDecision,
+  HarnessUserInputAnswers,
   CommandId,
   ThreadId,
   TurnItemId,
@@ -26,7 +26,7 @@ import { TestClock } from "effect/testing";
 
 import * as Orchestrator from "../Orchestrator.ts";
 import type { RecordedCommandOutput } from "./CommandOutputRecorder.ts";
-import type { ProviderReplayGate } from "@xcode/provider-testing/replayGate";
+import type { HarnessReplayGate } from "@xcode/harness-testing/replayGate";
 
 export type OrchestratorV2ScenarioStep =
   | {
@@ -39,7 +39,7 @@ export type OrchestratorV2ScenarioStep =
       readonly type: "advance_clock";
       readonly duration: Duration.Input;
       /** Wait until the jump idle-releases this thread's provider session. */
-      readonly awaitProviderSessionRelease?: ThreadId;
+      readonly awaitHarnessSessionRelease?: ThreadId;
     }
   | {
       readonly type: "await";
@@ -101,8 +101,8 @@ export type OrchestratorV2ScenarioStep =
       readonly type: "respond_to_next_runtime_request";
       readonly threadId: ThreadId;
       readonly commandId: CommandId;
-      readonly decision?: ProviderApprovalDecision;
-      readonly answers?: ProviderUserInputAnswers;
+      readonly decision?: HarnessApprovalDecision;
+      readonly answers?: HarnessUserInputAnswers;
       readonly shellSnapshotKeyWhilePending?: string;
     };
 
@@ -171,7 +171,7 @@ function commandThreadIds(command: OrchestrationV2Command): ReadonlyArray<Thread
     case "thread.runtime-mode.set":
     case "thread.interaction-mode.set":
     case "thread.model-selection.set":
-    case "provider-session.detach":
+    case "harness-session.detach":
     case "message.dispatch":
     case "notification.delivery.accept":
     case "prepared-run.release":
@@ -270,7 +270,7 @@ function collectProjectionThreadIds(scenario: OrchestratorV2Scenario): ReadonlyA
 export function runOrchestratorV2Scenario(
   scenario: OrchestratorV2Scenario,
   options: {
-    readonly replayGate?: ProviderReplayGate;
+    readonly replayGate?: HarnessReplayGate;
     readonly afterSteps?: Effect.Effect<void>;
   } = {},
 ): Effect.Effect<
@@ -291,7 +291,7 @@ export function runOrchestratorV2Scenario(
           Ref.update(observedStoredEvents, (existing) => [...existing, stored]).pipe(
             Effect.andThen(
               releaseWatch !== undefined &&
-                stored.event.type === "provider-session.updated" &&
+                stored.event.type === "harness-session.updated" &&
                 stored.event.threadId === releaseWatch.threadId &&
                 stored.event.payload.status === "stopped"
                 ? Deferred.succeed(releaseWatch.released, undefined)
@@ -340,7 +340,7 @@ export function runOrchestratorV2Scenario(
             const runState = projection.runs.map((run) => `${run.id}:${run.status}`).join(",");
             return yield* new OrchestratorV2ScenarioStepError({
               scenario: scenario.name,
-              step: `respond_to_next_runtime_request:${threadId}:runs=${runState}:providerTurns=${projection.providerTurns.length}`,
+              step: `respond_to_next_runtime_request:${threadId}:runs=${runState}:harnessTurns=${projection.harnessTurns.length}`,
             });
           }
           yield* yieldToRuntime;
@@ -418,13 +418,13 @@ export function runOrchestratorV2Scenario(
         Effect.gen(function* () {
           const projection = yield* orchestrator.getThreadProjection(threadId);
           const run = projection.runs.find((candidate) => candidate.id === runId);
-          const providerTurn = projection.providerTurns.find(
+          const harnessTurn = projection.harnessTurns.find(
             (candidate) =>
               run?.activeAttemptId !== null &&
               candidate.runAttemptId === run?.activeAttemptId &&
               candidate.status === "running",
           );
-          if (run?.status === "running" && providerTurn !== undefined) {
+          if (run?.status === "running" && harnessTurn !== undefined) {
             return;
           }
           if (scenarioWaitExhausted(attemptsRemaining, deadlineAt)) {
@@ -527,26 +527,26 @@ export function runOrchestratorV2Scenario(
         Effect.gen(function* () {
           const projection = yield* orchestrator.getThreadProjection(threadId);
           const run = projection.runs.find((candidate) => candidate.id === runId);
-          const providerThread = projection.providerThreads.find(
-            (candidate) => candidate.id === run?.providerThreadId,
+          const harnessThread = projection.harnessThreads.find(
+            (candidate) => candidate.id === run?.harnessThreadId,
           );
-          const pendingTaskCount = providerThread?.pendingBackgroundTasks?.length ?? 0;
+          const pendingTaskCount = harnessThread?.pendingBackgroundTasks?.length ?? 0;
           const gateReached = options.replayGate?.hasReached(label) ?? false;
           if (
             gateReached &&
             run?.status === "completed" &&
-            providerThread !== undefined &&
+            harnessThread !== undefined &&
             pendingTaskCount > 0
           ) {
             options.replayGate?.release(label);
-            yield* waitForProviderBackgroundTasksCleared(threadId, providerThread.id);
+            yield* waitForHarnessBackgroundTasksCleared(threadId, harnessThread.id);
             return;
           }
           if (attemptsRemaining <= 0) {
             options.replayGate?.release(label);
             return yield* new OrchestratorV2ScenarioStepError({
               scenario: scenario.name,
-              step: `release_replay_gate_after_waiting:${label}:reached=${gateReached}:run=${run?.status ?? "missing"}:providerThread=${run?.providerThreadId ?? "missing"}:pending=${pendingTaskCount}`,
+              step: `release_replay_gate_after_waiting:${label}:reached=${gateReached}:run=${run?.status ?? "missing"}:harnessThread=${run?.harnessThreadId ?? "missing"}:pending=${pendingTaskCount}`,
             });
           }
           yield* yieldToRuntime;
@@ -558,9 +558,9 @@ export function runOrchestratorV2Scenario(
           );
         });
 
-      const waitForProviderBackgroundTasksCleared = (
+      const waitForHarnessBackgroundTasksCleared = (
         threadId: ThreadId,
-        providerThreadId: NonNullable<OrchestrationV2Run["providerThreadId"]>,
+        harnessThreadId: NonNullable<OrchestrationV2Run["harnessThreadId"]>,
         attemptsRemaining = SCENARIO_WAIT_ATTEMPTS,
       ): Effect.Effect<
         void,
@@ -569,15 +569,15 @@ export function runOrchestratorV2Scenario(
       > =>
         Effect.gen(function* () {
           const projection = yield* orchestrator.getThreadProjection(threadId);
-          const providerThread = projection.providerThreads.find(
-            (candidate) => candidate.id === providerThreadId,
+          const harnessThread = projection.harnessThreads.find(
+            (candidate) => candidate.id === harnessThreadId,
           );
-          const hasPendingTasks = (providerThread?.pendingBackgroundTasks?.length ?? 0) > 0;
-          if (!hasPendingTasks && providerThread?.status === "idle") {
+          const hasPendingTasks = (harnessThread?.pendingBackgroundTasks?.length ?? 0) > 0;
+          if (!hasPendingTasks && harnessThread?.status === "idle") {
             return;
           }
           if (attemptsRemaining <= 0) {
-            const providerState = projection.providerThreads
+            const harnessState = projection.harnessThreads
               .map(
                 (candidate) =>
                   `${candidate.id}:${candidate.status}:pending=${candidate.pendingBackgroundTasks?.length ?? 0}`,
@@ -585,13 +585,13 @@ export function runOrchestratorV2Scenario(
               .join(",");
             return yield* new OrchestratorV2ScenarioStepError({
               scenario: scenario.name,
-              step: `await_provider_background_tasks_cleared:${threadId}:target=${providerThreadId}:providers=${providerState}`,
+              step: `await_harness_background_tasks_cleared:${threadId}:target=${harnessThreadId}:providers=${harnessState}`,
             });
           }
           yield* yieldToRuntime;
-          return yield* waitForProviderBackgroundTasksCleared(
+          return yield* waitForHarnessBackgroundTasksCleared(
             threadId,
-            providerThreadId,
+            harnessThreadId,
             attemptsRemaining - 1,
           );
         });
@@ -672,13 +672,13 @@ export function runOrchestratorV2Scenario(
             break;
           }
           case "advance_clock": {
-            if (step.awaitProviderSessionRelease === undefined) {
+            if (step.awaitHarnessSessionRelease === undefined) {
               yield* TestClock.adjust(step.duration);
               break;
             }
             // The release runs on a woken fiber; a dispatch before it commits cancels it.
             const released = yield* Deferred.make<void>();
-            releaseWatch = { threadId: step.awaitProviderSessionRelease, released };
+            releaseWatch = { threadId: step.awaitHarnessSessionRelease, released };
             yield* TestClock.adjust(step.duration);
             const settled = yield* Deferred.await(released).pipe(
               Effect.timeoutOption(Duration.millis(SCENARIO_WAIT_DEADLINE_MS)),
@@ -688,7 +688,7 @@ export function runOrchestratorV2Scenario(
             if (Option.isNone(settled)) {
               return yield* new OrchestratorV2ScenarioStepError({
                 scenario: scenario.name,
-                step: `advance_clock:${step.awaitProviderSessionRelease}:no_provider_session_release`,
+                step: `advance_clock:${step.awaitHarnessSessionRelease}:no_harness_session_release`,
               });
             }
             break;

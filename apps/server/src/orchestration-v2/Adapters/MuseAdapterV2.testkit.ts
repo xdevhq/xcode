@@ -1,46 +1,46 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Connection, type DuplexTransport } from "@muse-code/sdk";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderReplayEntry,
-  type ProviderReplayEntry as ProviderReplayEntryType,
-  type ProviderReplayTranscript,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessReplayEntry,
+  type HarnessReplayEntry as HarnessReplayEntryType,
+  type HarnessReplayTranscript,
 } from "@xcode/contracts";
-import { MuseSettings } from "@xcode/provider-muse/settings";
+import { MuseSettings } from "@xcode/harness-muse/settings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import * as TestProviderHost from "@xcode/provider-testing/TestProviderHost";
+import * as TestHarnessHost from "@xcode/harness-testing/TestHarnessHost";
 import {
   museInitializeParams,
   museServeArgs,
   museWorkspaceRoot,
   type MuseSdkHost,
   type MuseSdkHostOptions,
-} from "@xcode/provider-muse/testing";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@xcode/provider-core/server/ProviderContinuationRequests";
-import type { OrchestratorV2ProviderReplayHarness } from "../testkit/ProviderReplayHarness.ts";
-import { materializeReplayTranscriptWorkspace } from "@xcode/provider-testing/replayTranscript";
-import { makeMuseAdapterV2 } from "@xcode/provider-muse/server";
+} from "@xcode/harness-muse/testing";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapterRegistry from "../HarnessAdapterRegistry.ts";
+import * as HarnessContinuationRequests from "@xcode/harness-core/server/HarnessContinuationRequests";
+import type { OrchestratorV2HarnessReplayHarness } from "../testkit/HarnessReplayHarness.ts";
+import { materializeReplayTranscriptWorkspace } from "@xcode/harness-testing/replayTranscript";
+import { makeMuseAdapterV2 } from "@xcode/harness-muse/server";
 
-export const MUSE_PROVIDER_KIND = "muse";
+export const MUSE_HARNESS_KIND = "muse";
 export const MUSE_MSP_REPLAY_PROTOCOL = "muse.msp-jsonl";
 const MUSE_REPLAY_ANY = "<any>";
 
 const MuseReplayTranscript = Schema.Struct({
-  provider: Schema.Literal(MUSE_PROVIDER_KIND),
+  harness: Schema.Literal(MUSE_HARNESS_KIND),
   protocol: Schema.Literal(MUSE_MSP_REPLAY_PROTOCOL),
   version: Schema.String,
   scenario: Schema.String,
   metadata: Schema.Struct({
     commandIds: Schema.Array(Schema.Array(Schema.String)),
   }),
-  entries: Schema.Array(ProviderReplayEntry),
+  entries: Schema.Array(HarnessReplayEntry),
 });
 type MuseReplayTranscript = typeof MuseReplayTranscript.Type;
 const decodeMuseReplayTranscript = Schema.decodeUnknownEffect(MuseReplayTranscript);
@@ -118,19 +118,19 @@ function withRequestId(expected: unknown, actual: unknown): unknown {
 }
 
 /** A write may not match past one of these: it would be a turn early. */
-function startsTurn(entry: ProviderReplayEntryType): boolean {
+function startsTurn(entry: HarnessReplayEntryType): boolean {
   if (entry.type !== "expect_outbound" || !isRecord(entry.frame)) return false;
   const method = entry.frame.method ?? entry.frame.type;
   return method === "turn/start" || method === "session/compact" || method === "host_start";
 }
 
-function entryHost(entry: ProviderReplayEntryType): number {
+function entryHost(entry: HarnessReplayEntryType): number {
   const label = entry.type === "runtime_exit" ? undefined : entry.label;
   const match = label === undefined ? null : /@h(\d+)$/u.exec(label);
   return match === null ? 1 : Number(match[1]);
 }
 
-function entryLabel(entry: ProviderReplayEntryType | undefined): string | undefined {
+function entryLabel(entry: HarnessReplayEntryType | undefined): string | undefined {
   if (entry === undefined) return undefined;
   return entry.type === "runtime_exit" ? "runtime_exit" : (entry.label ?? entry.type);
 }
@@ -413,22 +413,22 @@ export function layer(input: {
   readonly createHost: NonNullable<Parameters<typeof makeMuseAdapterV2>[0]["createHost"]>;
   readonly environment?: NodeJS.ProcessEnv;
 }) {
-  return ProviderAdapterRegistry.layerFromAdaptersEffect(
+  return HarnessAdapterRegistry.layerFromAdaptersEffect(
     Effect.gen(function* () {
       return [
         yield* makeMuseAdapterV2({
-          instanceId: ProviderInstanceId.make(MUSE_PROVIDER_KIND),
+          instanceId: HarnessInstanceId.make(MUSE_HARNESS_KIND),
           settings: DEFAULT_MUSE_SETTINGS,
           environment: input.environment ?? {},
           createHost: input.createHost,
-          continuationRequests: yield* ProviderContinuationRequests.ProviderContinuationRequests,
+          continuationRequests: yield* HarnessContinuationRequests.HarnessContinuationRequests,
         }),
       ];
     }),
   ).pipe(
     Layer.provide(
       Layer.mergeAll(
-        TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
+        TestHarnessHost.layer().pipe(Layer.provide(NodeServices.layer)),
         NodeServices.layer,
         IdAllocator.layer,
       ),
@@ -438,7 +438,7 @@ export function layer(input: {
 
 /** Uses canonical workspace paths, with turn/start in museWorkspaceRoot form (verbatim on Windows). */
 export const materializeMuseReplayWorkspace = Effect.fn("materializeMuseReplayWorkspace")(
-  function* (transcript: ProviderReplayTranscript, workspace: string) {
+  function* (transcript: HarnessReplayTranscript, workspace: string) {
     const canonical = yield* FileSystem.FileSystem.pipe(
       Effect.flatMap((fs) => fs.realPath(workspace)),
       Effect.provide(NodeServices.layer),
@@ -461,18 +461,18 @@ export const materializeMuseReplayWorkspace = Effect.fn("materializeMuseReplayWo
   },
 );
 
-export const MuseOrchestratorReplayHarness: OrchestratorV2ProviderReplayHarness<
+export const MuseOrchestratorReplayHarness: OrchestratorV2HarnessReplayHarness<
   MuseReplayTranscript,
   MuseReplayTranscriptDecodeError
 > = {
-  driver: ProviderDriverKind.make(MUSE_PROVIDER_KIND),
-  decodeTranscript: (transcript: ProviderReplayTranscript) =>
+  driver: HarnessDriverKind.make(MUSE_HARNESS_KIND),
+  decodeTranscript: (transcript: HarnessReplayTranscript) =>
     decodeMuseReplayTranscript(transcript).pipe(
       Effect.mapError(
         (cause) => new MuseReplayTranscriptDecodeError({ scenario: transcript.scenario, cause }),
       ),
     ),
-  makeProviderAdapterRegistryLayer: (transcript) =>
+  makeHarnessAdapterRegistryLayer: (transcript) =>
     Layer.unwrap(
       Effect.gen(function* () {
         const controller = new MuseReplayController(transcript);

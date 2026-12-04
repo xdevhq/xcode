@@ -1,4 +1,4 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@xcode/contracts";
+import type { EnvironmentId, ManagedPolicySummary, HarnessDriverKind } from "@xcode/contracts";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
@@ -46,10 +46,10 @@ export interface ManagedInstanceLocks {
 /** What the policy pins on instances of `driver`, or undefined when nothing is. */
 export function managedInstanceLocks(
   policy: ManagedPolicySummary | undefined,
-  driver: ProviderDriverKind,
+  driver: HarnessDriverKind,
   resolve: MessageResolver = m,
 ): ManagedInstanceLocks | undefined {
-  const paths = policy?.limits?.providers?.lockedInstanceFields?.[driver];
+  const paths = policy?.limits?.harnesses?.lockedInstanceFields?.[driver];
   if (policy === undefined || paths === undefined || paths.length === 0) return undefined;
   const fieldsUnder = (prefix: string) =>
     new Set(paths.flatMap((path) => (path.startsWith(prefix) ? [path.slice(prefix.length)] : [])));

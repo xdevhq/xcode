@@ -1,8 +1,8 @@
-import type { ModelSelection, ProviderOptionDescriptor } from "@xcode/contracts";
+import type { ModelSelection, HarnessOptionDescriptor } from "@xcode/contracts";
 import {
-  buildProviderOptionSelectionsFromDescriptors,
-  getProviderOptionCurrentLabel,
-  getProviderOptionCurrentValue,
+  buildHarnessOptionSelectionsFromDescriptors,
+  getHarnessOptionCurrentLabel,
+  getHarnessOptionCurrentValue,
   isClaudeUltrathinkPrompt,
 } from "@xcode/shared/model";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
@@ -15,7 +15,7 @@ const REASONING_DESCRIPTOR_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /** The model's reasoning control: a known effort id, or a select its agent marked as reasoning. */
-export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolean {
+export function isReasoningControl(descriptor: HarnessOptionDescriptor): boolean {
   return (
     (descriptor.type === "select" && descriptor.role === "reasoning") ||
     REASONING_DESCRIPTOR_IDS.has(descriptor.id)
@@ -23,16 +23,16 @@ export function isReasoningControl(descriptor: ProviderOptionDescriptor): boolea
 }
 
 export function isReasoningSelect(
-  descriptor: ProviderOptionDescriptor,
-): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> {
+  descriptor: HarnessOptionDescriptor,
+): descriptor is Extract<HarnessOptionDescriptor, { type: "select" }> {
   return descriptor.type === "select" && isReasoningControl(descriptor);
 }
 
 export function replaceDescriptorCurrentValue(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor>,
   descriptorId: string,
   currentValue: string | boolean | undefined,
-): ReadonlyArray<ProviderOptionDescriptor> {
+): ReadonlyArray<HarnessOptionDescriptor> {
   return descriptors.map((descriptor) =>
     descriptor.id !== descriptorId
       ? descriptor
@@ -49,20 +49,20 @@ export function replaceDescriptorCurrentValue(
 }
 
 export function getDescriptorStringValue(
-  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }> | null,
+  descriptor: Extract<HarnessOptionDescriptor, { type: "select" }> | null,
   selection?: ModelSelection | null,
   reportedSelection?: ModelSelection | null,
 ): string | null {
   if (!descriptor) {
     return null;
   }
-  const value = getProviderOptionCurrentValue(descriptor, selection, reportedSelection);
+  const value = getHarnessOptionCurrentValue(descriptor, selection, reportedSelection);
   return typeof value === "string" ? value : null;
 }
 
 // Prompt-injected levels such as Ultrathink still work when typed, but pickers do not offer them.
-export function selectableProviderOptionChoices(
-  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+export function selectableHarnessOptionChoices(
+  descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>,
 ) {
   return descriptor.options.filter(
     (option) => !descriptor.promptInjectedValues?.includes(option.id),
@@ -70,7 +70,7 @@ export function selectableProviderOptionChoices(
 }
 
 export function getPromptControlledTraits(
-  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  descriptors: ReadonlyArray<HarnessOptionDescriptor>,
   prompt: string,
   allowPromptInjectedEffort = true,
 ) {
@@ -87,9 +87,9 @@ export function getPromptControlledTraits(
 
 export function getTraitSelectChange(
   selected: ReturnType<typeof getPromptControlledTraits> & {
-    descriptors: ReadonlyArray<ProviderOptionDescriptor>;
+    descriptors: ReadonlyArray<HarnessOptionDescriptor>;
   },
-  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+  descriptor: Extract<HarnessOptionDescriptor, { type: "select" }>,
   prompt: string,
   value: string,
 ) {
@@ -101,7 +101,7 @@ export function getTraitSelectChange(
       isPrimary && selected.ultrathinkPromptControlled
         ? prompt.replace(/^Ultrathink:\s*/i, "")
         : prompt,
-    modelOptions: buildProviderOptionSelectionsFromDescriptors(
+    modelOptions: buildHarnessOptionSelectionsFromDescriptors(
       replaceDescriptorCurrentValue(selected.descriptors, descriptor.id, value),
     ),
   };
@@ -109,7 +109,7 @@ export function getTraitSelectChange(
 
 export function buildTraitsTriggerDisplay(
   input: {
-    descriptors: ReadonlyArray<ProviderOptionDescriptor>;
+    descriptors: ReadonlyArray<HarnessOptionDescriptor>;
     primarySelectDescriptorId: string | null;
     ultrathinkPromptControlled: boolean;
     modelSelection?: ModelSelection | null;
@@ -142,7 +142,7 @@ export function buildTraitsTriggerDisplay(
       continue;
     }
     if (descriptor.id === "serviceTier" && descriptor.type === "select") {
-      const currentValue = getProviderOptionCurrentValue(descriptor);
+      const currentValue = getHarnessOptionCurrentValue(descriptor);
       const fastTier = descriptor.options.find(({ label }) => label === "Fast");
       const ultrafastTier = descriptor.options.find(({ label }) => label === "Ultrafast");
       if (
@@ -169,7 +169,7 @@ export function buildTraitsTriggerDisplay(
           ? descriptor.currentValue === true
             ? resolve(msg("{label} On", { label: descriptor.label }))
             : resolve(msg("{label} Off", { label: descriptor.label }))
-          : (getProviderOptionCurrentLabel(
+          : (getHarnessOptionCurrentLabel(
               descriptor,
               input.modelSelection,
               input.reportedModelSelection,

@@ -58,7 +58,7 @@ test(
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);
-    settings.providerInstances["hermes-wrapper"] = {
+    settings.harnessInstances["hermes-wrapper"] = {
       driver: "acpRegistry",
       displayName: "Hermes Agent",
       enabled: true,

@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -15,7 +15,7 @@ import { SUBAGENT_APPROVAL_PENDING_SHELL_KEY } from "./input.ts";
  * the subagent on the parent because native child threads are hidden. */
 export function assertSubagentV2ApprovalOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
 
@@ -26,7 +26,7 @@ export function assertSubagentV2ApprovalOutput(
 
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0]!;
-  assert.equal(subagent.origin, "provider_native");
+  assert.equal(subagent.origin, "harness_native");
   assert.equal(subagent.status, "completed");
   assert.equal(subagent.result, "Written.");
   assert.isNotNull(subagent.childThreadId);
@@ -38,7 +38,7 @@ export function assertSubagentV2ApprovalOutput(
   assert.equal(request.status, "resolved");
   assert.equal(request.decision, "accept");
   assert.equal(
-    projection.providerTurns.find((turn) => turn.id === request.providerTurnId)?.runAttemptId,
+    projection.harnessTurns.find((turn) => turn.id === request.harnessTurnId)?.runAttemptId,
     run.activeAttemptId,
     "the request belongs to the parent's root provider turn",
   );

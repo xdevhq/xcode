@@ -14,7 +14,7 @@ import {
   AuthTerminalOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   ThreadId,
@@ -107,7 +107,7 @@ describe("command permissions", () => {
   it.effect("requires the destination read grant to refresh providers", () =>
     Effect.gen(function* () {
       const registry = yield* setup;
-      const refresh = createCommandPermissions(runtime, WS_METHODS.serverRefreshProviders);
+      const refresh = createCommandPermissions(runtime, WS_METHODS.serverRefreshHarnesses);
       registry.set(sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(refresh.permissionAtom(env))).toBe(false);
       expect((yield* refresh.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
@@ -166,7 +166,7 @@ describe("command permissions", () => {
   it.effect("requires the destination provider grant to remove an incomplete connection", () =>
     Effect.gen(function* () {
       const registry = yield* setup;
-      const remove = createCommandPermissions(runtime, WS_METHODS.providerAuthRemoveMethod);
+      const remove = createCommandPermissions(runtime, WS_METHODS.harnessAuthRemoveMethod);
       registry.set(sessions(env), AsyncResult.success(grant(true)));
       expect(registry.get(remove.permissionAtom(env))).toBe(false);
       expect((yield* remove.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
@@ -176,8 +176,8 @@ describe("command permissions", () => {
         sessions(env),
         AsyncResult.success({
           ...grant(false),
-          scopes: [AuthProvidersManageScope],
-          permissions: [AuthProvidersManageScope],
+          scopes: [AuthHarnessesManageScope],
+          permissions: [AuthHarnessesManageScope],
         }),
       );
       expect(registry.get(remove.permissionAtom(env))).toBe(true);
@@ -191,8 +191,8 @@ describe("command permissions", () => {
     { method: WS_METHODS.serverRunStorageCleanup, scope: AuthSettingsWriteScope },
     { method: WS_METHODS.serverReclaimDatabaseSpace, scope: AuthEnvironmentMaintainScope },
     { method: WS_METHODS.workspaceAddTaskFolderRepository, scope: AuthSourceControlWriteScope },
-    { method: WS_METHODS.providerMcpSignInStart, scope: AuthProvidersManageScope },
-    { method: WS_METHODS.providerMcpSignInComplete, scope: AuthProvidersManageScope },
+    { method: WS_METHODS.harnessMcpSignInStart, scope: AuthHarnessesManageScope },
+    { method: WS_METHODS.harnessMcpSignInComplete, scope: AuthHarnessesManageScope },
   ])("requires the destination $scope grant for $method", ({ method, scope }) =>
     Effect.gen(function* () {
       const registry = yield* setup;
@@ -217,7 +217,7 @@ describe("command permissions", () => {
     { method: WS_METHODS.serverCheckOtlpEndpoint, scopes: [AuthSettingsWriteScope] },
     {
       method: WS_METHODS.serverCheckSecretSource,
-      scopes: [AuthSettingsWriteScope, AuthProvidersManageScope],
+      scopes: [AuthSettingsWriteScope, AuthHarnessesManageScope],
     },
   ])("requires every destination grant in $scopes for $method", ({ method, scopes }) =>
     Effect.gen(function* () {

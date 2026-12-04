@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -23,7 +23,7 @@ function frameField(frame: unknown, key: string): unknown {
 /** Pi queues prompt streamingBehavior "steer" into the running turn without interruption or a second turn. */
 export function assertPiMessageSteeringOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   const outbound = transcript.entries.flatMap((entry) =>
     entry.type === "expect_outbound" ? [entry.frame] : [],
@@ -53,6 +53,6 @@ export function assertPiMessageSteeringOutput(
   ]);
   assertUserMessageInputIntents(projection, ["turn_start", "steer"]);
   assertAssistantTextIncludes(projection, "steering fixture observed");
-  assert.lengthOf(projection.providerTurns, 1, "active steering must not start a provider turn");
-  assert.equal(projection.providerTurns[0]?.status, "completed");
+  assert.lengthOf(projection.harnessTurns, 1, "active steering must not start a provider turn");
+  assert.equal(projection.harnessTurns[0]?.status, "completed");
 }

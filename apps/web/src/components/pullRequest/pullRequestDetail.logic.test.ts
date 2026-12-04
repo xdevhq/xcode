@@ -15,7 +15,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import {
   formatComposerContextReference,
-  projectComposerContextForProvider,
+  projectComposerContextForHarness,
 } from "@xcode/shared/composerContextReferences";
 import {
   reviewCommentContextLabel,
@@ -1182,7 +1182,7 @@ describe("asking about a change rather than working on it", () => {
         .filter((comment) => comment.diff !== "")
         .map((comment) => {
           const record = reviewCommentContextRecord(comment);
-          return projectComposerContextForProvider({
+          return projectComposerContextForHarness({
             text: formatComposerContextReference(record),
             records: [record],
           });
@@ -1328,7 +1328,7 @@ describe("adding a remark to the chat", () => {
       { kind: "comment", comment: review },
     )!;
     const beforeRecord = reviewCommentContextRecord(beforeContext);
-    const beforePrompt = projectComposerContextForProvider({
+    const beforePrompt = projectComposerContextForHarness({
       text: formatComposerContextReference(beforeRecord),
       records: [beforeRecord],
     });

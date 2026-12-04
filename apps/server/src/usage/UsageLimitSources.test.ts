@@ -1,11 +1,11 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
-  ProviderDriverKind,
+  HarnessDriverKind,
   SecretProviderId,
   ServerConfigStreamEvent,
   UsageLimitSourceId,
-  type ServerProviderUsageWindow,
+  type ServerHarnessUsageWindow,
   type UsageLimitSourceSnapshot,
 } from "@xcode/contracts";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
@@ -112,7 +112,7 @@ it.effect("keeps malformed source URLs encodable for config subscribers", () =>
 it.effect("publishes validated HTTP quotas as display-only accounts", () => {
   const window = { id: "monthly", kind: "monthly", label: "Monthly", usedPercent: 35 };
   const accounts = [
-    { id: "account", label: "External plan", providerInstanceId: "work-codex", windows: [window] },
+    { id: "account", label: "External plan", harnessInstanceId: "work-codex", windows: [window] },
   ];
   let usedPercent = 35;
   let oversized = false;
@@ -354,7 +354,7 @@ it.effect("keeps an account's last good reading when the hub's next read of it i
 
 const NOW = Date.parse("2026-11-13T12:00:00.000Z");
 const at = (hours: number) => DateTime.formatIso(DateTime.makeUnsafe(NOW + hours * 3_600_000));
-const spent = (id: string, hours: number): ServerProviderUsageWindow => ({
+const spent = (id: string, hours: number): ServerHarnessUsageWindow => ({
   id,
   kind: "weekly",
   label: id,
@@ -365,7 +365,7 @@ const hub = (
   accounts: ReadonlyArray<{
     driver?: string;
     models?: ReadonlyArray<string>;
-    windows?: ReadonlyArray<ServerProviderUsageWindow>;
+    windows?: ReadonlyArray<ServerHarnessUsageWindow>;
     unavailable?: true;
   }>,
 ): UsageLimitSourceSnapshot => ({
@@ -375,7 +375,7 @@ const hub = (
   checkedAt: at(0),
   accounts: accounts.map((account, index) => ({
     id: `account-${index}`,
-    driver: ProviderDriverKind.make(account.driver ?? "claudeAgent"),
+    driver: HarnessDriverKind.make(account.driver ?? "claudeAgent"),
     ...(account.models ? { models: account.models } : {}),
     usageLimits: {
       checkedAt: at(0),
@@ -474,7 +474,7 @@ it.each([
   expect(
     UsageLimitSources.hubPoolResetAt(
       [hub(accounts)],
-      ProviderDriverKind.make("claudeAgent"),
+      HarnessDriverKind.make("claudeAgent"),
       model,
       NOW,
     ),
@@ -501,7 +501,7 @@ it.effect("the reset fallback refreshes its hub, and a stalled hub cannot hold t
     });
     const lookup = UsageLimitSources.UsageLimitResetFallback.pipe(
       Effect.flatMap((fallback) =>
-        fallback.resetAt(ProviderDriverKind.make("claudeAgent"), "http://hub.test", null),
+        fallback.resetAt(HarnessDriverKind.make("claudeAgent"), "http://hub.test", null),
       ),
       Effect.provide(
         UsageLimitSources.layerResetFallback.pipe(

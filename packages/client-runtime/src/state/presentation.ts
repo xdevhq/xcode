@@ -4,7 +4,7 @@ import {
   type EnvironmentMachineKind,
   type EnvironmentId,
   type ServerConfig,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -44,14 +44,14 @@ function sameRouteIds(left: ReadonlyArray<string>, right: ReadonlyArray<string>)
   return left.length === right.length && left.every((routeId, index) => right[index] === routeId);
 }
 
-function withoutProviders(
+function withoutHarnesses(
   config: ServerConfig | null,
   previous: EnvironmentServerConfig | null,
 ): EnvironmentServerConfig | null {
   if (config === null) {
     return null;
   }
-  const { providers: _providers, ...next } = config;
+  const { harnesses: _harnesses, ...next } = config;
   if (previous === null) {
     return next;
   }
@@ -62,7 +62,7 @@ function withoutProviders(
     : next;
 }
 
-export interface EnvironmentPresentationWithProviders extends Omit<
+export interface EnvironmentPresentationWithHarnesses extends Omit<
   EnvironmentPresentation,
   "serverConfig"
 > {
@@ -100,7 +100,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
           previous !== null && sameConnection(previous.connection, connection)
             ? previous.connection
             : connection,
-        serverConfig: withoutProviders(
+        serverConfig: withoutHarnesses(
           get(input.serverConfigValueAtom(environmentId)),
           previous?.serverConfig ?? null,
         ),
@@ -153,30 +153,30 @@ export function createEnvironmentPresentationAtoms<E>(input: {
       get.self<ReadonlyMap<EnvironmentId, EnvironmentServerConfig>>(),
     );
     return previous !== null && mapsEqual(previous, next) ? previous : next;
-  }).pipe(Atom.withLabel("environment-server-configs-without-providers"));
+  }).pipe(Atom.withLabel("environment-server-configs-without-harnesses"));
 
-  const providersByEnvironmentAtom = Atom.make((get) => {
-    const next = new Map<EnvironmentId, ReadonlyArray<ServerProvider>>();
+  const harnessesByEnvironmentAtom = Atom.make((get) => {
+    const next = new Map<EnvironmentId, ReadonlyArray<ServerHarness>>();
     for (const environmentId of get(input.catalogValueAtom).entries.keys()) {
-      const providers = get(input.serverConfigValueAtom(environmentId))?.providers;
-      if (providers !== undefined) {
-        next.set(environmentId, providers);
+      const harnesses = get(input.serverConfigValueAtom(environmentId))?.harnesses;
+      if (harnesses !== undefined) {
+        next.set(environmentId, harnesses);
       }
     }
     const previous = Option.getOrNull(
-      get.self<ReadonlyMap<EnvironmentId, ReadonlyArray<ServerProvider>>>(),
+      get.self<ReadonlyMap<EnvironmentId, ReadonlyArray<ServerHarness>>>(),
     );
     return previous !== null && mapsEqual(previous, next) ? previous : next;
-  }).pipe(Atom.withLabel("environment-providers"));
+  }).pipe(Atom.withLabel("environment-harnesses"));
 
   // Enabled environments only, like serverConfigsAtom: a disabled connection keeps its cached
   // config, and its accounts would otherwise count in usage limits. Usage limits ride on provider
   // statuses, so these surfaces rebuild on every push by design.
-  const presentationsWithProvidersAtom = Atom.make((get) => {
+  const presentationsWithHarnessesAtom = Atom.make((get) => {
     const previous = Option.getOrNull(
-      get.self<ReadonlyMap<EnvironmentId, EnvironmentPresentationWithProviders>>(),
+      get.self<ReadonlyMap<EnvironmentId, EnvironmentPresentationWithHarnesses>>(),
     );
-    const next = new Map<EnvironmentId, EnvironmentPresentationWithProviders>();
+    const next = new Map<EnvironmentId, EnvironmentPresentationWithHarnesses>();
     for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
       const presentation = get(presentationAtom(environmentId));
       if (presentation === null) continue;
@@ -194,15 +194,15 @@ export function createEnvironmentPresentationAtoms<E>(input: {
       );
     }
     return previous !== null && mapsEqual(previous, next) ? previous : next;
-  }).pipe(Atom.withLabel("environment-presentations-with-providers"));
+  }).pipe(Atom.withLabel("environment-presentations-with-harnesses"));
 
   return {
     presentationAtom,
     connectionPhaseAtom,
     presentationsAtom,
     serverConfigsAtom,
-    providersByEnvironmentAtom,
-    presentationsWithProvidersAtom,
+    harnessesByEnvironmentAtom,
+    presentationsWithHarnessesAtom,
   };
 }
 

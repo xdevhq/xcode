@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { ProviderInstanceId } from "@xcode/contracts";
+import { HarnessInstanceId } from "@xcode/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@xcode/contracts/settings";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
@@ -38,7 +38,7 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
 // Its own file: the app's shell subscription outlives a test, and it must list this thread.
 it("a model picked for an existing thread reaches the server before any message is sent", async () => {
   const stored = {
-    instanceId: ProviderInstanceId.make("codex"),
+    instanceId: HarnessInstanceId.make("codex"),
     model: "gpt-5.4",
     options: [{ id: "reasoningEffort", value: "high" }],
   };

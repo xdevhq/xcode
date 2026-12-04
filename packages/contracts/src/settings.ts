@@ -3,7 +3,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthAccessWriteScope,
   AuthSettingsWriteScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type AuthEnvironmentScope,
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
@@ -36,11 +36,11 @@ import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
-  ProviderOptionSelections,
+  HarnessOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
-import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
+import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./harnessPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
 import {
   BrowserRecordingFrameRate,
@@ -52,11 +52,7 @@ import {
   PreviewViewportSetting,
   PreviewZoomFactor,
 } from "./preview.ts";
-import {
-  ProviderInstanceConfig,
-  ProviderInstanceId,
-  ProviderDriverKind,
-} from "./providerInstance.ts";
+import { HarnessInstanceConfig, HarnessInstanceId, HarnessDriverKind } from "./harnessInstance.ts";
 import { PullRequestMergeMethod } from "./pullRequest.ts";
 import {
   CloudSpeechModelId,
@@ -403,12 +399,12 @@ export const ScreenReaderAnnouncements = Schema.Literals(["status", "messages", 
 export type ScreenReaderAnnouncements = typeof ScreenReaderAnnouncements.Type;
 
 export const ModelFavorite = Schema.Struct({
-  provider: ProviderInstanceId,
+  harness: HarnessInstanceId,
   model: TrimmedNonEmptyString,
 });
 export const ModelFavorites = Schema.Array(ModelFavorite);
-export const ProviderModelPreferences = Schema.Record(
-  ProviderInstanceId,
+export const HarnessModelPreferences = Schema.Record(
+  HarnessInstanceId,
   Schema.Struct({
     hiddenModels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
     modelOrder: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -416,7 +412,7 @@ export const ProviderModelPreferences = Schema.Record(
 );
 export type ModelPreferences = {
   readonly favorites: typeof ModelFavorites.Type;
-  readonly providerModelPreferences: typeof ProviderModelPreferences.Type;
+  readonly harnessModelPreferences: typeof HarnessModelPreferences.Type;
 };
 
 export const VoiceShortcutMode = Schema.Literals(["auto", "hold", "toggle"]);
@@ -559,7 +555,7 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
 
   favorites: ModelFavorites.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  providerModelPreferences: ProviderModelPreferences.pipe(
+  harnessModelPreferences: HarnessModelPreferences.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   pullRequestMergeMethodOverrides: Schema.Record(
@@ -705,20 +701,20 @@ export const makeBinaryPathSetting = (fallback: string) =>
     Schema.withDecodingDefault(Effect.succeed(fallback)),
   );
 
-export type ProviderSettingsFormControl = "text" | "password" | "textarea" | "switch" | "select";
+export type HarnessSettingsFormControl = "text" | "password" | "textarea" | "switch" | "select";
 
-export interface ProviderSettingsFormOption {
+export interface HarnessSettingsFormOption {
   readonly value: string;
   readonly label: string;
 }
 
-export interface ProviderSettingsFormAnnotation {
-  readonly control?: ProviderSettingsFormControl | undefined;
+export interface HarnessSettingsFormAnnotation {
+  readonly control?: HarnessSettingsFormControl | undefined;
   readonly placeholder?: string | undefined;
   readonly hidden?: boolean | undefined;
   readonly clearWhenEmpty?: "omit" | "persist" | undefined;
 
-  readonly options?: ReadonlyArray<ProviderSettingsFormOption> | undefined;
+  readonly options?: ReadonlyArray<HarnessSettingsFormOption> | undefined;
   /** Shows the field only while the named select field holds one of these values. */
   readonly visibleWhen?:
     | { readonly field: string; readonly values: ReadonlyArray<string> }
@@ -733,7 +729,7 @@ export function secretSettingsFields(schema: {
   });
 }
 
-export interface ProviderSettingsFormSchemaAnnotation {
+export interface HarnessSettingsFormSchemaAnnotation {
   readonly order?: readonly string[] | undefined;
 }
 
@@ -744,8 +740,8 @@ declare module "effect/Schema" {
       readonly settingsSecret?: boolean | undefined;
       /** Set by `SettingsSecretValue`: the credential may name a secret provider reference. */
       readonly settingsSecretReference?: boolean | undefined;
-      readonly providerSettingsForm?: ProviderSettingsFormAnnotation | undefined;
-      readonly providerSettingsFormSchema?: ProviderSettingsFormSchemaAnnotation | undefined;
+      readonly harnessSettingsForm?: HarnessSettingsFormAnnotation | undefined;
+      readonly harnessSettingsFormSchema?: HarnessSettingsFormSchemaAnnotation | undefined;
     }
   }
 }
@@ -758,44 +754,43 @@ export function secretSetting<S extends Schema.Top>(schema: S): S["Rebuild"] {
 export function isSecretSetting(schema: Schema.Top): boolean {
   const annotations = Schema.resolveAnnotationsKey(schema) ?? Schema.resolveAnnotations(schema);
   return (
-    annotations?.settingsSecret === true ||
-    annotations?.providerSettingsForm?.control === "password"
+    annotations?.settingsSecret === true || annotations?.harnessSettingsForm?.control === "password"
   );
 }
 
-export type ProviderSettingsOrder<Fields extends Schema.Struct.Fields> = readonly Extract<
+export type HarnessSettingsOrder<Fields extends Schema.Struct.Fields> = readonly Extract<
   keyof Fields,
   string
 >[];
 
-export function makeProviderSettingsSchema<const Fields extends Schema.Struct.Fields>(
+export function makeHarnessSettingsSchema<const Fields extends Schema.Struct.Fields>(
   fields: Fields,
   options?: {
-    readonly order?: ProviderSettingsOrder<Fields> | undefined;
+    readonly order?: HarnessSettingsOrder<Fields> | undefined;
   },
 ): Schema.Struct<Fields> {
   return Schema.Struct(fields).pipe(
     Schema.annotate({
-      providerSettingsFormSchema:
+      harnessSettingsFormSchema:
         options?.order === undefined ? undefined : { order: options.order },
     }),
   );
 }
 
-export const CodexSettings = makeProviderSettingsSchema(
+export const CodexSettings = makeHarnessSettingsSchema(
   {
     setupMode: Schema.optionalKey(Schema.Literals(["managed", "existing"])).pipe(
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
     enabled: Schema.Boolean.pipe(
       Schema.withDecodingDefault(Effect.succeed(true)),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
     binaryPath: makeBinaryPathSetting("codex").pipe(
       Schema.annotateKey({
         title: "Binary path",
         description: "Path to the Codex binary used by this instance.",
-        providerSettingsForm: { placeholder: "codex", clearWhenEmpty: "omit" },
+        harnessSettingsForm: { placeholder: "codex", clearWhenEmpty: "omit" },
       }),
     ),
     homePath: TrimmedString.pipe(
@@ -803,7 +798,7 @@ export const CodexSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "CODEX_HOME path",
         description: "Custom Codex home and config directory.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "~/.codex",
           clearWhenEmpty: "omit",
         },
@@ -815,7 +810,7 @@ export const CodexSettings = makeProviderSettingsSchema(
         title: "Shadow home path",
         description:
           "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "~/.codex-xcode/personal",
           clearWhenEmpty: "omit",
         },
@@ -830,7 +825,7 @@ export const CodexSettings = makeProviderSettingsSchema(
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
   },
   {
@@ -861,17 +856,17 @@ const InstanceIdleCompaction = Schema.Literals(
   INSTANCE_IDLE_COMPACTION_MODES.map((mode) => mode.value),
 );
 
-export const ClaudeSettings = makeProviderSettingsSchema(
+export const ClaudeSettings = makeHarnessSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
       Schema.withDecodingDefault(Effect.succeed(true)),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
     binaryPath: makeBinaryPathSetting("claude").pipe(
       Schema.annotateKey({
         title: "Binary path",
         description: "Path to the Claude binary used by this instance.",
-        providerSettingsForm: { placeholder: "claude", clearWhenEmpty: "omit" },
+        harnessSettingsForm: { placeholder: "claude", clearWhenEmpty: "omit" },
       }),
     ),
     homePath: TrimmedString.pipe(
@@ -880,19 +875,19 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         title: "CLAUDE_CONFIG_DIR path",
         description:
           "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
-        providerSettingsForm: { placeholder: "~/.claude", clearWhenEmpty: "omit" },
+        harnessSettingsForm: { placeholder: "~/.claude", clearWhenEmpty: "omit" },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
     launchArgs: Schema.String.pipe(
       Schema.withDecodingDefault(Effect.succeed("")),
       Schema.annotateKey({
         title: "Launch arguments",
         description: "Additional CLI arguments passed on session start.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "e.g. --chrome",
           clearWhenEmpty: "omit",
         },
@@ -906,7 +901,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         title: "Auto-compact after",
         description:
           "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",
         },
@@ -918,7 +913,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         title: "Compact idle threads",
         description:
           "When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           control: "select",
           options: INSTANCE_IDLE_COMPACTION_MODES,
           clearWhenEmpty: "omit",
@@ -937,7 +932,7 @@ export const ANTIGRAVITY_AUTH_METHODS = [
   { value: "oauth-business", label: "Gemini Enterprise" },
   { value: "gemini-api-key", label: "Gemini API key" },
   { value: "agent-platform", label: "Agent Platform (Vertex AI)" },
-] as const satisfies ReadonlyArray<ProviderSettingsFormOption>;
+] as const satisfies ReadonlyArray<HarnessSettingsFormOption>;
 export const AntigravityAuthMethod = Schema.Literals(
   ANTIGRAVITY_AUTH_METHODS.map((method) => method.value),
 );
@@ -945,13 +940,13 @@ export type AntigravityAuthMethod = typeof AntigravityAuthMethod.Type;
 const antigravityGcpFieldVisibility = {
   field: "authMethod",
   values: ["oauth-business", "agent-platform"],
-} satisfies ProviderSettingsFormAnnotation["visibleWhen"];
+} satisfies HarnessSettingsFormAnnotation["visibleWhen"];
 
-export const AntigravitySettings = makeProviderSettingsSchema(
+export const AntigravitySettings = makeHarnessSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
       Schema.withDecodingDefault(Effect.succeed(false)),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
     authMethod: AntigravityAuthMethod.pipe(
       Schema.withDecodingDefault(Effect.succeed("oauth-personal" as const)),
@@ -959,7 +954,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         title: "Sign-in method",
         description:
           "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           control: "select",
           options: ANTIGRAVITY_AUTH_METHODS,
           clearWhenEmpty: "omit",
@@ -972,7 +967,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "API key",
         description: "Gemini or Vertex AI express key. Stored separately on the host.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           control: "password",
           placeholder: "Optional",
           clearWhenEmpty: "omit",
@@ -986,7 +981,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         title: "GCP project",
         description:
           "Required for Gemini Enterprise. Agent Platform uses it when no API key is set.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "my-project-id",
           clearWhenEmpty: "omit",
           visibleWhen: antigravityGcpFieldVisibility,
@@ -998,7 +993,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "GCP location",
         description: "Region for Gemini Enterprise or Agent Platform.",
-        providerSettingsForm: {
+        harnessSettingsForm: {
           placeholder: "us-central1",
           clearWhenEmpty: "omit",
           visibleWhen: antigravityGcpFieldVisibility,
@@ -1010,12 +1005,12 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Binary path",
         description: "Custom ACP executable. Leave empty to select automatically.",
-        providerSettingsForm: { placeholder: "Automatic", clearWhenEmpty: "persist" },
+        harnessSettingsForm: { placeholder: "Automatic", clearWhenEmpty: "persist" },
       }),
     ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
-      Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
+      Schema.annotateKey({ harnessSettingsForm: { hidden: true } }),
     ),
   },
   { order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"] },
@@ -1072,7 +1067,7 @@ export const TextGeneratorModel = Schema.Struct({
 export type TextGeneratorModel = typeof TextGeneratorModel.Type;
 
 export const ListTextGeneratorModelsInput = Schema.Struct({
-  id: ProviderInstanceId,
+  id: HarnessInstanceId,
   /**
    * Unsaved settings to check before saving, such as from the add dialog. A redacted key keeps
    * the one saved under `id`.
@@ -1182,7 +1177,7 @@ export interface BranchNamingOptions {
 }
 
 export const DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL = Duration.seconds(30);
-export const DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL = Duration.minutes(5);
+export const DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL = Duration.minutes(5);
 
 export const BackgroundActivityProfile = Schema.Literals([
   "balanced",
@@ -1202,7 +1197,7 @@ export type BackgroundActivityProfileSelection = typeof BackgroundActivityProfil
 
 export const BackgroundActivityOverrides = Schema.Struct({
   automaticGitFetchInterval: Schema.optionalKey(Schema.DurationFromMillis),
-  providerHealthRefreshInterval: Schema.optionalKey(Schema.DurationFromMillis),
+  harnessHealthRefreshInterval: Schema.optionalKey(Schema.DurationFromMillis),
   hostPowerMonitorActiveInterval: Schema.optionalKey(Schema.DurationFromMillis),
   hostPowerMonitorIdleInterval: Schema.optionalKey(Schema.DurationFromMillis),
   pauseWhenHostLocked: Schema.optionalKey(Schema.Boolean),
@@ -1298,13 +1293,13 @@ export const PROJECT_SCOPED_SERVER_SETTING_KEYS = [
 ] as const;
 export type ProjectScopedServerSettingKey = (typeof PROJECT_SCOPED_SERVER_SETTING_KEYS)[number];
 
-export const ProjectProviderInstanceOverride = Schema.Struct({
+export const ProjectHarnessInstanceOverride = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
 });
-export type ProjectProviderInstanceOverride = typeof ProjectProviderInstanceOverride.Type;
+export type ProjectHarnessInstanceOverride = typeof ProjectHarnessInstanceOverride.Type;
 
 /** Absent keys inherit; null is a value for nullable settings.
- * providerInstances overrides fields per instance; other keys replace the whole setting. */
+ * harnessInstances overrides fields per instance; other keys replace the whole setting. */
 export const ProjectSettingsOverrides = Schema.Struct({
   worktreeCleanup: Schema.optionalKey(WorktreeCleanup),
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
@@ -1333,13 +1328,13 @@ export const ProjectSettingsOverrides = Schema.Struct({
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   speechProjectCustomWords: Schema.optionalKey(SpeechCustomWords),
-  providerInstances: Schema.optionalKey(
-    Schema.Record(ProviderInstanceId, ProjectProviderInstanceOverride),
+  harnessInstances: Schema.optionalKey(
+    Schema.Record(HarnessInstanceId, ProjectHarnessInstanceOverride),
   ),
   // Sparse: merged per name over the environment's value, not a replacement.
   mcpServers: ForwardCompatibleOptional(McpServerProjectOverrides),
   disabledSkills: ForwardCompatibleOptional(DisabledSkillsProjectOverride),
-} satisfies Record<ProjectScopedServerSettingKey | "providerInstances", unknown>);
+} satisfies Record<ProjectScopedServerSettingKey | "harnessInstances", unknown>);
 export type ProjectSettingsOverrides = typeof ProjectSettingsOverrides.Type;
 
 // Whole-entry writers must round-trip unknown keys; keep the type closed to catch misspellings.
@@ -1498,7 +1493,7 @@ export const ServerSettings = Schema.Struct({
   ),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-  providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
+  harnessModelPreferences: Schema.NullOr(HarnessModelPreferences).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   worktreeCleanup: WorktreeCleanup.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1519,7 +1514,7 @@ export const ServerSettings = Schema.Struct({
   agentFeedback: Schema.Struct({
     mode: AgentFeedbackMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("off" as const))),
   }).pipe(Schema.withDecodingDefault(Effect.succeed({ mode: "off" as const }))),
-  enableProviderUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  enableHarnessUpdateChecks: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   continueThreadsAfterServerUpdate: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
@@ -1633,9 +1628,9 @@ export const ServerSettings = Schema.Struct({
       Effect.succeed(Duration.toMillis(DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL)),
     ),
   ),
-  providerHealthRefreshInterval: Schema.DurationFromMillis.pipe(
+  harnessHealthRefreshInterval: Schema.DurationFromMillis.pipe(
     Schema.withDecodingDefault(
-      Effect.succeed(Duration.toMillis(DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL)),
+      Effect.succeed(Duration.toMillis(DEFAULT_HARNESS_HEALTH_REFRESH_INTERVAL)),
     ),
   ),
   backgroundActivityProfile: BackgroundActivityProfile.pipe(
@@ -1670,7 +1665,7 @@ export const ServerSettings = Schema.Struct({
   textGenerationModelSelection: ModelSelection.pipe(
     Schema.withDecodingDefault(
       Effect.succeed({
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: DEFAULT_TEXT_GENERATION_MODEL,
         options: [
           {
@@ -1712,8 +1707,8 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
 
-  // Schema.Unknown preserves unknown-driver configs across versions; see providerInstance.ts.
-  providerInstances: Schema.Record(ProviderInstanceId, ProviderInstanceConfig).pipe(
+  // Schema.Unknown preserves unknown-driver configs across versions; see harnessInstance.ts.
+  harnessInstances: Schema.Record(HarnessInstanceId, HarnessInstanceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
@@ -1728,7 +1723,7 @@ export const ServerSettings = Schema.Struct({
   usageLimitSources: Schema.Record(UsageLimitSourceId, UsageLimitSourceConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
-  textGenerators: Schema.Record(ProviderInstanceId, TextGeneratorConfig).pipe(
+  textGenerators: Schema.Record(HarnessInstanceId, TextGeneratorConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   secretProviders: Schema.Record(SecretProviderId, SecretProviderConfig).pipe(
@@ -1763,7 +1758,7 @@ export type ServerSettings = typeof ServerSettings.Type;
 
 export const DEFAULT_SERVER_SETTINGS: ServerSettings = Schema.decodeSync(ServerSettings)({});
 
-export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | undefined => {
+export const harnessInstanceConfigEnabledFlag = (config: unknown): boolean | undefined => {
   if (config === null || typeof config !== "object" || Array.isArray(config)) {
     return undefined;
   }
@@ -1772,56 +1767,56 @@ export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | un
 };
 
 // Must match each driver's enabled decoding default.
-const DEFAULT_DISABLED_PROVIDER_DRIVERS: ReadonlySet<ProviderDriverKind> = new Set(
+const DEFAULT_DISABLED_HARNESS_DRIVERS: ReadonlySet<HarnessDriverKind> = new Set(
   ["cursor", "fx", "kiro", "muse", "pi", "omp", "opencode", "antigravity"].map((driver) =>
-    ProviderDriverKind.make(driver),
+    HarnessDriverKind.make(driver),
   ),
 );
 
-const DEFAULT_ENABLED_DEFAULT_INSTANCES: ReadonlySet<ProviderInstanceId> = new Set(
-  ["codex", "claudeAgent"].map((instanceId) => ProviderInstanceId.make(instanceId)),
+const DEFAULT_ENABLED_DEFAULT_INSTANCES: ReadonlySet<HarnessInstanceId> = new Set(
+  ["codex", "claudeAgent"].map((instanceId) => HarnessInstanceId.make(instanceId)),
 );
 
-export const isUnconfiguredDefaultInstanceEnabled = (instanceId: ProviderInstanceId): boolean =>
+export const isUnconfiguredDefaultInstanceEnabled = (instanceId: HarnessInstanceId): boolean =>
   DEFAULT_ENABLED_DEFAULT_INSTANCES.has(instanceId);
 
-const defaultEnabledForDriver = (driver: ProviderDriverKind): boolean =>
-  !DEFAULT_DISABLED_PROVIDER_DRIVERS.has(driver);
+const defaultEnabledForDriver = (driver: HarnessDriverKind): boolean =>
+  !DEFAULT_DISABLED_HARNESS_DRIVERS.has(driver);
 
-export const resolveProviderInstanceEnabled = (
-  instance: Pick<ProviderInstanceConfig, "driver" | "enabled" | "config">,
+export const resolveHarnessInstanceEnabled = (
+  instance: Pick<HarnessInstanceConfig, "driver" | "enabled" | "config">,
 ): boolean => {
   if (instance.driver === "grok") return false;
-  const configEnabled = providerInstanceConfigEnabledFlag(instance.config);
+  const configEnabled = harnessInstanceConfigEnabledFlag(instance.config);
   if (instance.enabled === false || configEnabled === false) {
     return false;
   }
   return instance.enabled ?? configEnabled ?? defaultEnabledForDriver(instance.driver);
 };
 
-export const resolveProjectProviderInstanceEnabled = (
-  settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
+export const resolveProjectHarnessInstanceEnabled = (
+  settings: Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides">,
   projectId: ProjectId | null,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 ): boolean => {
-  const instanceConfig = Object.hasOwn(settings.providerInstances, instanceId)
-    ? settings.providerInstances[instanceId]
+  const instanceConfig = Object.hasOwn(settings.harnessInstances, instanceId)
+    ? settings.harnessInstances[instanceId]
     : undefined;
   if (instanceConfig?.driver === "grok") return false;
   const override =
     projectId === null
       ? undefined
-      : settings.projectSettingsOverrides[projectId]?.providerInstances?.[instanceId]?.enabled;
+      : settings.projectSettingsOverrides[projectId]?.harnessInstances?.[instanceId]?.enabled;
   if (override !== undefined) return override;
   return instanceConfig !== undefined
-    ? resolveProviderInstanceEnabled(instanceConfig)
+    ? resolveHarnessInstanceEnabled(instanceConfig)
     : isUnconfiguredDefaultInstanceEnabled(instanceId);
 };
 
 /** The text generator a selection names, if any; it takes precedence over a provider instance. */
 export const textGeneratorForSelection = (
   settings: Pick<ServerSettings, "textGenerators">,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 ): TextGeneratorConfig | undefined =>
   Object.hasOwn(settings.textGenerators, instanceId)
     ? settings.textGenerators[instanceId]
@@ -1831,13 +1826,13 @@ export const textGeneratorForSelection = (
 export const resolveTextGenerationSelectionEnabled = (
   settings: Pick<
     ServerSettings,
-    "providerInstances" | "projectSettingsOverrides" | "textGenerators"
+    "harnessInstances" | "projectSettingsOverrides" | "textGenerators"
   >,
   projectId: ProjectId | null,
-  instanceId: ProviderInstanceId,
+  instanceId: HarnessInstanceId,
 ): boolean =>
   textGeneratorForSelection(settings, instanceId)?.enabled ??
-  resolveProjectProviderInstanceEnabled(settings, projectId, instanceId);
+  resolveProjectHarnessInstanceEnabled(settings, projectId, instanceId);
 
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 
@@ -1875,11 +1870,11 @@ export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: Idle
       : { compactIdleThreads: mode === "beforeCacheExpires" };
 
 export const resolveIdleCompaction = (
-  settings: Pick<ServerSettings, "providerInstances" | "compactIdleThreads" | "idleCompaction">,
-  instanceId: ProviderInstanceId,
+  settings: Pick<ServerSettings, "harnessInstances" | "compactIdleThreads" | "idleCompaction">,
+  instanceId: HarnessInstanceId,
 ): IdleCompactionMode => {
-  const instance = Object.hasOwn(settings.providerInstances, instanceId)
-    ? settings.providerInstances[instanceId]
+  const instance = Object.hasOwn(settings.harnessInstances, instanceId)
+    ? settings.harnessInstances[instanceId]
     : undefined;
   const override = decodeClaudeSettings(instance?.config ?? {}).pipe(
     Option.map((config) => config.idleCompaction),
@@ -1891,9 +1886,9 @@ export const resolveIdleCompaction = (
 export const ServerSettingsOperation = Schema.Literals([
   "normalize",
   "check-exists",
-  "create-provider-instance",
+  "create-harness-instance",
   "read-file",
-  "read-provider-history",
+  "read-harness-history",
   "read-project-settings",
   "read-secret",
   "remove-secret",
@@ -1904,12 +1899,12 @@ export const ServerSettingsOperation = Schema.Literals([
   "prepare-directory",
   "write-managed-setting",
   "stale-notification-destinations",
-  "use-disallowed-provider",
+  "use-disallowed-harness",
 ]);
 export type ServerSettingsOperation = typeof ServerSettingsOperation.Type;
 
 /** Why a provider the administrator's policy leaves out cannot be used. */
-export const disallowedProviderMessage = (organization: string | undefined, label: string) =>
+export const disallowedHarnessMessage = (organization: string | undefined, label: string) =>
   `${organization === undefined ? "Your organization" : `${organization}'s`} policy does not allow the ${label} provider.`;
 
 export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>()(
@@ -1917,13 +1912,13 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
   {
     settingsPath: Schema.String,
     operation: ServerSettingsOperation,
-    providerInstanceId: Schema.optional(Schema.String),
+    harnessInstanceId: Schema.optional(Schema.String),
     environmentVariable: Schema.optional(Schema.String),
     /** For `write-managed-setting`: the locked dot path and who manages it. */
     managedSetting: Schema.optional(Schema.String),
     managedBy: Schema.optional(Schema.String),
-    /** For `use-disallowed-provider`: the provider's name as users know it. */
-    providerLabel: Schema.optional(Schema.String),
+    /** For `use-disallowed-harness`: the provider's name as users know it. */
+    harnessLabel: Schema.optional(Schema.String),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -1934,19 +1929,19 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
     if (this.operation === "write-managed-setting") {
       return `${this.managedSetting ?? "This setting"} is managed by ${this.managedBy ?? "your organization"} and cannot be changed.`;
     }
-    if (this.operation === "use-disallowed-provider") {
-      return disallowedProviderMessage(
+    if (this.operation === "use-disallowed-harness") {
+      return disallowedHarnessMessage(
         this.managedBy,
-        this.providerLabel ?? this.providerInstanceId ?? "this",
+        this.harnessLabel ?? this.harnessInstanceId ?? "this",
       );
     }
-    const provider =
-      this.providerInstanceId === undefined ? "" : ` for provider ${this.providerInstanceId}`;
+    const harness =
+      this.harnessInstanceId === undefined ? "" : ` for provider ${this.harnessInstanceId}`;
     const variable =
       this.environmentVariable === undefined
         ? ""
         : ` and environment variable ${this.environmentVariable}`;
-    return `Server settings ${this.operation} failed${provider}${variable} at ${this.settingsPath}.`;
+    return `Server settings ${this.operation} failed${harness}${variable} at ${this.settingsPath}.`;
   }
 }
 
@@ -1957,9 +1952,9 @@ export const DEFAULT_UNIFIED_SETTINGS: UnifiedSettings = {
 };
 
 const ModelSelectionPatch = Schema.Struct({
-  instanceId: Schema.optionalKey(ProviderInstanceId),
+  instanceId: Schema.optionalKey(HarnessInstanceId),
   model: Schema.optionalKey(TrimmedNonEmptyString),
-  options: Schema.optionalKey(ProviderOptionSelections),
+  options: Schema.optionalKey(HarnessOptionSelections),
 });
 
 export const ServerSettingsPatch = Schema.Struct({
@@ -1970,16 +1965,16 @@ export const ServerSettingsPatch = Schema.Struct({
   setModelsHidden: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, hidden: Schema.Boolean })),
   ),
-  setProviderModelOrder: Schema.optionalKey(
-    Schema.Struct({ provider: ProviderInstanceId, modelOrder: Schema.Array(TrimmedString) }),
+  setHarnessModelOrder: Schema.optionalKey(
+    Schema.Struct({ harness: HarnessInstanceId, modelOrder: Schema.Array(TrimmedString) }),
   ),
   favorites: Schema.optionalKey(ModelFavorites),
-  providerModelPreferences: Schema.optionalKey(ProviderModelPreferences),
+  harnessModelPreferences: Schema.optionalKey(HarnessModelPreferences),
   // Applied under the settings service's write lock, only while still unset.
   migrateModelPreferences: Schema.optionalKey(
     Schema.Struct({
       favorites: Schema.optionalKey(ModelFavorites),
-      providerModelPreferences: Schema.optionalKey(ProviderModelPreferences),
+      harnessModelPreferences: Schema.optionalKey(HarnessModelPreferences),
     }),
   ),
   worktreeCleanup: Schema.optionalKey(
@@ -2016,7 +2011,7 @@ export const ServerSettingsPatch = Schema.Struct({
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   responseStreamingMode: Schema.optionalKey(ResponseStreamingMode),
   agentFeedback: Schema.optionalKey(Schema.Struct({ mode: AgentFeedbackMode })),
-  enableProviderUpdateChecks: Schema.optionalKey(Schema.Boolean),
+  enableHarnessUpdateChecks: Schema.optionalKey(Schema.Boolean),
   continueThreadsAfterServerUpdate: Schema.optionalKey(Schema.Boolean),
   keepAwakeWhileAgentsWork: Schema.optionalKey(Schema.Boolean),
   enableAgentBrowserAccess: Schema.optionalKey(Schema.Boolean),
@@ -2047,7 +2042,7 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   fallbackModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
-  /** Replaces each project's override set; null removes it. Omitted providerInstances retains its stored value. */
+  /** Replaces each project's override set; null removes it. Omitted harnessInstances retains its stored value. */
   projectSettingsOverrides: Schema.optionalKey(
     Schema.Record(
       ProjectId,
@@ -2092,7 +2087,7 @@ export const ServerSettingsPatch = Schema.Struct({
     }),
   ),
   automaticGitFetchInterval: Schema.optionalKey(Schema.DurationFromMillis),
-  providerHealthRefreshInterval: Schema.optionalKey(Schema.DurationFromMillis),
+  harnessHealthRefreshInterval: Schema.optionalKey(Schema.DurationFromMillis),
   backgroundActivityProfile: Schema.optionalKey(BackgroundActivityProfile),
   defaultTheme: Schema.optionalKey(DefaultThemePreference),
   defaultThemeSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
@@ -2137,14 +2132,14 @@ export const ServerSettingsPatch = Schema.Struct({
   sourceControlHosts: Schema.optionalKey(Schema.Record(Schema.String, SourceControlHostSettings)),
   offeredSourceControlProviders: Schema.optionalKey(Schema.Record(Schema.String, Schema.Boolean)),
   // Replace whole maps to avoid half-merged driver configs.
-  providerInstances: Schema.optionalKey(Schema.Record(ProviderInstanceId, ProviderInstanceConfig)),
+  harnessInstances: Schema.optionalKey(Schema.Record(HarnessInstanceId, HarnessInstanceConfig)),
   // Merge per source to avoid racing other edits; null removes an entry.
   usageLimitSources: Schema.optionalKey(
     Schema.Record(UsageLimitSourceId, Schema.NullOr(UsageLimitSourceConfig)),
   ),
   // Merge per entry like usageLimitSources; null removes an entry.
   textGenerators: Schema.optionalKey(
-    Schema.Record(ProviderInstanceId, Schema.NullOr(TextGeneratorConfig)),
+    Schema.Record(HarnessInstanceId, Schema.NullOr(TextGeneratorConfig)),
   ),
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
@@ -2190,7 +2185,7 @@ function carriesProjectScripts(patch: ServerSettingsPatch): boolean {
 export function requiredScopesForServerSettingsPatch(
   patch: ServerSettingsPatch,
 ): ReadonlyArray<AuthEnvironmentScope> {
-  let changesProviders = false;
+  let changesHarnesses = false;
   let changesSettings = false;
   let changesAccess = false;
   for (const [key, value] of Object.entries(patch)) {
@@ -2199,20 +2194,20 @@ export function requiredScopesForServerSettingsPatch(
       changesAccess = true;
     } else if (
       key === "providers" ||
-      key === "providerInstances" ||
+      key === "harnessInstances" ||
       key === "usageLimitSources" ||
       key === "textGenerators" ||
       key === "secretProviders" ||
       // A server is a command X Code runs for every agent, like a provider binary.
       key === "mcpServers"
     ) {
-      changesProviders = true;
+      changesHarnesses = true;
     } else {
       changesSettings = true;
     }
   }
   // A reference can name any secret the store holds; choosing where one goes is provider authority.
-  if (containsSecretReference(patch)) changesProviders = true;
+  if (containsSecretReference(patch)) changesHarnesses = true;
   // Removing a secret provider also clears the settings fields that read from it.
   if (Object.values(patch.secretProviders ?? {}).some((entry) => entry === null)) {
     changesSettings = true;
@@ -2223,11 +2218,11 @@ export function requiredScopesForServerSettingsPatch(
       Object.values(entry?.mcpServers ?? {}).some((server) => server.transport !== undefined),
     )
   ) {
-    changesProviders = true;
+    changesHarnesses = true;
   }
   return [
-    ...(changesSettings || (!changesProviders && !changesAccess) ? [AuthSettingsWriteScope] : []),
-    ...(changesProviders ? [AuthProvidersManageScope] : []),
+    ...(changesSettings || (!changesHarnesses && !changesAccess) ? [AuthSettingsWriteScope] : []),
+    ...(changesHarnesses ? [AuthHarnessesManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
@@ -2295,7 +2290,7 @@ export const ClientSettingsPatch = Schema.Struct({
   fontSmoothing: Schema.optionalKey(Schema.Boolean),
   persistComposerContextStrip: Schema.optionalKey(Schema.Boolean),
   favorites: Schema.optionalKey(ModelFavorites),
-  providerModelPreferences: Schema.optionalKey(ProviderModelPreferences),
+  harnessModelPreferences: Schema.optionalKey(HarnessModelPreferences),
   pullRequestMergeMethodOverrides: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, PullRequestMergeMethod),
   ),

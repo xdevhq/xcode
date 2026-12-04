@@ -205,7 +205,7 @@ it.effect(
         const homeId = binding.canonicalThreadId;
         const sql = yield* SqlClient.SqlClient;
         for (const id of ["sync-own-model", "sync-default"])
-          yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_provider,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES(${id},${binding.backingProjectId},${id},'codex','approval-required','default','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','{"lineage":{"relationshipToParent":"chat"}}')`;
+          yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,project_id,title,default_harness,runtime_mode,interaction_mode,created_at,updated_at,payload_json) VALUES(${id},${binding.backingProjectId},${id},'codex','approval-required','default','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z','{"lineage":{"relationshipToParent":"chat"}}')`;
         shells.set(homeId, shell(homeId, { title: "Research", runtimeMode: "full-access" }));
         shells.set(
           ThreadId.make("sync-own-model"),

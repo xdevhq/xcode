@@ -1,12 +1,12 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import { assertBaseProjection, projectionFor } from "../shared.ts";
 
 export function assertCodexModelRerouteOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -14,7 +14,7 @@ export function assertCodexModelRerouteOutput(
     runCount: 2,
     runStatuses: ["completed", "completed"],
   });
-  const [first, second] = projectionFor(result, transcript.scenario).providerTurns;
+  const [first, second] = projectionFor(result, transcript.scenario).harnessTurns;
   // The reroute names the first turn only; without new settings the second turn's model is unknown.
   assert.deepEqual(first?.turnTokenUsage?.models, ["gpt-6-astra"]);
   assert.notProperty(second?.turnTokenUsage, "models");

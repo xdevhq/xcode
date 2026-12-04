@@ -1,4 +1,4 @@
-import { RUN_STOPPED_BY_PROVIDER_REASON, RUN_STOPPED_BY_USER_REASON } from "@xcode/contracts";
+import { RUN_STOPPED_BY_HARNESS_REASON, RUN_STOPPED_BY_USER_REASON } from "@xcode/contracts";
 import { mFallback } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 import { describe, expect, it } from "vite-plus/test";
@@ -10,8 +10,8 @@ describe("runStopReasonLabel", () => {
 
   it("translates the reasons the server writes when no one gave one", () => {
     expect(runStopReasonLabel(RUN_STOPPED_BY_USER_REASON, german)).toBe("de: Stopped by user");
-    expect(runStopReasonLabel(RUN_STOPPED_BY_PROVIDER_REASON, german)).toBe(
-      "de: Stopped by the provider",
+    expect(runStopReasonLabel(RUN_STOPPED_BY_HARNESS_REASON, german)).toBe(
+      "de: Stopped by the harness",
     );
   });
 

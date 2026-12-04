@@ -12,16 +12,16 @@ import {
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderFailure,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2HarnessFailure,
+  type OrchestrationV2HarnessThread,
+  type OrchestrationV2HarnessTurn,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
   type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
-  type ProviderSessionId,
-  type ProviderThreadId,
-  type ProviderTurnId,
+  type HarnessSessionId,
+  type HarnessThreadId,
+  type HarnessTurnId,
   type RunAttemptId,
   type ThreadId,
   type TurnItemId,
@@ -46,39 +46,39 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
-import * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import { PROVIDER_STOP_REASON_SIGNAL } from "@xcode/provider-core/server/subagentProjection";
-import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
-import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
+import * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import { HARNESS_STOP_REASON_SIGNAL } from "@xcode/harness-core/server/subagentProjection";
+import * as HarnessEventIngestor from "./HarnessEventIngestor.ts";
+import * as HarnessUsageAnalytics from "../telemetry/HarnessUsageAnalytics.ts";
 import type { ProjectionStoreV2Error } from "./ProjectionStore.ts";
 import {
-  knownProviderFailureMessage,
-  makeProviderFailure,
-  makeProviderFailureTurnItem,
-} from "@xcode/provider-core/server/failure";
+  knownHarnessFailureMessage,
+  makeHarnessFailure,
+  makeHarnessFailureTurnItem,
+} from "@xcode/harness-core/server/failure";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import { userFacingDatabaseErrorMessage } from "./UserFacingErrors.ts";
 
-export interface ProviderEventRoutingState {
+export interface HarnessEventRoutingState {
   readonly ownedThreadIds: ReadonlySet<ThreadId>;
   // After root settlement, new children belong to the live run unless their coordinator still holds this run open.
   readonly rootTurnEnded: boolean;
   readonly workflowMemberParents: ReadonlyMap<ThreadId, ThreadId>;
-  readonly ownedProviderThreadIds: ReadonlySet<ProviderThreadId>;
-  readonly ownedProviderTurns: ReadonlyMap<ProviderTurnId, ProviderThreadId>;
+  readonly ownedHarnessThreadIds: ReadonlySet<HarnessThreadId>;
+  readonly ownedHarnessTurns: ReadonlyMap<HarnessTurnId, HarnessThreadId>;
   readonly inheritedBackgroundTurnItems: ReadonlyMap<TurnItemId, OrchestrationV2Run["id"]>;
-  readonly rootProviderTurnId: ProviderTurnId | null;
+  readonly rootHarnessTurnId: HarnessTurnId | null;
 }
 
-export interface ProviderEventRouteIdentity {
+export interface HarnessEventRouteIdentity {
   readonly threadId: ThreadId;
   readonly runId: OrchestrationV2Run["id"];
   readonly attemptId: RunAttemptId;
-  readonly providerThreadId: ProviderThreadId;
+  readonly harnessThreadId: HarnessThreadId;
 }
 
 export interface InheritedBackgroundTurnItemRoute {
@@ -86,12 +86,12 @@ export interface InheritedBackgroundTurnItemRoute {
   readonly runId: OrchestrationV2Run["id"];
 }
 
-type ProviderTerminalEvent = Extract<
-  ProviderAdapter.ProviderAdapterV2Event,
+type HarnessTerminalEvent = Extract<
+  HarnessAdapter.HarnessAdapterV2Event,
   { readonly type: "turn.terminal" }
 >;
 
-function isTerminalProviderTurnStatus(status: OrchestrationV2ProviderTurn["status"]): boolean {
+function isTerminalHarnessTurnStatus(status: OrchestrationV2HarnessTurn["status"]): boolean {
   return (
     status === "completed" ||
     status === "interrupted" ||
@@ -104,10 +104,10 @@ function isSettledSubagentStatus(status: OrchestrationV2Subagent["status"]): boo
   return !isOrchestrationV2WorkActive(status);
 }
 
-/** A provider-native subagent's turns arrive on its parent's run, but the parent agent started them. */
-const NATIVE_SUBAGENT_TURN_ORIGIN: ProviderUsageAnalytics.ProviderTurnOrigin = {
+/** A harness-native subagent's turns arrive on its parent's run, but the parent agent started them. */
+const NATIVE_SUBAGENT_TURN_ORIGIN: HarnessUsageAnalytics.HarnessTurnOrigin = {
   createdBy: "agent",
-  creationSource: "provider",
+  creationSource: "harness",
   scheduled: false,
   subagent: true,
 };
@@ -126,10 +126,10 @@ function isSettledRunEligibleForInheritedBackground(status: OrchestrationV2Run["
   return status === "interrupted" || status === "failed" || status === "cancelled";
 }
 
-/** Use durable provider-thread lineage; sessions can host multiple threads. */
+/** Use durable harness-thread lineage; sessions can host multiple threads. */
 export function selectInheritedBackgroundTurnItems(input: {
   readonly threadId: ThreadId;
-  readonly currentProviderThreadId: ProviderThreadId;
+  readonly currentHarnessThreadId: HarnessThreadId;
   readonly currentRunOrdinal: number;
   readonly runs: ReadonlyArray<OrchestrationV2Run>;
   readonly turnItems: ReadonlyArray<OrchestrationV2TurnItem>;
@@ -146,7 +146,7 @@ export function selectInheritedBackgroundTurnItems(input: {
   );
   return input.turnItems.flatMap((turnItem) =>
     turnItem.threadId === input.threadId &&
-    turnItem.providerThreadId === input.currentProviderThreadId &&
+    turnItem.harnessThreadId === input.currentHarnessThreadId &&
     turnItem.runId !== null &&
     settledPriorRunIds.has(turnItem.runId) &&
     backgroundCapableTurnItemTypes.has(turnItem.type) &&
@@ -188,18 +188,18 @@ function isOpenExecutionNodeStatus(status: OrchestrationV2ExecutionNode["status"
 }
 
 function isRunOwnedSubagentTerminalStatus(
-  status: ProviderTerminalEvent["status"],
+  status: HarnessTerminalEvent["status"],
 ): status is RunOwnedSubagentTerminalStatus {
   return status === "interrupted" || status === "failed" || status === "cancelled";
 }
 
-function streamedThreadId(event: ProviderAdapter.ProviderAdapterV2Event): ThreadId | null {
+function streamedThreadId(event: HarnessAdapter.HarnessAdapterV2Event): ThreadId | null {
   if (event.type === "message.updated") return event.message.threadId;
   if (event.type === "turn_item.updated") return event.turnItem.threadId;
   return null;
 }
 
-function childTurnsContinue(terminal: ProviderTerminalEvent): boolean {
+function childTurnsContinue(terminal: HarnessTerminalEvent): boolean {
   return terminal.status === "failed" && terminal.childTurnsContinue === true;
 }
 
@@ -266,7 +266,7 @@ export const cascadeTerminalizeRunOwnedSubagents = Effect.fn(
         runId: input.run.id,
         nodeId: subagent.id,
         driver: subagent.driver,
-        providerInstanceId: subagent.providerInstanceId,
+        harnessInstanceId: subagent.harnessInstanceId,
         occurredAt: input.completedAt,
         payload: {
           ...subagent,
@@ -289,7 +289,7 @@ export const cascadeTerminalizeRunOwnedSubagents = Effect.fn(
         threadId: node.threadId,
         runId: node.runId ?? input.run.id,
         nodeId: node.id,
-        providerInstanceId: input.run.providerInstanceId,
+        harnessInstanceId: input.run.harnessInstanceId,
         occurredAt: input.completedAt,
         payload: {
           ...node,
@@ -310,7 +310,7 @@ export const cascadeTerminalizeRunOwnedSubagents = Effect.fn(
         threadId: turnItem.threadId,
         runId: input.run.id,
         ...(turnItem.nodeId === null ? {} : { nodeId: turnItem.nodeId }),
-        providerInstanceId: input.run.providerInstanceId,
+        harnessInstanceId: input.run.harnessInstanceId,
         occurredAt: input.completedAt,
         payload: {
           ...turnItem,
@@ -331,7 +331,7 @@ export const cascadeTerminalizeRunOwnedSubagents = Effect.fn(
       threadId: turnItem.threadId,
       runId: turnItem.runId ?? input.run.id,
       ...(turnItem.nodeId === null ? {} : { nodeId: turnItem.nodeId }),
-      providerInstanceId: input.run.providerInstanceId,
+      harnessInstanceId: input.run.harnessInstanceId,
       occurredAt: input.completedAt,
       payload: {
         ...turnItem,
@@ -363,7 +363,7 @@ const interruptLostToolCalls = Effect.fn("RunExecutionService.interruptLostToolC
         threadId: toolCall.threadId,
         runId: toolCall.runId ?? input.run.id,
         ...(toolCall.nodeId === null ? {} : { nodeId: toolCall.nodeId }),
-        providerInstanceId: input.run.providerInstanceId,
+        harnessInstanceId: input.run.harnessInstanceId,
         occurredAt: input.completedAt,
         payload: {
           ...toolCall,
@@ -377,43 +377,43 @@ const interruptLostToolCalls = Effect.fn("RunExecutionService.interruptLostToolC
   },
 );
 
-function finalProviderThreadStatus(
-  disposition: ProviderTerminalEvent["threadDisposition"],
-): OrchestrationV2ProviderThread["status"] {
+function finalHarnessThreadStatus(
+  disposition: HarnessTerminalEvent["threadDisposition"],
+): OrchestrationV2HarnessThread["status"] {
   return disposition === "broken" ? "error" : "idle";
 }
 
-export function makeProviderEventRoutingState(input: {
-  readonly identity: ProviderEventRouteIdentity;
+export function makeHarnessEventRoutingState(input: {
+  readonly identity: HarnessEventRouteIdentity;
   readonly inheritedBackgroundTurnItems?: ReadonlyArray<InheritedBackgroundTurnItemRoute>;
-  readonly providerTurnId: ProviderTurnId | null;
+  readonly harnessTurnId: HarnessTurnId | null;
   readonly relatedThreadIds?: ReadonlyArray<ThreadId>;
-  readonly relatedProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
-}): ProviderEventRoutingState {
+  readonly relatedHarnessThreadIds?: ReadonlyArray<HarnessThreadId>;
+}): HarnessEventRoutingState {
   return {
     ownedThreadIds: new Set([input.identity.threadId, ...(input.relatedThreadIds ?? [])]),
     rootTurnEnded: false,
     workflowMemberParents: new Map(),
-    ownedProviderThreadIds: new Set([
-      input.identity.providerThreadId,
-      ...(input.relatedProviderThreadIds ?? []),
+    ownedHarnessThreadIds: new Set([
+      input.identity.harnessThreadId,
+      ...(input.relatedHarnessThreadIds ?? []),
     ]),
-    ownedProviderTurns:
-      input.providerTurnId === null
+    ownedHarnessTurns:
+      input.harnessTurnId === null
         ? new Map()
-        : new Map([[input.providerTurnId, input.identity.providerThreadId]]),
+        : new Map([[input.harnessTurnId, input.identity.harnessThreadId]]),
     inheritedBackgroundTurnItems: new Map(
       (input.inheritedBackgroundTurnItems ?? []).map((item) => [item.id, item.runId]),
     ),
-    rootProviderTurnId: input.providerTurnId,
+    rootHarnessTurnId: input.harnessTurnId,
   };
 }
 
-export function routeProviderEvent(
-  event: ProviderAdapter.ProviderAdapterV2Event,
-  input: ProviderEventRouteIdentity,
-  state: ProviderEventRoutingState,
-): readonly [boolean, ProviderEventRoutingState] {
+export function routeHarnessEvent(
+  event: HarnessAdapter.HarnessAdapterV2Event,
+  input: HarnessEventRouteIdentity,
+  state: HarnessEventRoutingState,
+): readonly [boolean, HarnessEventRoutingState] {
   const ownsThread = (threadId: ThreadId): boolean => state.ownedThreadIds.has(threadId);
   const ownsChildThread = (threadId: ThreadId): boolean =>
     threadId !== input.threadId && ownsThread(threadId);
@@ -422,22 +422,22 @@ export function routeProviderEvent(
   // thread reported. Only an active root turn adopts those rows, never a lingering run.
   const adoptsEarlierPlan = (threadId: ThreadId): boolean =>
     threadId === input.threadId && !state.rootTurnEnded;
-  const addProviderThread = (providerThreadId: ProviderThreadId): ProviderEventRoutingState => ({
+  const addHarnessThread = (harnessThreadId: HarnessThreadId): HarnessEventRoutingState => ({
     ...state,
-    ownedProviderThreadIds: new Set([...state.ownedProviderThreadIds, providerThreadId]),
+    ownedHarnessThreadIds: new Set([...state.ownedHarnessThreadIds, harnessThreadId]),
   });
-  const addProviderTurn = (
-    providerTurnId: ProviderTurnId,
-    providerThreadId: ProviderThreadId,
+  const addHarnessTurn = (
+    harnessTurnId: HarnessTurnId,
+    harnessThreadId: HarnessThreadId,
     root: boolean,
-  ): ProviderEventRoutingState => ({
+  ): HarnessEventRoutingState => ({
     ...state,
-    ownedProviderTurns: new Map(state.ownedProviderTurns).set(providerTurnId, providerThreadId),
-    rootProviderTurnId: root ? providerTurnId : state.rootProviderTurnId,
+    ownedHarnessTurns: new Map(state.ownedHarnessTurns).set(harnessTurnId, harnessThreadId),
+    rootHarnessTurnId: root ? harnessTurnId : state.rootHarnessTurnId,
   });
 
   switch (event.type) {
-    case "provider_session.updated":
+    case "harness_session.updated":
       return [false, state];
     case "app_thread.created": {
       if (event.appThread.id === input.threadId) {
@@ -463,25 +463,22 @@ export function routeProviderEvent(
     }
     case "thread_model_selection.updated":
       return [event.threadId === input.threadId, state];
-    case "provider_thread.updated": {
+    case "harness_thread.updated": {
       const belongs =
-        state.ownedProviderThreadIds.has(event.providerThread.id) ||
-        (event.providerThread.appThreadId !== null && ownsThread(event.providerThread.appThreadId));
-      return belongs ? [true, addProviderThread(event.providerThread.id)] : [false, state];
+        state.ownedHarnessThreadIds.has(event.harnessThread.id) ||
+        (event.harnessThread.appThreadId !== null && ownsThread(event.harnessThread.appThreadId));
+      return belongs ? [true, addHarnessThread(event.harnessThread.id)] : [false, state];
     }
-    case "provider_turn.updated": {
-      const isRoot = event.providerTurn.runAttemptId === input.attemptId;
+    case "harness_turn.updated": {
+      const isRoot = event.harnessTurn.runAttemptId === input.attemptId;
       const belongs =
         isRoot ||
-        (event.providerTurn.providerThreadId !== input.providerThreadId &&
-          state.ownedProviderThreadIds.has(event.providerTurn.providerThreadId)) ||
-        state.ownedProviderTurns.has(event.providerTurn.id) ||
+        (event.harnessTurn.harnessThreadId !== input.harnessThreadId &&
+          state.ownedHarnessThreadIds.has(event.harnessTurn.harnessThreadId)) ||
+        state.ownedHarnessTurns.has(event.harnessTurn.id) ||
         (event.threadId !== undefined && ownsChildThread(event.threadId));
       return belongs
-        ? [
-            true,
-            addProviderTurn(event.providerTurn.id, event.providerTurn.providerThreadId, isRoot),
-          ]
+        ? [true, addHarnessTurn(event.harnessTurn.id, event.harnessTurn.harnessThreadId, isRoot)]
         : [false, state];
     }
     case "node.updated": {
@@ -490,15 +487,15 @@ export function routeProviderEvent(
         ownsChildThread(event.node.threadId) ||
         ((event.node.kind === "todo_list" || event.node.kind === "plan") &&
           adoptsEarlierPlan(event.node.threadId));
-      if (!belongs || event.node.providerThreadId === null) {
+      if (!belongs || event.node.harnessThreadId === null) {
         return [belongs, state];
       }
-      return [true, addProviderThread(event.node.providerThreadId)];
+      return [true, addHarnessThread(event.node.harnessThreadId)];
     }
     case "subagent.updated": {
       const moved = event.subagent;
       if (
-        moved.origin === "provider_native" &&
+        moved.origin === "harness_native" &&
         moved.threadId === input.threadId &&
         moved.runId !== null &&
         !ownsRun(moved.runId) &&
@@ -507,13 +504,13 @@ export function routeProviderEvent(
       ) {
         const ownedThreadIds = new Set(state.ownedThreadIds);
         ownedThreadIds.delete(moved.childThreadId);
-        const ownedProviderThreadIds = new Set(state.ownedProviderThreadIds);
-        if (moved.providerThreadId !== null) ownedProviderThreadIds.delete(moved.providerThreadId);
-        const ownedProviderTurns = new Map(state.ownedProviderTurns);
-        for (const [turnId, threadId] of ownedProviderTurns) {
-          if (threadId === moved.providerThreadId) ownedProviderTurns.delete(turnId);
+        const ownedHarnessThreadIds = new Set(state.ownedHarnessThreadIds);
+        if (moved.harnessThreadId !== null) ownedHarnessThreadIds.delete(moved.harnessThreadId);
+        const ownedHarnessTurns = new Map(state.ownedHarnessTurns);
+        for (const [turnId, threadId] of ownedHarnessTurns) {
+          if (threadId === moved.harnessThreadId) ownedHarnessTurns.delete(turnId);
         }
-        return [false, { ...state, ownedThreadIds, ownedProviderThreadIds, ownedProviderTurns }];
+        return [false, { ...state, ownedThreadIds, ownedHarnessThreadIds, ownedHarnessTurns }];
       }
       const belongs = ownsRun(event.subagent.runId) || ownsChildThread(event.subagent.threadId);
       const coordinator = event.subagent;
@@ -522,7 +519,7 @@ export function routeProviderEvent(
         ownsRun(coordinator.runId) &&
         !state.rootTurnEnded &&
         isOrchestrationV2WorkActive(coordinator.status) &&
-        coordinator.origin === "provider_native" &&
+        coordinator.origin === "harness_native" &&
         coordinator.childThreadId !== null &&
         !ownsThread(coordinator.childThreadId)
           ? {
@@ -584,19 +581,19 @@ export function routeProviderEvent(
     case "runtime_request.updated":
       return [
         (event.threadId !== undefined && ownsChildThread(event.threadId)) ||
-          (event.runtimeRequest.providerTurnId !== null &&
-            state.ownedProviderTurns.has(event.runtimeRequest.providerTurnId)),
+          (event.runtimeRequest.harnessTurnId !== null &&
+            state.ownedHarnessTurns.has(event.runtimeRequest.harnessTurnId)),
         state,
       ];
     case "background_work.updated":
-      return [state.ownedProviderTurns.has(event.providerTurnId), state];
+      return [state.ownedHarnessTurns.has(event.harnessTurnId), state];
     case "background_work.lost":
     case "command_output.delta":
     case "prompt_suggestion.updated":
       // The session manager handles these itself; runs never see them.
       return [false, state];
     case "turn.terminal":
-      return event.providerTurnId === state.rootProviderTurnId
+      return event.harnessTurnId === state.rootHarnessTurnId
         ? [true, { ...state, rootTurnEnded: true }]
         : [false, state];
   }
@@ -615,7 +612,7 @@ export class RunExecutionStartError extends Schema.TaggedError<RunExecutionStart
   }
 }
 
-const isProviderEventStreamError = Schema.is(ProviderAdapter.ProviderAdapterEventStreamError);
+const isHarnessEventStreamError = Schema.is(HarnessAdapter.HarnessAdapterEventStreamError);
 
 export class RunExecutionIngestError extends Schema.TaggedError<RunExecutionIngestError>()(
   "RunExecutionIngestError",
@@ -639,17 +636,17 @@ export type RunExecutionServiceV2Error = typeof RunExecutionServiceV2Error.Type;
 export interface RunExecutionServiceV2StartRootRunInput {
   readonly commandId: CommandId;
   readonly appThread: OrchestrationV2AppThread;
-  readonly providerSessionId: ProviderSessionId;
-  readonly session: ProviderAdapter.ProviderAdapterV2SessionRuntime;
+  readonly harnessSessionId: HarnessSessionId;
+  readonly session: HarnessAdapter.HarnessAdapterV2SessionRuntime;
   readonly run: OrchestrationV2Run;
   readonly rootNode: OrchestrationV2ExecutionNode;
   readonly checkpointScope: OrchestrationV2CheckpointScope;
-  readonly providerThread: OrchestrationV2ProviderThread;
+  readonly harnessThread: OrchestrationV2HarnessThread;
   readonly attempt: OrchestrationV2RunAttempt;
   readonly attemptId: RunAttemptId;
   /** Waits for a baseline started with `forkBaseline`; without it the run captures one itself. */
   readonly baseline?: Effect.Effect<void>;
-  readonly providerTurnOrdinal: number;
+  readonly harnessTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
   readonly loadInheritedBackgroundTurnItems?: () => Effect.Effect<
@@ -657,8 +654,8 @@ export interface RunExecutionServiceV2StartRootRunInput {
     unknown
   >;
   readonly relatedThreadIds?: ReadonlyArray<ThreadId>;
-  readonly relatedProviderThreadIds?: ReadonlyArray<ProviderThreadId>;
-  readonly shouldStartProviderTurn?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
+  readonly relatedHarnessThreadIds?: ReadonlyArray<HarnessThreadId>;
+  readonly shouldStartHarnessTurn?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
   readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
   readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
@@ -681,15 +678,15 @@ export interface RunExecutionServiceV2StartRootRunInput {
    * returning that session's thread, or undefined to let the start fail.
    */
   readonly recoverLostNativeSession?: (
-    turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
-    error: ProviderAdapter.ProviderAdapterV2Error,
+    turnInput: HarnessAdapter.HarnessAdapterV2TurnInput,
+    error: HarnessAdapter.HarnessAdapterV2Error,
   ) => Effect.Effect<
-    OrchestrationV2ProviderThread | undefined,
-    ProviderAdapter.ProviderAdapterV2Error
+    OrchestrationV2HarnessThread | undefined,
+    HarnessAdapter.HarnessAdapterV2Error
   >;
-  readonly message: ProviderAdapter.ProviderAdapterV2TurnMessage;
+  readonly message: HarnessAdapter.HarnessAdapterV2TurnMessage;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: HarnessAdapter.HarnessAdapterV2RuntimePolicy;
 }
 
 type RunBaselineInput = Pick<
@@ -719,7 +716,7 @@ export const layer: Layer.Layer<
   | CheckpointService.CheckpointServiceV2
   | EventSink.EventSinkV2
   | IdAllocator.IdAllocatorV2
-  | ProviderEventIngestor.ProviderEventIngestorV2
+  | HarnessEventIngestor.HarnessEventIngestorV2
   | ServerSettings.ServerSettingsService
   | McpAppModelContext.McpAppModelContext
   | PreviewAgentActivity.PreviewAgentActivity
@@ -732,13 +729,13 @@ export const layer: Layer.Layer<
     const checkpointService = yield* CheckpointService.CheckpointServiceV2;
     const eventSink = yield* EventSink.EventSinkV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
-    const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+    const harnessEventIngestor = yield* HarnessEventIngestor.HarnessEventIngestorV2;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
     const previewAgentActivity = yield* PreviewAgentActivity.PreviewAgentActivity;
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
-    const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
+    const turnAnalytics = yield* HarnessUsageAnalytics.HarnessTurnAnalytics;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
@@ -746,19 +743,19 @@ export const layer: Layer.Layer<
         readonly run: OrchestrationV2Run;
         readonly rootNode: OrchestrationV2ExecutionNode;
         readonly checkpointScope: OrchestrationV2CheckpointScope;
-        readonly providerThread: OrchestrationV2ProviderThread;
+        readonly harnessThread: OrchestrationV2HarnessThread;
         readonly attempt: OrchestrationV2RunAttempt;
         readonly shouldFinalizeRun?: () => Effect.Effect<boolean, ProjectionStoreV2Error>;
         readonly hasUnpairedRunInterruptRequest?: () => Effect.Effect<boolean, never>;
         readonly loadRunInterruptReason?: () => Effect.Effect<string | undefined, never>;
         readonly openRunOwnedSubagents?: OpenRunOwnedSubagentProjection;
-        readonly openRunOwnedSubagentsTerminal?: ProviderTerminalEvent;
+        readonly openRunOwnedSubagentsTerminal?: HarnessTerminalEvent;
         // Root turn snapshot written with the run when X Code ends the run itself.
-        readonly abandonedProviderTurn?: OrchestrationV2ProviderTurn;
+        readonly abandonedHarnessTurn?: OrchestrationV2HarnessTurn;
         // Stored root tool calls still open when the provider runtime was lost; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
-        readonly terminal: ProviderTerminalEvent;
+        readonly terminal: HarnessTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
         readonly refreshAfterTurn: Effect.Effect<void>;
@@ -785,7 +782,7 @@ export const layer: Layer.Layer<
                   type: "context-handoff.updated" as const,
                   threadId: input.run.threadId,
                   runId: input.run.id,
-                  providerInstanceId: input.run.providerInstanceId,
+                  harnessInstanceId: input.run.harnessInstanceId,
                   occurredAt: completedAt,
                   payload: { ...handoff, updatedAt: completedAt },
                 })),
@@ -807,13 +804,13 @@ export const layer: Layer.Layer<
                     threadId: input.run.threadId,
                     runId: input.run.id,
                     nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
+                    harnessInstanceId: input.run.harnessInstanceId,
                     occurredAt: completedAt,
                     payload: makeInterruptResultTurnItem({
                       idAllocator,
                       run: input.run,
                       rootNode: input.rootNode,
-                      providerThread: input.providerThread,
+                      harnessThread: input.harnessThread,
                       reason:
                         input.loadRunInterruptReason === undefined
                           ? undefined
@@ -874,15 +871,15 @@ export const layer: Layer.Layer<
           completedAt,
           checkpointScopeId: input.checkpointScope.id,
         };
-        const finalizedProviderThread: OrchestrationV2ProviderThread = {
-          ...input.providerThread,
-          status: finalProviderThreadStatus(input.terminal.threadDisposition),
+        const finalizedHarnessThread: OrchestrationV2HarnessThread = {
+          ...input.harnessThread,
+          status: finalHarnessThreadStatus(input.terminal.threadDisposition),
           updatedAt: completedAt,
         };
         const restoredHandoffEvents = yield* buildRestoredHandoffEvents();
         const runEventId = yield* allocateEventId();
         const nodeEventId = yield* allocateEventId();
-        const providerThreadEventId = yield* allocateEventId();
+        const harnessThreadEventId = yield* allocateEventId();
         const checkpointCaptureCommandId = CommandId.make(
           `command:effect:checkpoint.capture:${input.run.id}`,
         );
@@ -913,18 +910,18 @@ export const layer: Layer.Layer<
               completedAt,
               allocateEventId,
             })),
-            ...(input.abandonedProviderTurn === undefined
+            ...(input.abandonedHarnessTurn === undefined
               ? []
               : [
                   {
                     id: yield* allocateEventId(),
-                    type: "provider-turn.updated" as const,
+                    type: "harness-turn.updated" as const,
                     threadId: input.run.threadId,
                     runId: input.run.id,
                     nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
+                    harnessInstanceId: input.run.harnessInstanceId,
                     occurredAt: completedAt,
-                    payload: input.abandonedProviderTurn,
+                    payload: input.abandonedHarnessTurn,
                   },
                 ]),
             {
@@ -933,7 +930,7 @@ export const layer: Layer.Layer<
               threadId: input.run.threadId,
               runId: input.run.id,
               nodeId: input.rootNode.id,
-              providerInstanceId: input.run.providerInstanceId,
+              harnessInstanceId: input.run.harnessInstanceId,
               occurredAt: completedAt,
               payload: finalizedAttempt,
             },
@@ -945,13 +942,13 @@ export const layer: Layer.Layer<
                     threadId: input.run.threadId,
                     runId: input.run.id,
                     nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
+                    harnessInstanceId: input.run.harnessInstanceId,
                     occurredAt: completedAt,
                     payload: makeInterruptResultTurnItem({
                       idAllocator,
                       run: input.run,
                       rootNode: input.rootNode,
-                      providerThread: input.providerThread,
+                      harnessThread: input.harnessThread,
                       reason,
                       completedAt,
                     }),
@@ -967,18 +964,18 @@ export const layer: Layer.Layer<
                     threadId: input.run.threadId,
                     runId: input.run.id,
                     nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
+                    harnessInstanceId: input.run.harnessInstanceId,
                     occurredAt: completedAt,
                     payload: {
                       id: idAllocator.derive.runSignalTurnItem({
                         runId: input.run.id,
-                        signal: PROVIDER_STOP_REASON_SIGNAL,
+                        signal: HARNESS_STOP_REASON_SIGNAL,
                       }),
                       threadId: input.run.threadId,
                       runId: input.run.id,
                       nodeId: input.rootNode.id,
-                      providerThreadId: input.providerThread.id,
-                      providerTurnId: input.rootNode.providerTurnId,
+                      harnessThreadId: input.harnessThread.id,
+                      harnessTurnId: input.rootNode.harnessTurnId,
                       nativeItemRef: null,
                       parentItemId: null,
                       ordinal: input.run.ordinal * 100 + 98,
@@ -1002,9 +999,9 @@ export const layer: Layer.Layer<
                     threadId: input.run.threadId,
                     runId: input.run.id,
                     nodeId: input.rootNode.id,
-                    providerInstanceId: input.run.providerInstanceId,
+                    harnessInstanceId: input.run.harnessInstanceId,
                     occurredAt: completedAt,
-                    payload: makeProviderFailureTurnItem({
+                    payload: makeHarnessFailureTurnItem({
                       ...(input.terminal.failureItemId === undefined
                         ? {}
                         : { id: input.terminal.failureItemId }),
@@ -1012,8 +1009,8 @@ export const layer: Layer.Layer<
                       threadId: input.run.threadId,
                       runId: input.run.id,
                       nodeId: input.rootNode.id,
-                      providerThreadId: input.terminal.providerThreadId,
-                      providerTurnId: input.terminal.providerTurnId,
+                      harnessThreadId: input.terminal.harnessThreadId,
+                      harnessTurnId: input.terminal.harnessTurnId,
                       itemOrdinal: input.terminal.failureItemOrdinal,
                       failure: input.terminal.failure,
                       occurredAt: completedAt,
@@ -1027,7 +1024,7 @@ export const layer: Layer.Layer<
               threadId: input.run.threadId,
               runId: input.run.id,
               nodeId: input.rootNode.id,
-              providerInstanceId: input.run.providerInstanceId,
+              harnessInstanceId: input.run.harnessInstanceId,
               occurredAt: completedAt,
               payload: finalizedRun,
             },
@@ -1037,17 +1034,17 @@ export const layer: Layer.Layer<
               threadId: input.run.threadId,
               runId: input.run.id,
               nodeId: input.rootNode.id,
-              providerInstanceId: input.run.providerInstanceId,
+              harnessInstanceId: input.run.harnessInstanceId,
               occurredAt: completedAt,
               payload: finalizedRootNode,
             },
             {
-              id: providerThreadEventId,
-              type: "provider-thread.updated",
+              id: harnessThreadEventId,
+              type: "harness-thread.updated",
               threadId: input.run.threadId,
-              providerInstanceId: input.run.providerInstanceId,
+              harnessInstanceId: input.run.harnessInstanceId,
               occurredAt: completedAt,
-              payload: finalizedProviderThread,
+              payload: finalizedHarnessThread,
             },
             ...restoredHandoffEvents,
           ],
@@ -1130,7 +1127,7 @@ export const layer: Layer.Layer<
           Effect.map(Fiber.join),
         ),
       startRootRun: Effect.fn("RunExecutionService.startRootRun")(function* (input) {
-        const rootTurnOrigin: ProviderUsageAnalytics.ProviderTurnOrigin = {
+        const rootTurnOrigin: HarnessUsageAnalytics.HarnessTurnOrigin = {
           createdBy: input.message.createdBy,
           creationSource: input.message.creationSource,
           scheduled: input.message.scheduledTaskId !== undefined,
@@ -1148,20 +1145,20 @@ export const layer: Layer.Layer<
             ),
           ),
         );
-        const failedProviderTurnId =
-          input.attempt.providerTurnId ??
-          idAllocator.derive.providerTurn({
-            driver: input.providerThread.driver,
+        const failedHarnessTurnId =
+          input.attempt.harnessTurnId ??
+          idAllocator.derive.harnessTurn({
+            driver: input.harnessThread.driver,
             nativeTurnId: `failed:${input.attempt.id}`,
           });
         const makeFailedTerminalEvent = (
-          failure: OrchestrationV2ProviderFailure,
+          failure: OrchestrationV2HarnessFailure,
           failureItemOrdinal: number,
-        ): ProviderTerminalEvent => ({
+        ): HarnessTerminalEvent => ({
           type: "turn.terminal",
-          driver: input.providerThread.driver,
-          providerThreadId: input.providerThread.id,
-          providerTurnId: failedProviderTurnId,
+          driver: input.harnessThread.driver,
+          harnessThreadId: input.harnessThread.id,
+          harnessTurnId: failedHarnessTurnId,
           runOrdinal: input.run.ordinal,
           failureItemOrdinal,
           status: "failed",
@@ -1178,8 +1175,8 @@ export const layer: Layer.Layer<
           );
           yield* input.baseline ?? captureRunBaseline(input);
           if (
-            input.shouldStartProviderTurn !== undefined &&
-            !(yield* input.shouldStartProviderTurn())
+            input.shouldStartHarnessTurn !== undefined &&
+            !(yield* input.shouldStartHarnessTurn())
           ) {
             return null;
           }
@@ -1198,15 +1195,15 @@ export const layer: Layer.Layer<
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
-                providerThread: input.providerThread,
+                harnessThread: input.harnessThread,
                 attempt: input.attempt,
                 terminal: makeFailedTerminalEvent(
-                  makeProviderFailure({
+                  makeHarnessFailure({
                     cause: Cause.squash(cause),
                     message: "Run preparation failed.",
                     class: "unknown",
                   }),
-                  input.providerTurnOrdinal * 100 + 1,
+                  input.harnessTurnOrdinal * 100 + 1,
                 ),
                 failureItemPersisted: false,
                 refreshAfterTurn,
@@ -1230,12 +1227,12 @@ export const layer: Layer.Layer<
         if (responseStreamingMode === null) {
           return;
         }
-        const terminalEvent = yield* Ref.make<ProviderTerminalEvent | null>(null);
-        const latestTurnItemOrdinal = yield* Ref.make(input.providerTurnOrdinal * 100);
-        const latestProviderThread = yield* Ref.make(input.providerThread);
-        const latestRootProviderTurn = yield* Ref.make<OrchestrationV2ProviderTurn | null>(null);
+        const terminalEvent = yield* Ref.make<HarnessTerminalEvent | null>(null);
+        const latestTurnItemOrdinal = yield* Ref.make(input.harnessTurnOrdinal * 100);
+        const latestHarnessThread = yield* Ref.make(input.harnessThread);
+        const latestRootHarnessTurn = yield* Ref.make<OrchestrationV2HarnessTurn | null>(null);
         // Later root turns in one attempt are provider continuations, such as Codex goal turns.
-        let firstRootProviderTurnId: ProviderTurnId | undefined;
+        let firstRootHarnessTurnId: HarnessTurnId | undefined;
         const analyticsContext = {
           runId: input.run.id,
           modelSelection: input.modelSelection,
@@ -1245,19 +1242,19 @@ export const layer: Layer.Layer<
           ...(input.run.restartContinuationOfRunId === undefined
             ? {}
             : { restartContinuation: true }),
-        } satisfies ProviderUsageAnalytics.ProviderTurnAnalyticsContext;
+        } satisfies HarnessUsageAnalytics.HarnessTurnAnalyticsContext;
         if (input.attempt.reason === "initial") {
           yield* turnAnalytics.runStarted({
             runId: input.run.id,
-            driver: input.providerThread.driver,
+            driver: input.harnessThread.driver,
             context: { ...analyticsContext, segment: "initial" },
           });
         }
-        const routeIdentity: ProviderEventRouteIdentity = {
+        const routeIdentity: HarnessEventRouteIdentity = {
           threadId: input.run.threadId,
           runId: input.run.id,
           attemptId: input.attempt.id,
-          providerThreadId: input.providerThread.id,
+          harnessThreadId: input.harnessThread.id,
         };
         const eventSubscription =
           input.session.subscribeEvents === undefined
@@ -1279,24 +1276,24 @@ export const layer: Layer.Layer<
         const inheritedBackgroundTurnItemsById = new Map(
           inheritedBackgroundTurnItems.map((item) => [item.id, item.runId]),
         );
-        const eventRouting = yield* Ref.make<ProviderEventRoutingState>(
-          makeProviderEventRoutingState({
+        const eventRouting = yield* Ref.make<HarnessEventRoutingState>(
+          makeHarnessEventRoutingState({
             identity: routeIdentity,
             inheritedBackgroundTurnItems,
-            providerTurnId: input.attempt.providerTurnId,
+            harnessTurnId: input.attempt.harnessTurnId,
             ...(input.relatedThreadIds === undefined
               ? {}
               : { relatedThreadIds: input.relatedThreadIds }),
-            ...(input.relatedProviderThreadIds === undefined
+            ...(input.relatedHarnessThreadIds === undefined
               ? {}
-              : { relatedProviderThreadIds: input.relatedProviderThreadIds }),
+              : { relatedHarnessThreadIds: input.relatedHarnessThreadIds }),
           }),
         );
         const rootTerminalSeen = yield* Ref.make(false);
         const rootRunFinalized = yield* Ref.make(false);
-        const providerThreadOwnerLost = yield* Ref.make(false);
-        const pendingBackgroundProviderTurns = new Set<ProviderTurnId>();
-        const activeChildProviderTurns = yield* Ref.make<ReadonlySet<ProviderTurnId>>(new Set());
+        const harnessThreadOwnerLost = yield* Ref.make(false);
+        const pendingBackgroundHarnessTurns = new Set<HarnessTurnId>();
+        const activeChildHarnessTurns = yield* Ref.make<ReadonlySet<HarnessTurnId>>(new Set());
         const activeChildSubagents = yield* Ref.make<ReadonlyMap<NodeId, ThreadId>>(new Map());
         const activeBackgroundTurnItems = yield* Ref.make<
           ReadonlySet<OrchestrationV2TurnItem["id"]>
@@ -1308,7 +1305,7 @@ export const layer: Layer.Layer<
         let rootSnapshotPendingWork = false;
         // Owned child threads whose last snapshot reported pending work, such as a queued native
         // continuation. Unlike the root's, these must hold the stream past owner loss.
-        const childSnapshotPendingWork = new Set<ProviderThreadId>();
+        const childSnapshotPendingWork = new Set<HarnessThreadId>();
         let rootTurnOwnershipChecked = false;
         const assistantStreaming = makeAssistantStreamingFilter(responseStreamingMode);
         // Set when ingestion ends or finalization settles the run's open items, which a later
@@ -1320,16 +1317,16 @@ export const layer: Layer.Layer<
             : input.hasWorkspaceMoved(),
         );
         const finalizeRootRun = Effect.fn("RunExecutionService.finalizeRootRun")(function* (
-          terminal: ProviderTerminalEvent,
-          abandonedProviderTurn?: OrchestrationV2ProviderTurn,
+          terminal: HarnessTerminalEvent,
+          abandonedHarnessTurn?: OrchestrationV2HarnessTurn,
         ) {
           if (yield* Ref.get(rootRunFinalized)) {
             return;
           }
-          const providerThread = yield* Ref.get(latestProviderThread);
+          const harnessThread = yield* Ref.get(latestHarnessThread);
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
           const writeTerminal = Effect.fnUntraced(
-            function* (settledTerminal: ProviderTerminalEvent) {
+            function* (settledTerminal: HarnessTerminalEvent) {
               const restoredHandoffs =
                 settledTerminal.promptDropped === true &&
                 input.loadDroppedInlineHandoffs !== undefined
@@ -1339,7 +1336,7 @@ export const layer: Layer.Layer<
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
-                providerThread,
+                harnessThread,
                 attempt: input.attempt,
                 ...(input.shouldFinalizeRun === undefined
                   ? {}
@@ -1363,7 +1360,7 @@ export const layer: Layer.Layer<
                   : { loadRunInterruptReason: input.loadRunInterruptReason }),
                 openRunOwnedSubagents: openSubagents,
                 openRunOwnedSubagentsTerminal: terminal,
-                ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
+                ...(abandonedHarnessTurn === undefined ? {} : { abandonedHarnessTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
                 failureItemPersisted: settledTerminal.status === "failed",
@@ -1512,21 +1509,21 @@ export const layer: Layer.Layer<
         );
         // Runs for every provider event, including streamed text updates; avoid a per-event span.
         const trackChildLifecycle = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterV2Event,
+          event: HarnessAdapter.HarnessAdapterV2Event,
           deliverable: boolean,
         ) {
           const routing = yield* Ref.get(eventRouting);
-          if (event.type === "provider_turn.updated") {
+          if (event.type === "harness_turn.updated") {
             const isRoot =
-              event.providerTurn.runAttemptId === input.attempt.id ||
-              event.providerTurn.id === routing.rootProviderTurnId;
+              event.harnessTurn.runAttemptId === input.attempt.id ||
+              event.harnessTurn.id === routing.rootHarnessTurnId;
             if (!isRoot) {
-              yield* Ref.update(activeChildProviderTurns, (current) => {
+              yield* Ref.update(activeChildHarnessTurns, (current) => {
                 const next = new Set(current);
-                if (isTerminalProviderTurnStatus(event.providerTurn.status)) {
-                  next.delete(event.providerTurn.id);
+                if (isTerminalHarnessTurnStatus(event.harnessTurn.status)) {
+                  next.delete(event.harnessTurn.id);
                 } else {
-                  next.add(event.providerTurn.id);
+                  next.add(event.harnessTurn.id);
                 }
                 return next;
               });
@@ -1556,7 +1553,7 @@ export const layer: Layer.Layer<
               belongsToRootRun ||
               (belongsToOwnedChildThread &&
                 event.subagent.runId === null &&
-                event.subagent.origin === "provider_native")
+                event.subagent.origin === "harness_native")
             ) {
               yield* Ref.update(openRunOwnedSubagents, (current) => {
                 const withLink = withLinkedChildThreadId(current, event.subagent.childThreadId);
@@ -1670,11 +1667,11 @@ export const layer: Layer.Layer<
           ) {
             return true;
           }
-          if (pendingBackgroundProviderTurns.size > 0) {
+          if (pendingBackgroundHarnessTurns.size > 0) {
             return false;
           }
-          const childProviderTurns = yield* Ref.get(activeChildProviderTurns);
-          if (childProviderTurns.size > 0) {
+          const childHarnessTurns = yield* Ref.get(activeChildHarnessTurns);
+          if (childHarnessTurns.size > 0) {
             return false;
           }
           const childSubagents = yield* Ref.get(activeChildSubagents);
@@ -1692,10 +1689,10 @@ export const layer: Layer.Layer<
             return false;
           }
           return yield* input.session
-            .hasPendingBackgroundWorkForThread(yield* Ref.get(latestProviderThread))
+            .hasPendingBackgroundWorkForThread(yield* Ref.get(latestHarnessThread))
             .pipe(Effect.catchCause(() => Effect.succeed(false)));
         });
-        const shouldStopProviderEventIngestion = Effect.gen(function* () {
+        const shouldStopHarnessEventIngestion = Effect.gen(function* () {
           if (!(yield* agentTurnsSettled)) {
             return false;
           }
@@ -1708,7 +1705,7 @@ export const layer: Layer.Layer<
             // A failed turn can leave background work running in a live provider process.
             return (
               terminal.status !== "failed" ||
-              (yield* Ref.get(providerThreadOwnerLost)) ||
+              (yield* Ref.get(harnessThreadOwnerLost)) ||
               !(yield* threadHasPendingBackgroundWork)
             );
           }
@@ -1720,7 +1717,7 @@ export const layer: Layer.Layer<
           if (backgroundItems.size > 0 || childSnapshotPendingWork.size > 0) {
             return false;
           }
-          if (yield* Ref.get(providerThreadOwnerLost)) {
+          if (yield* Ref.get(harnessThreadOwnerLost)) {
             return true;
           }
           return !(yield* threadHasPendingBackgroundWork);
@@ -1733,10 +1730,10 @@ export const layer: Layer.Layer<
         const endPreviewActivity = yield* previewAgentActivity.begin(input.run.threadId);
         // Per-event routing and lifecycle bookkeeping share the run's tracing boundary.
         const routeEvent = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterV2Event,
+          event: HarnessAdapter.HarnessAdapterV2Event,
         ) {
           const previous = yield* Ref.get(eventRouting);
-          const [accepted, routing] = routeProviderEvent(event, routeIdentity, previous);
+          const [accepted, routing] = routeHarnessEvent(event, routeIdentity, previous);
           yield* Ref.set(eventRouting, routing);
           if (
             event.type === "subagent.updated" &&
@@ -1792,17 +1789,17 @@ export const layer: Layer.Layer<
                 ),
             );
             yield* Ref.update(
-              activeChildProviderTurns,
-              (current) => new Set([...current].filter((id) => routing.ownedProviderTurns.has(id))),
+              activeChildHarnessTurns,
+              (current) => new Set([...current].filter((id) => routing.ownedHarnessTurns.has(id))),
             );
-            for (const id of pendingBackgroundProviderTurns) {
-              if (!routing.ownedProviderTurns.has(id)) {
-                pendingBackgroundProviderTurns.delete(id);
+            for (const id of pendingBackgroundHarnessTurns) {
+              if (!routing.ownedHarnessTurns.has(id)) {
+                pendingBackgroundHarnessTurns.delete(id);
               }
             }
             // Routing now rejects the moved thread's snapshots, so none would clear its entry.
             for (const id of childSnapshotPendingWork) {
-              if (!routing.ownedProviderThreadIds.has(id)) childSnapshotPendingWork.delete(id);
+              if (!routing.ownedHarnessThreadIds.has(id)) childSnapshotPendingWork.delete(id);
             }
             yield* Ref.update(
               activeBackgroundTurnItems,
@@ -1813,20 +1810,20 @@ export const layer: Layer.Layer<
         });
         // Per-event ingestion avoids adding a span for every provider snapshot.
         const ingestDelivered = Effect.fnUntraced(function* (
-          event: ProviderAdapter.ProviderAdapterV2Event,
-          deliveredEvent: ProviderAdapter.ProviderAdapterV2Event,
+          event: HarnessAdapter.HarnessAdapterV2Event,
+          deliveredEvent: HarnessAdapter.HarnessAdapterV2Event,
         ) {
           const rootTerminalAlreadySeen = yield* Ref.get(rootTerminalSeen);
-          const isRootProviderThreadUpdate =
-            event.type === "provider_thread.updated" &&
-            event.providerThread.id === input.providerThread.id;
+          const isRootHarnessThreadUpdate =
+            event.type === "harness_thread.updated" &&
+            event.harnessThread.id === input.harnessThread.id;
           const nativeChildTurn =
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.providerThreadId !== input.providerThread.id;
-          if (event.type === "provider_turn.updated" && !nativeChildTurn) {
-            firstRootProviderTurnId ??= event.providerTurn.id;
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.harnessThreadId !== input.harnessThread.id;
+          if (event.type === "harness_turn.updated" && !nativeChildTurn) {
+            firstRootHarnessTurnId ??= event.harnessTurn.id;
           }
-          const storedEvents = yield* providerEventIngestor.ingestNormalized({
+          const storedEvents = yield* harnessEventIngestor.ingestNormalized({
             analyticsContext: nativeChildTurn
               ? {
                   ...analyticsContext,
@@ -1836,22 +1833,22 @@ export const layer: Layer.Layer<
               : {
                   ...analyticsContext,
                   segment:
-                    event.type === "provider_turn.updated" &&
-                    event.providerTurn.id !== firstRootProviderTurnId
+                    event.type === "harness_turn.updated" &&
+                    event.harnessTurn.id !== firstRootHarnessTurnId
                       ? "continuation"
                       : input.attempt.reason,
                 },
-            providerSessionId: input.providerSessionId,
-            providerInstanceId: input.run.providerInstanceId,
+            harnessSessionId: input.harnessSessionId,
+            harnessInstanceId: input.run.harnessInstanceId,
             threadId: input.run.threadId,
             runId: input.run.id,
             nodeId: input.rootNode.id,
             event: deliveredEvent,
-            ...(isRootProviderThreadUpdate
+            ...(isRootHarnessThreadUpdate
               ? rootTerminalAlreadySeen
                 ? {
-                    writeIfProviderThreadOwner: {
-                      providerThreadId: input.providerThread.id,
+                    writeIfHarnessThreadOwner: {
+                      harnessThreadId: input.harnessThread.id,
                       runId: input.run.id,
                       activeAttemptId: input.attempt.id,
                       expectedLastRunOrdinal: input.run.ordinal,
@@ -1866,8 +1863,8 @@ export const layer: Layer.Layer<
                   }
               : {}),
           });
-          if (isRootProviderThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
-            yield* Ref.set(providerThreadOwnerLost, true);
+          if (isRootHarnessThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
+            yield* Ref.set(harnessThreadOwnerLost, true);
           }
           return storedEvents.length;
         });
@@ -1918,8 +1915,7 @@ export const layer: Layer.Layer<
             // Settling the root run closed its messages; only children may still stream.
             if (rootSettled && streamedThreadId(event) === input.run.threadId) continue;
             // The held text's child may have been handed to another run since it arrived.
-            if (!routeProviderEvent(event, routeIdentity, yield* Ref.get(eventRouting))[0])
-              continue;
+            if (!routeHarnessEvent(event, routeIdentity, yield* Ref.get(eventRouting))[0]) continue;
             // A failed write fails ingestion like any provider write.
             yield* ingestDelivered(event, event);
             yield* trackChildLifecycle(event, true);
@@ -1930,16 +1926,16 @@ export const layer: Layer.Layer<
           event,
           accepted,
         }: {
-          event: ProviderAdapter.ProviderAdapterV2Event;
+          event: HarnessAdapter.HarnessAdapterV2Event;
           accepted: boolean;
         }) {
           if (!accepted) return;
           if (
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.runAttemptId === input.attempt.id &&
-            event.providerTurn.providerThreadId === input.providerThread.id
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.runAttemptId === input.attempt.id &&
+            event.harnessTurn.harnessThreadId === input.harnessThread.id
           ) {
-            yield* Ref.set(latestRootProviderTurn, event.providerTurn);
+            yield* Ref.set(latestRootHarnessTurn, event.harnessTurn);
           }
           let storedEventCount = 0;
           const deliveredEvent = assistantStreaming.filter(
@@ -1947,15 +1943,15 @@ export const layer: Layer.Layer<
             DateTime.toEpochMillis(yield* DateTime.now),
           );
           const startedRootTurn =
-            event.type === "provider_turn.updated" &&
-            event.providerTurn.runAttemptId === input.attempt.id &&
-            event.providerTurn.providerThreadId === input.providerThread.id &&
-            !isTerminalProviderTurnStatus(event.providerTurn.status) &&
+            event.type === "harness_turn.updated" &&
+            event.harnessTurn.runAttemptId === input.attempt.id &&
+            event.harnessTurn.harnessThreadId === input.harnessThread.id &&
+            !isTerminalHarnessTurnStatus(event.harnessTurn.status) &&
             !rootTurnOwnershipChecked
-              ? event.providerTurn
+              ? event.harnessTurn
               : undefined;
-          const shouldStartProviderTurn = input.shouldStartProviderTurn;
-          if (deliveredEvent && startedRootTurn !== undefined && shouldStartProviderTurn) {
+          const shouldStartHarnessTurn = input.shouldStartHarnessTurn;
+          if (deliveredEvent && startedRootTurn !== undefined && shouldStartHarnessTurn) {
             rootTurnOwnershipChecked = true;
             // Stop plans under this lock from stored turns. Storing the first turn and rechecking
             // the attempt under it means Stop either saw the turn or already settled the run.
@@ -1963,16 +1959,16 @@ export const layer: Layer.Layer<
               input.run.threadId,
               Effect.all([
                 ingestDelivered(event, deliveredEvent),
-                shouldStartProviderTurn().pipe(Effect.orElseSucceed(() => true)),
+                shouldStartHarnessTurn().pipe(Effect.orElseSucceed(() => true)),
               ]),
             );
             storedEventCount = stored;
             if (!owned) {
-              yield* Ref.get(latestProviderThread).pipe(
-                Effect.flatMap((providerThread) =>
+              yield* Ref.get(latestHarnessThread).pipe(
+                Effect.flatMap((harnessThread) =>
                   input.session.interruptTurn({
-                    providerThread,
-                    providerTurnId: startedRootTurn.id,
+                    harnessThread,
+                    harnessTurnId: startedRootTurn.id,
                   }),
                 ),
                 Effect.catchCauseIf(
@@ -2001,23 +1997,23 @@ export const layer: Layer.Layer<
             });
             reservedHeldTurnItemIds.add(event.turnItem.id);
           }
-          if (event.type === "provider_thread.updated") {
-            if (event.providerThread.id === input.providerThread.id && storedEventCount > 0) {
-              yield* Ref.set(latestProviderThread, event.providerThread);
+          if (event.type === "harness_thread.updated") {
+            if (event.harnessThread.id === input.harnessThread.id && storedEventCount > 0) {
+              yield* Ref.set(latestHarnessThread, event.harnessThread);
               rootSnapshotPendingWork =
                 event.pendingBackgroundWork === true ||
-                (event.providerThread.pendingBackgroundTasks?.length ?? 0) > 0;
-            } else if (event.providerThread.id !== input.providerThread.id) {
+                (event.harnessThread.pendingBackgroundTasks?.length ?? 0) > 0;
+            } else if (event.harnessThread.id !== input.harnessThread.id) {
               if (event.pendingBackgroundWork === true) {
-                childSnapshotPendingWork.add(event.providerThread.id);
+                childSnapshotPendingWork.add(event.harnessThread.id);
               } else if (event.pendingBackgroundWork === false) {
-                childSnapshotPendingWork.delete(event.providerThread.id);
+                childSnapshotPendingWork.delete(event.harnessThread.id);
               }
             }
           }
           if (
             event.type === "turn_item.updated" &&
-            event.turnItem.providerTurnId === (yield* Ref.get(eventRouting)).rootProviderTurnId
+            event.turnItem.harnessTurnId === (yield* Ref.get(eventRouting)).rootHarnessTurnId
           ) {
             yield* Ref.update(latestTurnItemOrdinal, (current) =>
               Math.max(current, event.turnItem.ordinal),
@@ -2030,16 +2026,16 @@ export const layer: Layer.Layer<
           }
           if (event.type === "background_work.updated") {
             if (event.pending) {
-              pendingBackgroundProviderTurns.add(event.providerTurnId);
+              pendingBackgroundHarnessTurns.add(event.harnessTurnId);
             } else {
-              pendingBackgroundProviderTurns.delete(event.providerTurnId);
+              pendingBackgroundHarnessTurns.delete(event.harnessTurnId);
             }
           }
           yield* trackChildLifecycle(event, deliveredEvent !== null);
           yield* scheduleIdleFlush;
         });
-        const providerEventFiber = yield* eventSink
-          .consumeProviderEvents(
+        const harnessEventFiber = yield* eventSink
+          .consumeHarnessEvents(
             eventSubscription.events.pipe(
               Stream.merge(Stream.fromQueue(idleFlushTicks), { haltStrategy: "left" }),
             ),
@@ -2051,7 +2047,7 @@ export const layer: Layer.Layer<
                   }),
             Effect.gen(function* () {
               if (yield* agentTurnsSettled) yield* endPreviewActivity;
-              return yield* shouldStopProviderEventIngestion;
+              return yield* shouldStopHarnessEventIngestion;
             }),
             Ref.get(rootTerminalSeen).pipe(Effect.map((seen) => !seen)),
             { threadId: input.run.threadId, delegated: isDelegatedAppThread(input.appThread) },
@@ -2067,9 +2063,9 @@ export const layer: Layer.Layer<
                   // end without a terminal means the run would never settle.
                   return yield* new RunExecutionIngestError({
                     runId: input.run.id,
-                    cause: new ProviderAdapter.ProviderAdapterEventStreamError({
-                      driver: input.providerThread.driver,
-                      providerSessionId: input.providerSessionId,
+                    cause: new HarnessAdapter.HarnessAdapterEventStreamError({
+                      driver: input.harnessThread.driver,
+                      harnessSessionId: input.harnessSessionId,
                       raisedByXcode: true,
                       cause: "Provider event stream ended without a root terminal.",
                     }),
@@ -2086,31 +2082,31 @@ export const layer: Layer.Layer<
                 Effect.gen(function* () {
                   const completedAt = yield* DateTime.now;
                   const routing = yield* Ref.get(eventRouting);
-                  const rootProviderTurn = yield* Ref.get(latestRootProviderTurn);
+                  const rootHarnessTurn = yield* Ref.get(latestRootHarnessTurn);
                   const squashed = Cause.squash(cause);
                   // An exclusive session closes when its thread detaches, and no terminal
                   // follows. The process is gone, so a handoff settles here with no interrupt.
                   if (
                     isRunExecutionIngestError(squashed) &&
-                    isProviderEventStreamError(squashed.cause) &&
+                    isHarnessEventStreamError(squashed.cause) &&
                     squashed.cause.detachedThreadId === input.run.threadId &&
                     (yield* workspaceHandedOff)
                   ) {
                     const handedOff = yield* finalizeRootRun(
                       {
                         type: "turn.terminal",
-                        driver: input.providerThread.driver,
-                        providerThreadId: input.providerThread.id,
-                        providerTurnId: routing.rootProviderTurnId ?? failedProviderTurnId,
+                        driver: input.harnessThread.driver,
+                        harnessThreadId: input.harnessThread.id,
+                        harnessTurnId: routing.rootHarnessTurnId ?? failedHarnessTurnId,
                         runOrdinal: input.run.ordinal,
                         status: "interrupted",
                         failure: null,
                         threadDisposition: "reusable",
                       },
-                      rootProviderTurn === null ||
-                        isTerminalProviderTurnStatus(rootProviderTurn.status)
+                      rootHarnessTurn === null ||
+                        isTerminalHarnessTurnStatus(rootHarnessTurn.status)
                         ? undefined
-                        : { ...rootProviderTurn, status: "interrupted", completedAt },
+                        : { ...rootHarnessTurn, status: "interrupted", completedAt },
                     ).pipe(
                       Effect.as(true),
                       Effect.catchCauseIf(
@@ -2136,20 +2132,20 @@ export const layer: Layer.Layer<
                   // released or saw end, leaves work that can still report or that the releaser settles.
                   const runtimeLost =
                     isRunExecutionIngestError(squashed) &&
-                    isProviderEventStreamError(squashed.cause) &&
+                    isHarnessEventStreamError(squashed.cause) &&
                     squashed.cause.raisedByXcode !== true;
                   if (yield* Ref.get(rootRunFinalized)) {
                     if (runtimeLost) yield* endWorkLostAfterRootRun(completedAt);
                     return;
                   }
-                  const providerThread = yield* Ref.get(latestProviderThread);
+                  const harnessThread = yield* Ref.get(latestHarnessThread);
                   // Stop background work too; the failed consumer cannot persist terminal events.
-                  const abandonedProviderTurn =
-                    routing.rootProviderTurnId !== null && !routing.rootTurnEnded
+                  const abandonedHarnessTurn =
+                    routing.rootHarnessTurnId !== null && !routing.rootTurnEnded
                       ? yield* input.session
                           .interruptTurn({
-                            providerThread,
-                            providerTurnId: routing.rootProviderTurnId,
+                            harnessThread,
+                            harnessTurnId: routing.rootHarnessTurnId,
                             requestRuntimeRestart: true,
                           })
                           .pipe(
@@ -2166,12 +2162,12 @@ export const layer: Layer.Layer<
                             // retries it. The snapshot is cached before it is published, so it may
                             // not be stored: replay a terminal one as-is.
                             Effect.map((interrupted) =>
-                              !interrupted || rootProviderTurn === null
+                              !interrupted || rootHarnessTurn === null
                                 ? null
-                                : isTerminalProviderTurnStatus(rootProviderTurn.status)
-                                  ? rootProviderTurn
+                                : isTerminalHarnessTurnStatus(rootHarnessTurn.status)
+                                  ? rootHarnessTurn
                                   : {
-                                      ...rootProviderTurn,
+                                      ...rootHarnessTurn,
                                       status: "interrupted" as const,
                                       completedAt,
                                     },
@@ -2182,7 +2178,7 @@ export const layer: Layer.Layer<
                   const openSubagents = yield* Ref.get(openRunOwnedSubagents);
                   const droppedPrompt =
                     (yield* Ref.get(terminalEvent))?.promptDropped === true ||
-                    rootProviderTurn?.promptDropped === true;
+                    rootHarnessTurn?.promptDropped === true;
                   const recoveredHandoffs =
                     droppedPrompt && input.loadDroppedInlineHandoffs !== undefined
                       ? yield* input.loadDroppedInlineHandoffs()
@@ -2204,14 +2200,14 @@ export const layer: Layer.Layer<
                     run: input.run,
                     rootNode: input.rootNode,
                     checkpointScope: input.checkpointScope,
-                    providerThread,
+                    harnessThread,
                     attempt: input.attempt,
                     writeIfRunCurrent: {
                       activeAttemptId: input.attempt.id,
                       expectedStatus: "running",
                     },
                     openRunOwnedSubagents: openSubagents,
-                    ...(abandonedProviderTurn === null ? {} : { abandonedProviderTurn }),
+                    ...(abandonedHarnessTurn === null ? {} : { abandonedHarnessTurn }),
                     ...(recoveredHandoffs === undefined
                       ? {}
                       : { restoredHandoffs: recoveredHandoffs }),
@@ -2219,10 +2215,10 @@ export const layer: Layer.Layer<
                     completedAt,
                     terminal: {
                       ...makeFailedTerminalEvent(
-                        makeProviderFailure({
+                        makeHarnessFailure({
                           cause: squashed,
                           message:
-                            knownProviderFailureMessage(squashed) ??
+                            knownHarnessFailureMessage(squashed) ??
                             userFacingDatabaseErrorMessage(squashed),
                           class: "unknown",
                         }),
@@ -2284,7 +2280,7 @@ export const layer: Layer.Layer<
           }),
         );
         yield* touchMcpCredential;
-        const appContext = yield* McpAppModelContext.forProvider(
+        const appContext = yield* McpAppModelContext.forHarness(
           mcpAppModelContext,
           input.run.threadId,
         );
@@ -2293,7 +2289,7 @@ export const layer: Layer.Layer<
           threadId: input.run.threadId,
           runId: input.run.id,
           runOrdinal: input.run.ordinal,
-          providerTurnOrdinal: input.providerTurnOrdinal,
+          harnessTurnOrdinal: input.harnessTurnOrdinal,
           ...(input.nativeThreadHasTurns === undefined
             ? {}
             : { nativeThreadHasTurns: input.nativeThreadHasTurns }),
@@ -2304,7 +2300,7 @@ export const layer: Layer.Layer<
               }),
           attemptId: input.attemptId,
           rootNodeId: input.rootNode.id,
-          providerThread: input.providerThread,
+          harnessThread: input.harnessThread,
           message: input.message,
           modelSelection: input.modelSelection,
           runtimePolicy: input.runtimePolicy,
@@ -2313,11 +2309,11 @@ export const layer: Layer.Layer<
         // Check after the context read: ingestion can settle the run while
         // it awaits. A failed ownership read fails the start below.
         const shouldStart =
-          input.shouldStartProviderTurn === undefined
+          input.shouldStartHarnessTurn === undefined
             ? Exit.succeed(true)
-            : yield* Effect.exit(input.shouldStartProviderTurn());
+            : yield* Effect.exit(input.shouldStartHarnessTurn());
         if (Exit.isSuccess(shouldStart) && !shouldStart.value) {
-          yield* Fiber.interrupt(providerEventFiber);
+          yield* Fiber.interrupt(harnessEventFiber);
           return;
         }
 
@@ -2329,28 +2325,28 @@ export const layer: Layer.Layer<
           input.resume === true
             ? (input.session.resumeTurn?.({ ...resumeInput, messageId: input.message.messageId }) ??
               Effect.fail(
-                new ProviderAdapter.ProviderAdapterTurnStartError({
+                new HarnessAdapter.HarnessAdapterTurnStartError({
                   driver: input.session.driver,
                   threadId: input.run.threadId,
-                  providerThreadId: input.providerThread.id,
+                  harnessThreadId: input.harnessThread.id,
                   runId: input.run.id,
-                  cause: new ProviderAdapter.ProviderResumeUnsupportedError({
+                  cause: new HarnessAdapter.HarnessResumeUnsupportedError({
                     driver: input.session.driver,
-                    providerThreadId: input.providerThread.id,
+                    harnessThreadId: input.harnessThread.id,
                   }),
                 }),
               ))
             : compact
               ? (input.session.compactThread?.(turnInput) ??
                 Effect.fail(
-                  new ProviderAdapter.ProviderAdapterTurnStartError({
+                  new HarnessAdapter.HarnessAdapterTurnStartError({
                     driver: input.session.driver,
                     threadId: input.run.threadId,
-                    providerThreadId: input.providerThread.id,
+                    harnessThreadId: input.harnessThread.id,
                     runId: input.run.id,
-                    cause: new ProviderAdapter.ProviderCompactionUnsupportedError({
+                    cause: new HarnessAdapter.HarnessCompactionUnsupportedError({
                       driver: input.session.driver,
-                      providerThreadId: input.providerThread.id,
+                      harnessThreadId: input.harnessThread.id,
                     }),
                   }),
                 ))
@@ -2366,7 +2362,7 @@ export const layer: Layer.Layer<
                               Effect.flatMap((recovered) =>
                                 recovered === undefined
                                   ? Effect.fail(error)
-                                  : Ref.set(latestProviderThread, recovered),
+                                  : Ref.set(latestHarnessThread, recovered),
                               ),
                             ),
                     ),
@@ -2375,7 +2371,7 @@ export const layer: Layer.Layer<
           // Wait for acceptance so abandoned startup cannot leave a refresher
           // on the already-detached ingestion fiber.
           Effect.tap(() =>
-            Fiber.await(providerEventFiber).pipe(
+            Fiber.await(harnessEventFiber).pipe(
               Effect.raceFirst(touchMcpCredential.pipe(Effect.delay("1 hour"), Effect.forever)),
               Effect.forkDetach,
             ),
@@ -2385,9 +2381,9 @@ export const layer: Layer.Layer<
               runId: input.run.id,
               cause,
             }).pipe(
-              Effect.andThen(Fiber.interrupt(providerEventFiber)),
-              Effect.andThen(Ref.get(latestProviderThread)),
-              Effect.flatMap((providerThread) =>
+              Effect.andThen(Fiber.interrupt(harnessEventFiber)),
+              Effect.andThen(Ref.get(latestHarnessThread)),
+              Effect.flatMap((harnessThread) =>
                 Ref.get(latestTurnItemOrdinal).pipe(
                   Effect.flatMap((latestItemOrdinal) =>
                     Ref.get(openRunOwnedSubagents).pipe(
@@ -2396,7 +2392,7 @@ export const layer: Layer.Layer<
                           run: input.run,
                           rootNode: input.rootNode,
                           checkpointScope: input.checkpointScope,
-                          providerThread,
+                          harnessThread,
                           attempt: input.attempt,
                           writeIfRunCurrent: {
                             activeAttemptId: input.attempt.id,
@@ -2404,9 +2400,9 @@ export const layer: Layer.Layer<
                           },
                           openRunOwnedSubagents: openSubagents,
                           terminal: makeFailedTerminalEvent(
-                            makeProviderFailure({
+                            makeHarnessFailure({
                               cause: Cause.squash(cause),
-                              class: Exit.isFailure(shouldStart) ? "unknown" : "provider_error",
+                              class: Exit.isFailure(shouldStart) ? "unknown" : "harness_error",
                             }),
                             latestItemOrdinal + 1,
                           ),

@@ -10,13 +10,13 @@ import React, { useRef, useState } from "react";
 import type {
   EnvironmentId,
   ModelSelection,
-  ProviderOptionSelection,
+  HarnessOptionSelection,
   RuntimeMode,
-  ServerProvider,
+  ServerHarness,
 } from "@xcode/contracts";
 import {
   CommandId,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_HARNESS_INTERACTION_MODE,
   MessageId,
   repositoryGroupingKeyOf,
   ThreadId,
@@ -29,10 +29,10 @@ import { pipe } from "effect/Function";
 import { useProjects, useServerConfigs, useThreadShells } from "../../state/entities";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
-import type { ModelOption, ProviderGroup } from "../../lib/modelOptions";
+import type { ModelOption, HarnessGroup } from "../../lib/modelOptions";
 import {
   buildModelOptions,
-  groupByProvider,
+  groupByHarness,
   resolveDefaultableModelSelection,
   resolveNewTaskModelSelection,
   resolveSelectableModelSelection,
@@ -177,7 +177,7 @@ type NewTaskFlowContextValue = {
   readonly availableBranches: ReadonlyArray<VcsRef>;
   readonly currentCheckoutBranchName: string | null;
   readonly runtimeMode: RuntimeMode;
-  readonly expandedProvider: string | null;
+  readonly expandedHarness: string | null;
   readonly environments: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly environmentLabel: string;
@@ -189,8 +189,8 @@ type NewTaskFlowContextValue = {
   readonly modelOptions: ReadonlyArray<ModelOption>;
   readonly selectedModel: ModelSelection | null;
   readonly selectedModelOption: ModelOption | null;
-  readonly selectedProviderStatus: ServerProvider | null;
-  readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  readonly selectedHarnessStatus: ServerHarness | null;
+  readonly harnessGroups: ReadonlyArray<HarnessGroup>;
   readonly setProject: (project: EnvironmentProject) => void;
   /** The flow's project, read when a continuation resumes after an await. */
   readonly getSelectedProjectKey: () => string | null;
@@ -208,7 +208,7 @@ type NewTaskFlowContextValue = {
   readonly switchingToEnvironmentId: EnvironmentId | null;
   readonly setSelectedModelKey: (
     key: string | null,
-    options?: ReadonlyArray<ProviderOptionSelection>,
+    options?: ReadonlyArray<HarnessOptionSelection>,
   ) => void;
   readonly setWorkspaceMode: (mode: WorkspaceMode) => void;
   readonly selectBranch: (branch: VcsRef) => void;
@@ -232,9 +232,9 @@ type NewTaskFlowContextValue = {
   readonly loadBranches: () => void;
   readonly setRuntimeMode: (value: RuntimeMode) => void;
   readonly setSelectedModelOptions: (
-    value: ReadonlyArray<ProviderOptionSelection> | undefined,
+    value: ReadonlyArray<HarnessOptionSelection> | undefined,
   ) => void;
-  readonly setExpandedProvider: (value: string | null) => void;
+  readonly setExpandedHarness: (value: string | null) => void;
 };
 
 const NewTaskFlowContext = React.createContext<NewTaskFlowContextValue | null>(null);
@@ -312,7 +312,7 @@ export function NewTaskFlowProvider(
     projectKey: selectedProjectKey,
     draftKey: activeDraftKey,
     submitting,
-    expandedProvider,
+    expandedHarness,
   } = flowState;
   // Continuations read the flow at use time, with the route's draft applied.
   const readFlow = (): NewTaskFlowState => {
@@ -494,7 +494,7 @@ export function NewTaskFlowProvider(
     explicitSelection:
       draftModelSelection ?? (projectDefaultModelSelection ? null : stickyModelSelection),
     fallbackSelection: selectedEnvironmentServerConfig?.settings.fallbackModelSelection ?? null,
-    providers: selectedEnvironmentServerConfig?.providers ?? [],
+    harnesses: selectedEnvironmentServerConfig?.harnesses ?? [],
     ...(selectedEnvironmentServerConfig
       ? { settings: selectedEnvironmentServerConfig.settings }
       : {}),
@@ -512,13 +512,13 @@ export function NewTaskFlowProvider(
         option.selection.instanceId === selectedModel.instanceId &&
         option.selection.model === selectedModel.model,
     ) ?? null;
-  const selectedProviderStatus =
-    selectedEnvironmentServerConfig?.providers.find(
-      (provider) => provider.instanceId === selectedModel?.instanceId,
+  const selectedHarnessStatus =
+    selectedEnvironmentServerConfig?.harnesses.find(
+      (harness) => harness.instanceId === selectedModel?.instanceId,
     ) ?? null;
   const setSelectedModelKey = (
     key: string | null,
-    options?: ReadonlyArray<ProviderOptionSelection>,
+    options?: ReadonlyArray<HarnessOptionSelection>,
   ) => {
     if (!key || !selectedProjectDraftKey) {
       return;
@@ -533,7 +533,7 @@ export function NewTaskFlowProvider(
     updateComposerDraftSettings(selectedProjectDraftKey, { modelSelection: selection });
     setStickyComposerModelSelection(selection);
   };
-  const setSelectedModelOptions = (options: ReadonlyArray<ProviderOptionSelection> | undefined) => {
+  const setSelectedModelOptions = (options: ReadonlyArray<HarnessOptionSelection> | undefined) => {
     if (!selectedModel || !selectedProjectDraftKey) {
       return;
     }
@@ -550,7 +550,7 @@ export function NewTaskFlowProvider(
     setStickyComposerModelSelection(nextSelection);
   };
 
-  const providerGroups = groupByProvider(modelOptions);
+  const harnessGroups = groupByHarness(modelOptions);
   const setPrompt = (value: string) => {
     if (!selectedProjectDraftKey) {
       return;
@@ -831,7 +831,7 @@ export function NewTaskFlowProvider(
         defaultRuntimeMode,
         managedPolicy,
       ),
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      interactionMode: DEFAULT_HARNESS_INTERACTION_MODE,
       creation: {
         projectId: selectedProject.id,
         projectTitle: selectedProject.title,
@@ -947,7 +947,7 @@ export function NewTaskFlowProvider(
     availableBranches,
     currentCheckoutBranchName,
     runtimeMode,
-    expandedProvider,
+    expandedHarness,
     environments,
     selectedProject,
     linkedEnvironments,
@@ -955,8 +955,8 @@ export function NewTaskFlowProvider(
     modelOptions,
     selectedModel,
     selectedModelOption,
-    selectedProviderStatus,
-    providerGroups,
+    selectedHarnessStatus,
+    harnessGroups,
     setProject,
     getSelectedProjectKey: () => readFlow().projectKey,
     unopenableRouteDraft:
@@ -988,7 +988,7 @@ export function NewTaskFlowProvider(
     loadBranches,
     setRuntimeMode,
     setSelectedModelOptions,
-    setExpandedProvider: (value: string | null) => updateFlow({ expandedProvider: value }),
+    setExpandedHarness: (value: string | null) => updateFlow({ expandedHarness: value }),
   } satisfies NewTaskFlowContextValue;
 
   return (

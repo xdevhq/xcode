@@ -2,7 +2,7 @@ import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
   type EnvironmentThemeFile,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -40,8 +40,8 @@ it.effect("applies the theme through the service and reports a refusal as an inv
         requestNamespace: "provider:theme",
         thread: {
           threadId,
-          providerSessionId: "provider:theme",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "provider:theme",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
         client: undefined,
         capabilities: new Set(["orchestration" as const]),

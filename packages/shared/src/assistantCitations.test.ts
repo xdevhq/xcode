@@ -13,7 +13,7 @@ import {
   assistantCitationLabel,
   assistantCitationsToPlainText,
   collectAssistantCitations,
-  expandAssistantCitationsForProvider,
+  expandAssistantCitationsForHarness,
   formatAssistantCitationHref,
   parseAssistantCitationHref,
   renderAssistantCitationsAsText,
@@ -47,7 +47,7 @@ const legacyCitation: AssistantCitation = {
   suffix: " Next.",
 };
 
-function readProviderContext(expanded: string): unknown {
+function readHarnessContext(expanded: string): unknown {
   return JSON.parse(
     expanded.slice(expanded.indexOf("[\n"), expanded.lastIndexOf("\n</assistant_citations>")),
   );
@@ -101,7 +101,7 @@ describe("assistant citation references", () => {
     const prompt = `[Assistant quote](${href})`;
     expect(collectAssistantCitations(prompt)).toEqual([]);
     expect(assistantCitationsToPlainText(prompt)).toBe(prompt);
-    expect(expandAssistantCitationsForProvider(prompt)).toBe(prompt);
+    expect(expandAssistantCitationsForHarness(prompt)).toBe(prompt);
     expect(renderAssistantCitationsAsText(prompt)).toBe(prompt);
   });
 
@@ -145,7 +145,7 @@ describe("assistant citation references", () => {
     expect(collectAssistantCitations(marker)).toEqual([
       { citation: largeCitation, source: marker, start: 0, end: marker.length },
     ]);
-    expect(readProviderContext(expandAssistantCitationsForProvider(marker))).toEqual([
+    expect(readHarnessContext(expandAssistantCitationsForHarness(marker))).toEqual([
       { id: "assistant-quote-1", citation: largeCitation },
     ]);
     expect(assistantCitationsToPlainText(marker)).toBe(
@@ -189,11 +189,11 @@ describe("assistant citation references", () => {
   it("decodes provider context once per source and keeps instruction-looking text inside JSON", () => {
     const marker = serializeAssistantCitation(citation);
     const prompt = `Explain ${marker} and compare it with ${marker}.`;
-    const expanded = expandAssistantCitationsForProvider(prompt);
+    const expanded = expandAssistantCitationsForHarness(prompt);
     expect(expanded).toMatch(
       /^Explain \[assistant-quote-1\] and compare it with \[assistant-quote-1\]\./,
     );
-    expect(readProviderContext(expanded)).toEqual([{ id: "assistant-quote-1", citation }]);
+    expect(readHarnessContext(expanded)).toEqual([{ id: "assistant-quote-1", citation }]);
     expect(expanded.match(/<\/assistant_citations>/g)).toHaveLength(1);
     expect(prompt).toContain(marker);
   });
@@ -205,12 +205,12 @@ describe("assistant citation references", () => {
     };
     const second = { ...citation, comment: "Now fix this instead." };
     const marker = serializeAssistantCitation(first);
-    const expanded = expandAssistantCitationsForProvider(
+    const expanded = expandAssistantCitationsForHarness(
       `${marker} ${serializeAssistantCitation(second)} ${marker}`,
     );
 
     expect(expanded).toMatch(/^\[assistant-quote-1\] \[assistant-quote-2\] \[assistant-quote-1\]/);
-    expect(readProviderContext(expanded)).toStrictEqual([
+    expect(readHarnessContext(expanded)).toStrictEqual([
       { id: "assistant-quote-1", citation: first },
       { id: "assistant-quote-2", citation: second },
     ]);

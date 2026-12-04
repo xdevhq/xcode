@@ -9,7 +9,7 @@ import {
   CommandId,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -33,7 +33,7 @@ import { make } from "./environment-cache-store";
 const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const PROJECT_ID = ProjectId.make("project-1");
 const THREAD_ID = ThreadId.make("thread-1");
-const PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
+const HARNESS_INSTANCE_ID = HarnessInstanceId.make("codex");
 const NOW = DateTime.makeUnsafe("2026-07-29T12:00:00.000Z");
 const encodeLegacyThreadSnapshot = Schema.encodeEffect(
   Schema.fromJsonString(StoredOrchestrationThreadSnapshot),
@@ -58,16 +58,16 @@ const SHELL_SNAPSHOT: OrchestrationV2ShellSnapshot = {
       id: THREAD_ID,
       projectId: PROJECT_ID,
       title: "Thread",
-      providerInstanceId: PROVIDER_INSTANCE_ID,
+      harnessInstanceId: HARNESS_INSTANCE_ID,
       modelSelection: {
-        instanceId: PROVIDER_INSTANCE_ID,
+        instanceId: HARNESS_INSTANCE_ID,
         model: "gpt-5.4",
       },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         rootThreadId: THREAD_ID,
         parentThreadId: null,
@@ -110,16 +110,16 @@ const THREAD_SNAPSHOT: OrchestrationV2ThreadDetailSnapshot = {
       id: THREAD_ID,
       projectId: PROJECT_ID,
       title: "Thread",
-      providerInstanceId: PROVIDER_INSTANCE_ID,
+      harnessInstanceId: HARNESS_INSTANCE_ID,
       modelSelection: {
-        instanceId: PROVIDER_INSTANCE_ID,
+        instanceId: HARNESS_INSTANCE_ID,
         model: "gpt-5.4",
       },
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         rootThreadId: THREAD_ID,
         parentThreadId: null,
@@ -140,9 +140,9 @@ const THREAD_SNAPSHOT: OrchestrationV2ThreadDetailSnapshot = {
     attempts: [],
     nodes: [],
     subagents: [],
-    providerSessions: [],
-    providerThreads: [],
-    providerTurns: [],
+    harnessSessions: [],
+    harnessThreads: [],
+    harnessTurns: [],
     runtimeRequests: [],
     messages: [],
     plans: [],
@@ -170,8 +170,8 @@ function threadSnapshotWithItems(): OrchestrationV2ThreadDetailSnapshot {
     threadId: THREAD_ID,
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 10,
@@ -414,7 +414,7 @@ describe("mobile SQLite environment cache store", () => {
         threadId: THREAD_ID,
         runId: null,
         nodeId: null,
-        providerTurnId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 0,

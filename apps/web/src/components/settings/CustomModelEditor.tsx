@@ -1,7 +1,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useState, type SetStateAction } from "react";
-import type { ProviderDriverKind, ServerProviderModel } from "@xcode/contracts";
+import type { HarnessDriverKind, ServerHarnessModel } from "@xcode/contracts";
 import type { CustomModelDefinition } from "@xcode/shared/model";
 
 import { cn } from "../../lib/utils";
@@ -29,9 +29,9 @@ const START_FROM_NONE = "__none__";
 
 interface CustomModelEditorProps {
   readonly instanceId: string;
-  readonly driverKind: ProviderDriverKind | null;
+  readonly driverKind: HarnessDriverKind | null;
   readonly entry: CustomModelDefinition;
-  readonly builtInModels: ReadonlyArray<ServerProviderModel>;
+  readonly builtInModels: ReadonlyArray<ServerHarnessModel>;
   readonly onSave: (next: CustomModelDefinition) => void;
   readonly onCancel: () => void;
   readonly onDraftChange: () => void;
@@ -66,7 +66,7 @@ export function CustomModelEditor({
   const startFromCandidates = builtInModels.filter(
     (model) => (model.capabilities?.optionDescriptors?.length ?? 0) > 0,
   );
-  const domId = (suffix: string) => `provider-instance-${instanceId}-custom-model-${suffix}`;
+  const domId = (suffix: string) => `harness-instance-${instanceId}-custom-model-${suffix}`;
 
   const updateDescriptor = (key: string, patch: Partial<EditorDescriptor>) => {
     setError(null);
@@ -364,7 +364,7 @@ export function CustomModelEditor({
         </div>
         {draft.descriptors.length === 0 ? (
           <p className="text-xs text-muted-foreground/70">
-            <T>No custom options. The composer uses the provider's default options.</T>
+            <T>No custom options. The composer uses the harness's default options.</T>
           </p>
         ) : null}
         {draft.descriptors.map(renderDescriptor)}

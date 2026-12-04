@@ -8,7 +8,7 @@ import {
   ProjectId,
   type TaskFolderError,
   type Project as ProjectRecord,
-  type ServerProvider,
+  type ServerHarness,
   XCODEAPP_PROJECT_FILE_NAME,
 } from "@xcode/contracts";
 import * as Digest from "effect/crypto/Digest";
@@ -32,7 +32,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@xcode/shared/usageLimits";
 import {
@@ -42,7 +42,7 @@ import {
 import { resolveProjectScripts } from "@xcode/shared/projectScripts";
 import { parseXcodeProjectFile } from "@xcode/shared/xcodeProjectFile";
 import {
-  providerOptionDescriptors,
+  harnessOptionDescriptors,
   refuseAgentModePick,
   resolveRuntimeMode,
 } from "../../delegatedTaskModes.ts";
@@ -350,32 +350,32 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         if (!replaying && input.modelSelection !== undefined) {
           const requestedSelection = input.modelSelection;
           const { instanceId, model } = requestedSelection;
-          const registry = yield* ProviderRegistry.ProviderRegistry;
+          const registry = yield* HarnessRegistry.HarnessRegistry;
           // The thread runs in this folder, whose own provider config can add models.
           const cwd =
             workspaceStrategy?.type === "existing_worktree"
               ? workspaceStrategy.worktreePath
               : project?.workspaceRoot;
           const validateSelection = Effect.fn("mcp.validateLaunchModelSelection")(function* (
-            providers: ReadonlyArray<ServerProvider>,
+            harnesses: ReadonlyArray<ServerHarness>,
           ): Effect.fn.Return<ModelSelection, OrchestratorMcpFailure> {
-            const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
+            const harness = OrchestrationMcp.withWorkspaceModels(harnesses, cwd).find(
               (candidate) => candidate.instanceId === instanceId,
             );
             // Checked with the same provider snapshot that validates the options below.
             yield* refuseAgentModePick({
               callerRuntimeMode: context.limits.runtimeMode,
               picked: requestedSelection.options,
-              descriptors: providerOptionDescriptors(provider),
+              descriptors: harnessOptionDescriptors(harness),
               held:
                 caller?.modelSelection.instanceId === instanceId
                   ? caller.modelSelection.options
                   : undefined,
             });
-            if (provider === undefined) return requestedSelection;
-            yield* OrchestrationMcp.requireAdvertisedModel(provider, model);
+            if (harness === undefined) return requestedSelection;
+            yield* OrchestrationMcp.requireAdvertisedModel(harness, model);
             const options = yield* OrchestrationMcp.validateModelOptions(
-              provider,
+              harness,
               model,
               requestedSelection.options,
             );
@@ -383,7 +383,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               ? requestedSelection
               : { ...requestedSelection, options };
           });
-          const checked = validateSelection(yield* registry.getProviders);
+          const checked = validateSelection(yield* registry.getHarnesses);
           validatedModelSelection = yield* cwd === undefined
             ? checked
             : checked.pipe(
@@ -458,8 +458,8 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             ? resolveNewThreadModelSelection({
                 defaultSelection: projectDefaults.defaultModelSelection,
                 fallbackSelection: projectDefaults.fallbackModelSelection,
-                providers: yield* ProviderRegistry.ProviderRegistry.pipe(
-                  Effect.flatMap((registry) => registry.getProviders),
+                harnesses: yield* HarnessRegistry.HarnessRegistry.pipe(
+                  Effect.flatMap((registry) => registry.getHarnesses),
                 ),
                 settings: projectDefaults,
                 projectId,
@@ -480,11 +480,11 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               )
             : runtimeMode;
         if (!replaying) {
-          const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+          const harnesses = yield* (yield* HarnessRegistry.HarnessRegistry).getHarnesses;
           startedRuntimeMode = yield* resolveRuntimeMode(startedRuntimeMode, input.runtimeMode, {
             modelSelection,
-            supportedRuntimeModes: providers.find(
-              (provider) => provider.instanceId === modelSelection.instanceId,
+            supportedRuntimeModes: harnesses.find(
+              (harness) => harness.instanceId === modelSelection.instanceId,
             )?.supportedRuntimeModes,
           });
         }
@@ -530,7 +530,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 message: error.message,
               });
             }
-            if (error._tag === "ThreadManagementProviderInstanceDisabledError") {
+            if (error._tag === "ThreadManagementHarnessInstanceDisabledError") {
               return new OrchestratorMcpFailure({
                 code: "invalid_request",
                 message: error.message,
@@ -594,29 +594,29 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             ? undefined
             : yield* projectWorktreePath(project.workspaceRoot, input.worktreePath);
         const cwd = worktreePath ?? project.workspaceRoot;
-        const registry = yield* ProviderRegistry.ProviderRegistry;
+        const registry = yield* HarnessRegistry.HarnessRegistry;
         const { instanceId, options } = input.modelSelection;
-        let providers = yield* registry.getProviders;
-        const workspaceSnapshot = providers
+        let harnesses = yield* registry.getHarnesses;
+        const workspaceSnapshot = harnesses
           .find((candidate) => candidate.instanceId === instanceId)
           ?.workspaceSnapshots?.find((snapshot) => snapshot.cwd === cwd);
         if (runtimeMode !== "full-access" && options?.length && workspaceSnapshot === undefined) {
           const scanCwd = yield* projects.workspaceScanDirectory(cwd);
-          providers = yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd });
+          harnesses = yield* registry.refreshWorkspaceSnapshot({ instanceId, cwd, scanCwd });
         }
-        const provider = OrchestrationMcp.withWorkspaceModels(providers, cwd).find(
+        const harness = OrchestrationMcp.withWorkspaceModels(harnesses, cwd).find(
           (candidate) => candidate.instanceId === instanceId,
         );
         yield* refuseAgentModePick({
           callerRuntimeMode: runtimeMode,
           picked: input.modelSelection.options,
-          descriptors: providerOptionDescriptors(provider),
+          descriptors: harnessOptionDescriptors(harness),
           held: undefined,
         });
         // A mode this provider does not offer steps down, so the thread shows what it runs in.
         const offeredMode = yield* resolveRuntimeMode(runtimeMode, undefined, {
           modelSelection: input.modelSelection,
-          supportedRuntimeModes: provider?.supportedRuntimeModes,
+          supportedRuntimeModes: harness?.supportedRuntimeModes,
         });
         const imports = yield* ThreadImportService.ThreadImportService;
         const handoffs = yield* HandoffImport.HandoffImport;

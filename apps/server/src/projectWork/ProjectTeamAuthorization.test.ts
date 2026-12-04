@@ -4,8 +4,8 @@ import {
   ProjectId,
   ThreadId,
   RunAttemptId,
-  ProviderThreadId,
-  ProviderSessionId,
+  HarnessThreadId,
+  HarnessSessionId,
   ProjectWorkTaskId,
   ProjectTeamRecord,
   type ProjectTeamWriteIntent,
@@ -24,10 +24,10 @@ const taskId = ProjectWorkTaskId.make("task");
 const decode = Schema.decodeUnknownSync(ProjectTeamRecord);
 const seed = Effect.fn("AuthorizationTest.seed")(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`INSERT INTO orchestration_v2_projection_provider_sessions(provider_session_id,thread_id,provider,status,updated_at,payload_json) VALUES ('session','thread','codex','running',${at},'{}')`;
-  yield* sql`INSERT INTO orchestration_v2_projection_provider_threads(provider_thread_id,thread_id,provider,provider_session_id,status,updated_at,payload_json) VALUES ('native-thread','thread','codex','session','active',${at},'{}')`;
-  yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,provider,provider_thread_id,status,requested_at,payload_json) VALUES ('run','thread',0,'codex','native-thread','running',${at},'{"activeAttemptId":"attempt"}')`;
-  yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,status,payload_json) VALUES ('attempt','thread','run',0,'node','codex','native-thread','running','{}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_harness_sessions(harness_session_id,thread_id,harness,status,updated_at,payload_json) VALUES ('session','thread','codex','running',${at},'{}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_harness_threads(harness_thread_id,thread_id,harness,harness_session_id,status,updated_at,payload_json) VALUES ('native-thread','thread','codex','session','active',${at},'{}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,ordinal,harness,harness_thread_id,status,requested_at,payload_json) VALUES ('run','thread',0,'codex','native-thread','running',${at},'{"activeAttemptId":"attempt"}')`;
+  yield* sql`INSERT INTO orchestration_v2_projection_run_attempts(attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,harness,harness_thread_id,status,payload_json) VALUES ('attempt','thread','run',0,'node','codex','native-thread','running','{}')`;
   yield* sql`INSERT INTO xcode_workflow_v2_run_admissions(admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,run_attempt_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json) VALUES ('admission',${projectId},'binding','root','task','thread','run','attempt',0,0,'start','admitted',0,0,${at},${at},'{}','{}')`;
   const state = emptyProjectWorkReducerState(projectId);
   const fields = { projectId, revision: 0, generation: 0, updatedAt: at };
@@ -50,7 +50,7 @@ const seed = Effect.fn("AuthorizationTest.seed")(function* () {
       attemptId: "work-attempt",
       memberId: "member",
       roleRevisionId: "role",
-      providerInstanceId: "codex",
+      harnessInstanceId: "codex",
       threadId: "thread",
       runId: "run",
       environmentId: "env",
@@ -106,7 +106,7 @@ const admitted = Layer.mock(Admission.RunAdmission)({
         threadId: ThreadId.make("thread"),
         expiresAt: at,
         configuration: {
-          providerInstanceId: "codex",
+          harnessInstanceId: "codex",
           model: "model",
           instructionsHash: "hash",
           toolIds: [],
@@ -134,8 +134,8 @@ it.effect(
             assert.strictEqual(request.operation, "completion");
             assert.deepStrictEqual(request.nativeTarget, {
               runAttemptId: RunAttemptId.make("attempt"),
-              providerThreadId: ProviderThreadId.make("native-thread"),
-              providerSessionId: ProviderSessionId.make("session"),
+              harnessThreadId: HarnessThreadId.make("native-thread"),
+              harnessSessionId: HarnessSessionId.make("session"),
             });
             return admission.check(request);
           },
@@ -147,7 +147,7 @@ it.effect(
         memberId: "member",
       });
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`UPDATE orchestration_v2_projection_provider_threads SET provider_session_id='replacement'`;
+      yield* sql`UPDATE orchestration_v2_projection_harness_threads SET harness_session_id='replacement'`;
       assert.strictEqual(
         (yield* Effect.result(authorization.assertManaged(state, input, principal)))._tag,
         "Failure",

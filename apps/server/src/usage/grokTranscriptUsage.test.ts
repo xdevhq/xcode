@@ -55,12 +55,12 @@ describe("parseGrokLine", () => {
     });
   }
 
-  it("extracts per-model totals and provider-reported cost ticks", () => {
+  it("extracts per-model totals and harness-reported cost ticks", () => {
     const records = parseGrokLine(turnCompleted());
 
     expect(records).toHaveLength(1);
     const [record] = records;
-    expect(record?.provider).toBe("grok");
+    expect(record?.harness).toBe("grok");
     expect(record?.model).toBe("grok-4.5-build");
     expect(record?.sessionId).toBe("019fec1a-12f7-72f2-9b1f-7778a00aea3c");
     expect(record?.timestampMs).toBe(1_786_372_566_485);
@@ -104,7 +104,7 @@ describe("parseGrokLine", () => {
       "grok-4.5",
       "grok-composer-2.5-fast",
     ]);
-    expect(records.every((record) => record.provider === "grok")).toBe(true);
+    expect(records.every((record) => record.harness === "grok")).toBe(true);
     expect(records.find((record) => record.model === "grok-4.5")?.reportedCostUsd).toBeCloseTo(
       0.005,
       12,
@@ -140,7 +140,7 @@ describe("parseGrokLine", () => {
 
     expect(records).toHaveLength(1);
     const [record] = records;
-    expect(record?.provider).toBe("grok");
+    expect(record?.harness).toBe("grok");
     expect(record?.model).toBe("grok");
     expect(record?.totals).toEqual({
       uncachedInputTokens: 20_272 - 11_264,

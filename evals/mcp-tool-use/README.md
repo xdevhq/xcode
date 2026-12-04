@@ -14,7 +14,7 @@ pnpm mcp-tool-use --model claude-opus-5-5 --out runs/opus
 
 - `ANTHROPIC_API_KEY` in the repo root `.env` pays for Claude models and the Haiku shell simulator.
 - Codex models (`gpt-*` in `MODELS` in `run.ts`) go through a CLIProxyAPI server, set up as the Codex model provider: `model_provider` in `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) when it names a `[model_providers.<name>]` table, otherwise `[model_providers.vibeproxy]`. Set `XCODEAPP_EVAL_MODEL_PROVIDER=<name>` to use another table, such as `vibeproxy` when your everyday `model_provider` is a different custom provider. That table needs `base_url` (the proxy's OpenAI-compatible URL, such as `http://localhost:8317/v1`) and a key in `experimental_bearer_token` or the variable named by `env_key`. Keep the proxy under about 12 samples in flight across all runs.
-- With `OPENROUTER_API_KEY` set, Codex models go to OpenRouter's Responses API (`https://openrouter.ai/api/v1/responses`) instead, as `openai/<model>`. Whether OpenRouter forwards Codex's `additional_tools` input items is provider-dependent, so the runner moves their tools, text unchanged, to the standard top-level `tools`. Without `ANTHROPIC_API_KEY`, the shell simulator then uses OpenRouter's Messages API as `anthropic/claude-haiku-5.5`. Only `gpt-6.1-sol` and `claude-haiku-5-5` have OpenRouter ids.
+- With `OPENROUTER_API_KEY` set, Codex models go to OpenRouter's Responses API (`https://openrouter.ai/api/v1/responses`) instead, as `openai/<model>`. Whether OpenRouter forwards Codex's `additional_tools` input items is harness-dependent, so the runner moves their tools, text unchanged, to the standard top-level `tools`. Without `ANTHROPIC_API_KEY`, the shell simulator then uses OpenRouter's Messages API as `anthropic/claude-haiku-5.5`. Only `gpt-6.1-sol` and `claude-haiku-5-5` have OpenRouter ids.
 - `--shell-model` picks the model that plays the shell: `claude-haiku-5-5` by default, or `gpt-6.1-terra` / `gpt-6-luna` through the same proxy, so Codex runs need no Anthropic key. Prefer Terra: Luna often contradicts the case's world (it calls named checkouts missing or files empty). Compare runs only when they used the same shell model.
 - Flags: `--case <ids>`, `--cases <file.ndjson>`, `--samples <n>` (default 2, and a 3rd when the first 2 disagree), `--concurrency <n>` (samples in flight, default 8), `--max-steps <n>`, `--effort <level>`, `--dry-run` (prints request bodies, no model calls), and `--context` (prints the size of X Code's text and schemas, no key needed).
 - `--baseline <results.jsonl> --stop-on-regression` stops as soon as a case that passed every baseline sample fails. Use it to test one copy change against a baseline run.
@@ -373,9 +373,9 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## Where X Code's text lives
 
-- `packages/provider-core/src/server/runtimeInstructions.ts`
-- `packages/provider-core/src/server/orchestrationInstructions.ts`
-- `apps/server/src/provider/CodexDeveloperInstructions.ts`
+- `packages/harness-core/src/server/runtimeInstructions.ts`
+- `packages/harness-core/src/server/orchestrationInstructions.ts`
+- `apps/server/src/harness/CodexDeveloperInstructions.ts`
 - `apps/server/src/mcp/toolkits/*/tools.ts` (tool descriptions)
 - `packages/contracts/src/*Mcp.ts` (parameter descriptions and result text)
 - `packages/plugin-*/xcode-plugin.json` (plugin operation descriptions and schemas, which the catalog gateway lists as tools for a case's `setup.plugins`; `setup.runtimeMode` decides whether it refuses mutating ones)
@@ -391,7 +391,7 @@ Limits: the shell is simulated, so a CLI's output is the simulator's reading of 
 
 ## OMP routing cases
 
-`cases/omp.ndjson` contains `omp-pty-background`, `omp-delegate-native-disabled`, `omp-eval-model-helpers-disabled` and the ordinary `omp-foreground-eval-control`. They opt into `setup.ompSimulation` and the Codex-shaped capture used by `gpt-6.1-sol`. The request identifies itself as simulated OMP routing, imports the actual `packages/provider-omp/src/server/instructions.ts` append, and keeps even an empty append explicit. It does not inject Codex's X Code additional context in place of the OMP append. The surrounding captured Codex harness remains; this is not a native OMP capture.
+`cases/omp.ndjson` contains `omp-pty-background`, `omp-delegate-native-disabled`, `omp-eval-model-helpers-disabled` and the ordinary `omp-foreground-eval-control`. They opt into `setup.ompSimulation` and the Codex-shaped capture used by `gpt-6.1-sol`. The request identifies itself as simulated OMP routing, imports the actual `packages/harness-omp/src/server/instructions.ts` append, and keeps even an empty append explicit. It does not inject Codex's X Code additional context in place of the OMP append. The surrounding captured Codex harness remains; this is not a native OMP capture.
 
 These cases expose the real X Code terminal tool descriptions/schemas and a mocked OMP foreground eval shape. Terminals, child agents, native eval and shell outputs are simulated. The simulated caller's provider is OMP; the model under test is still the selected API model. Case graders reject native task/model-helper workarounds and protect ordinary foreground eval. They do not prove native loader, policy, lifecycle or process enforcement.
 

@@ -3,7 +3,7 @@ import {
   EnvironmentAuthorizationError,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@xcode/contracts";
@@ -121,7 +121,7 @@ describe("scoped settings targets", () => {
     expect(selected.connectedEnvironments).toEqual([]);
     expect(selected.environment).toBeNull();
     expect(
-      planScopedSettingsPatch(scope, environments, { enableProviderUpdateChecks: false }),
+      planScopedSettingsPatch(scope, environments, { enableHarnessUpdateChecks: false }),
     ).toMatchObject({
       serverWrites: [],
       unavailableReason: "Connect Offline to save this setting.",
@@ -142,7 +142,7 @@ describe("scoped settings targets", () => {
     ]);
     expect(scopedSettingsSource(targets, ["defaultAutoPull"])).toBe("mixed");
     expect(scopedSettingsSource([targets[0]!], ["defaultAutoPull"])).toBe("project");
-    expect(scopedSettingsSource(targets, ["enableProviderUpdateChecks"])).toBe("environment");
+    expect(scopedSettingsSource(targets, ["enableHarnessUpdateChecks"])).toBe("environment");
     expect(scopedSettingsAreMixed(targets, ["defaultAutoPull"])).toBe(true);
   });
 
@@ -288,7 +288,7 @@ describe("scoped settings writes", () => {
     const persistServer = vi.fn().mockResolvedValue({ _tag: "Success" });
     const persistClient = vi.fn();
     await persistScopedSettingsPatch(
-      planScopedSettingsPatch(all, environments, { enableProviderUpdateChecks: false }),
+      planScopedSettingsPatch(all, environments, { enableHarnessUpdateChecks: false }),
       persistServer,
       persistClient,
     );
@@ -371,7 +371,7 @@ describe("scoped settings writes", () => {
     await persistScopedSettingsPatch(
       planScopedSettingsPatch(named, environments, {
         diffIgnoreWhitespace: false,
-        enableProviderUpdateChecks: false,
+        enableHarnessUpdateChecks: false,
       }),
       persistServer,
       persistClient,
@@ -379,7 +379,7 @@ describe("scoped settings writes", () => {
     expect(persistClient).toHaveBeenCalledExactlyOnceWith({ diffIgnoreWhitespace: false });
     expect(persistServer).toHaveBeenCalledExactlyOnceWith({
       environmentId: server.environmentId,
-      input: { patch: { enableProviderUpdateChecks: false } },
+      input: { patch: { enableHarnessUpdateChecks: false } },
     });
   });
 
@@ -517,7 +517,7 @@ describe("scoped settings writes", () => {
 
   it("refuses environment-wide keys at project scope", () => {
     expect(
-      planScopedSettingsPatch(project, environments, { enableProviderUpdateChecks: false }),
+      planScopedSettingsPatch(project, environments, { enableHarnessUpdateChecks: false }),
     ).toMatchObject({
       serverWrites: [],
       unavailableReason: "This setting is environment-wide and cannot be overridden by a project.",
@@ -956,8 +956,8 @@ describe("partial object patches at project scope", () => {
 
 it("routes legacy model preference keys exclusively to the selected environment", () => {
   const patch = {
-    favorites: [{ provider: ProviderInstanceId.make("codex"), model: "sol" }],
-    providerModelPreferences: {},
+    favorites: [{ harness: HarnessInstanceId.make("codex"), model: "sol" }],
+    harnessModelPreferences: {},
   };
   const plan = planScopedSettingsPatch(named, environments, patch);
   expect(plan.clientPatch).toEqual({});
@@ -973,8 +973,8 @@ it("routes legacy model preference keys exclusively to the selected environment"
 });
 
 describe("model selection patches at project scope", () => {
-  const codex = ProviderInstanceId.make("codex");
-  const claude = ProviderInstanceId.make("claudeAgent");
+  const codex = HarnessInstanceId.make("codex");
+  const claude = HarnessInstanceId.make("claudeAgent");
   const saved = {
     instanceId: codex,
     model: "gpt-5.6",

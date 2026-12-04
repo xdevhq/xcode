@@ -2,7 +2,7 @@ import {
   type EnvironmentId,
   OrchestratorMcpFailure,
   type PeerLinkError,
-  type ProviderInteractionMode,
+  type HarnessInteractionMode,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
 } from "@xcode/contracts";
@@ -33,7 +33,7 @@ const SENDER_TITLE_MAX_LENGTH = 200;
 /** The limits a call carries to the peer: the calling agent's modes here. */
 export interface PeerCallLimits {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 /**

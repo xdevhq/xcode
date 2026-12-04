@@ -28,7 +28,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use X Code in another app (MCP
 
 The first time an outside agent connects, approve its sign-in page on the environment (via an already-authorized browser, or a one-time pairing code from **Settings → Sharing & access** / `xcode-cli auth pairing create`).
 
-- **Read only**: Inspect projects, threads, providers, and models.
+- **Read only**: Inspect projects, threads, harnesses, and models.
 - **Supervised → Full access**: Also launch, message, and stop threads up to the granted permission mode. Managing [workflow runs](./workflows.md) or using approval-skipping agent modes requires **Full access** (or your policy's maximum mode).
 - Sign-ins last **30 days**; revoke anytime in **Settings → Sharing & access**.
 
@@ -51,5 +51,5 @@ xcode-cli thread show "$id"
 xcode-cli thread list
 ```
 
-- Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--provider <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
+- Pass `--worktree <base-branch>`, `--title` / `--generate-title`, `--harness <id> --model <slug>`, `--option id=value` (e.g. `reasoningEffort=high` for Codex, `effort=high` for Claude), or `-` to read the prompt from stdin.
 - `--wait` prints the reply and exits `1` on failure/stop or `2` when waiting for user input. Add `--json` for structured output including the thread ID.

@@ -66,7 +66,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
-import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
+import { subscribeChatGptHandoff } from "./harness/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
   CommandId,
@@ -75,9 +75,9 @@ import {
   type AuthAccessStreamEvent,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type AuthEnvironmentScope,
-  ProviderDriverKind,
+  HarnessDriverKind,
   type ScheduledTaskListResult,
   WorkflowRequestError,
   AuthSessionId,
@@ -122,20 +122,20 @@ import {
   type ProjectFileOperation,
   type ProjectMutation,
   type ProjectId,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   ProjectListEntriesError,
   ProjectReadFileError,
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
   ProjectMutationError,
-  ProviderUploadFeedbackError,
-  ProviderSetupError,
+  HarnessUploadFeedbackError,
+  HarnessSetupError,
   type ServerConfig as ClientServerConfig,
   type ServerConfigStreamEvent,
   type ServerLifecycleStreamEvent,
-  type ServerProvider,
-  serverProviderDeltas,
+  type ServerHarness,
+  serverHarnessDeltas,
   type FilesystemBrowseFailure,
   FilesystemBrowseError,
   AssetWorkspaceContextNotFoundError,
@@ -173,10 +173,10 @@ import * as PluginService from "./plugins/PluginService.ts";
 import * as McpCatalogClientService from "./mcp/McpCatalogClientService.ts";
 import { RPC_REQUIRED_SCOPES } from "./auth/RpcAuthorization.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
-import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as HarnessSessionManager from "./orchestration-v2/HarnessSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
-import * as DocumentText from "./provider/DocumentText.ts";
+import * as DocumentText from "./harness/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
@@ -230,20 +230,20 @@ import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
-import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "./harness/HarnessRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
-import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
-import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
-import * as AcpRegistrySupport from "@xcode/provider-acp-registry/server/AcpRegistrySupport";
-import * as AcpRegistryRuntimeCoordinator from "@xcode/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
-import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
-import * as ProviderInstallation from "./provider/providerInstallation.ts";
+import * as AcpRegistrySessions from "./harness/AcpRegistrySessions.ts";
+import * as HarnessInstanceRegistry from "./harness/HarnessInstanceRegistry.ts";
+import * as AcpRegistrySupport from "@xcode/harness-acp-registry/server/AcpRegistrySupport";
+import * as AcpRegistryRuntimeCoordinator from "@xcode/harness-acp-registry/server/AcpRegistryRuntimeCoordinator";
+import * as HarnessMaintenanceRunner from "./harness/harnessMaintenanceRunner.ts";
+import * as HarnessAuthService from "./harness/HarnessAuthService.ts";
+import * as HarnessInstallation from "./harness/harnessInstallation.ts";
 import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as SecretResolver from "@xcode/secret-provider-core/server/SecretResolver";
-import * as ManagedProviders from "./policy/managedProviders.ts";
+import * as ManagedHarnesses from "./policy/managedHarnesses.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
@@ -371,7 +371,7 @@ export const projectTerminalMetadataListener =
     });
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
-const isProviderUploadFeedbackError = Schema.is(ProviderUploadFeedbackError);
+const isHarnessUploadFeedbackError = Schema.is(HarnessUploadFeedbackError);
 
 const resolveDiscoveryForConfig = <A, E, R>(
   discovery: Effect.Effect<A, E, R>,
@@ -485,8 +485,8 @@ export const withLateConfigDiscovery = <E, R>(
           }
           case "keybindingsUpdated":
             return [{ ...current, ...event.payload }, [event]];
-          case "providerStatuses":
-            return [{ ...current, providers: event.payload.providers }, [event]];
+          case "harnessStatuses":
+            return [{ ...current, harnesses: event.payload.harnesses }, [event]];
           case "settingsUpdated":
             return [{ ...current, settings: event.payload.settings }, [event]];
           // Themes and usage-limit sources survive snapshots because snapshots never include them.
@@ -525,43 +525,39 @@ export const resolveOpenDiscoveryForConfig = <T, D, E1, R1, E2, R2, E3, R3, E4, 
   ).pipe(Effect.map(({ editorConfig, ...endpoints }) => ({ ...editorConfig, ...endpoints })));
 // A failed scan leaves no cwd snapshot, so a client without the machine catalog gets it
 // as a pending snapshot, which it shows while it retries the scan.
-function workspaceSnapshotOrCatalog(
-  provider: ServerProvider,
-  cwd: string,
-  catalogOnDemand: boolean,
-) {
-  const snapshots = (provider.workspaceSnapshots ?? []).filter((snapshot) => snapshot.cwd === cwd);
+function workspaceSnapshotOrCatalog(harness: ServerHarness, cwd: string, catalogOnDemand: boolean) {
+  const snapshots = (harness.workspaceSnapshots ?? []).filter((snapshot) => snapshot.cwd === cwd);
   if (snapshots.length > 0 || !catalogOnDemand) return snapshots;
   return [
     {
       cwd,
-      checkedAt: provider.checkedAt,
-      slashCommands: provider.slashCommands,
+      checkedAt: harness.checkedAt,
+      slashCommands: harness.slashCommands,
       slashCommandsPending: true,
-      skills: provider.skills,
+      skills: harness.skills,
     },
   ];
 }
 
 // What an on-demand catalog client keeps of the machine catalog: full entries come from the
 // cwd snapshot it fetches, and skill names and labels keep skill links working without one.
-function machineCatalogNames(provider: Pick<ServerProvider, "slashCommands" | "skills">) {
+function machineCatalogNames(harness: Pick<ServerHarness, "slashCommands" | "skills">) {
   return {
-    slashCommands: provider.slashCommands.map(({ name }) => ({ name })),
-    skills: provider.skills.map(({ description: _d, shortDescription: _s, ...skill }) => skill),
+    slashCommands: harness.slashCommands.map(({ name }) => ({ name })),
+    skills: harness.skills.map(({ description: _d, shortDescription: _s, ...skill }) => skill),
   };
 }
 
 // Stable across restarts, so a client's cached lists stay current until the catalog changes.
 // It covers the full entries: a changed description or input hint must reach the client too.
 const machineCatalogDigests = new WeakMap<
-  ServerProvider["slashCommands"],
-  WeakMap<ServerProvider["skills"], string>
+  ServerHarness["slashCommands"],
+  WeakMap<ServerHarness["skills"], string>
 >();
 function machineCatalogDigest({
   slashCommands,
   skills,
-}: Pick<ServerProvider, "slashCommands" | "skills">) {
+}: Pick<ServerHarness, "slashCommands" | "skills">) {
   let bySkills = machineCatalogDigests.get(slashCommands);
   if (bySkills === undefined) {
     bySkills = new WeakMap();
@@ -580,41 +576,41 @@ function machineCatalogDigest({
 // Names, or the digest that stands for them, still change the config when the machine catalog
 // does, so the client refetches its cwd snapshot.
 function withoutWorkspaceSnapshots(
-  providers: ReadonlyArray<ServerProvider>,
+  harnesses: ReadonlyArray<ServerHarness>,
   catalogsPerCwd: ReadonlySet<string> = new Set(),
   catalogDigests = false,
-): ServerProvider[] {
-  return providers.map(({ workspaceSnapshots: _workspaceSnapshots, ...provider }) => {
-    if (!catalogsPerCwd.has(provider.instanceId)) return provider;
+): ServerHarness[] {
+  return harnesses.map(({ workspaceSnapshots: _workspaceSnapshots, ...harness }) => {
+    if (!catalogsPerCwd.has(harness.instanceId)) return harness;
     return catalogDigests
       ? {
-          ...provider,
+          ...harness,
           slashCommands: [],
           skills: [],
-          catalogDigest: machineCatalogDigest(provider),
+          catalogDigest: machineCatalogDigest(harness),
         }
-      : { ...provider, ...machineCatalogNames(provider) };
+      : { ...harness, ...machineCatalogNames(harness) };
   });
 }
 
 // Deltas are taken from the list this client last received, which a late snapshot replaces.
-const withProviderStatusDeltas = (sent: ReadonlyArray<ServerProvider>) =>
+const withHarnessStatusDeltas = (sent: ReadonlyArray<ServerHarness>) =>
   Stream.mapAccum(
     () => sent,
     (
       previous,
       event: ServerConfigStreamEvent,
-    ): readonly [ReadonlyArray<ServerProvider>, ReadonlyArray<ServerConfigStreamEvent>] => {
-      if (event.type === "snapshot") return [event.config.providers, [event]];
-      if (event.type !== "providerStatuses") return [previous, [event]];
-      const { providers } = event.payload;
+    ): readonly [ReadonlyArray<ServerHarness>, ReadonlyArray<ServerConfigStreamEvent>] => {
+      if (event.type === "snapshot") return [event.config.harnesses, [event]];
+      if (event.type !== "harnessStatuses") return [previous, [event]];
+      const { harnesses } = event.payload;
       return [
-        providers,
+        harnesses,
         [
           {
             version: 1,
-            type: "providerStatusDeltas",
-            payload: { providers: serverProviderDeltas(previous, providers) },
+            type: "harnessStatusDeltas",
+            payload: { harnesses: serverHarnessDeltas(previous, harnesses) },
           },
         ],
       ];
@@ -812,7 +808,7 @@ function projectFileFailureContext(
   }
 }
 
-const PROVIDER_STATUS_DEBOUNCE_MS = 200;
+const HARNESS_STATUS_DEBOUNCE_MS = 200;
 
 // Middleware added later wraps middleware added earlier, so instrumentation wraps authorization.
 const ServerWsRpcGroup = WsRpcGroup.middleware(RpcInstrumentation);
@@ -1774,7 +1770,7 @@ const layerResourceWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSession
                 ? Option.none()
                 : Option.some({
                     ...thread,
-                    session: { providerInstanceId: thread.providerInstanceId },
+                    session: { harnessInstanceId: thread.harnessInstanceId },
                   }),
             ),
             Effect.mapError(
@@ -1835,14 +1831,14 @@ const layerResourceWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSession
         readonly projectId?: ProjectId;
         readonly threadId?: ThreadId;
         readonly projectRoot?: string;
-        readonly providerInstanceId?: ProviderInstanceId;
+        readonly harnessInstanceId?: HarnessInstanceId;
       }) => ({
         sessionId: currentSessionId,
         ...(scope.projectId === undefined ? {} : { projectId: scope.projectId }),
         ...(scope.threadId === undefined ? {} : { threadId: scope.threadId }),
-        ...(scope.providerInstanceId === undefined
+        ...(scope.harnessInstanceId === undefined
           ? {}
-          : { providerInstanceId: scope.providerInstanceId }),
+          : { harnessInstanceId: scope.harnessInstanceId }),
         ...(scope.projectRoot === undefined ? {} : { workspaceRoot: scope.projectRoot }),
       });
       const withSkillWrite = <A, E, R>(
@@ -2014,7 +2010,7 @@ const layerResourceWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSession
             Effect.flatMap((scope) => {
               if (
                 scope.threadId === undefined ||
-                scope.providerInstanceId === undefined ||
+                scope.harnessInstanceId === undefined ||
                 scope.projectRoot === undefined
               )
                 return Effect.fail(
@@ -2028,7 +2024,7 @@ const layerResourceWsRpc = (currentSession: EnvironmentAuth.AuthenticatedSession
                   skillCatalog.describeSession({
                     ...scope,
                     threadId: scope.threadId!,
-                    providerInstanceId: scope.providerInstanceId!,
+                    harnessInstanceId: scope.harnessInstanceId!,
                     cwd: scope.projectRoot!,
                     desiredRevision: revision,
                     appliedRevision: SkillCatalogRevision.make(0),
@@ -2283,7 +2279,7 @@ const layerCoreWsRpc = (
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
 
-      const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const harnessSessionsV2 = yield* HarnessSessionManager.HarnessSessionManagerV2;
       const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
       const mcpSignIn = yield* McpSignIn.McpSignIn;
       const analytics = yield* AnalyticsService.AnalyticsService;
@@ -2308,7 +2304,7 @@ const layerCoreWsRpc = (
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
       const commandOutputHub = yield* CommandOutputHub.CommandOutputHub;
       const threadViewers = yield* ThreadViewers.ThreadViewers;
-      const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const harnessSessionManager = yield* HarnessSessionManager.HarnessSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
@@ -2374,15 +2370,15 @@ const layerCoreWsRpc = (
       );
       const previewManager = yield* PreviewManager.PreviewManager;
       const portDiscovery = yield* PortScanner.PortDiscovery;
-      const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
-      const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
+      const harnessRegistry = yield* HarnessRegistry.HarnessRegistry;
+      const harnessInstances = yield* HarnessInstanceRegistry.HarnessInstanceRegistry;
       const acpRegistryCatalog = yield* AcpRegistrySupport.AcpRegistryCatalog;
       const acpRegistryRuntimeCoordinator =
         yield* AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator;
       const acpRegistrySessions = yield* AcpRegistrySessions.AcpRegistrySessions;
-      const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
-      const providerAuth = yield* ProviderAuthService.ProviderAuthService;
-      const providerInstallation = yield* ProviderInstallation.ProviderInstallation;
+      const harnessMaintenanceRunner = yield* HarnessMaintenanceRunner.HarnessMaintenanceRunner;
+      const harnessAuth = yield* HarnessAuthService.HarnessAuthService;
+      const harnessInstallation = yield* HarnessInstallation.HarnessInstallation;
       const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
       const config = yield* ServerConfig.ServerConfig;
       const hostEnvironment = yield* HostProcess.Environment;
@@ -2577,7 +2573,7 @@ const layerCoreWsRpc = (
         const snapshot = yield* instance.snapshot.getSnapshot;
         if (snapshot.configurableProviders !== true) {
           return yield* new AcpRegistryOperationError({
-            reason: "providers_unsupported",
+            reason: "harnesses_unsupported",
             message: "The ACP agent does not advertise provider configuration.",
           });
         }
@@ -2605,7 +2601,7 @@ const layerCoreWsRpc = (
             message: `Provider ${input.providerId} does not support ${input.apiType}.`,
           });
         }
-        yield* providerSessionManager.closeInstance(input.instanceId).pipe(
+        yield* harnessSessionManager.closeInstance(input.instanceId).pipe(
           Effect.mapError(
             (cause) =>
               new AcpRegistryOperationError({
@@ -2622,7 +2618,7 @@ const layerCoreWsRpc = (
           baseUrl: input.baseUrl,
           ...(input.headers === undefined ? {} : { headers: input.headers }),
         });
-        yield* providerRegistry.refreshInstance(input.instanceId);
+        yield* harnessRegistry.refreshInstance(input.instanceId);
         return { configured: true } as const;
       });
 
@@ -2644,7 +2640,7 @@ const layerCoreWsRpc = (
                 : `Provider ${input.providerId} is required and cannot be disabled.`,
           });
         }
-        yield* providerSessionManager.closeInstance(input.instanceId).pipe(
+        yield* harnessSessionManager.closeInstance(input.instanceId).pipe(
           Effect.mapError(
             (cause) =>
               new AcpRegistryOperationError({
@@ -2658,7 +2654,7 @@ const layerCoreWsRpc = (
           cwd: project.workspaceRoot,
           providerId: input.providerId,
         });
-        yield* providerRegistry.refreshInstance(input.instanceId);
+        yield* harnessRegistry.refreshInstance(input.instanceId);
         return { disabled: true } as const;
       });
       const loadAuthAccessSnapshot = () =>
@@ -2684,7 +2680,7 @@ const layerCoreWsRpc = (
       }) {
         const {
           keybindingsConfig,
-          currentProviders,
+          currentHarnesses,
           currentSettings,
           environment,
           auth,
@@ -2695,7 +2691,7 @@ const layerCoreWsRpc = (
             keybindingsConfig: options.omitKeybindings
               ? Effect.succeed({ keybindings: [], issues: [] })
               : keybindings.loadConfigState,
-            currentProviders: providerRegistry.getProviders,
+            currentHarnesses: harnessRegistry.getHarnesses,
             currentSettings: serverSettings.getSettings,
             environment: serverEnvironment.getDescriptor,
             auth: serverAuth.getDescriptor(),
@@ -2704,16 +2700,16 @@ const layerCoreWsRpc = (
           },
           { concurrency: "unbounded" },
         );
-        const commandProviders = options.usageLimitsCommand
-          ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
-          : currentProviders;
-        const providers = options.workspaceSnapshotsOnDemand
+        const commandHarnesses = options.usageLimitsCommand
+          ? withUsageLimitsCommands(currentHarnesses, yield* usageLimitSources.current)
+          : currentHarnesses;
+        const harnesses = options.workspaceSnapshotsOnDemand
           ? withoutWorkspaceSnapshots(
-              commandProviders,
+              commandHarnesses,
               options.catalogsPerCwd,
               options.catalogDigests,
             )
-          : commandProviders;
+          : commandHarnesses;
         const settings = ServerSettings.redactServerSettingsForClient(
           currentSettings,
           settingsClient,
@@ -2742,7 +2738,7 @@ const layerCoreWsRpc = (
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
-          providers,
+          harnesses,
           ...discovery,
           ...(relayPublicOrigin === undefined ? {} : { relayPublicOrigin }),
           observability: {
@@ -2897,8 +2893,8 @@ const layerCoreWsRpc = (
                             "creationSource" in command ? command.creationSource : "web",
                         }),
                         {
-                          managesProviders:
-                            currentSession.scopes.includes(AuthProvidersManageScope),
+                          managesHarnesses:
+                            currentSession.scopes.includes(AuthHarnessesManageScope),
                         },
                       )
                   ).pipe(Effect.provide(intakeContext)),
@@ -3160,7 +3156,7 @@ const layerCoreWsRpc = (
                         message: "Failed to launch thread",
                         cause,
                       }),
-                    ThreadManagementProviderInstanceDisabledError: (cause) =>
+                    ThreadManagementHarnessInstanceDisabledError: (cause) =>
                       new OrchestrationV2ThreadLaunchError({
                         commandId: input.commandId,
                         projectId: input.projectId,
@@ -3224,7 +3220,7 @@ const layerCoreWsRpc = (
             }).pipe(Effect.as(commandOutputHub.subscribe(input))),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribePromptSuggestion]: (input) =>
-          providerSessionManager.subscribePromptSuggestion(input.threadId),
+          harnessSessionManager.subscribePromptSuggestion(input.threadId),
         [WS_METHODS.workflowsSubscribe]: (input) =>
           input.changes === true ? workflows.watch : Workflows.wholeLists(workflows.watch),
         [WS_METHODS.workflowsCounts]: (_input) => workflows.counts,
@@ -3317,9 +3313,9 @@ const layerCoreWsRpc = (
           }).pipe(
             Effect.andThen(
               Effect.suspend(() => {
-                const blocked = ManagedProviders.disallowedDriverReason(
+                const blocked = ManagedHarnesses.disallowedDriverReason(
                   serverSettings.managedPolicy,
-                  ProviderDriverKind.make("acpRegistry"),
+                  HarnessDriverKind.make("acpRegistry"),
                 );
                 return blocked === undefined
                   ? acpRegistryCatalog
@@ -3398,7 +3394,7 @@ const layerCoreWsRpc = (
                   });
                 }
                 if (instance.auth) {
-                  yield* providerAuth.logout(input).pipe(
+                  yield* harnessAuth.logout(input).pipe(
                     Effect.mapError(
                       (cause) =>
                         new AcpRegistryOperationError({
@@ -3409,7 +3405,7 @@ const layerCoreWsRpc = (
                     ),
                   );
                 } else {
-                  yield* providerSessionManager.closeInstance(input.instanceId).pipe(
+                  yield* harnessSessionManager.closeInstance(input.instanceId).pipe(
                     Effect.mapError(
                       (cause) =>
                         new AcpRegistryOperationError({
@@ -3421,30 +3417,30 @@ const layerCoreWsRpc = (
                   );
                   yield* manager.logout(config.cwd);
                 }
-                yield* providerRegistry.refreshInstance(input.instanceId);
+                yield* harnessRegistry.refreshInstance(input.instanceId);
                 return { loggedOut: true } as const;
               }),
             ),
           ),
-        [WS_METHODS.serverRefreshProviders]:
+        [WS_METHODS.serverRefreshHarnesses]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* (input) {
             if (input.modelCatalogOnly === true) {
-              yield* providerRegistry.refreshModelCatalog;
-              return { providers: [] };
+              yield* harnessRegistry.refreshModelCatalog;
+              return { harnesses: [] };
             }
             if (input.limitsOnly === true) {
               yield* Effect.all(
                 [
                   input.instanceId === undefined ? usageLimitSources.refresh : Effect.void,
-                  providerRegistry.refreshUsageLimits(input.instanceId),
+                  harnessRegistry.refreshUsageLimits(input.instanceId),
                 ],
                 { concurrency: "unbounded", discard: true },
               );
-              return { providers: [] };
+              return { harnesses: [] };
             }
             if (input.refreshModels) {
-              yield* providerRegistry.invalidateModelCaches({
+              yield* harnessRegistry.invalidateModelCaches({
                 instanceId: input.instanceId,
                 cwd: input.cwd,
                 fresh: input.fresh,
@@ -3457,85 +3453,85 @@ const layerCoreWsRpc = (
             if (input.instanceId === undefined) {
               yield* usageLimitSources.refresh;
             }
-            let providers = yield* input.cwd !== undefined && input.instanceId !== undefined
-              ? providerRegistry.refreshWorkspaceSnapshot({
+            let harnesses = yield* input.cwd !== undefined && input.instanceId !== undefined
+              ? harnessRegistry.refreshWorkspaceSnapshot({
                   instanceId: input.instanceId,
                   cwd: input.cwd,
                   scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
                   fresh: input.fresh === true,
                 })
               : input.reloadSecrets === true
-                ? providerRegistry.reloadSecretsAndRefresh(input.instanceId)
+                ? harnessRegistry.reloadSecretsAndRefresh(input.instanceId)
                 : input.instanceId !== undefined
-                  ? providerRegistry.refreshInstance(input.instanceId)
-                  : providerRegistry.refresh();
+                  ? harnessRegistry.refreshInstance(input.instanceId)
+                  : harnessRegistry.refresh();
             if (input.refreshModels) {
-              const instances = yield* providerInstances.listInstances;
+              const instances = yield* harnessInstances.listInstances;
               for (const instance of instances) {
                 if (
                   !instance.refreshModels ||
                   (input.instanceId !== undefined && input.instanceId !== instance.instanceId) ||
-                  !providers.some(
-                    (provider) =>
-                      provider.instanceId === instance.instanceId &&
-                      provider.enabled &&
-                      provider.installed,
+                  !harnesses.some(
+                    (harness) =>
+                      harness.instanceId === instance.instanceId &&
+                      harness.enabled &&
+                      harness.installed,
                   )
                 )
                   continue;
                 yield* instance.refreshModels().pipe(
                   Effect.mapError(
                     (error) =>
-                      new ProviderSetupError({
+                      new HarnessSetupError({
                         instanceId: instance.instanceId,
                         operation: "refresh-models",
                         detail: error.detail,
                       }),
                   ),
                 );
-                providers = yield* providerRegistry.refreshInstance(instance.instanceId);
+                harnesses = yield* harnessRegistry.refreshInstance(instance.instanceId);
               }
             }
             const { instanceId, cwd } = input;
-            if (input.omitProviders === true && (instanceId === undefined || cwd === undefined)) {
-              return { providers: [] };
+            if (input.omitHarnesses === true && (instanceId === undefined || cwd === undefined)) {
+              return { harnesses: [] };
             }
-            if (input.workspaceSnapshotsOnDemand !== true) return { providers };
-            const commandProviders =
+            if (input.workspaceSnapshotsOnDemand !== true) return { harnesses };
+            const commandHarnesses =
               input.usageLimitsCommand === true
-                ? withUsageLimitsCommands(providers, yield* usageLimitSources.current)
-                : providers;
+                ? withUsageLimitsCommands(harnesses, yield* usageLimitSources.current)
+                : harnesses;
             if (instanceId === undefined || cwd === undefined) {
-              return { providers: withoutWorkspaceSnapshots(commandProviders) };
+              return { harnesses: withoutWorkspaceSnapshots(commandHarnesses) };
             }
             const catalogOnDemand =
-              input.providerCatalogsOnDemand === true &&
-              (yield* providerInstances.getInstance(instanceId))?.snapshotForCwd !== undefined;
+              input.harnessCatalogsOnDemand === true &&
+              (yield* harnessInstances.getInstance(instanceId))?.snapshotForCwd !== undefined;
             return {
-              providers: commandProviders
-                .filter((provider) => provider.instanceId === instanceId)
-                .map((provider) => {
+              harnesses: commandHarnesses
+                .filter((harness) => harness.instanceId === instanceId)
+                .map((harness) => {
                   const catalog =
                     catalogOnDemand && input.machineCatalog === true
-                      ? machineCatalogNames(provider)
+                      ? machineCatalogNames(harness)
                       : undefined;
                   return {
-                    ...provider,
+                    ...harness,
                     // Callers read only the cwd snapshot; the config stream carries the rest.
                     models: [],
                     slashCommands: catalog?.slashCommands ?? [],
                     skills: catalog?.skills ?? [],
                     ...(catalog === undefined
                       ? {}
-                      : { catalogDigest: machineCatalogDigest(provider) }),
-                    workspaceSnapshots: workspaceSnapshotOrCatalog(provider, cwd, catalogOnDemand),
+                      : { catalogDigest: machineCatalogDigest(harness) }),
+                    workspaceSnapshots: workspaceSnapshotOrCatalog(harness, cwd, catalogOnDemand),
                   };
                 }),
             };
           }),
-        [WS_METHODS.serverGetProviderRuntimeModeLimits]: Effect.fnUntraced(function* (input) {
+        [WS_METHODS.serverGetHarnessRuntimeModeLimits]: Effect.fnUntraced(function* (input) {
           return {
-            limits: yield* providerRegistry.runtimeModeLimits({
+            limits: yield* harnessRegistry.runtimeModeLimits({
               instanceId: input.instanceId,
               scanCwd: yield* projectService.workspaceScanDirectory(input.cwd),
             }),
@@ -3545,72 +3541,71 @@ const layerCoreWsRpc = (
         [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),
         [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
-        [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
-        [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-        [WS_METHODS.providerUploadFeedback]:
+        [WS_METHODS.harnessMcpSignInStart]: (input) => mcpSignIn.start(input),
+        [WS_METHODS.harnessMcpSignInComplete]: (input) => mcpSignIn.complete(input),
+        [WS_METHODS.harnessUploadFeedback]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(
             function* (input) {
               const projection = yield* threadManagement.getThreadRecords(input.threadId, [
-                "providerThreads",
+                "harnessThreads",
               ]);
-              const providerThread =
-                projection.providerThreads.find(
-                  (candidate) => candidate.id === projection.thread.activeProviderThreadId,
-                ) ?? projection.providerThreads.at(-1);
-              const providerSessionId = providerThread?.providerSessionId ?? null;
-              if (providerThread === undefined || providerSessionId === null) {
-                return yield* new ProviderUploadFeedbackError({
+              const harnessThread =
+                projection.harnessThreads.find(
+                  (candidate) => candidate.id === projection.thread.activeHarnessThreadId,
+                ) ?? projection.harnessThreads.at(-1);
+              const harnessSessionId = harnessThread?.harnessSessionId ?? null;
+              if (harnessThread === undefined || harnessSessionId === null) {
+                return yield* new HarnessUploadFeedbackError({
                   threadId: input.threadId,
                   cause: "No provider session has run in this thread yet.",
                 });
               }
-              const runtime = Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
+              const runtime = Option.getOrNull(yield* harnessSessionsV2.get(harnessSessionId));
               if (runtime === null) {
-                return yield* new ProviderUploadFeedbackError({
+                return yield* new HarnessUploadFeedbackError({
                   threadId: input.threadId,
                   cause: "The provider session is no longer running. Send a message first.",
                 });
               }
               if (runtime.uploadFeedback === undefined) {
-                return yield* new ProviderUploadFeedbackError({
+                return yield* new HarnessUploadFeedbackError({
                   threadId: input.threadId,
                   cause: `Provider '${runtime.driver}' does not support feedback uploads.`,
                 });
               }
               return yield* runtime.uploadFeedback({
-                providerThread,
+                harnessThread,
                 ...(input.reason === undefined ? {} : { reason: input.reason }),
               });
             },
             (effect, input) =>
               effect.pipe(
                 Effect.mapError((cause) =>
-                  isProviderUploadFeedbackError(cause)
+                  isHarnessUploadFeedbackError(cause)
                     ? cause
-                    : new ProviderUploadFeedbackError({
+                    : new HarnessUploadFeedbackError({
                         threadId: input.threadId,
                         cause,
                       }),
                 ),
               ),
           ),
-        [WS_METHODS.serverUpdateProvider]: (input) =>
-          providerMaintenanceRunner.updateProvider(input),
-        [WS_METHODS.providerConsumeResetCredit]:
+        [WS_METHODS.serverUpdateHarness]: (input) => harnessMaintenanceRunner.updateHarness(input),
+        [WS_METHODS.harnessConsumeResetCredit]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* (input) {
             if ("sourceId" in input) return yield* usageLimitSources.consumeResetCredit(input);
-            const instance = yield* providerInstances.getInstance(input.instanceId);
+            const instance = yield* harnessInstances.getInstance(input.instanceId);
             if (instance === undefined || !instance.enabled) {
-              return yield* new ProviderSetupError({
+              return yield* new HarnessSetupError({
                 instanceId: input.instanceId,
                 operation: "consume-reset-credit",
                 detail: instance ? "This provider is disabled." : "Provider instance not found.",
               });
             }
             if (instance.consumeResetCredit === undefined) {
-              return yield* new ProviderSetupError({
+              return yield* new HarnessSetupError({
                 instanceId: input.instanceId,
                 operation: "consume-reset-credit",
                 detail: "This provider does not bank reset credits.",
@@ -3619,7 +3614,7 @@ const layerCoreWsRpc = (
             const outcome = yield* instance.consumeResetCredit(input.creditId).pipe(
               Effect.mapError(
                 (error) =>
-                  new ProviderSetupError({
+                  new HarnessSetupError({
                     instanceId: input.instanceId,
                     operation: "consume-reset-credit",
                     detail: error.detail,
@@ -3629,26 +3624,25 @@ const layerCoreWsRpc = (
             );
             return { outcome };
           }),
-        [WS_METHODS.providerAuthStart]: (input) => providerAuth.start(input, currentSessionId),
-        [WS_METHODS.providerAuthRespond]: (input) =>
+        [WS_METHODS.harnessAuthStart]: (input) => harnessAuth.start(input, currentSessionId),
+        [WS_METHODS.harnessAuthRespond]: (input) =>
           Effect.annotateCurrentSpan({ instanceId: input.instanceId }).pipe(
-            Effect.andThen(providerAuth.respond(input, currentSessionId)),
+            Effect.andThen(harnessAuth.respond(input, currentSessionId)),
           ),
-        [WS_METHODS.providerAuthComplete]: (input) =>
-          providerAuth.complete(input, currentSessionId),
-        [WS_METHODS.chatGptReconnectProfile]: (input) => providerAuth.reconnectProfile(input),
-        [WS_METHODS.chatGptImportProfile]: (input) => providerAuth.importProfile(input),
+        [WS_METHODS.harnessAuthComplete]: (input) => harnessAuth.complete(input, currentSessionId),
+        [WS_METHODS.chatGptReconnectProfile]: (input) => harnessAuth.reconnectProfile(input),
+        [WS_METHODS.chatGptImportProfile]: (input) => harnessAuth.importProfile(input),
         [WS_METHODS.chatGptHandoffSubscribe]: (input) =>
           subscribeChatGptHandoff(input, currentSessionId),
-        [WS_METHODS.providerAuthCancel]: (input) => providerAuth.cancel(input, currentSessionId),
-        [WS_METHODS.providerAuthRemoveMethod]: (input) => providerAuth.removeMethod(input),
-        [WS_METHODS.providerAuthLogout]: (input) => providerAuth.logout(input),
-        [WS_METHODS.providerAuthSubscribe]: (input) =>
-          providerAuth.subscribe(input, currentSessionId),
-        [WS_METHODS.providerInstallStart]: (input) => providerInstallation.start(input),
-        [WS_METHODS.providerInstallCancel]: (input) => providerInstallation.cancel(input),
-        [WS_METHODS.providerInstallSubscribe]: (input) => providerInstallation.subscribe(input),
-        [WS_METHODS.providerInstallRemove]: (input) => providerInstallation.remove(input),
+        [WS_METHODS.harnessAuthCancel]: (input) => harnessAuth.cancel(input, currentSessionId),
+        [WS_METHODS.harnessAuthRemoveMethod]: (input) => harnessAuth.removeMethod(input),
+        [WS_METHODS.harnessAuthLogout]: (input) => harnessAuth.logout(input),
+        [WS_METHODS.harnessAuthSubscribe]: (input) =>
+          harnessAuth.subscribe(input, currentSessionId),
+        [WS_METHODS.harnessInstallStart]: (input) => harnessInstallation.start(input),
+        [WS_METHODS.harnessInstallCancel]: (input) => harnessInstallation.cancel(input),
+        [WS_METHODS.harnessInstallSubscribe]: (input) => harnessInstallation.subscribe(input),
+        [WS_METHODS.harnessInstallRemove]: (input) => harnessInstallation.remove(input),
         [WS_METHODS.serverUpdateServer]: (input) => serverSelfUpdate.update(input),
         [WS_METHODS.serverUpdateServerWithProgress]: (input) =>
           ServerSelfUpdate.updateProgressStream(serverSelfUpdate, input),
@@ -3723,10 +3717,10 @@ const layerCoreWsRpc = (
           if (cwd !== undefined) {
             const scanCwd = yield* projectService.workspaceScanDirectory(cwd);
             yield* Effect.forEach(
-              (yield* providerRegistry.getProviders).filter((provider) => provider.enabled),
-              (provider) =>
-                providerRegistry.refreshWorkspaceSnapshot({
-                  instanceId: provider.instanceId,
+              (yield* harnessRegistry.getHarnesses).filter((harness) => harness.enabled),
+              (harness) =>
+                harnessRegistry.refreshWorkspaceSnapshot({
+                  instanceId: harness.instanceId,
                   cwd,
                   scanCwd,
                 }),
@@ -3737,7 +3731,7 @@ const layerCoreWsRpc = (
             settings: yield* serverSettings.getSettings,
             projectId,
             overrides: thread?.toolOverrides,
-            providers: yield* providerRegistry.getProviders,
+            harnesses: yield* harnessRegistry.getHarnesses,
             cwd,
           });
         }),
@@ -3766,7 +3760,7 @@ const layerCoreWsRpc = (
           ),
         [WS_METHODS.serverUpdateSettings]:
           /* Request instrumentation already owns the span; keep this helper in that context. */
-          Effect.fnUntraced(function* ({ patch, providerInstanceMutation }) {
+          Effect.fnUntraced(function* ({ patch, harnessInstanceMutation }) {
             const deviceHosts = patch.deviceHosts
               ? yield* remoteSshDeviceHosts(patch.deviceHosts).pipe(
                   Effect.provide(deviceHostContext),
@@ -3776,10 +3770,10 @@ const layerCoreWsRpc = (
               ...patch,
               ...(deviceHosts ? { deviceHosts } : {}),
             };
-            const settings = yield* providerInstanceMutation === undefined
+            const settings = yield* harnessInstanceMutation === undefined
               ? serverSettings.updateSettings(nextPatch, settingsClient)
-              : serverSettings.updateProviderInstance(
-                  providerInstanceMutation,
+              : serverSettings.updateHarnessInstance(
+                  harnessInstanceMutation,
                   nextPatch,
                   settingsClient,
                 );
@@ -4034,7 +4028,7 @@ const layerCoreWsRpc = (
               input.resource._tag === "native-app-icon" ||
               input.resource._tag === "environment-theme-background" ||
               input.resource._tag === "tool-output-image" ||
-              input.resource._tag === "provider-output-artifact" ||
+              input.resource._tag === "harness-output-artifact" ||
               input.resource._tag === "plugin-panel" ||
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.
@@ -4373,8 +4367,8 @@ const layerCoreWsRpc = (
               // Only providers that can scan a cwd answer the client's on-demand catalog fetch.
               // Read per update, since a replaced instance can change that.
               const currentCatalogsPerCwd =
-                workspaceSnapshotsOnDemand && input.providerCatalogsOnDemand === true
-                  ? providerInstances.listInstances.pipe(
+                workspaceSnapshotsOnDemand && input.harnessCatalogsOnDemand === true
+                  ? harnessInstances.listInstances.pipe(
                       Effect.map(
                         (instances) =>
                           new Set(
@@ -4385,7 +4379,7 @@ const layerCoreWsRpc = (
                       ),
                     )
                   : Effect.succeed(new Set<string>());
-              const catalogDigests = input.providerCatalogDigests === true;
+              const catalogDigests = input.harnessCatalogDigests === true;
               // Buffer changes through discovery and the initial snapshot's send.
               const keybindingsChanges =
                 input.omitKeybindings === true ? Stream.empty : yield* keybindings.subscribeChanges;
@@ -4423,46 +4417,46 @@ const layerCoreWsRpc = (
                   },
                 })),
               );
-              const providerStatuses = Stream.zipLatestWith(
+              const harnessStatuses = Stream.zipLatestWith(
                 // Seed the changes-only stream so early source refreshes pair with current providers.
                 Stream.concat(
-                  Stream.fromEffect(providerRegistry.getProviders),
-                  providerRegistry.streamChanges,
+                  Stream.fromEffect(harnessRegistry.getHarnesses),
+                  harnessRegistry.streamChanges,
                 ),
                 usageLimitSources.streamChanges.pipe(
                   Stream.changesWith(
                     usageLimitsCommand ? sameUsageLimitCommandCoverage : () => true,
                   ),
                 ),
-                (providers, sources) =>
-                  usageLimitsCommand ? withUsageLimitsCommands(providers, sources) : providers,
+                (harnesses, sources) =>
+                  usageLimitsCommand ? withUsageLimitsCommands(harnesses, sources) : harnesses,
               ).pipe(
                 // Stripped before the de-dupe below, so snapshot-only changes send nothing.
-                Stream.mapEffect((commandProviders) =>
+                Stream.mapEffect((commandHarnesses) =>
                   workspaceSnapshotsOnDemand
                     ? currentCatalogsPerCwd.pipe(
                         Effect.map((catalogsPerCwd) =>
                           withoutWorkspaceSnapshots(
-                            commandProviders,
+                            commandHarnesses,
                             catalogsPerCwd,
                             catalogDigests,
                           ),
                         ),
                       )
-                    : Effect.succeed(commandProviders),
+                    : Effect.succeed(commandHarnesses),
                 ),
                 // Compare initial paired values with the snapshot; blindly dropping them loses changes between snapshot and subscription.
-                (updates) => Stream.concat(rpcInitialItems([config.providers]), updates),
+                (updates) => Stream.concat(rpcInitialItems([config.harnesses]), updates),
                 Stream.changesWith(
                   (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
                 ),
                 Stream.drop(1),
-                Stream.map((providers) => ({
+                Stream.map((harnesses) => ({
                   version: 1 as const,
-                  type: "providerStatuses" as const,
-                  payload: { providers },
+                  type: "harnessStatuses" as const,
+                  payload: { harnesses },
                 })),
-                Stream.debounce(Duration.millis(PROVIDER_STATUS_DEBOUNCE_MS)),
+                Stream.debounce(Duration.millis(HARNESS_STATUS_DEBOUNCE_MS)),
               );
               // Gate capability-specific events; older clients reject them and lose their config subscription.
               const environmentThemeUpdates =
@@ -4509,7 +4503,7 @@ const layerCoreWsRpc = (
               const liveUpdates = Stream.merge(
                 keybindingsUpdates,
                 Stream.merge(
-                  providerStatuses,
+                  harnessStatuses,
                   Stream.merge(
                     settingsUpdates,
                     Stream.merge(
@@ -4549,8 +4543,8 @@ const layerCoreWsRpc = (
                 rpcInitialItems([
                   { version: 1 as const, type: "snapshot" as const, config: initialConfig },
                 ]),
-                input.providerStatusDeltas === true
-                  ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
+                input.harnessStatusDeltas === true
+                  ? updates.pipe(withHarnessStatusDeltas(initialConfig.harnesses))
                   : updates,
               );
             }),
@@ -5087,7 +5081,7 @@ export const layer = Layer.unwrap(
     const mcpCatalog = yield* McpCatalogClientService.McpCatalogClientService;
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
-    const providerMaintenanceRunner = yield* ProviderMaintenanceRunner.ProviderMaintenanceRunner;
+    const harnessMaintenanceRunner = yield* HarnessMaintenanceRunner.HarnessMaintenanceRunner;
     const pullRequests = yield* PullRequestService.PullRequestService;
     const issues = yield* IssueService.IssueService;
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
@@ -5197,8 +5191,8 @@ export const layer = Layer.unwrap(
               // Installs outlive the connection that started them and lock across clients.
               Layer.provide(
                 Layer.succeed(
-                  ProviderMaintenanceRunner.ProviderMaintenanceRunner,
-                  providerMaintenanceRunner,
+                  HarnessMaintenanceRunner.HarnessMaintenanceRunner,
+                  harnessMaintenanceRunner,
                 ),
               ),
               Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),

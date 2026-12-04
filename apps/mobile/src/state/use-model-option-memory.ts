@@ -1,4 +1,4 @@
-import type { ProviderOptionSelection } from "@xcode/contracts";
+import type { HarnessOptionSelection } from "@xcode/contracts";
 import { appAtomRegistry } from "./atom-registry";
 import {
   modelOptionMemoryAtom,
@@ -10,7 +10,7 @@ function recordModelOptionsInState(
   state: ModelOptionMemoryState,
   instanceId: string,
   model: string,
-  options: ReadonlyArray<ProviderOptionSelection>,
+  options: ReadonlyArray<HarnessOptionSelection>,
 ): ModelOptionMemoryState {
   if (options.length === 0) {
     return state;
@@ -28,14 +28,14 @@ function lookupModelOptionsInState(
   state: ModelOptionMemoryState,
   instanceId: string,
   model: string,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   return state[instanceId]?.[model];
 }
 
 export function rememberModelOptions(
   instanceId: string,
   model: string,
-  options: ReadonlyArray<ProviderOptionSelection>,
+  options: ReadonlyArray<HarnessOptionSelection>,
 ): void {
   if (options.length === 0) {
     return;
@@ -51,7 +51,7 @@ export function rememberModelOptions(
 function rememberedModelOptions(
   instanceId: string,
   model: string,
-): ReadonlyArray<ProviderOptionSelection> | undefined {
+): ReadonlyArray<HarnessOptionSelection> | undefined {
   return lookupModelOptionsInState(
     appAtomRegistry.get(modelOptionMemoryAtom),
     String(instanceId),
@@ -63,7 +63,7 @@ export function withRememberedModelOptions<
   T extends {
     readonly instanceId: string;
     readonly model: string;
-    readonly options?: ReadonlyArray<ProviderOptionSelection>;
+    readonly options?: ReadonlyArray<HarnessOptionSelection>;
   },
 >(selection: T): T {
   const remembered = rememberedModelOptions(selection.instanceId, selection.model);

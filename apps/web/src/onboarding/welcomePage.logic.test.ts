@@ -1,25 +1,25 @@
 import {
   ProjectId,
-  resolveProviderInstanceEnabled,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  resolveHarnessInstanceEnabled,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
   type ServerSettings,
 } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   cliTerminalStep,
-  codexCardProvider,
+  codexCardHarness,
   codexNeedsSetup,
   groupWelcomeAgents,
   turnedOnInstance,
 } from "./welcomePage.logic";
 
-function provider(name: string, overrides: Partial<ServerProvider> = {}): ServerProvider {
+function harness(name: string, overrides: Partial<ServerHarness> = {}): ServerHarness {
   return {
-    instanceId: ProviderInstanceId.make(name.toLowerCase()),
-    driver: ProviderDriverKind.make(name.toLowerCase()),
+    instanceId: HarnessInstanceId.make(name.toLowerCase()),
+    driver: HarnessDriverKind.make(name.toLowerCase()),
     displayName: name,
     enabled: true,
     installed: true,
@@ -34,20 +34,20 @@ function provider(name: string, overrides: Partial<ServerProvider> = {}): Server
   };
 }
 
-const nameOf = (entry: ServerProvider) => entry.displayName ?? entry.driver;
-const names = (entries: ReadonlyArray<ServerProvider>) => entries.map(nameOf);
+const nameOf = (entry: ServerHarness) => entry.displayName ?? entry.driver;
+const names = (entries: ReadonlyArray<ServerHarness>) => entries.map(nameOf);
 const allowAll = () => true;
 
 describe("groupWelcomeAgents", () => {
   it("lists agents on the computer by state, then name, and everything else by name", () => {
     const groups = groupWelcomeAgents(
       [
-        provider("Zeta", { auth: { status: "unauthenticated" }, status: "error" }),
-        provider("Codex"),
-        provider("Pi", { enabled: false, status: "disabled" }),
-        provider("Grok", { installed: false, status: "error", auth: { status: "unknown" } }),
-        provider("Claude"),
-        provider("Cursor", { installed: false, status: "warning", auth: { status: "unknown" } }),
+        harness("Zeta", { auth: { status: "unauthenticated" }, status: "error" }),
+        harness("Codex"),
+        harness("Pi", { enabled: false, status: "disabled" }),
+        harness("Grok", { installed: false, status: "error", auth: { status: "unknown" } }),
+        harness("Claude"),
+        harness("Cursor", { installed: false, status: "warning", auth: { status: "unknown" } }),
       ],
       undefined,
       nameOf,
@@ -62,23 +62,23 @@ describe("groupWelcomeAgents", () => {
   });
 
   it("uses this computer's settings and keeps agents that failed to load with the found ones", () => {
-    const acpRegistry = ProviderDriverKind.make("acpRegistry");
-    const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
-      providerInstances: {
-        [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi") },
-        [ProviderInstanceId.make("registry")]: { driver: acpRegistry },
+    const acpRegistry = HarnessDriverKind.make("acpRegistry");
+    const settings: Pick<ServerSettings, "harnessInstances" | "projectSettingsOverrides"> = {
+      harnessInstances: {
+        [HarnessInstanceId.make("pi")]: { driver: HarnessDriverKind.make("pi") },
+        [HarnessInstanceId.make("registry")]: { driver: acpRegistry },
       },
       projectSettingsOverrides: {
         [ProjectId.make("project-a")]: {
-          providerInstances: { [ProviderInstanceId.make("pi")]: { enabled: true } },
+          harnessInstances: { [HarnessInstanceId.make("pi")]: { enabled: true } },
         },
       },
     };
     const groups = groupWelcomeAgents(
       [
         // The server checks Pi because project A turns it on; new projects still cannot use it.
-        provider("Pi"),
-        provider("Broken", {
+        harness("Pi"),
+        harness("Broken", {
           enabled: false,
           installed: false,
           status: "error",
@@ -86,7 +86,7 @@ describe("groupWelcomeAgents", () => {
           unavailableReason: "Invalid config for instance 'broken'.",
         }),
         // Signed in and healthy, but the server knows this CLI version is broken.
-        provider("Codex", {
+        harness("Codex", {
           compatibilityAdvisory: {
             status: "broken",
             message: "Update Codex to 0.170 or later.",
@@ -95,7 +95,7 @@ describe("groupWelcomeAgents", () => {
           },
         }),
         // An ACP agent that is not prepared looks like one still being checked.
-        provider("Registry", {
+        harness("Registry", {
           driver: acpRegistry,
           installed: false,
           status: "warning",
@@ -115,7 +115,7 @@ describe("groupWelcomeAgents", () => {
 
   it("leaves out agents the computer's policy does not allow, ready or not", () => {
     const groups = groupWelcomeAgents(
-      [provider("Codex"), provider("Blocked")],
+      [harness("Codex"), harness("Blocked")],
       undefined,
       nameOf,
       (entry) => entry.driver !== "blocked",
@@ -137,8 +137,8 @@ describe("groupWelcomeAgents", () => {
 
 describe("cliTerminalStep", () => {
   it("waits for the CLI's own check, then opens its terminal unless Codex is ready", () => {
-    const codex = (overrides: Partial<ServerProvider> = {}) => provider("Codex", overrides);
-    const step = (overrides?: Partial<ServerProvider>) =>
+    const codex = (overrides: Partial<ServerHarness> = {}) => harness("Codex", overrides);
+    const step = (overrides?: Partial<ServerHarness>) =>
       cliTerminalStep(codex(overrides), undefined);
 
     // Still the ChatGPT sign-in runtime, before the switch to the CLI lands.
@@ -177,18 +177,18 @@ describe("cliTerminalStep", () => {
 
 describe("turnedOnInstance", () => {
   it("turns an agent on even when older settings keep it off inside its config", () => {
-    const pi = ProviderDriverKind.make("pi");
-    expect(resolveProviderInstanceEnabled(turnedOnInstance({ driver: pi }))).toBe(true);
+    const pi = HarnessDriverKind.make("pi");
+    expect(resolveHarnessInstanceEnabled(turnedOnInstance({ driver: pi }))).toBe(true);
     const migrated = turnedOnInstance({ driver: pi, config: { enabled: false, binaryPath: "pi" } });
-    expect(resolveProviderInstanceEnabled(migrated)).toBe(true);
+    expect(resolveHarnessInstanceEnabled(migrated)).toBe(true);
     expect(migrated.config).toEqual({ enabled: true, binaryPath: "pi" });
   });
 });
 
 describe("codexNeedsSetup", () => {
   it("opens the setup card only while Codex is not signed in", () => {
-    const setup = (overrides: Partial<ServerProvider>) =>
-      codexNeedsSetup(provider("Codex", overrides), undefined);
+    const setup = (overrides: Partial<ServerHarness>) =>
+      codexNeedsSetup(harness("Codex", overrides), undefined);
 
     expect(setup({ installed: false, status: "error", auth: { status: "unknown" } })).toBe(true);
     expect(setup({ auth: { status: "unauthenticated" } })).toBe(true);
@@ -209,25 +209,25 @@ describe("codexNeedsSetup", () => {
       }),
     ).toBe(false);
     expect(setup({})).toBe(false);
-    const claude = provider("Claude", { auth: { status: "unauthenticated" } });
+    const claude = harness("Claude", { auth: { status: "unauthenticated" } });
     expect(codexNeedsSetup(claude, undefined)).toBe(false);
   });
 });
 
-describe("codexCardProvider", () => {
+describe("codexCardHarness", () => {
   it("keeps the card on Codex's last status while a rebuild drops it, and closes once signed in", () => {
-    const signedOut = provider("Codex", { auth: { status: "unauthenticated" } });
-    const card = (providers: ReadonlyArray<ServerProvider>, last: ServerProvider | null = null) =>
-      codexCardProvider({ providers, instanceId: signedOut.instanceId, last, settings: undefined });
+    const signedOut = harness("Codex", { auth: { status: "unauthenticated" } });
+    const card = (harnesses: ReadonlyArray<ServerHarness>, last: ServerHarness | null = null) =>
+      codexCardHarness({ harnesses, instanceId: signedOut.instanceId, last, settings: undefined });
 
     expect(card([signedOut])).toBe(signedOut);
     // The instance is missing for one update while it is rebuilt.
     expect(card([], signedOut)).toBe(signedOut);
-    expect(card([], provider("Other"))).toBeNull();
-    expect(card([provider("Codex")])).toBeNull();
+    expect(card([], harness("Other"))).toBeNull();
+    expect(card([harness("Codex")])).toBeNull();
     expect(
-      codexCardProvider({
-        providers: [signedOut],
+      codexCardHarness({
+        harnesses: [signedOut],
         instanceId: null,
         last: null,
         settings: undefined,

@@ -7,7 +7,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import type * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import type * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 
 export interface ThreadDeletionPlan {
   readonly events: ReadonlyArray<OrchestrationV2DomainEvent>;
@@ -18,7 +18,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   readonly command: Extract<OrchestrationV2Command, { readonly type: "thread.delete" }>;
   readonly projection: Pick<
     OrchestrationV2ThreadProjection,
-    "thread" | "runs" | "attempts" | "nodes" | "runtimeRequests" | "subagents" | "providerSessions"
+    "thread" | "runs" | "attempts" | "nodes" | "runtimeRequests" | "subagents" | "harnessSessions"
   >;
   readonly attachmentIds: ReadonlyArray<string>;
   readonly now: DateTime.Utc;
@@ -56,7 +56,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
   yield* emitEvent({
     type: "thread.deleted",
     threadId: command.threadId,
-    providerInstanceId: projection.thread.providerInstanceId,
+    harnessInstanceId: projection.thread.harnessInstanceId,
     occurredAt: now,
     payload: {
       ...projection.thread,
@@ -75,7 +75,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       type: "run.updated",
       threadId: command.threadId,
       runId: run.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
     });
@@ -90,7 +90,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       threadId: command.threadId,
       runId: attempt.runId,
       nodeId: attempt.rootNodeId,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...attempt, status: "cancelled", completedAt: now },
     });
@@ -105,7 +105,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       threadId: command.threadId,
       runId: run.id,
       nodeId: node.id,
-      providerInstanceId: run.providerInstanceId,
+      harnessInstanceId: run.harnessInstanceId,
       occurredAt: now,
       payload: { ...node, status: "cancelled", completedAt: now },
     });
@@ -146,7 +146,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
       threadId: parentRun.threadId,
       runId: parentRun.id,
       ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
+      harnessInstanceId: parentRun.harnessInstanceId,
       occurredAt: now,
       payload: {
         ...parentRun,
@@ -171,7 +171,7 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
         ...(task.runId === null ? {} : { runId: task.runId }),
         nodeId: task.id,
         driver: task.driver,
-        providerInstanceId: task.providerInstanceId,
+        harnessInstanceId: task.harnessInstanceId,
         occurredAt: now,
         payload: {
           ...task,
@@ -182,28 +182,28 @@ export const planThreadDeletion = Effect.fn("ThreadDeletion.planThreadDeletion")
     }
   }
 
-  for (const session of projection.providerSessions) {
+  for (const session of projection.harnessSessions) {
     // An errored session can still own a reusable live runtime.
     if (session.status === "stopped") continue;
     yield* emitEvent({
-      type: "provider-session.detached",
+      type: "harness-session.detached",
       threadId: command.threadId,
       driver: session.driver,
-      providerInstanceId: session.providerInstanceId,
+      harnessInstanceId: session.harnessInstanceId,
       occurredAt: now,
       payload: {
-        providerSessionId: session.id,
+        harnessSessionId: session.id,
         detachedAt: now,
         reason: "Thread deleted.",
       },
     });
     effects.push({
-      id: `effect:${command.commandId}:provider-session.detach:${session.id}`,
+      id: `effect:${command.commandId}:harness-session.detach:${session.id}`,
       commandId: command.commandId,
       threadId: command.threadId,
       request: {
-        type: "provider-session.detach",
-        providerSessionId: session.id,
+        type: "harness-session.detach",
+        harnessSessionId: session.id,
         detail: "Thread deleted.",
         revokeMcpCredential: true,
       },

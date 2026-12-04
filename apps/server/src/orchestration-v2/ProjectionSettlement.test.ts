@@ -7,9 +7,9 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2RuntimeRequest,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -36,8 +36,8 @@ const layerSql = ProjectionStore.layer.pipe(
 );
 const now = DateTime.makeUnsafe("2026-09-04T12:00:00Z");
 const old = DateTime.subtract(now, { days: 10 });
-const providerInstanceId = ProviderInstanceId.make("codex");
-const modelSelection = { instanceId: providerInstanceId, model: "test-model" };
+const harnessInstanceId = HarnessInstanceId.make("codex");
+const modelSelection = { instanceId: harnessInstanceId, model: "test-model" };
 
 const createThread = Effect.fn(function* (
   name: string,
@@ -51,13 +51,13 @@ const createThread = Effect.fn(function* (
     id: threadId,
     projectId: ProjectId.make("project:settlement"),
     title: name,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
     branch: "feature",
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: old,
@@ -95,9 +95,9 @@ const createRun = Effect.fn(function* (
       id: runId,
       threadId,
       ordinal,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${runId}`),
       rootNodeId: null,
       activeAttemptId: null,
@@ -129,8 +129,8 @@ const createItem = Effect.fn(function* (
       threadId,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -159,7 +159,7 @@ it.effect.each([["sql", layerSql]] as const)(
       const question: OrchestrationV2RuntimeRequest = {
         id: RuntimeRequestId.make("question"),
         nodeId: NodeId.make("node:question"),
-        providerTurnId: null,
+        harnessTurnId: null,
         nativeRequestRef: null,
         kind: "user_input",
         status: "pending",
@@ -248,7 +248,7 @@ it.effect(
         payload: {
           id: RuntimeRequestId.make("request:settlement"),
           nodeId: NodeId.make("node:settlement"),
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "user_input",
           status: "pending",
@@ -297,20 +297,20 @@ it.effect(
       const rolledBack = yield* createThread("rolled-back-background");
       yield* createItem(rolledBack, yield* createRun(rolledBack, "rolled_back"), "running");
       yield* createRun(rolledBack, "completed", 2);
-      const roster = yield* createThread("provider-roster");
+      const roster = yield* createThread("harness-roster");
       yield* createRun(roster);
       yield* store.apply({
         id: EventId.make("event:settlement:roster"),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId: roster,
         occurredAt: old,
         payload: {
-          id: ProviderThreadId.make("provider-thread:settlement"),
+          id: HarnessThreadId.make("harness-thread:settlement"),
           appThreadId: roster,
           ownerNodeId: null,
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId,
-          providerSessionId: null,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId,
+          harnessSessionId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
           status: "idle",
@@ -379,7 +379,7 @@ it.effect("sql: the resuming message time counts MCP sends and ignores agent not
     const message = (
       id: string,
       createdBy: "user" | "agent",
-      creationSource: "web" | "mcp" | "provider",
+      creationSource: "web" | "mcp" | "harness",
       at: DateTime.Utc,
     ) =>
       store.apply({
@@ -406,7 +406,7 @@ it.effect("sql: the resuming message time counts MCP sends and ignores agent not
     const sent = DateTime.subtract(now, { hours: 1 });
     yield* message("written", "user", "web", written);
     yield* message("sent", "agent", "mcp", sent);
-    yield* message("notification", "agent", "provider", now);
+    yield* message("notification", "agent", "harness", now);
 
     const [candidate] = yield* store.getSettlementCandidates(threadId);
     assert.isDefined(candidate);
@@ -650,8 +650,8 @@ it.effect("sql: a finished subagent waits for its active parent to hold the resu
         type: "subagent.updated",
         threadId: parent,
         nodeId: taskId,
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId,
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: taskId,
@@ -660,9 +660,9 @@ it.effect("sql: a finished subagent waits for its active parent to hold the resu
           parentNodeId: NodeId.make("node:result-parent"),
           origin: "app_owned",
           createdBy: "agent",
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId,
-          providerThreadId: null,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId: child,
           nativeTaskRef: null,
           prompt: "Reply PONG",
@@ -685,7 +685,7 @@ it.effect("sql: a finished subagent waits for its active parent to hold the resu
   }).pipe(Effect.provide(layerSql)),
 );
 
-it.effect("sql: a provider-native subagent with no run settles once its task ends", () =>
+it.effect("sql: a harness-native subagent with no run settles once its task ends", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
     const parent = yield* createThread("native-parent");
@@ -701,19 +701,19 @@ it.effect("sql: a provider-native subagent with no run settles once its task end
         type: "subagent.updated",
         threadId: parent,
         nodeId: taskId,
-        driver: ProviderDriverKind.make("codex"),
-        providerInstanceId,
+        driver: HarnessDriverKind.make("codex"),
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: taskId,
           threadId: parent,
           runId: null,
           parentNodeId: NodeId.make("node:native-parent"),
-          origin: "provider_native",
+          origin: "harness_native",
           createdBy: "agent",
-          driver: ProviderDriverKind.make("codex"),
-          providerInstanceId,
-          providerThreadId: null,
+          driver: HarnessDriverKind.make("codex"),
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId: child,
           nativeTaskRef: null,
           prompt: "Explore",

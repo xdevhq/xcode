@@ -99,7 +99,7 @@ function categoryLabel(
       return resolve(msg("Server"));
     case "server-child":
       return resolve(msg("Backend child"));
-    case "provider-root":
+    case "harness-root":
       return resolve(msg("Provider"));
     case "terminal-root":
       return resolve(msg("Terminal"));
@@ -522,7 +522,7 @@ function ProcessTreeName({
 function canSignalProcess(process: ResourceTelemetryProcess): boolean {
   return (
     process.category === "server-child" ||
-    process.category === "provider-root" ||
+    process.category === "harness-root" ||
     process.category === "terminal-root"
   );
 }
@@ -1095,7 +1095,7 @@ function ResourceTelemetryDiagnosticsBody({
               </div>
               <p className="mt-1 max-w-xl text-xs leading-relaxed text-muted-foreground">
                 <T>
-                  Live native counters for the server, providers, terminals, desktop processes, and
+                  Live native counters for the server, harnesses, terminals, desktop processes, and
                   the monitor itself.
                 </T>
               </p>

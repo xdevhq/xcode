@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -15,7 +15,7 @@ import {
 
 export function assertOpenCode2ToolCallOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["completed"] });
   const projection = projectionFor(result, transcript.scenario);
@@ -42,11 +42,11 @@ export function assertOpenCode2ToolCallOutput(
   assert.equal(shell?.status, "completed");
   assert.deepInclude(shell, { input: "echo TOOL_OK", output: "TOOL_OK\n", exitCode: 0 });
 
-  const [providerTurn] = projection.providerTurns;
-  assert.deepInclude(providerTurn?.turnTokenUsage, {
+  const [harnessTurn] = projection.harnessTurns;
+  assert.deepInclude(harnessTurn?.turnTokenUsage, {
     usageStatus: "complete",
     inputTokens: 8767 + 487 + 45 + 9311,
     outputTokens: 59 + 33,
   });
-  assert.deepInclude(providerTurn?.tokenUsage, { usedTokens: 45 + 9311 + 33, maxTokens: 160000 });
+  assert.deepInclude(harnessTurn?.tokenUsage, { usedTokens: 45 + 9311 + 33, maxTokens: 160000 });
 }

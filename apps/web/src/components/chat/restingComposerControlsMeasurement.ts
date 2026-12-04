@@ -19,11 +19,11 @@ function elementInlineMarginWidth(element: HTMLElement): number {
   );
 }
 
-function providerModelPickerNaturalWidth(picker: HTMLElement): number {
+function harnessModelPickerNaturalWidth(picker: HTMLElement): number {
   const renderedWidth = picker.getBoundingClientRect().width;
   if (renderedWidth === 0) return 0;
   const style = getComputedStyle(picker);
-  const label = picker.querySelector<HTMLElement>('[data-chat-provider-model-picker-label="true"]');
+  const label = picker.querySelector<HTMLElement>('[data-chat-harness-model-picker-label="true"]');
   const labelIsCollapsed = label?.clientWidth === 0 && getComputedStyle(label).flexGrow === "0";
   // A label with its own max width, such as a long model name, never grows past it.
   const labelMaxWidth = label ? Number.parseFloat(getComputedStyle(label).maxWidth) : Number.NaN;
@@ -45,7 +45,7 @@ function providerModelPickerNaturalWidth(picker: HTMLElement): number {
   return naturalWidth + elementInlineMarginWidth(picker);
 }
 
-function providerModelPickerMinimumWidth(picker: HTMLElement): number {
+function harnessModelPickerMinimumWidth(picker: HTMLElement): number {
   const minWidth = Number.parseFloat(getComputedStyle(picker).minWidth) || 0;
   return minWidth + elementInlineMarginWidth(picker);
 }
@@ -79,9 +79,9 @@ export function measureRestingComposerControls(
   controls: HTMLElement,
 ): RestingComposerControlsMeasurement | null {
   const gap = Number.parseFloat(getComputedStyle(controls).columnGap) || 0;
-  const picker = controls.querySelector<HTMLElement>("[data-chat-provider-model-picker]");
+  const picker = controls.querySelector<HTMLElement>("[data-chat-harness-model-picker]");
   const leadingControl =
-    picker ?? controls.querySelector<HTMLElement>('[data-chat-provider-unavailable="true"]');
+    picker ?? controls.querySelector<HTMLElement>('[data-chat-harness-unavailable="true"]');
   if (!leadingControl) return null;
   const separator = controls.querySelector<HTMLElement>("[data-resting-controls-separator]");
   const separatorWidth = separator ? elementOuterWidth(separator) : 0;
@@ -92,10 +92,10 @@ export function measureRestingComposerControls(
   return {
     gap,
     naturalFixedWidth:
-      (picker ? providerModelPickerNaturalWidth(picker) : elementOuterWidth(leadingControl)) +
+      (picker ? harnessModelPickerNaturalWidth(picker) : elementOuterWidth(leadingControl)) +
       separatorAndGapWidth,
     minimumFixedWidth:
-      (picker ? providerModelPickerMinimumWidth(picker) : elementOuterWidth(leadingControl)) +
+      (picker ? harnessModelPickerMinimumWidth(picker) : elementOuterWidth(leadingControl)) +
       separatorAndGapWidth,
     blockWidths: widths.map((width) => width.natural),
     iconOnlyBlockWidths: widths.map((width) => width.iconOnly),

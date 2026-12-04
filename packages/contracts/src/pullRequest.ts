@@ -996,7 +996,7 @@ export type PullRequestLabelChangeInput = typeof PullRequestLabelChangeInput.Typ
 export const PullRequestUnavailableReason = Schema.Literals([
   "cli-missing",
   "cli-unauthenticated",
-  "provider-unsupported",
+  "harness-unsupported",
   "repository-without-project",
 ]);
 export type PullRequestUnavailableReason = typeof PullRequestUnavailableReason.Type;
@@ -1048,7 +1048,7 @@ export class PullRequestUnavailableError extends Schema.TaggedError<PullRequestU
         return this.requirement ?? "The tool this host is read through is not installed or set up.";
       case "cli-unauthenticated":
         return this.requirement ?? "This host has no working credentials.";
-      case "provider-unsupported":
+      case "harness-unsupported":
         return "Change requests cannot be browsed for this project's host yet.";
       case "repository-without-project":
         if (this.host !== undefined) {

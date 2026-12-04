@@ -8,7 +8,7 @@ import {
   secretRequestReference,
 } from "@xcode/client-runtime/secret-request";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   CLOUD_SPEECH_LABELS,
   CLOUD_SPEECH_PROVIDER_NAMES,
@@ -27,7 +27,7 @@ import { type ReactNode, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { Sheet } from "../../components/ui/Sheet";
 import * as Dialog from "../../components/ui/Dialog";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
@@ -189,7 +189,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
   const keys = useAtomValue(cloudVoiceKeysAtom(id));
   const reload = useAtomRefresh(cloudVoiceKeysAtom(id));
   const canManage = useEnvironmentScope(id, AuthSettingsWriteScope);
-  const canUseReferences = useEnvironmentScope(id, AuthProvidersManageScope);
+  const canUseReferences = useEnvironmentScope(id, AuthHarnessesManageScope);
   const [editing, setEditing] = useState<{
     provider: CloudSpeechProvider;
     enable: boolean;
@@ -303,7 +303,7 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                 key={provider}
                 label={label}
                 leading={
-                  <ProviderIcon provider={provider === "openai" ? "codex" : provider} size={20} />
+                  <HarnessIcon harness={provider === "openai" ? "codex" : provider} size={20} />
                 }
                 selected={isActive}
                 separated={index > 0}

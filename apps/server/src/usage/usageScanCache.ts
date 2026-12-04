@@ -1,12 +1,12 @@
-import type { UsageProviderKind } from "@xcode/contracts";
+import type { UsageHarnessKind } from "@xcode/contracts";
 import type {
   TranscriptUsageFormat,
   UsageRecord,
   UsageSpeed,
-} from "@xcode/provider-core/server/usage";
+} from "@xcode/harness-core/server/usage";
 import * as Schema from "effect/Schema";
 
-import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
+import { CLAUDE_SYNTHETIC_MODEL } from "../harness/Drivers/claudeUsage.ts";
 import { mergeUsageCopies } from "./usageAggregation.ts";
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.ts";
 
@@ -41,7 +41,7 @@ const SPEEDS: readonly UsageSpeed[] = ["standard", "fast", "ultrafast"];
 export interface CachedFile {
   readonly size: number;
   readonly mtimeMs: number;
-  readonly provider: UsageProviderKind;
+  readonly harness: UsageHarnessKind;
   readonly records: readonly UsageRecord[];
   /** Unterminated tail records stay separate because incremental parsing rereads them. */
   readonly tailRecords: readonly UsageRecord[];
@@ -73,7 +73,7 @@ type SerializedRecord = readonly [
 interface SerializedFile {
   readonly s: number;
   readonly m: number;
-  readonly p: UsageProviderKind;
+  readonly p: UsageHarnessKind;
   readonly r: readonly SerializedRecord[];
   readonly t: readonly SerializedRecord[];
   readonly mr: number;
@@ -143,7 +143,7 @@ function serializeFile(entry: CachedFile, tables: InternTables): SerializedFile 
   return {
     s: entry.size,
     m: entry.mtimeMs,
-    p: entry.provider,
+    p: entry.harness,
     r: entry.records.map(serializeRecord),
     t: entry.tailRecords.map(serializeRecord),
     mr: entry.malformedRecords.length,
@@ -186,7 +186,7 @@ function isRecordArray(value: unknown): value is readonly unknown[] {
 
 export function decodeScanCache(
   document: unknown,
-  formats: ReadonlyMap<UsageProviderKind, TranscriptUsageFormat<unknown>>,
+  formats: ReadonlyMap<UsageHarnessKind, TranscriptUsageFormat<unknown>>,
 ): ScanCache {
   const cache: ScanCache = new Map();
   const isValidState = makeStateValidators(formats);
@@ -212,7 +212,7 @@ export function decodeScanCache(
   // Reject entire corrupt entries; partial survivors would appear warm and hide usage until the file changes.
   const decodeRecords = (
     rows: readonly unknown[],
-    provider: UsageProviderKind,
+    harness: UsageHarnessKind,
   ): UsageRecord[] | null => {
     const records: UsageRecord[] = [];
     for (const row of rows) {
@@ -260,11 +260,11 @@ export function decodeScanCache(
 
       // Unchanged and deleted transcripts may only exist in the cache, so the
       // parser cannot remove their previously saved local placeholders.
-      if (provider === "claude" && model === CLAUDE_SYNTHETIC_MODEL) continue;
+      if (harness === "claude" && model === CLAUDE_SYNTHETIC_MODEL) continue;
 
       const calls = Math.trunc(modelCalls);
       records.push({
-        provider,
+        harness,
         timestampMs,
         model,
         ...(rateModel === undefined ? {} : { rateModel }),
@@ -287,7 +287,7 @@ export function decodeScanCache(
           typeof dedupeKey !== "string"
             ? null
             : // Saved copies of moved transcripts must still match the re-parsed v17 key.
-              provider === "grok" &&
+              harness === "grok" &&
                 version < 17 &&
                 dedupeKey.endsWith(`:${model}`) &&
                 !dedupeKey.endsWith(`:${timestampMs}:${model}`)
@@ -353,15 +353,15 @@ export function decodeScanCache(
     // whole instead of resuming.
     const resumable = !legacy && !undated && !(entry.p === "codex" && version < 16);
 
-    const provider = entry.p;
-    const records = decodeRecords(entry.r, provider);
-    const tailRecords = decodeRecords(entry.t, provider);
+    const harness = entry.p;
+    const records = decodeRecords(entry.r, harness);
+    const tailRecords = decodeRecords(entry.t, harness);
     if (records === null || tailRecords === null) continue;
 
     cache.set(path, {
       size: legacy || undated ? -1 : entry.s,
       mtimeMs: entry.m,
-      provider,
+      harness,
       records,
       tailRecords,
       malformedRecords: malformedRecords ?? [],
@@ -381,13 +381,13 @@ export function decodeScanCache(
 }
 
 function makeStateValidators(
-  formats: ReadonlyMap<UsageProviderKind, TranscriptUsageFormat<unknown>>,
-): ReadonlyMap<UsageProviderKind, (value: unknown) => boolean> {
+  formats: ReadonlyMap<UsageHarnessKind, TranscriptUsageFormat<unknown>>,
+): ReadonlyMap<UsageHarnessKind, (value: unknown) => boolean> {
   return new Map(
-    [...formats].map(([provider, format]) => {
+    [...formats].map(([harness, format]) => {
       const isState = format.state === undefined ? undefined : Schema.is(format.state.schema);
       return [
-        provider,
+        harness,
         (value: unknown) => value === null || (isState !== undefined && isState(value)),
       ] as const;
     }),

@@ -1,8 +1,8 @@
 import {
   managedRuntimeModeDenial,
-  providerRuntimeModeLimitMessage,
+  harnessRuntimeModeLimitMessage,
 } from "@xcode/client-runtime/contract-labels";
-import type { ManagedPolicySummary, ProviderRuntimeModeLimit, RuntimeMode } from "@xcode/contracts";
+import type { ManagedPolicySummary, HarnessRuntimeModeLimit, RuntimeMode } from "@xcode/contracts";
 import { msg } from "gt-react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -25,7 +25,7 @@ export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
   {
     mode: "auto",
     label: msg("Auto"),
-    description: msg("Supported providers approve routine actions; others still ask."),
+    description: msg("Supported harnesses approve routine actions; others still ask."),
   },
   {
     mode: "full-access",
@@ -68,15 +68,15 @@ export function withManagedRuntimeModeLimits(
  * Marks modes the provider cannot run in the thread's folder. They stay listed, and a thread
  * already in one keeps it, with the reason in place of the description.
  */
-export function withProviderRuntimeModeLimits(
+export function withHarnessRuntimeModeLimits(
   choices: ReadonlyArray<RuntimeModeChoice>,
-  limits: ReadonlyArray<ProviderRuntimeModeLimit> | undefined,
+  limits: ReadonlyArray<HarnessRuntimeModeLimit> | undefined,
   resolve: MessageResolver = m,
 ): ReadonlyArray<RuntimeModeChoice> {
   if (limits === undefined || limits.length === 0) return choices;
   return choices.map((choice) => {
     if (choice.disabledReason !== undefined) return choice;
-    const reason = providerRuntimeModeLimitMessage(limits, choice.mode, resolve);
+    const reason = harnessRuntimeModeLimitMessage(limits, choice.mode, resolve);
     return reason === undefined ? choice : { ...choice, disabledReason: reason };
   });
 }
@@ -104,4 +104,4 @@ export function compatibleRuntimeModeForChoices(
     : (choices[0]?.mode ?? runtimeMode);
 }
 
-export { selectableProviderOptionChoices as selectableChoices } from "@xcode/client-runtime/model-traits";
+export { selectableHarnessOptionChoices as selectableChoices } from "@xcode/client-runtime/model-traits";

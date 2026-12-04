@@ -1,4 +1,4 @@
-import { ProviderInstanceId } from "@xcode/contracts";
+import { HarnessInstanceId } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   modelPickerLegacySectionKey,
@@ -9,8 +9,8 @@ import {
 
 describe("model picker item keys", () => {
   it("keeps model and legacy section keys distinct for colliding instance names", () => {
-    const modelKey = modelPickerModelKey(ProviderInstanceId.make("legacy-models"), "codex");
-    const sectionKey = modelPickerLegacySectionKey(ProviderInstanceId.make("codex"));
+    const modelKey = modelPickerModelKey(HarnessInstanceId.make("legacy-models"), "codex");
+    const sectionKey = modelPickerLegacySectionKey(HarnessInstanceId.make("codex"));
 
     expect(modelKey).not.toBe(sectionKey);
     expect(parseModelPickerLegacySectionKey(modelKey)).toBeNull();
@@ -21,7 +21,7 @@ describe("model picker item keys", () => {
   });
 
   it("round-trips arbitrary strings without throwing", () => {
-    const instanceId = ProviderInstanceId.make("custom");
+    const instanceId = HarnessInstanceId.make("custom");
     const slug = "model:\udfff";
 
     const key = modelPickerModelKey(instanceId, slug);

@@ -7,12 +7,12 @@ The Welcome page runs on a fresh local installation to help you verify an agent,
 
 ## Agents
 
-X Code lists detected agents first (ready ones on top), followed by **Add more agents** for all other supported providers:
+X Code lists detected agents first (ready ones on top), followed by **Add more agents** for all other supported harnesses:
 
-- **Turn on**: Enables a disabled provider and checks its install and sign-in status.
+- **Turn on**: Enables a disabled harness and checks its install and sign-in status.
 - **Claude Code**: **Install** or **Sign in** opens a setup terminal using the vendor's installer (so **Update now** keeps working in Settings).
 - **Codex**: **Set up** offers ChatGPT sign-in or your existing Codex CLI.
-- **Outdated or other agents**: **Update** or selecting the agent opens its page in **Settings → Providers**. **Browse** opens the ACP Registry.
+- **Outdated or other agents**: **Update** or selecting the agent opens its page in **Settings → Harnesses**. **Browse** opens the ACP Registry.
 - **Desktop CLI**: Click **Add to PATH** if the `xcode-cli` command isn't yet on your shell `PATH`.
 
 Click **Start** once at least one agent is ready, or **Start without an agent** to enter the app immediately (checked projects still import).

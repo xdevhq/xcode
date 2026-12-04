@@ -21,7 +21,7 @@
 
 X Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, X Code can control it.
+It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/harnesses-acp.md) agent. If an agent is set up on your computer, X Code can control it.
 
 ## What you get
 
@@ -61,7 +61,7 @@ There is no store listing. Build the app with the [mobile guide](./apps/mobile/R
 
 X Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
 
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install X Code](./docs/user/install.md) covers AppImage, WSL, and NixOS.
+[Harness setup](./docs/user/install.md#harnesses) has the steps for each agent. [Install X Code](./docs/user/install.md) covers AppImage, WSL, and NixOS.
 
 ## "Wait, what are you selling me?"
 

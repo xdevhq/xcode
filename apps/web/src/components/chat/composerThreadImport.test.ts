@@ -1,4 +1,4 @@
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
+import { HARNESS_SEND_TURN_MAX_ATTACHMENTS } from "@xcode/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -19,7 +19,7 @@ describe("importComposerThreadAttachment", () => {
     const targetKey = DraftId.make("thread-import-synchronous-admission");
     const store = useComposerDraftStore.getState();
     const pendingImports = new Map<string, number>();
-    const files = Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) => ({
+    const files = Array.from({ length: HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1 }, (_, index) => ({
       type: "file" as const,
       id: `existing-${index}`,
       name: `existing-${index}.txt`,
@@ -68,9 +68,9 @@ describe("importComposerThreadAttachment", () => {
     const second = deferredFile();
     const attached: string[] = [];
     const countReservedAttachments = () =>
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 2 + attached.length + (pendingImports.get("draft") ?? 0);
+      HARNESS_SEND_TURN_MAX_ATTACHMENTS - 2 + attached.length + (pendingImports.get("draft") ?? 0);
     const attach = async (file: File) => {
-      if (countReservedAttachments() >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) return false;
+      if (countReservedAttachments() >= HARNESS_SEND_TURN_MAX_ATTACHMENTS) return false;
       attached.push(file.name);
       return true;
     };
@@ -107,7 +107,7 @@ describe("importComposerThreadAttachment", () => {
         targetKey: "original-draft",
         pendingImports,
         countReservedAttachments: () =>
-          PROVIDER_SEND_TURN_MAX_ATTACHMENTS - 1 + (pendingImports.get("original-draft") ?? 0),
+          HARNESS_SEND_TURN_MAX_ATTACHMENTS - 1 + (pendingImports.get("original-draft") ?? 0),
         load: () => transcript.promise,
         isActive: () => activeTargetKey === "original-draft",
         attach,

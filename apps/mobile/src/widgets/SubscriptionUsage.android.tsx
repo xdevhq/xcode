@@ -62,7 +62,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
     tapToConnect: "Tap to connect in X Code",
     moreInApp: {} as Record<string, string>,
   };
-  const providers = props.providers ?? [
+  const harnesses = props.harnesses ?? [
     // oxlint-disable-next-line xcode/no-untranslated-copy -- widget fallback until the app publishes translated text
     { name: "Codex", detail: "Open X Code to connect", windows: [], expiresAt: 0, totalWindows: 0 },
     {
@@ -86,37 +86,36 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
   type Line =
     | {
         type: "window";
-        provider: string;
+        harness: string;
         color: string;
-        window: SubscriptionUsageProps["providers"][number]["windows"][number];
+        window: SubscriptionUsageProps["harnesses"][number]["windows"][number];
       }
-    | { type: "note"; provider: string; text: string };
-  const lines: Line[] = providers.flatMap((provider): Line[] => {
-    const stale =
-      provider.windows.length > 0 && provider.expiresAt > 0 && now >= provider.expiresAt;
-    if (stale || provider.windows.length === 0)
+    | { type: "note"; harness: string; text: string };
+  const lines: Line[] = harnesses.flatMap((harness): Line[] => {
+    const stale = harness.windows.length > 0 && harness.expiresAt > 0 && now >= harness.expiresAt;
+    if (stale || harness.windows.length === 0)
       return [
         {
           type: "note",
-          provider: provider.name,
-          text: stale ? text.refresh : provider.detail,
+          harness: harness.name,
+          text: stale ? text.refresh : harness.detail,
         },
       ];
-    return [...provider.windows]
+    return [...harness.windows]
       .sort((a, b) => (kindOrder[a.kind ?? ""] ?? 2) - (kindOrder[b.kind ?? ""] ?? 2))
       .map((window) => ({
         type: "window",
-        provider: provider.name,
-        color: provider.colors?.[appearance] ?? colors.onSurface,
+        harness: harness.name,
+        color: harness.colors?.[appearance] ?? colors.onSurface,
         window,
       }));
   });
 
   // The snapshot keeps a few windows per provider; the rest still count toward "N more".
-  const dropped = providers.reduce(
-    (sum, provider) =>
-      lines.some((line) => line.type === "window" && line.provider === provider.name)
-        ? sum + Math.max(0, (provider.totalWindows ?? 0) - provider.windows.length)
+  const dropped = harnesses.reduce(
+    (sum, harness) =>
+      lines.some((line) => line.type === "window" && line.harness === harness.name)
+        ? sum + Math.max(0, (harness.totalWindows ?? 0) - harness.windows.length)
         : sum,
     0,
   );
@@ -242,7 +241,7 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
   };
 
   const bar = (line: Extract<Line, { type: "window" }>, barWidth: number, barHeight: number) => {
-    const fallback: WidgetLimitAccount = { name: line.provider, remaining: line.window.remaining };
+    const fallback: WidgetLimitAccount = { name: line.harness, remaining: line.window.remaining };
     const listed = line.window.accounts ?? [];
     // Glance rows hold at most ten children: five segments and their gaps.
     const accounts = listed.length > 0 && listed.length <= 5 ? listed : [fallback];
@@ -274,16 +273,16 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
   );
 
   const row = (line: Line) => {
-    const label = `${line.provider} ${line.type === "window" ? line.window.label : ""}`.trim();
+    const label = `${line.harness} ${line.type === "window" ? line.window.label : ""}`.trim();
     if (line.type === "note")
       return (
         <Row
-          key={`${line.provider}-note`}
+          key={`${line.harness}-note`}
           verticalAlignment="center"
           modifiers={[fillMaxWidth(), height(rowHeight)]}
         >
           <Text color={colors.onSurface} maxLines={1} style={{ fontSize: 11 }}>
-            {`${line.provider}  `}
+            {`${line.harness}  `}
           </Text>
           <Text color={colors.muted} maxLines={1} style={{ fontSize: 11 }}>
             {line.text}

@@ -5,7 +5,7 @@ import type {
   CheckpointId,
   CheckpointScopeId,
   NodeId,
-  ProviderSessionId,
+  HarnessSessionId,
   RunAttemptId,
   RunId,
 } from "./baseSchemas.ts";
@@ -77,7 +77,7 @@ const binding = {
   attemptId: "work-attempt-1",
   memberId: "member-1",
   roleRevisionId: "role-1",
-  providerInstanceId: "codex",
+  harnessInstanceId: "codex",
   threadId: "thread-1",
   environmentId: "environment-1",
   model: "test",
@@ -245,7 +245,7 @@ describe("owner-scoped memory and V2 Work contracts", () => {
     >().toEqualTypeOf<CheckpointScopeId>();
     expectTypeOf<
       ProjectTeamReviewFindingProvenance["sessionId"]
-    >().toEqualTypeOf<ProviderSessionId>();
+    >().toEqualTypeOf<HarnessSessionId>();
     expectTypeOf<ProjectWorkAttemptId>().not.toEqualTypeOf<RunAttemptId>();
   });
 });

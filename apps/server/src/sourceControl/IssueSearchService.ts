@@ -62,7 +62,7 @@ const make = Effect.gen(function* () {
     const identity = yield* identities.resolve(cwd, { refresh: true });
     const match = identity?.canonicalKey.match(/^([^/]+)\/([^/]+\/[^/]+)$/u);
     if (identity?.provider !== "github" || !match)
-      return yield* new PullRequestUnavailableError({ reason: "provider-unsupported" });
+      return yield* new PullRequestUnavailableError({ reason: "harness-unsupported" });
     const host = match[1]!;
     const entries = yield* Effect.gen(function* () {
       const account = yield* api.getAccount({ cwd, host });

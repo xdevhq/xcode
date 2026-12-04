@@ -13,7 +13,7 @@ import {
   OrchestrationV2ThreadDetailSnapshot,
   OrchestrationV2TurnItem,
   OrchestrationV2ThreadTranscript,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
   ThreadId,
 } from "@xcode/contracts";
 import { expect, it } from "@effect/vitest";
@@ -43,8 +43,8 @@ import { EventSinkV2 } from "./EventSink.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as HarnessAdapterRegistry from "./HarnessAdapterRegistry.ts";
+import * as HarnessReplayHarness from "./testkit/HarnessReplayHarness.ts";
 
 class TranscriptTestApi extends HttpApi.make("environment").add(
   EnvironmentHttpApi.groups.orchestration,
@@ -60,13 +60,13 @@ const thread = Schema.decodeSync(OrchestrationV2AppThread)({
   id: "source-thread",
   projectId: "source-project",
   title: "Source 界\nconversation",
-  providerInstanceId: "codex",
+  harnessInstanceId: "codex",
   modelSelection: { instanceId: "codex", model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
   branch: null,
   worktreePath: null,
-  activeProviderThreadId: null,
+  activeHarnessThreadId: null,
   lineage: { rootThreadId: "source-thread", parentThreadId: null, relationshipToParent: null },
   forkedFrom: null,
   createdBy: "user",
@@ -85,8 +85,8 @@ const items = Schema.decodeUnknownSync(Schema.Array(OrchestrationV2TurnItem))(
     threadId: "source-thread",
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: position,
@@ -105,9 +105,9 @@ const rolledBackRun = Schema.decodeSync(OrchestrationV2Run)({
   id: "run:rolled-back",
   threadId: "source-thread",
   ordinal: 1,
-  providerInstanceId: "codex",
+  harnessInstanceId: "codex",
   modelSelection: { instanceId: "codex", model: "gpt-5.4" },
-  providerThreadId: null,
+  harnessThreadId: null,
   userMessageId: "message:rolled-back",
   rootNodeId: null,
   activeAttemptId: null,
@@ -125,9 +125,9 @@ const serveOrchestrationHttp = (
   getThreadSnapshot?: ThreadManagementService.ThreadManagementServiceShape["getThreadSnapshot"],
 ) =>
   Effect.gen(function* () {
-    const runtime = ProviderReplayHarness.layerWithRegistry(
+    const runtime = HarnessReplayHarness.layerWithRegistry(
       { name: "thread-transcript" },
-      ProviderAdapterRegistry.layerFromAdapters([]),
+      HarnessAdapterRegistry.layerFromAdapters([]),
       { runEffectWorker: false },
     );
     const services = yield* Layer.build(
@@ -253,7 +253,7 @@ it.effect("exports full history with size, scope, and missing-thread checks", ()
         (size, row) => size + Buffer.byteLength(`${JSON.stringify(row)}\n`, "utf8"),
         0,
       );
-    const boundaryOutput = "界" + "x".repeat(PROVIDER_SEND_TURN_MAX_FILE_BYTES - baseSize - 3);
+    const boundaryOutput = "界" + "x".repeat(HARNESS_SEND_TURN_MAX_FILE_BYTES - baseSize - 3);
     for (const [suffix, expectedStatus] of [
       ["", 200],
       ["x", 400],
@@ -295,7 +295,7 @@ it.effect("exports full history with size, scope, and missing-thread checks", ()
     // only what the export keeps can reject it.
     yield* setCommandPayload(sql`json_set(
       payload_json, '$.output', 'x',
-      '$.droppedLegacyField', ${fill(PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1)}
+      '$.droppedLegacyField', ${fill(HARNESS_SEND_TURN_MAX_FILE_BYTES + 1)}
     )`);
     expect((yield* read(thread.id)).status).toBe(200);
     const deepField = sql`'"droppedDeepField":' || printf('%.*c', 1001, '[') || printf('%.*c', 1001, ']') || ','`;
@@ -312,7 +312,7 @@ it.effect("exports full history with size, scope, and missing-thread checks", ()
     yield* setCommandPayload(sql`json_set(
       replace(payload_json, ${deepField}, ''), '$.type', 'dynamic_tool', '$.toolName', NULL,
       '$.output',
-      json_array(json_object('type', 'text', 'text', ${fill(PROVIDER_SEND_TURN_MAX_FILE_BYTES + 1)}))
+      json_array(json_object('type', 'text', 'text', ${fill(HARNESS_SEND_TURN_MAX_FILE_BYTES + 1)}))
     )`);
     const reads: Array<string> = [];
     expect(

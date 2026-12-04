@@ -278,7 +278,7 @@ it("shows who sent a queued message and folds automation and agent prompts", asy
         "Review finished.",
         {
           createdBy: "agent",
-          creationSource: "provider",
+          creationSource: "harness",
           senderThreadId: "thread:lead",
         },
       ],

@@ -1,5 +1,5 @@
 import { CommandId } from "@xcode/contracts";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 import * as KeyedLock from "@xcode/shared/KeyedLock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

@@ -8,8 +8,8 @@ import {
   isRuntimeModeAbove,
   OrchestratorMcpFailure,
   type ProjectId,
-  type ProviderInstanceId,
-  type ProviderInteractionMode,
+  type HarnessInstanceId,
+  type HarnessInteractionMode,
   type RuntimeMode,
   ThreadId,
   type OrchestrationV2ThreadShell,
@@ -109,12 +109,12 @@ export const unavailable = () =>
   });
 
 export const dispatchFailure = (
-  error: OrchestratorV2Error | ThreadManagement.ThreadManagementProviderInstanceDisabledError,
+  error: OrchestratorV2Error | ThreadManagement.ThreadManagementHarnessInstanceDisabledError,
 ) =>
-  error._tag === "ThreadManagementProviderInstanceDisabledError" ||
+  error._tag === "ThreadManagementHarnessInstanceDisabledError" ||
   error._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
   error._tag === "OrchestratorAssistantHomeFixedError" ||
-  error._tag === "OrchestratorProviderSelectionBusyError"
+  error._tag === "OrchestratorHarnessSelectionBusyError"
     ? new OrchestratorMcpFailure({ code: "invalid_request", message: error.message })
     : (error._tag === "OrchestratorDispatchError" ||
           error._tag === "OrchestratorCommandRejectedError") &&
@@ -128,7 +128,7 @@ export const dispatchFailure = (
 
 export interface CallerLimits {
   readonly runtimeMode: RuntimeMode;
-  readonly interactionMode: ProviderInteractionMode;
+  readonly interactionMode: HarnessInteractionMode;
 }
 
 export interface Caller {
@@ -197,20 +197,20 @@ export const assertTargetWithinLimits = (
 export const isLiveCallerShell = (
   shell: Pick<
     OrchestrationV2ThreadShell,
-    "archivedAt" | "activeRunId" | "providerInstanceId" | "pendingBackgroundTasks"
+    "archivedAt" | "activeRunId" | "harnessInstanceId" | "pendingBackgroundTasks"
   > | null,
-  providerInstanceId: ProviderInstanceId | undefined,
+  harnessInstanceId: HarnessInstanceId | undefined,
 ) =>
   shell !== null &&
   shell.archivedAt === null &&
-  shell.providerInstanceId === providerInstanceId &&
+  shell.harnessInstanceId === harnessInstanceId &&
   (shell.activeRunId !== null ||
-    hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, providerInstanceId));
+    hasPendingBackgroundSubagent(shell.pendingBackgroundTasks, harnessInstanceId));
 
 /** Thread callers need a live run or its background subagent in an unarchived thread. OAuth clients rely on their session and ceiling. */
 export function assertLiveCaller({ caller, scope }: Caller) {
   if (caller === undefined) return Effect.void;
-  return isLiveCallerShell(caller, scope.thread?.providerInstanceId)
+  return isLiveCallerShell(caller, scope.thread?.harnessInstanceId)
     ? Effect.void
     : Effect.fail(
         new OrchestratorMcpFailure({

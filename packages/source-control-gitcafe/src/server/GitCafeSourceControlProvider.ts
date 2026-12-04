@@ -18,7 +18,7 @@ import {
   type SourceControlCliDiscoverySpec,
   type SourceControlManagedCliDiscoverySpec,
 } from "@xcode/source-control-core/server/discovery";
-import { randomUuidV4 } from "@xcode/provider-core/server/randomUuid";
+import { randomUuidV4 } from "@xcode/harness-core/server/randomUuid";
 import * as SourceControlHost from "@xcode/source-control-core/server/SourceControlHost";
 import * as SourceControlProvider from "@xcode/source-control-core/server/SourceControlProvider";
 import { isSshRemoteUrl } from "@xcode/shared/sourceControl";

@@ -210,7 +210,7 @@ describe("resolveUserMessagePresentation", () => {
         text,
       }),
     ).toMatchObject({ attribution: "xcode" });
-    for (const creationSource of ["mcp", "provider"] as const) {
+    for (const creationSource of ["mcp", "harness"] as const) {
       expect(
         resolveUserMessagePresentation({ role: "user", createdBy: "agent", creationSource, text }),
       ).toMatchObject({ attribution: "agent" });

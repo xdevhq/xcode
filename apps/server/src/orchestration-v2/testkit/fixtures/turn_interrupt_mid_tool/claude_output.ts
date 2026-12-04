@@ -1,5 +1,5 @@
 import { assert } from "@effect/vitest";
-import type { ProviderReplayTranscript } from "@xcode/contracts";
+import type { HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
@@ -39,7 +39,7 @@ function assistantHasToolUse(frame: unknown): boolean {
   );
 }
 
-function assertClaudeInterruptAfterToolUse(transcript: ProviderReplayTranscript) {
+function assertClaudeInterruptAfterToolUse(transcript: HarnessReplayTranscript) {
   const toolUseIndex = transcript.entries.findIndex(
     (entry) => entry.type === "emit_inbound" && assistantHasToolUse(entry.frame),
   );
@@ -56,9 +56,9 @@ function assertClaudeInterruptAfterToolUse(transcript: ProviderReplayTranscript)
 
 export function assertTurnInterruptMidToolClaudeOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
-  assert.equal(transcript.provider, "claudeAgent");
+  assert.equal(transcript.harness, "claudeAgent");
   assertClaudeInterruptAfterToolUse(transcript);
   assertBaseProjection({ result, transcript, runCount: 1, runStatuses: ["interrupted"] });
 
@@ -90,6 +90,6 @@ export function assertTurnInterruptMidToolClaudeOutput(
     projection.attempts.map((attempt) => attempt.status),
     ["interrupted"],
   );
-  assert.equal(projection.providerThreads[0]?.status, "idle");
-  assert.equal(projection.providerTurns[0]?.status, "interrupted");
+  assert.equal(projection.harnessThreads[0]?.status, "idle");
+  assert.equal(projection.harnessTurns[0]?.status, "interrupted");
 }

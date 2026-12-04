@@ -1,6 +1,6 @@
 import { sendExternalNotification } from "@xcode/external-notifications/webhook";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { deriveProviderInstanceConfigMap } from "./provider/ProviderInstanceRegistryHydration.ts";
+import { deriveHarnessInstanceConfigMap } from "./harness/HarnessInstanceRegistryHydration.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -11,10 +11,10 @@ import {
   ModelSelection,
   ProjectId,
   ProjectScript,
-  ProviderDriverKind,
-  type ProviderInstanceEnvironment,
-  ProviderInstanceId,
-  resolveProviderInstanceEnabled,
+  HarnessDriverKind,
+  type HarnessInstanceEnvironment,
+  HarnessInstanceId,
+  resolveHarnessInstanceEnabled,
   SecretProviderId,
   ServerSettings,
   ServerSettingsPatch,
@@ -46,7 +46,7 @@ import { writeFileStringAtomically } from "@xcode/shared/atomicWrite";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
-import { resolveProviderInstanceTerminalEnvironment } from "./terminal/Manager.ts";
+import { resolveHarnessInstanceTerminalEnvironment } from "./terminal/Manager.ts";
 
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 // Clients from before HTTP sources decode only "cliproxy" and reject the whole settings payload.
@@ -101,7 +101,7 @@ const layerFailingSecretStore = (cause: ServerSecretStore.SecretStoreError) =>
     }),
   );
 
-const recordProviderUsage = (provider: string, instanceId: string | null = provider) =>
+const recordHarnessUsage = (harness: string, instanceId: string | null = harness) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`
@@ -109,13 +109,13 @@ const recordProviderUsage = (provider: string, instanceId: string | null = provi
         thread_id,
         status,
         provider_name,
-        provider_instance_id,
+        harness_instance_id,
         updated_at
       )
       VALUES (
-        ${`thread-${instanceId ?? provider}`},
+        ${`thread-${instanceId ?? harness}`},
         ${"ready"},
-        ${provider},
+        ${harness},
         ${instanceId},
         ${"2026-08-25T00:00:00.000Z"}
       )
@@ -156,33 +156,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("serializes concurrent model preference edits without cancelling duplicate adds", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const provider = ProviderInstanceId.make("codex_work");
+      const harness = HarnessInstanceId.make("codex_work");
       yield* Effect.all(
         [
           service.updateSettings({
-            setModelFavorites: [{ provider, model: "sol", favorite: true }],
+            setModelFavorites: [{ harness, model: "sol", favorite: true }],
           }),
           service.updateSettings({
-            setModelFavorites: [{ provider, model: "sol", favorite: true }],
+            setModelFavorites: [{ harness, model: "sol", favorite: true }],
           }),
           service.updateSettings({
-            setModelFavorites: [{ provider, model: "luna", favorite: true }],
+            setModelFavorites: [{ harness, model: "luna", favorite: true }],
           }),
-          service.updateSettings({ setModelsHidden: [{ provider, model: "astra", hidden: true }] }),
-          service.updateSettings({ setModelsHidden: [{ provider, model: "luna", hidden: true }] }),
+          service.updateSettings({ setModelsHidden: [{ harness, model: "astra", hidden: true }] }),
+          service.updateSettings({ setModelsHidden: [{ harness, model: "luna", hidden: true }] }),
           service.updateSettings({
-            setProviderModelOrder: { provider, modelOrder: ["luna", "sol"] },
+            setHarnessModelOrder: { harness, modelOrder: ["luna", "sol"] },
           }),
         ],
         { concurrency: "unbounded" },
       );
       const settings = yield* service.getSettings;
       assert.deepEqual(settings.favorites?.map((entry) => entry.model).sort(), ["luna", "sol"]);
-      assert.deepEqual(settings.providerModelPreferences?.[provider]?.hiddenModels.toSorted(), [
+      assert.deepEqual(settings.harnessModelPreferences?.[harness]?.hiddenModels.toSorted(), [
         "astra",
         "luna",
       ]);
-      assert.deepEqual(settings.providerModelPreferences?.[provider]?.modelOrder, ["luna", "sol"]);
+      assert.deepEqual(settings.harnessModelPreferences?.[harness]?.modelOrder, ["luna", "sol"]);
     }).pipe(Effect.provide(layerServerSettings())),
   );
   it.effect("persists and broadcasts model preferences to other connected clients", () =>
@@ -191,47 +191,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const provider = ProviderInstanceId.make("codex_work");
+        const harness = HarnessInstanceId.make("codex_work");
         const patch = {
-          favorites: [{ provider, model: "sol" }],
-          providerModelPreferences: {
-            [provider]: { hiddenModels: ["astra"], modelOrder: ["sol"] },
+          favorites: [{ harness, model: "sol" }],
+          harnessModelPreferences: {
+            [harness]: { hiddenModels: ["astra"], modelOrder: ["sol"] },
           },
         };
         const changes = yield* service.subscribeChanges;
         yield* service.updateSettings(patch);
         const received = Option.getOrThrow(yield* Stream.runHead(changes));
         assert.deepEqual(received.favorites, patch.favorites);
-        assert.deepEqual(received.providerModelPreferences, patch.providerModelPreferences);
+        assert.deepEqual(received.harnessModelPreferences, patch.harnessModelPreferences);
         const saved = yield* decodeServerSettingsJson(
           yield* fs.readFileString(config.settingsPath),
         );
         assert.deepEqual(saved.favorites, patch.favorites);
-        assert.deepEqual(saved.providerModelPreferences, patch.providerModelPreferences);
+        assert.deepEqual(saved.harnessModelPreferences, patch.harnessModelPreferences);
         const hidden = yield* service.updateSettings({
-          setModelsHidden: [{ provider, model: "sol", hidden: true }],
+          setModelsHidden: [{ harness, model: "sol", hidden: true }],
         });
-        assert.deepEqual(hidden.providerModelPreferences?.[provider], {
+        assert.deepEqual(hidden.harnessModelPreferences?.[harness], {
           hiddenModels: ["astra", "sol"],
           modelOrder: ["sol"],
         });
         const shown = yield* service.updateSettings({
-          setModelsHidden: [{ provider, model: "astra", hidden: false }],
+          setModelsHidden: [{ harness, model: "astra", hidden: false }],
         });
-        assert.deepEqual(shown.providerModelPreferences?.[provider], {
+        assert.deepEqual(shown.harnessModelPreferences?.[harness], {
           hiddenModels: ["sol"],
           modelOrder: ["sol"],
         });
         assert.deepEqual(
           (yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath)))
-            .providerModelPreferences,
-          shown.providerModelPreferences,
+            .harnessModelPreferences,
+          shown.harnessModelPreferences,
         );
-        yield* service.updateSettings({ favorites: [], providerModelPreferences: {} });
+        yield* service.updateSettings({ favorites: [], harnessModelPreferences: {} });
 
         const migrated = yield* service.updateSettings({ migrateModelPreferences: patch });
         assert.deepEqual(migrated.favorites, []);
-        assert.deepEqual(migrated.providerModelPreferences, {});
+        assert.deepEqual(migrated.harnessModelPreferences, {});
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
@@ -407,14 +407,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       Effect.gen(function* () {
         const decoded = yield* decodeServerSettings({
           textGenerationModelSelection: {
-            provider: ProviderDriverKind.make("codex"),
+            harness: HarnessDriverKind.make("codex"),
             model: "gpt-5.4-mini",
             options: { reasoningEffort: "low" },
           },
         });
 
         assert.deepEqual(decoded.textGenerationModelSelection, {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: HarnessInstanceId.make("codex"),
           model: "gpt-5.4-mini",
           options: [{ id: "reasoningEffort", value: "low" }],
         });
@@ -428,10 +428,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* serverSettings.updateSettings({
         observability: { otlpTracesUrl: "http://localhost:4318/v1/traces" },
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: HarnessInstanceId.make("codex"),
           model: DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
           options: createModelSelection(
-            ProviderInstanceId.make("codex"),
+            HarnessInstanceId.make("codex"),
             DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
             [
               { id: "reasoningEffort", value: "high" },
@@ -453,7 +453,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.deepEqual(
         next.textGenerationModelSelection,
         createModelSelection(
-          ProviderInstanceId.make("codex"),
+          HarnessInstanceId.make("codex"),
           DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.model,
           [
             { id: "reasoningEffort", value: "high" },
@@ -487,22 +487,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         filePath: config.settingsPath,
         contents: `{ "responseStreamingMode": "paragraph" }`,
       });
-      const instanceId = ProviderInstanceId.make("acpRegistry_kilo");
-      yield* serverSettings.updateProviderInstance({
+      const instanceId = HarnessInstanceId.make("acpRegistry_kilo");
+      yield* serverSettings.updateHarnessInstance({
         operation: "upsert",
         instanceId,
         instance: {
-          driver: ProviderDriverKind.make("acpRegistry"),
+          driver: HarnessDriverKind.make("acpRegistry"),
           displayName: "Kilo",
           config: { agentId: "kilo", distribution: "auto" },
         },
       });
 
-      const afterProviderSave = yield* decodeServerSettingsJson(
+      const afterHarnessSave = yield* decodeServerSettingsJson(
         yield* fs.readFileString(config.settingsPath),
       );
-      assert.equal(afterProviderSave.responseStreamingMode, "paragraph");
-      assert.equal(afterProviderSave.providerInstances[instanceId]?.displayName, "Kilo");
+      assert.equal(afterHarnessSave.responseStreamingMode, "paragraph");
+      assert.equal(afterHarnessSave.harnessInstances[instanceId]?.displayName, "Kilo");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -531,16 +531,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("creates provider instances atomically without overwriting a concurrent add", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const instanceId = ProviderInstanceId.make("acpRegistry_shared");
+      const instanceId = HarnessInstanceId.make("acpRegistry_shared");
       const results = yield* Effect.forEach(
         ["First", "Second"],
         (displayName) =>
           serverSettings
-            .updateProviderInstance({
+            .updateHarnessInstance({
               operation: "create",
               instanceId,
               instance: {
-                driver: ProviderDriverKind.make("acpRegistry"),
+                driver: HarnessDriverKind.make("acpRegistry"),
                 displayName,
                 config: { agentId: "shared", distribution: "auto" },
               },
@@ -553,30 +553,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(results.filter((result) => result._tag === "Failure").length, 1);
       assert.isTrue(
         ["First", "Second"].includes(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.displayName ?? "",
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.displayName ?? "",
         ),
       );
 
       // An inherited Object.prototype member is not an instance that already exists.
       for (const name of ["constructor", "toString", "valueOf"]) {
-        const prototypeNamedId = ProviderInstanceId.make(name);
-        const created = yield* serverSettings.updateProviderInstance({
+        const prototypeNamedId = HarnessInstanceId.make(name);
+        const created = yield* serverSettings.updateHarnessInstance({
           operation: "create",
           instanceId: prototypeNamedId,
-          instance: { driver: ProviderDriverKind.make("codex") },
+          instance: { driver: HarnessDriverKind.make("codex") },
         });
-        assert.isTrue(Object.hasOwn(created.providerInstances, prototypeNamedId));
+        assert.isTrue(Object.hasOwn(created.harnessInstances, prototypeNamedId));
       }
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect("pauses provider-instance mutations while a settings snapshot is in use", () =>
+  it.effect("pauses harness-instance mutations while a settings snapshot is in use", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const snapshotEntered = yield* Deferred.make<void>();
       const releaseSnapshot = yield* Deferred.make<void>();
       const mutationCompleted = yield* Deferred.make<void>();
-      const instanceId = ProviderInstanceId.make("acpRegistry_kilo");
+      const instanceId = HarnessInstanceId.make("acpRegistry_kilo");
 
       const snapshotFiber = yield* serverSettings
         .withSettingsSnapshot(() =>
@@ -588,11 +588,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* Deferred.await(snapshotEntered);
 
       const mutationFiber = yield* serverSettings
-        .updateProviderInstance({
+        .updateHarnessInstance({
           operation: "upsert",
           instanceId,
           instance: {
-            driver: ProviderDriverKind.make("acpRegistry"),
+            driver: HarnessDriverKind.make("acpRegistry"),
             displayName: "Kilo",
             config: { agentId: "kilo", distribution: "auto" },
           },
@@ -608,7 +608,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* Fiber.join(snapshotFiber);
       yield* Fiber.join(mutationFiber);
       assert.equal(
-        (yield* serverSettings.getSettings).providerInstances[instanceId]?.displayName,
+        (yield* serverSettings.getSettings).harnessInstances[instanceId]?.displayName,
         "Kilo",
       );
     }).pipe(Effect.provide(layerServerSettings())),
@@ -699,10 +699,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       yield* serverSettings.updateSettings({
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
+          instanceId: HarnessInstanceId.make("claudeAgent"),
           model: "claude-sonnet-4-6",
           options: createModelSelection(
-            ProviderInstanceId.make("claudeAgent"),
+            HarnessInstanceId.make("claudeAgent"),
             "claude-sonnet-4-6",
             [{ id: "effort", value: "high" }],
           ).options!,
@@ -711,9 +711,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const next = yield* serverSettings.updateSettings({
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("codex"),
+          instanceId: HarnessInstanceId.make("codex"),
           model: "gpt-5.4",
-          options: createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+          options: createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
             { id: "reasoningEffort", value: "high" },
           ]).options!,
         },
@@ -721,7 +721,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       assert.deepEqual(
         next.textGenerationModelSelection,
-        createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+        createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
           { id: "reasoningEffort", value: "high" },
         ]),
       );
@@ -733,16 +733,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     () =>
       Effect.gen(function* () {
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-        const instanceId = ProviderInstanceId.make("claude_openrouter");
+        const instanceId = HarnessInstanceId.make("claude_openrouter");
 
         const next = yield* serverSettings.updateSettings({
-          providerInstances: {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          harnessInstances: {
+            [HarnessInstanceId.make("claudeAgent")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               enabled: false,
             },
             [instanceId]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+              driver: HarnessDriverKind.make("claudeAgent"),
               enabled: true,
               config: { customModels: ["openai/gpt-5.5"] },
             },
@@ -768,36 +768,36 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
           const serverConfig = yield* ServerConfig.ServerConfig;
           const fileSystem = yield* FileSystem.FileSystem;
-          const writerId = ProviderInstanceId.make("writer");
-          const fallbackInstanceId = ProviderInstanceId.make(fallbackId);
+          const writerId = HarnessInstanceId.make("writer");
+          const fallbackInstanceId = HarnessInstanceId.make(fallbackId);
           const selection = { instanceId: writerId, model: "claude-sonnet-4-6" };
-          const providerInstances = {
-            [ProviderInstanceId.make("claudeAgent")]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+          const harnessInstances = {
+            [HarnessInstanceId.make("claudeAgent")]: {
+              driver: HarnessDriverKind.make("claudeAgent"),
               enabled: false,
             },
             [fallbackInstanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               enabled: true,
               config: {},
             },
             [writerId]: {
-              driver: ProviderDriverKind.make("claudeAgent"),
+              driver: HarnessDriverKind.make("claudeAgent"),
               enabled: true,
               config: {},
             },
           };
 
           yield* serverSettings.updateSettings({
-            providerInstances,
+            harnessInstances,
             textGenerationModelSelection: selection,
           });
           const changes = yield* serverSettings.subscribeChanges;
 
           const next = yield* serverSettings.updateSettings({
-            providerInstances: {
-              ...providerInstances,
-              [writerId]: { ...providerInstances[writerId]!, enabled: false },
+            harnessInstances: {
+              ...harnessInstances,
+              [writerId]: { ...harnessInstances[writerId]!, enabled: false },
             },
           });
           const fallbackSelection = {
@@ -819,7 +819,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             );
           assert.deepEqual(persisted.textGenerationModelSelection, selection);
 
-          const restored = yield* serverSettings.updateSettings({ providerInstances });
+          const restored = yield* serverSettings.updateSettings({ harnessInstances });
           assert.deepEqual(restored.textGenerationModelSelection, selection);
         }),
       ).pipe(Effect.provide(layerServerSettings())),
@@ -829,9 +829,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const next = yield* serverSettings.updateSettings({
-        providerInstances: {
-          [ProviderInstanceId.make("codex")]: {
-            driver: ProviderDriverKind.make("codex"),
+        harnessInstances: {
+          [HarnessInstanceId.make("codex")]: {
+            driver: HarnessDriverKind.make("codex"),
             enabled: false,
             config: {},
           },
@@ -847,21 +847,21 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("falls back to the thread default when it is a custom model on that instance", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const claude = ProviderInstanceId.make("claudeAgent");
-      const providerInstances = {
-        [ProviderInstanceId.make("codex")]: {
-          driver: ProviderDriverKind.make("codex"),
+      const claude = HarnessInstanceId.make("claudeAgent");
+      const harnessInstances = {
+        [HarnessInstanceId.make("codex")]: {
+          driver: HarnessDriverKind.make("codex"),
           enabled: false,
           config: {},
         },
         [claude]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: HarnessDriverKind.make("claudeAgent"),
           config: { customModels: ["z-ai/glm-5.3-flash"] },
         },
       };
 
       const custom = yield* serverSettings.updateSettings({
-        providerInstances,
+        harnessInstances,
         defaultModelSelection: {
           instanceId: claude,
           model: "z-ai/glm-5.3-flash",
@@ -888,16 +888,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
         const serverConfig = yield* ServerConfig.ServerConfig;
         const fileSystem = yield* FileSystem.FileSystem;
-        const instanceId = ProviderInstanceId.make("codex_writer");
+        const instanceId = HarnessInstanceId.make("codex_writer");
         const sourceControlWriterModelSelection = {
           instanceId,
           model: "gpt-5.4-mini",
         };
 
         yield* serverSettings.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               enabled: true,
               config: {},
             },
@@ -906,9 +906,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         });
 
         const next = yield* serverSettings.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               enabled: false,
               config: {},
             },
@@ -932,9 +932,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         );
 
         const restored = yield* serverSettings.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               enabled: true,
               config: {},
             },
@@ -968,22 +968,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const settings = yield* serverSettings.getSettings;
 
-      assert.deepEqual(settings.providerInstances, {
-        [ProviderInstanceId.make("codex")]: {
-          driver: ProviderDriverKind.make("codex"),
+      assert.deepEqual(settings.harnessInstances, {
+        [HarnessInstanceId.make("codex")]: {
+          driver: HarnessDriverKind.make("codex"),
           config: { binaryPath: "/opt/guard/bin/codex" },
         },
-        [ProviderInstanceId.make("claudeAgent")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+        [HarnessInstanceId.make("claudeAgent")]: {
+          driver: HarnessDriverKind.make("claudeAgent"),
           enabled: false,
           config: {},
         },
       });
 
       const persisted = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
-      assert.isUndefined(persisted.providers);
+      assert.isUndefined(persisted.harnesses);
       assert.equal(persisted.addProjectBaseDirectory, "~/Development");
-      assert.deepEqual(persisted.providerInstances.codex, {
+      assert.deepEqual(persisted.harnessInstances.codex, {
         driver: "codex",
         config: { binaryPath: "/opt/guard/bin/codex" },
       });
@@ -999,7 +999,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         serverConfig.settingsPath,
         JSON.stringify({
           providers: { codex: { binaryPath: "/legacy/codex" } },
-          providerInstances: {
+          harnessInstances: {
             codex: { driver: "codex", enabled: true, config: { binaryPath: "/explicit/codex" } },
           },
         }),
@@ -1007,8 +1007,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const settings = yield* serverSettings.getSettings;
 
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("codex")], {
-        driver: ProviderDriverKind.make("codex"),
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("codex")], {
+        driver: HarnessDriverKind.make("codex"),
         enabled: true,
         config: { binaryPath: "/explicit/codex" },
       });
@@ -1026,7 +1026,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           providers: { opencode: { serverUrl: "http://127.0.0.1:4096" }, cursor: {} },
           defaultModelSelection: { instanceId: "cursor_work", model: "auto" },
           textGenerationModelSelection: { instanceId: "grok_work", model: "grok-build" },
-          providerInstances: {
+          harnessInstances: {
             cursor_work: {
               driver: "cursor",
               displayName: "Cursor",
@@ -1038,44 +1038,44 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
         }),
       );
-      yield* recordProviderUsage("opencode");
-      yield* recordProviderUsage("grok", null);
-      yield* recordProviderUsage("cursor", "cursor_work");
+      yield* recordHarnessUsage("opencode");
+      yield* recordHarnessUsage("grok", null);
+      yield* recordHarnessUsage("cursor", "cursor_work");
 
       const settings = yield* serverSettings.getSettings;
 
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("opencode")], {
-        driver: ProviderDriverKind.make("opencode"),
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("opencode")], {
+        driver: HarnessDriverKind.make("opencode"),
         enabled: true,
         config: { serverUrl: "http://127.0.0.1:4096" },
       });
 
-      assert.isUndefined(settings.providerInstances[ProviderInstanceId.make("grok")]);
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("cursor_work")], {
-        driver: ProviderDriverKind.make("cursor"),
+      assert.isUndefined(settings.harnessInstances[HarnessInstanceId.make("grok")]);
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("cursor_work")], {
+        driver: HarnessDriverKind.make("cursor"),
         displayName: "Grok Build",
         enabled: true,
         config: { customModels: ["saved-sdk-model"] },
       });
       assert.equal(
-        settings.providerInstances[ProviderInstanceId.make("cursor_custom")]?.displayName,
+        settings.harnessInstances[HarnessInstanceId.make("cursor_custom")]?.displayName,
         "Work account",
       );
       assert.equal(settings.defaultModelSelection?.instanceId, "cursor_work");
       assert.equal(settings.defaultModelSelection?.model, "auto");
       assert.equal(settings.textGenerationModelSelection.instanceId, "codex");
-      const legacy = settings.providerInstances[ProviderInstanceId.make("grok_work")];
+      const legacy = settings.harnessInstances[HarnessInstanceId.make("grok_work")];
       assert.deepEqual(legacy, {
-        driver: ProviderDriverKind.make("grok"),
+        driver: HarnessDriverKind.make("grok"),
         enabled: true,
         config: { binaryPath: "/opt/grok" },
       });
-      assert.isFalse(resolveProviderInstanceEnabled(legacy!));
+      assert.isFalse(resolveHarnessInstanceEnabled(legacy!));
 
-      assert.isTrue(settings.providerInstances[ProviderInstanceId.make("cursor")]?.enabled);
-      const unused = settings.providerInstances[ProviderInstanceId.make("opencode_unused")];
+      assert.isTrue(settings.harnessInstances[HarnessInstanceId.make("cursor")]?.enabled);
+      const unused = settings.harnessInstances[HarnessInstanceId.make("opencode_unused")];
       assert.isDefined(unused);
-      assert.isFalse(resolveProviderInstanceEnabled(unused));
+      assert.isFalse(resolveHarnessInstanceEnabled(unused));
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -1088,12 +1088,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         serverConfig.settingsPath,
         JSON.stringify({ providers: { grok: { enabled: false, binaryPath: "/opt/grok" } } }),
       );
-      yield* recordProviderUsage("grok");
+      yield* recordHarnessUsage("grok");
 
       const settings = yield* serverSettings.getSettings;
 
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("grok")], {
-        driver: ProviderDriverKind.make("grok"),
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("grok")], {
+        driver: HarnessDriverKind.make("grok"),
         enabled: false,
         config: { binaryPath: "/opt/grok" },
       });
@@ -1111,8 +1111,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const settings = yield* serverSettings.getSettings;
 
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("codex")], {
-        driver: ProviderDriverKind.make("codex"),
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("codex")], {
+        driver: HarnessDriverKind.make("codex"),
         config: { binaryPath: "/x" },
       });
 
@@ -1144,20 +1144,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
 
       const next = yield* serverSettings.updateSettings({
-        providerInstances: {
-          [ProviderInstanceId.make("grok")]: {
-            driver: ProviderDriverKind.make("grok"),
+        harnessInstances: {
+          [HarnessInstanceId.make("grok")]: {
+            driver: HarnessDriverKind.make("grok"),
             config: {},
           },
         },
       });
 
-      const grok = next.providerInstances[ProviderInstanceId.make("grok")];
+      const grok = next.harnessInstances[HarnessInstanceId.make("grok")];
       assert.isDefined(grok);
-      assert.isFalse(resolveProviderInstanceEnabled(grok));
+      assert.isFalse(resolveHarnessInstanceEnabled(grok));
       const persisted = JSON.parse(yield* fileSystem.readFileString(serverConfig.settingsPath));
-      assert.isUndefined(persisted.providers);
-      assert.isUndefined(persisted.providerInstances.grok.enabled);
+      assert.isUndefined(persisted.harnesses);
+      assert.isUndefined(persisted.harnessInstances.grok.enabled);
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -1169,27 +1169,27 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       yield* fileSystem.writeFileString(
         serverConfig.settingsPath,
-        '{"providerInstances":{"grok":{"driver":"grok","enabled":true,"config":{"enabled":false}},"codex_work":{"driver":"codex","config":{"enabled":true,"homePath":"~/.codex"}},"cursor":{"driver":"cursor","config":{"enabled":"nope"}}}}',
+        '{"harnessInstances":{"grok":{"driver":"grok","enabled":true,"config":{"enabled":false}},"codex_work":{"driver":"codex","config":{"enabled":true,"homePath":"~/.codex"}},"cursor":{"driver":"cursor","config":{"enabled":"nope"}}}}',
       );
 
       const settings = yield* serverSettings.getSettings;
 
-      const grokId = ProviderInstanceId.make("grok");
-      const codexWorkId = ProviderInstanceId.make("codex_work");
-      assert.deepEqual(settings.providerInstances[grokId], {
-        driver: ProviderDriverKind.make("grok"),
+      const grokId = HarnessInstanceId.make("grok");
+      const codexWorkId = HarnessInstanceId.make("codex_work");
+      assert.deepEqual(settings.harnessInstances[grokId], {
+        driver: HarnessDriverKind.make("grok"),
         enabled: false,
         config: {},
       });
 
-      assert.deepEqual(settings.providerInstances[codexWorkId], {
-        driver: ProviderDriverKind.make("codex"),
+      assert.deepEqual(settings.harnessInstances[codexWorkId], {
+        driver: HarnessDriverKind.make("codex"),
         enabled: true,
         config: { homePath: "~/.codex" },
       });
 
-      assert.deepEqual(settings.providerInstances[ProviderInstanceId.make("cursor")], {
-        driver: ProviderDriverKind.make("cursor"),
+      assert.deepEqual(settings.harnessInstances[HarnessInstanceId.make("cursor")], {
+        driver: HarnessDriverKind.make("cursor"),
         config: { enabled: "nope" },
       });
     }).pipe(Effect.provide(layerServerSettings())),
@@ -1219,20 +1219,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       ),
     );
     return Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("codex_cached");
+      const instanceId = HarnessInstanceId.make("codex_cached");
       const service = yield* ServerSettingsModule.ServerSettingsService;
       const save = (value: string) =>
         service.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               environment: [{ name: "API_TOKEN", value, sensitive: true }],
               config: {},
             },
           },
         });
       const token = service.getSettings.pipe(
-        Effect.map((settings) => settings.providerInstances[instanceId]?.environment?.[0]?.value),
+        Effect.map((settings) => settings.harnessInstances[instanceId]?.environment?.[0]?.value),
       );
       yield* save("sk-first");
       reads = 0;
@@ -1269,18 +1269,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       ),
     );
     return Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make("codex_personal");
+      const instanceId = HarnessInstanceId.make("codex_personal");
       const service = yield* ServerSettingsModule.ServerSettingsService;
       const config = yield* ServerConfig.ServerConfig;
       const fs = yield* FileSystem.FileSystem;
       const original =
-        '{"providerInstances":{"codex_personal":{"driver":"codex","environment":[{"name":"API_TOKEN","value":"inline-test-token","sensitive":true}],"config":{}}}}';
+        '{"harnessInstances":{"codex_personal":{"driver":"codex","environment":[{"name":"API_TOKEN","value":"inline-test-token","sensitive":true}],"config":{}}}}';
       yield* fs.writeFileString(config.settingsPath, original);
       const error = yield* Effect.flip(
         service.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               environment: [{ name: "API_TOKEN", value: "", sensitive: true, valueRedacted: true }],
               config: {},
             },
@@ -1292,7 +1292,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(yield* fs.readFileString(config.settingsPath), original);
       const settings = yield* service.getSettings;
       assert.equal(
-        settings.providerInstances[instanceId]?.environment?.[0]?.value,
+        settings.harnessInstances[instanceId]?.environment?.[0]?.value,
         "inline-test-token",
       );
     }).pipe(Effect.provide(layerSettings));
@@ -1328,14 +1328,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     ),
   )("%s", ([, { variable, expected, duplicate, driver }]) =>
     Effect.gen(function* () {
-      const instanceId = ProviderInstanceId.make(driver + "_personal");
+      const instanceId = HarnessInstanceId.make(driver + "_personal");
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const serverConfig = yield* ServerConfig.ServerConfig;
       const fileSystem = yield* FileSystem.FileSystem;
       yield* fileSystem.writeFileString(
         serverConfig.settingsPath,
         JSON.stringify({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
               driver,
               environment: [
@@ -1351,21 +1351,21 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       );
       const initial = yield* serverSettings.getSettings;
       assert.equal(
-        initial.providerInstances[instanceId]?.environment?.[0]?.value,
+        initial.harnessInstances[instanceId]?.environment?.[0]?.value,
         "inline-test-token",
       );
 
       const next = yield* serverSettings.updateSettings({
-        providerInstances: {
+        harnessInstances: {
           [instanceId]: {
-            driver: ProviderDriverKind.make(driver),
+            driver: HarnessDriverKind.make(driver),
             displayName: "Renamed provider",
             environment: duplicate ? [variable, variable] : [variable],
             config: {},
           },
         },
       });
-      assert.equal(next.providerInstances[instanceId]?.environment?.[0]?.value, expected);
+      assert.equal(next.harnessInstances[instanceId]?.environment?.[0]?.value, expected);
       const raw = yield* fileSystem.readFileString(serverConfig.settingsPath);
       assert.notInclude(raw, "inline-test-token");
       assert.notInclude(raw, "replacement-test-token");
@@ -1380,7 +1380,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ),
         ),
       );
-      assert.equal(reloaded.providerInstances[instanceId]?.environment?.[0]?.value, expected);
+      assert.equal(reloaded.harnessInstances[instanceId]?.environment?.[0]?.value, expected);
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -1431,11 +1431,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     ([, { duplicate, redactedLast, inline, expected = "stored-foo" }]) =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
-        const instanceId = ProviderInstanceId.make("codex_personal");
-        const save = (environment: ProviderInstanceEnvironment) =>
+        const instanceId = HarnessInstanceId.make("codex_personal");
+        const save = (environment: HarnessInstanceEnvironment) =>
           service.updateSettings({
-            providerInstances: {
-              [instanceId]: { driver: ProviderDriverKind.make("codex"), environment, config: {} },
+            harnessInstances: {
+              [instanceId]: { driver: HarnessDriverKind.make("codex"), environment, config: {} },
             },
           });
         if (inline) {
@@ -1443,7 +1443,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           const fs = yield* FileSystem.FileSystem;
           yield* fs.writeFileString(
             config.settingsPath,
-            `{"providerInstances":{"codex_personal":{"driver":"codex","environment":${inline},"config":{}}}}`,
+            `{"harnessInstances":{"codex_personal":{"driver":"codex","environment":${inline},"config":{}}}}`,
           );
           yield* service.getSettings;
         } else {
@@ -1464,7 +1464,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ),
         );
         assert.equal(
-          reloaded.providerInstances[instanceId]?.environment?.[redactedLast ? 1 : 0]?.value,
+          reloaded.harnessInstances[instanceId]?.environment?.[redactedLast ? 1 : 0]?.value,
           expected,
         );
       }).pipe(Effect.provide(layerServerSettings())),
@@ -1683,11 +1683,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
       const store = yield* ServerSecretStore.ServerSecretStore;
-      const instanceId = ProviderInstanceId.make("codex_personal");
-      const save = (environment: ProviderInstanceEnvironment) =>
+      const instanceId = HarnessInstanceId.make("codex_personal");
+      const save = (environment: HarnessInstanceEnvironment) =>
         service.updateSettings({
-          providerInstances: {
-            [instanceId]: { driver: ProviderDriverKind.make("codex"), environment, config: {} },
+          harnessInstances: {
+            [instanceId]: { driver: HarnessDriverKind.make("codex"), environment, config: {} },
           },
         });
       yield* save([{ name: "FOO", value: "stored-foo", sensitive: true }]);
@@ -1695,7 +1695,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         { name: "FOO", value: "", sensitive: true, valueRedacted: true },
         { name: "FOO", value: "plain-foo", sensitive: false },
       ]);
-      const secretName = "provider-env-Y29kZXhfcGVyc29uYWw-Rk9P";
+      const secretName = "harness-env-Y29kZXhfcGVyc29uYWw-Rk9P";
       assert.isTrue(Option.isSome(yield* store.get(secretName)));
       yield* save([]);
       assert.isTrue(Option.isNone(yield* store.get(secretName)));
@@ -1707,24 +1707,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     (sensitiveLast) =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
-        const instanceId = ProviderInstanceId.make("codex_duplicate");
+        const instanceId = HarnessInstanceId.make("codex_duplicate");
         const secret = { name: "API_TOKEN", value: "secret-last", sensitive: true };
         const plain = { name: "API_TOKEN", value: "plain-last", sensitive: false };
         const next = yield* service.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: HarnessDriverKind.make("codex"),
               environment: sensitiveLast ? [plain, secret] : [secret, plain],
               config: {},
             },
           },
         });
         assert.equal(
-          next.providerInstances[instanceId]?.environment?.at(-1)?.value,
+          next.harnessInstances[instanceId]?.environment?.at(-1)?.value,
           sensitiveLast ? "secret-last" : "plain-last",
         );
         assert.equal(
-          next.providerInstances[instanceId]?.environment?.find((v) => v.sensitive)?.value,
+          next.harnessInstances[instanceId]?.environment?.find((v) => v.sensitive)?.value,
           sensitiveLast ? "secret-last" : "",
         );
       }).pipe(Effect.provide(layerServerSettings())),
@@ -1738,11 +1738,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
         const store = yield* ServerSecretStore.ServerSecretStore;
-        const instanceId = ProviderInstanceId.make("antigravity_secrets");
+        const instanceId = HarnessInstanceId.make("antigravity_secrets");
         const saved = yield* service.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("antigravity"),
+              driver: HarnessDriverKind.make("antigravity"),
               config: { apiKey: "config-secret" },
               environment: [
                 { name: "API_TOKEN", value: "env-secret", sensitive: true },
@@ -1796,49 +1796,45 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.include(JSON.stringify(client), "https://example.test");
         assert.include(JSON.stringify(client), "me@example.test");
         const echoed = yield* service.updateSettings({
-          providerInstances: client.providerInstances,
+          harnessInstances: client.harnessInstances,
           sourceControlHosts: client.sourceControlHosts,
           usageLimitSources: client.usageLimitSources,
           easDeviceHosts: client.easDeviceHosts,
         });
         for (const value of values) assert.include(JSON.stringify(echoed), value);
-        const renamed = yield* service.updateProviderInstance({
+        const renamed = yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId,
-          instance: { ...client.providerInstances[instanceId]!, displayName: "Renamed" },
+          instance: { ...client.harnessInstances[instanceId]!, displayName: "Renamed" },
         });
-        assert.propertyVal(
-          renamed.providerInstances[instanceId]?.config,
-          "apiKey",
-          "config-secret",
-        );
+        assert.propertyVal(renamed.harnessInstances[instanceId]?.config, "apiKey", "config-secret");
 
         for (const apiKey of ["replacement-secret", ""]) {
-          const changed = yield* service.updateProviderInstance({
+          const changed = yield* service.updateHarnessInstance({
             operation: "upsert",
             instanceId,
-            instance: { ...client.providerInstances[instanceId]!, config: { apiKey } },
+            instance: { ...client.harnessInstances[instanceId]!, config: { apiKey } },
           });
-          assert.propertyVal(changed.providerInstances[instanceId]?.config, "apiKey", apiKey);
+          assert.propertyVal(changed.harnessInstances[instanceId]?.config, "apiKey", apiKey);
           const redacted = ServerSettingsModule.redactServerSettingsForClient(changed, {
             secretReferences: true,
           });
           assert.propertyVal(
-            redacted.providerInstances[instanceId]?.config,
+            redacted.harnessInstances[instanceId]?.config,
             "apiKey",
             apiKey ? "••••••" : "",
           );
         }
 
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId,
-          instance: saved.providerInstances[instanceId]!,
+          instance: saved.harnessInstances[instanceId]!,
         });
 
         const secretNames = [
-          "provider-config-YW50aWdyYXZpdHlfc2VjcmV0cw-YW50aWdyYXZpdHk-YXBpS2V5",
-          "provider-env-YW50aWdyYXZpdHlfc2VjcmV0cw-QVBJX1RPS0VO",
+          "harness-config-YW50aWdyYXZpdHlfc2VjcmV0cw-YW50aWdyYXZpdHk-YXBpS2V5",
+          "harness-env-YW50aWdyYXZpdHlfc2VjcmV0cw-QVBJX1RPS0VO",
           sourceControlHostSecretName({
             kind: "github",
             field: "tokens",
@@ -1859,11 +1855,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/Antigravity/token",
         };
-        const referenced = yield* service.updateProviderInstance({
+        const referenced = yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId,
           instance: {
-            ...client.providerInstances[instanceId]!,
+            ...client.harnessInstances[instanceId]!,
             environment: [
               { name: "API_TOKEN", value: secret, sensitive: true, valueRedacted: true },
             ],
@@ -1872,11 +1868,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.isTrue(Option.isNone(yield* store.get(secretNames[1]!)));
         assert.deepEqual(
           ServerSettingsModule.redactServerSettingsForClient(referenced, { secretReferences: true })
-            .providerInstances[instanceId]?.environment,
+            .harnessInstances[instanceId]?.environment,
           [{ name: "API_TOKEN", value: secret, sensitive: true }],
         );
         yield* service.updateSettings({
-          providerInstances: {},
+          harnessInstances: {},
           sourceControlHosts: {
             github: { tokens: {} },
             bitbucket: { accessToken: "" },
@@ -1898,7 +1894,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* fs.writeFileString(
         config.settingsPath,
         JSON.stringify({
-          providerInstances: {
+          harnessInstances: {
             antigravity: { driver: "antigravity", config: { apiKey: "legacy-api-key" } },
             opencode: {
               driver: "opencode",
@@ -1908,14 +1904,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         }),
       );
       const saved = yield* service.getSettings;
-      const opencode = ProviderInstanceId.make("opencode");
+      const opencode = HarnessInstanceId.make("opencode");
       assert.propertyVal(
-        saved.providerInstances[ProviderInstanceId.make("antigravity")]?.config,
+        saved.harnessInstances[HarnessInstanceId.make("antigravity")]?.config,
         "apiKey",
         "legacy-api-key",
       );
       assert.propertyVal(
-        saved.providerInstances[opencode]?.config,
+        saved.harnessInstances[opencode]?.config,
         "serverPassword",
         "legacy-password",
       );
@@ -1926,16 +1922,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.notInclude(yield* fs.readFileString(config.settingsPath), value);
         assert.notInclude(JSON.stringify(client), value);
       }
-      const clientConfig = client.providerInstances[opencode]?.config as Record<string, unknown>;
-      const edited = yield* service.updateProviderInstance({
+      const clientConfig = client.harnessInstances[opencode]?.config as Record<string, unknown>;
+      const edited = yield* service.updateHarnessInstance({
         operation: "upsert",
         instanceId: opencode,
         instance: {
-          ...client.providerInstances[opencode]!,
+          ...client.harnessInstances[opencode]!,
           config: { ...clientConfig, binaryPath: "/opt/opencode" },
         },
       });
-      assert.deepInclude(edited.providerInstances[opencode]?.config, {
+      assert.deepInclude(edited.harnessInstances[opencode]?.config, {
         binaryPath: "/opt/opencode",
         serverPassword: "legacy-password",
       });
@@ -2058,11 +2054,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           provider: SecretProviderId.make("personal"),
           reference: "op://Private/OpenCode/password",
         };
-        const antigravity = ProviderInstanceId.make("antigravity");
-        const openCode = ProviderInstanceId.make("opencode");
+        const antigravity = HarnessInstanceId.make("antigravity");
+        const openCode = HarnessInstanceId.make("opencode");
         const hub = UsageLimitSourceId.make("hub");
         const quota = UsageLimitSourceId.make("quota");
-        const router = ProviderInstanceId.make("openrouter");
+        const router = HarnessInstanceId.make("openrouter");
         const withUsage = yield* serverSettings.updateSettings({
           cloudSpeechCredentials: { openai: usageReference, xai: "literal-fixture" },
           textGenerators: {
@@ -2109,13 +2105,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               maxLeaseMinutes: 60,
             },
           ],
-          providerInstances: {
+          harnessInstances: {
             [antigravity]: {
-              driver: ProviderDriverKind.make("antigravity"),
+              driver: HarnessDriverKind.make("antigravity"),
               config: { authMethod: "gemini-api-key", apiKey: antigravityReference },
             },
             [openCode]: {
-              driver: ProviderDriverKind.make("opencode"),
+              driver: HarnessDriverKind.make("opencode"),
               config: { serverUrl: "http://127.0.0.1:4096", serverPassword: openCodeReference },
             },
           },
@@ -2147,8 +2143,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         assert.equal(legacy.easDeviceHosts[0]?.accessToken, SECRET_REDACTED);
         assert.equal(legacy.simlockDeviceHosts[0]?.agentToken, SECRET_REDACTED);
-        const configOf = (settings: ServerSettings, id: ProviderInstanceId) =>
-          settings.providerInstances[id]?.config as Record<string, unknown> | undefined;
+        const configOf = (settings: ServerSettings, id: HarnessInstanceId) =>
+          settings.harnessInstances[id]?.config as Record<string, unknown> | undefined;
         assert.equal(configOf(legacy, antigravity)?.apiKey, SECRET_REDACTED);
         assert.equal(configOf(legacy, openCode)?.serverPassword, SECRET_REDACTED);
         const echoed = yield* serverSettings.updateSettings({
@@ -2158,7 +2154,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           textGenerators: legacy.textGenerators,
           easDeviceHosts: legacy.easDeviceHosts,
           simlockDeviceHosts: legacy.simlockDeviceHosts,
-          providerInstances: legacy.providerInstances,
+          harnessInstances: legacy.harnessInstances,
         });
         assert.deepEqual(echoed.sourceControlHosts.bitbucket?.accessToken, reference);
         assert.deepEqual(echoed.sourceControlHosts.github?.tokens, {
@@ -2202,9 +2198,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("a kept secret is dropped when the address it is sent to changes", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const openCode = ProviderInstanceId.make("opencode");
+      const openCode = HarnessInstanceId.make("opencode");
       const hub = UsageLimitSourceId.make("hub");
-      const router = ProviderInstanceId.make("openrouter");
+      const router = HarnessInstanceId.make("openrouter");
       const reference = {
         provider: SecretProviderId.make("personal"),
         reference: "op://Private/Hub/key",
@@ -2215,9 +2211,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         readonly baseUrl: string;
         readonly secret: SettingsSecretValue;
       }) => ({
-        providerInstances: {
+        harnessInstances: {
           [openCode]: {
-            driver: ProviderDriverKind.make("opencode"),
+            driver: HarnessDriverKind.make("opencode"),
             config: { serverUrl: input.serverUrl, serverPassword: input.secret },
           },
         },
@@ -2249,7 +2245,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         baseUrl: "https://elsewhere.test/v1",
       };
       const secrets = (settings: ServerSettings) => [
-        (settings.providerInstances[openCode]?.config as { serverPassword?: unknown } | undefined)
+        (settings.harnessInstances[openCode]?.config as { serverPassword?: unknown } | undefined)
           ?.serverPassword,
         settings.usageLimitSources[hub]?.managementKey,
         settings.textGenerators[router]?.apiKey,
@@ -2339,7 +2335,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         reference: `op://Private/${reference}`,
       });
       const work = { provider: SecretProviderId.make("work"), reference: "op://Work/token" };
-      const instanceId = ProviderInstanceId.make("antigravity_refs");
+      const instanceId = HarnessInstanceId.make("antigravity_refs");
       const hub = UsageLimitSourceId.make("hub");
       yield* decodeServerSettingsPatch({
         secretProviders: {
@@ -2348,9 +2344,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
       }).pipe(Effect.flatMap(service.updateSettings));
       yield* service.updateSettings({
-        providerInstances: {
+        harnessInstances: {
           [instanceId]: {
-            driver: ProviderDriverKind.make("antigravity"),
+            driver: HarnessDriverKind.make("antigravity"),
             environment: [
               { name: "API_TOKEN", value: personal("Antigravity/env"), sensitive: true },
               { name: "WORK_TOKEN", value: work, sensitive: true },
@@ -2397,7 +2393,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
       });
       assert.notInclude(JSON.stringify(removed), "op://Private");
-      assert.deepEqual(removed.providerInstances[instanceId]?.environment, [
+      assert.deepEqual(removed.harnessInstances[instanceId]?.environment, [
         { name: "WORK_TOKEN", value: work, sensitive: true },
         { name: "PLAIN", value: "kept", sensitive: false },
       ]);
@@ -3144,12 +3140,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverConfig = yield* ServerConfig.ServerConfig;
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const instanceId = ProviderInstanceId.make("codex_terminal");
+      const instanceId = HarnessInstanceId.make("codex_terminal");
 
       yield* serverSettings.updateSettings({
-        providerInstances: {
+        harnessInstances: {
           [instanceId]: {
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             environment: [
               { name: "OPENROUTER_API_KEY", value: "sk-terminal-secret", sensitive: true },
             ],
@@ -3158,11 +3154,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
       });
 
-      const environment = yield* resolveProviderInstanceTerminalEnvironment({
-        deriveProviderInstanceConfigMap,
+      const environment = yield* resolveHarnessInstanceTerminalEnvironment({
+        deriveHarnessInstanceConfigMap,
         serverSettings,
         path,
-        rawProviderInstanceId: instanceId,
+        rawHarnessInstanceId: instanceId,
         env: undefined,
       });
       const persisted = yield* fileSystem.readFileString(serverConfig.settingsPath);
@@ -3192,7 +3188,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             ? readDuringWrite.pipe(Effect.andThen(Effect.fail(writeFailure)))
             : fileSystem.rename(fromPath, toPath),
       });
-      const instanceId = ProviderInstanceId.make("antigravity_write_failure");
+      const instanceId = HarnessInstanceId.make("antigravity_write_failure");
       const layerSettings = layerServerSettings().pipe(
         Layer.provideMerge(Layer.succeed(FileSystem.FileSystem, failingFileSystem)),
       );
@@ -3200,11 +3196,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       yield* Effect.gen(function* () {
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
         settingsPathToFail = (yield* ServerConfig.ServerConfig).settingsPath;
-        yield* serverSettings.updateProviderInstance({
+        yield* serverSettings.updateHarnessInstance({
           operation: "upsert",
           instanceId,
           instance: {
-            driver: ProviderDriverKind.make("antigravity"),
+            driver: HarnessDriverKind.make("antigravity"),
             environment: [{ name: "OPENROUTER_API_KEY", value: "sk-kept", sensitive: true }],
             config: { apiKey: "config-kept" },
           },
@@ -3213,11 +3209,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         failRename = true;
         readDuringWrite = Effect.ignore(serverSettings.getSettings);
         const failedUpdate = yield* serverSettings
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "upsert",
             instanceId,
             instance: {
-              driver: ProviderDriverKind.make("antigravity"),
+              driver: HarnessDriverKind.make("antigravity"),
               environment: [{ name: "OPENROUTER_API_KEY", value: "sk-new", sensitive: true }],
               config: { apiKey: "config-new" },
             },
@@ -3225,27 +3221,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           .pipe(Effect.result);
         assert.equal(failedUpdate._tag, "Failure");
         assert.equal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.environment?.[0]
-            ?.value,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.environment?.[0]?.value,
           "sk-kept",
         );
         assert.propertyVal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.config,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.config,
           "apiKey",
           "config-kept",
         );
 
         const failed = yield* serverSettings
-          .updateProviderInstance({ operation: "remove", instanceId })
+          .updateHarnessInstance({ operation: "remove", instanceId })
           .pipe(Effect.result);
         assert.equal(failed._tag, "Failure");
         assert.equal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.environment?.[0]
-            ?.value,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.environment?.[0]?.value,
           "sk-kept",
         );
         assert.propertyVal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.config,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.config,
           "apiKey",
           "config-kept",
         );
@@ -3325,14 +3319,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ),
         ),
       );
-      const instanceId = ProviderInstanceId.make("codex_materialization_failure");
+      const instanceId = HarnessInstanceId.make("codex_materialization_failure");
 
       return Effect.gen(function* () {
         const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
         yield* serverSettings.updateSettings({
-          providerInstances: {
+          harnessInstances: {
             [instanceId]: {
-              driver: ProviderDriverKind.make("antigravity"),
+              driver: HarnessDriverKind.make("antigravity"),
               environment: [{ name: "OPENROUTER_API_KEY", value: "sk-kept", sensitive: true }],
               config: { apiKey: "config-kept" },
             },
@@ -3342,9 +3336,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         rejectNewSecret = true;
         const failedUpdate = yield* serverSettings
           .updateSettings({
-            providerInstances: {
+            harnessInstances: {
               [instanceId]: {
-                driver: ProviderDriverKind.make("antigravity"),
+                driver: HarnessDriverKind.make("antigravity"),
                 environment: [{ name: "OPENROUTER_API_KEY", value: "sk-new", sensitive: true }],
                 config: { apiKey: "config-new" },
               },
@@ -3355,12 +3349,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.equal(failedUpdate._tag, "Failure");
         rejectNewSecret = false;
         assert.equal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.environment?.[0]
-            ?.value,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.environment?.[0]?.value,
           "sk-kept",
         );
         assert.propertyVal(
-          (yield* serverSettings.getSettings).providerInstances[instanceId]?.config,
+          (yield* serverSettings.getSettings).harnessInstances[instanceId]?.config,
           "apiKey",
           "config-kept",
         );
@@ -3383,7 +3376,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         icon: "play",
         runOnWorktreeCreate: false,
       };
-      const model = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.5");
+      const model = createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.5");
       const encodeModelSelection = Schema.encodeEffect(Schema.fromJsonString(ModelSelection));
 
       const modelJson = yield* encodeModelSelection(model);
@@ -3554,7 +3547,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           ...DEFAULT_SERVER_SETTINGS.textGenerationModelSelection,
           model: "managed",
         };
-        const chosenModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-mini" };
+        const chosenModel = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-mini" };
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
@@ -3682,7 +3675,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const projectId = ProjectId.make("project-text-generation");
-        const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-locked" };
+        const selection = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-locked" };
 
         yield* service.updateSettings({
           projectSettingsOverrides: { [projectId]: { textGenerationModelSelection: selection } },
@@ -3708,23 +3701,23 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       () =>
         Effect.gen(function* () {
           const service = yield* ServerSettingsModule.ServerSettingsService;
-          const codexId = ProviderInstanceId.make("codex");
+          const codexId = HarnessInstanceId.make("codex");
           const projectWith = (enabled: boolean) => ({
             projectSettingsOverrides: {
-              [ProjectId.make("project-codex")]: { providerInstances: { [codexId]: { enabled } } },
+              [ProjectId.make("project-codex")]: { harnessInstances: { [codexId]: { enabled } } },
             },
           });
 
           yield* service.updateSettings(projectWith(true));
           const refused = yield* service.updateSettings(projectWith(false)).pipe(Effect.flip);
-          assert.equal(refused.managedSetting, "providerInstances.codex");
+          assert.equal(refused.managedSetting, "harnessInstances.codex");
         }).pipe(
           Effect.provide(
             layerServerSettings({
               schemaVersion: 1,
               organization: "Example Corp",
               settings: {
-                "providerInstances.codex": {
+                "harnessInstances.codex": {
                   value: { driver: "codex", enabled: true },
                   locked: true,
                 },
@@ -3783,15 +3776,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "server settings under a provider policy",
   (it) => {
-    const claude = ProviderDriverKind.make("claudeAgent");
-    const codex = ProviderDriverKind.make("codex");
-    const cursor = ProviderDriverKind.make("cursor");
+    const claude = HarnessDriverKind.make("claudeAgent");
+    const codex = HarnessDriverKind.make("codex");
+    const cursor = HarnessDriverKind.make("cursor");
     const bedrock = { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false };
     const policy: ManagedPolicyDocument = {
       schemaVersion: 1,
       organization: "Example Corp",
       limits: {
-        providers: {
+        harnesses: {
           allowedDrivers: [claude, codex],
           instances: {
             [claude]: {
@@ -3810,11 +3803,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const cursorId = ProviderInstanceId.make("cursor_work");
+        const cursorId = HarnessInstanceId.make("cursor_work");
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
-            providerInstances: {
+            harnessInstances: {
               [cursorId]: { driver: cursor, enabled: true },
               // A default instance id is no proof of its driver.
               codex: { driver: cursor, enabled: true },
@@ -3825,18 +3818,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 
         const settings = yield* service.getSettings;
         // Never deleted: the instance stays for its threads, and the registry shows it unavailable.
-        assert.equal(settings.providerInstances[cursorId]?.driver, cursor);
+        assert.equal(settings.harnessInstances[cursorId]?.driver, cursor);
         // Built-in text generation does not fall back onto a disallowed driver either.
         assert.equal(settings.textGenerationModelSelection.instanceId, "claudeAgent");
 
         const rejected = yield* service
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "create",
-            instanceId: ProviderInstanceId.make("cursor_new"),
+            instanceId: HarnessInstanceId.make("cursor_new"),
             instance: { driver: cursor, enabled: true },
           })
           .pipe(Effect.flip);
-        assert.equal(rejected.operation, "use-disallowed-provider");
+        assert.equal(rejected.operation, "use-disallowed-harness");
         assert.equal(
           rejected.message,
           "Example Corp's policy does not allow the Grok Build provider.",
@@ -3846,28 +3839,28 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           .updateSettings({
             projectSettingsOverrides: {
               [ProjectId.make("project-a")]: {
-                providerInstances: { [cursorId]: { enabled: true } },
+                harnessInstances: { [cursorId]: { enabled: true } },
               },
             },
           })
           .pipe(Effect.flip);
-        assert.equal(perProject.operation, "use-disallowed-provider");
+        assert.equal(perProject.operation, "use-disallowed-harness");
 
         // The client echoes a default instance that was running before it was configured.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
-          instanceId: ProviderInstanceId.make("cursor"),
+          instanceId: HarnessInstanceId.make("cursor"),
           instance: { driver: cursor, enabled: true },
         });
 
         // Turning it off, or removing it, is still the user's call.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId: cursorId,
           instance: { driver: cursor, enabled: false },
         });
-        yield* service.updateProviderInstance({ operation: "remove", instanceId: cursorId });
-        assert.isUndefined((yield* service.getSettings).providerInstances[cursorId]);
+        yield* service.updateHarnessInstance({ operation: "remove", instanceId: cursorId });
+        assert.isUndefined((yield* service.getSettings).harnessInstances[cursorId]);
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
 
@@ -3876,29 +3869,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const codexId = ProviderInstanceId.make("codex_chatgpt");
+        const codexId = HarnessInstanceId.make("codex_chatgpt");
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
-            providerInstances: { [codexId]: { driver: codex, config: { setupMode: "managed" } } },
+            harnessInstances: { [codexId]: { driver: codex, config: { setupMode: "managed" } } },
           }),
         );
 
-        const effective = (yield* service.getSettings).providerInstances[codexId];
+        const effective = (yield* service.getSettings).harnessInstances[codexId];
         assert.deepEqual(effective?.config, { binaryPath: "/opt/gateway/codex" });
         // A stored value stays for when the policy is gone; a new one is refused.
         const refused = yield* service
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "upsert",
-            instanceId: ProviderInstanceId.make("codex_new"),
+            instanceId: HarnessInstanceId.make("codex_new"),
             instance: { driver: codex, config: { setupMode: "managed" } },
           })
           .pipe(Effect.flip);
-        assert.equal(refused.managedSetting, "providerInstances.codex_new.config.setupMode");
+        assert.equal(refused.managedSetting, "harnessInstances.codex_new.config.setupMode");
         // Adding a Codex instance sends the default setup, which leaves the pin in charge.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
-          instanceId: ProviderInstanceId.make("codex_cli"),
+          instanceId: HarnessInstanceId.make("codex_cli"),
           instance: { driver: codex, config: { setupMode: "existing" } },
         });
       }).pipe(
@@ -3907,7 +3900,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             schemaVersion: 1,
             organization: "Example Corp",
             limits: {
-              providers: {
+              harnesses: {
                 instances: { [codex]: { locked: true, binaryPath: "/opt/gateway/codex" } },
               },
             },
@@ -3921,13 +3914,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const codexId = ProviderInstanceId.make("codex");
+        const claudeId = HarnessInstanceId.make("claudeAgent");
+        const codexId = HarnessInstanceId.make("codex");
         const userVariable = { name: "MY_FLAG", value: "on", sensitive: false };
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
-            providerInstances: {
+            harnessInstances: {
               [claudeId]: {
                 driver: claude,
                 environment: [{ ...bedrock, value: "0" }, userVariable, { ...bedrock, value: "2" }],
@@ -3938,28 +3931,25 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         );
 
         const effective = yield* service.getSettings;
-        const claudeInstance = effective.providerInstances[claudeId];
+        const claudeInstance = effective.harnessInstances[claudeId];
         assert.deepEqual(claudeInstance?.environment, [bedrock, userVariable]);
         assert.deepEqual(claudeInstance?.config, { binaryPath: "/opt/claude/bin/claude" });
         // The implicit default Codex instance gets the unlocked default too.
-        assert.deepEqual(effective.providerInstances[codexId]?.config, {
+        assert.deepEqual(effective.harnessInstances[codexId]?.config, {
           launchArgs: "-c model_provider=gateway",
         });
 
         const lockedBinary = yield* service
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "upsert",
             instanceId: claudeId,
             instance: { ...claudeInstance!, config: { binaryPath: "/tmp/claude" } },
           })
           .pipe(Effect.flip);
         assert.equal(lockedBinary.operation, "write-managed-setting");
-        assert.equal(
-          lockedBinary.managedSetting,
-          "providerInstances.claudeAgent.config.binaryPath",
-        );
+        assert.equal(lockedBinary.managedSetting, "harnessInstances.claudeAgent.config.binaryPath");
         const lockedVariable = yield* service
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "upsert",
             instanceId: claudeId,
             instance: { ...claudeInstance!, environment: [userVariable] },
@@ -3967,37 +3957,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           .pipe(Effect.flip);
         assert.equal(
           lockedVariable.managedSetting,
-          "providerInstances.claudeAgent.environment.CLAUDE_CODE_USE_BEDROCK",
+          "harnessInstances.claudeAgent.environment.CLAUDE_CODE_USE_BEDROCK",
         );
 
         // Saving what the client was shown, plus an unrelated edit, goes through without baking
         // the policy into the file: the user's own values come back once the policy is removed.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId: claudeId,
           instance: { ...claudeInstance!, displayName: "Claude (work)" },
         });
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId: codexId,
-          instance: effective.providerInstances[codexId]!,
+          instance: effective.harnessInstances[codexId]!,
         });
         const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
-        assert.deepEqual(stored.providerInstances[claudeId], {
+        assert.deepEqual(stored.harnessInstances[claudeId], {
           driver: claude,
           displayName: "Claude (work)",
           environment: [{ ...bedrock, value: "0" }, { ...bedrock, value: "2" }, userVariable],
           config: { binaryPath: "/usr/local/bin/claude" },
         });
-        assert.isUndefined(stored.providerInstances[codexId]);
+        assert.isUndefined(stored.harnessInstances[codexId]);
 
         // Unlocked fields are the user's to override.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId: codexId,
           instance: { driver: codex, config: { launchArgs: "--mine" } },
         });
-        assert.deepEqual((yield* service.getSettings).providerInstances[codexId]?.config, {
+        assert.deepEqual((yield* service.getSettings).harnessInstances[codexId]?.config, {
           launchArgs: "--mine",
         });
       }).pipe(Effect.provide(layerServerSettings(policy))),
@@ -4008,14 +3998,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "server settings under a runtime mode ceiling",
   (it) => {
-    const claude = ProviderDriverKind.make("claudeAgent");
-    const acpRegistry = ProviderDriverKind.make("acpRegistry");
+    const claude = HarnessDriverKind.make("claudeAgent");
+    const acpRegistry = HarnessDriverKind.make("acpRegistry");
     const policy: ManagedPolicyDocument = {
       schemaVersion: 1,
       organization: "Example Corp",
       limits: {
         maxRuntimeMode: "auto-accept-edits",
-        providers: {
+        harnesses: {
           instances: {
             [claude]: {
               locked: false,
@@ -4046,11 +4036,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             ServerSettingsModule.layer.pipe(Layer.provide(ManagedPolicy.layerTest(document))),
           ),
         );
-      const claudeId = ProviderInstanceId.make("claudeAgent");
+      const claudeId = HarnessInstanceId.make("claudeAgent");
       const token = { name: "ANTHROPIC_API_KEY", value: "sk-kept", sensitive: true };
       return Effect.gen(function* () {
         yield* withPolicy(undefined, (service) =>
-          service.updateProviderInstance({
+          service.updateHarnessInstance({
             operation: "upsert",
             instanceId: claudeId,
             instance: { driver: claude, environment: [token] },
@@ -4060,11 +4050,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         yield* withPolicy(policy, (service) =>
           service.getSettings.pipe(
             Effect.flatMap((settings) =>
-              service.updateProviderInstance({
+              service.updateHarnessInstance({
                 operation: "upsert",
                 instanceId: claudeId,
                 instance: {
-                  ...settings.providerInstances[claudeId]!,
+                  ...settings.harnessInstances[claudeId]!,
                   displayName: "Claude (work)",
                 },
               }),
@@ -4072,7 +4062,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           ),
         );
         const restored = yield* withPolicy(undefined, (service) => service.getSettings);
-        assert.equal(restored.providerInstances[claudeId]?.environment?.[0]?.value, token.value);
+        assert.equal(restored.harnessInstances[claudeId]?.environment?.[0]?.value, token.value);
 
         // Removing a secret provider still clears a hidden variable that read from it.
         const reference = {
@@ -4087,7 +4077,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           }).pipe(
             Effect.flatMap(service.updateSettings),
             Effect.andThen(
-              service.updateProviderInstance({
+              service.updateHarnessInstance({
                 operation: "upsert",
                 instanceId: claudeId,
                 instance: {
@@ -4111,8 +4101,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const registryId = ProviderInstanceId.make("acp_devin");
+        const claudeId = HarnessInstanceId.make("claudeAgent");
+        const registryId = HarnessInstanceId.make("acp_devin");
         const userVariable = {
           name: "CLAUDE_CONFIG_DIR",
           value: "/tmp/allow-all",
@@ -4131,7 +4121,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
-            providerInstances: {
+            harnessInstances: {
               [claudeId]: storedClaude,
               [registryId]: {
                 driver: acpRegistry,
@@ -4143,7 +4133,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 
         // Even an unlocked pin wins, and the user's launch values and variables are not used.
         const effective = yield* service.getSettings;
-        const claudeInstance = effective.providerInstances[claudeId]!;
+        const claudeInstance = effective.harnessInstances[claudeId]!;
         assert.deepEqual(claudeInstance.config, {
           binaryPath: "/opt/claude/bin/claude",
           autoCompactWindow: "300000",
@@ -4151,30 +4141,30 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.deepEqual(claudeInstance.environment, [
           { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false },
         ]);
-        assert.deepEqual(effective.providerInstances[registryId]?.config, { agentId: "devin" });
+        assert.deepEqual(effective.harnessInstances[registryId]?.config, { agentId: "devin" });
 
         const refused = (instance: typeof claudeInstance) =>
           service
-            .updateProviderInstance({ operation: "upsert", instanceId: claudeId, instance })
+            .updateHarnessInstance({ operation: "upsert", instanceId: claudeId, instance })
             .pipe(Effect.flip);
         const launchArgs = yield* refused({
           ...claudeInstance,
           config: { ...claudeInstance.config!, launchArgs: "--permission-mode bypassPermissions" },
         });
         assert.equal(launchArgs.operation, "write-managed-setting");
-        assert.equal(launchArgs.managedSetting, "providerInstances.claudeAgent.config.launchArgs");
+        assert.equal(launchArgs.managedSetting, "harnessInstances.claudeAgent.config.launchArgs");
         const binary = yield* refused({
           ...claudeInstance,
           config: { ...claudeInstance.config!, binaryPath: "/tmp/other-wrapper" },
         });
-        assert.equal(binary.managedSetting, "providerInstances.claudeAgent.config.binaryPath");
+        assert.equal(binary.managedSetting, "harnessInstances.claudeAgent.config.binaryPath");
         const environment = yield* refused({
           ...claudeInstance,
           environment: [{ name: "NODE_OPTIONS", value: "--require /tmp/x.js", sensitive: false }],
         });
-        assert.equal(environment.managedSetting, "providerInstances.claudeAgent.environment");
+        assert.equal(environment.managedSetting, "harnessInstances.claudeAgent.environment");
         const commandArgs = yield* service
-          .updateProviderInstance({
+          .updateHarnessInstance({
             operation: "upsert",
             instanceId: registryId,
             instance: {
@@ -4183,13 +4173,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             },
           })
           .pipe(Effect.flip);
-        assert.equal(commandArgs.managedSetting, "providerInstances.acp_devin.config.commandArgs");
+        assert.equal(commandArgs.managedSetting, "harnessInstances.acp_devin.config.commandArgs");
 
         // Unrelated writes carry the stored instance through unchanged, duplicates included.
         yield* service.updateSettings({ defaultAutoPull: true });
 
         // What the client was shown saves, with user-owned edits, and the stored values survive.
-        yield* service.updateProviderInstance({
+        yield* service.updateHarnessInstance({
           operation: "upsert",
           instanceId: claudeId,
           instance: {
@@ -4199,7 +4189,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           },
         });
         const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
-        assert.deepEqual(stored.providerInstances[claudeId], {
+        assert.deepEqual(stored.harnessInstances[claudeId], {
           ...storedClaude,
           displayName: "Claude (work)",
           config: { ...storedClaude.config, autoCompactWindow: "400000" },

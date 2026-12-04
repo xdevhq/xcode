@@ -8,7 +8,7 @@ import {
   PreviewAutomationMalformedResponseError,
   PreviewAutomationNoAvailableHostError,
   PreviewTabId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   type PreviewAutomationHost,
   type PreviewAutomationRequest,
@@ -32,11 +32,11 @@ const makeBroker = PreviewAutomationBroker.make.pipe(
 
 const scope = {
   environmentId: EnvironmentId.make("environment-1"),
-  requestNamespace: "provider-session-1",
+  requestNamespace: "harness-session-1",
   thread: {
     threadId: ThreadId.make("thread-1"),
-    providerSessionId: "provider-session-1",
-    providerInstanceId: ProviderInstanceId.make("codex"),
+    harnessSessionId: "harness-session-1",
+    harnessInstanceId: HarnessInstanceId.make("codex"),
   },
   client: undefined,
   capabilities: new Set(["preview"] as const),
@@ -383,8 +383,8 @@ it.effect("distinguishes malformed remote failures", () =>
       operation: "status",
       environmentId: scope.environmentId,
       threadId: scope.thread.threadId,
-      providerSessionId: scope.thread.providerSessionId,
-      providerInstanceId: scope.thread.providerInstanceId,
+      harnessSessionId: scope.thread.harnessSessionId,
+      harnessInstanceId: scope.thread.harnessInstanceId,
       clientId: "client-1",
       requestId: "preview-0",
       timeoutMs: 2_000,
@@ -490,7 +490,7 @@ it.effect("routes requests for background threads through an environment-level h
         thread: {
           ...scope.thread,
           threadId: backgroundThreadId,
-          providerSessionId: "provider-session-background",
+          harnessSessionId: "harness-session-background",
         },
       },
       operation: "status",
@@ -596,7 +596,7 @@ it.effect("pins a provider session to its initial host despite later focus chang
 
     const firstPinnedScope = {
       ...scope,
-      thread: { ...scope.thread, providerSessionId: "provider-session-first-pinned" },
+      thread: { ...scope.thread, harnessSessionId: "harness-session-first-pinned" },
     };
     expect(
       yield* broker.invoke<string>({ scope: firstPinnedScope, operation: "status", input: {} }),
@@ -616,7 +616,7 @@ it.effect("pins a provider session to its initial host despite later focus chang
       yield* broker.invoke<string>({
         scope: {
           ...scope,
-          thread: { ...scope.thread, providerSessionId: "provider-session-second-pinned" },
+          thread: { ...scope.thread, harnessSessionId: "harness-session-second-pinned" },
         },
         operation: "status",
         input: {},
@@ -674,7 +674,7 @@ it.effect("prefers the live tab owner for new sessions without moving existing l
     expect(yield* broker.invoke<string>({ scope, operation: "evaluate", input: {} })).toBe("owner");
     expect(
       yield* broker.invoke<string>({
-        scope: { ...scope, thread: { ...scope.thread, providerSessionId: "explicit-owner" } },
+        scope: { ...scope, thread: { ...scope.thread, harnessSessionId: "explicit-owner" } },
         tabId: PreviewTabId.make("signed-in"),
         operation: "snapshot",
         input: {},
@@ -682,7 +682,7 @@ it.effect("prefers the live tab owner for new sessions without moving existing l
     ).toBe("owner");
     expect(
       yield* broker.invoke<string>({
-        scope: { ...scope, thread: { ...scope.thread, providerSessionId: "other-tab" } },
+        scope: { ...scope, thread: { ...scope.thread, harnessSessionId: "other-tab" } },
         tabId: PreviewTabId.make("different-tab"),
         operation: "evaluate",
         input: {},
@@ -699,7 +699,7 @@ it.effect("prefers the live tab owner for new sessions without moving existing l
     expect(yield* broker.invoke<string>({ scope, operation: "evaluate", input: {} })).toBe("owner");
     expect(
       yield* broker.invoke<string>({
-        scope: { ...scope, thread: { ...scope.thread, providerSessionId: "after-tab-closed" } },
+        scope: { ...scope, thread: { ...scope.thread, harnessSessionId: "after-tab-closed" } },
         operation: "evaluate",
         input: {},
       }),
@@ -980,8 +980,8 @@ it.effect("fails requests assigned to the stream that is replaced", () =>
       operation: "status",
       environmentId: scope.environmentId,
       threadId: scope.thread.threadId,
-      providerSessionId: scope.thread.providerSessionId,
-      providerInstanceId: scope.thread.providerInstanceId,
+      harnessSessionId: scope.thread.harnessSessionId,
+      harnessInstanceId: scope.thread.harnessInstanceId,
       clientId: "client-1",
       requestId: "preview-0",
       timeoutMs: 15_000,
@@ -1005,11 +1005,11 @@ it.effect(
       yield* Effect.yieldNow;
       const otherScope = {
         ...scope,
-        requestNamespace: "provider-session-2",
+        requestNamespace: "harness-session-2",
         thread: {
           threadId: ThreadId.make("thread-2"),
-          providerSessionId: "provider-session-2",
-          providerInstanceId: ProviderInstanceId.make("codex"),
+          harnessSessionId: "harness-session-2",
+          harnessInstanceId: HarnessInstanceId.make("codex"),
         },
       };
 

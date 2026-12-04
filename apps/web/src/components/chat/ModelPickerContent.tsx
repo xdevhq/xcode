@@ -2,19 +2,19 @@ import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
-  type ProviderInstanceId,
+  type HarnessInstanceId,
   type EnvironmentId,
-  type ProviderDriverKind,
+  type HarnessDriverKind,
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@xcode/contracts";
 import { resolveSelectableModel } from "@xcode/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  formatProviderUpdateRequiredNotice,
-  providerUpdateChannelLags,
-} from "@xcode/client-runtime/providerUpdateRequiredModels";
-import { groupModelsBySubProvider } from "@xcode/client-runtime/providerSubProviders";
+  formatHarnessUpdateRequiredNotice,
+  harnessUpdateChannelLags,
+} from "@xcode/client-runtime/harnessUpdateRequiredModels";
+import { groupModelsByProvider } from "@xcode/client-runtime/harnessProviders";
 import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import {
@@ -30,12 +30,12 @@ import {
 import { ChevronRightIcon } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
-import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
-import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
+import { useHarnessWorkspaceSnapshotRefresh } from "./useHarnessWorkspaceSnapshotRefresh";
+import { getHarnessStatusMessage, hasHarnessSetup } from "./HarnessStatusBanner";
 import {
   modelPickerLegacySectionKey,
   modelPickerModelKey,
-  modelPickerSubProviderSectionKey,
+  modelPickerProviderSectionKey,
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
@@ -47,7 +47,7 @@ import {
   ComboboxItem,
   ComboboxListVirtualized,
 } from "../ui/combobox";
-import { ModelEsque } from "./providerIconUtils";
+import { ModelEsque } from "./harnessIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -68,22 +68,22 @@ import { TooltipProvider } from "../ui/tooltip";
 import { InlineButton } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
-  isProviderInstancePickerReady,
-  isProviderInstancePickerVisible,
+  isHarnessInstancePickerReady,
+  isHarnessInstancePickerVisible,
   shouldShowInstanceBadge,
-  type ProviderInstanceEntry,
-} from "../../providerInstances";
-import { providerModelKey, sortProviderModelItems } from "../../modelOrdering";
-import { hasRuntimeModelCatalog } from "../../providerModels";
+  type HarnessInstanceEntry,
+} from "../../harnessInstances";
+import { harnessModelKey, sortHarnessModelItems } from "../../modelOrdering";
+import { hasRuntimeModelCatalog } from "../../harnessModels";
 
 type ModelPickerItem = {
   slug: string;
   name: string;
   shortName?: string;
-  subProvider?: string;
+  provider?: string;
   badge?: "new";
-  instanceId: ProviderInstanceId;
-  driverKind: ProviderDriverKind;
+  instanceId: HarnessInstanceId;
+  driverKind: HarnessDriverKind;
   instanceDisplayName: string;
   instanceAccentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
@@ -94,7 +94,7 @@ type ModelPickerItem = {
 };
 
 export function resolveModelPickerSelectedModel(input: {
-  driverKind: ProviderDriverKind | undefined;
+  driverKind: HarnessDriverKind | undefined;
   model: string;
   options: ReadonlyArray<ModelEsque>;
 }) {
@@ -111,15 +111,15 @@ export function resolveModelPickerSelectedModel(input: {
 }
 
 function shouldIncludeModelPickerOption(input: {
-  readonly entry: ProviderInstanceEntry;
+  readonly entry: HarnessInstanceEntry;
   readonly option: ModelEsque;
-  readonly activeInstanceId: ProviderInstanceId;
+  readonly activeInstanceId: HarnessInstanceId;
   readonly activeModel: string;
 }): boolean {
   if (input.entry.driverKind === "antigravity" && input.option.slug === ANTIGRAVITY_DEFAULT_MODEL) {
     return false;
   }
-  if (isProviderInstancePickerReady(input.entry)) return true;
+  if (isHarnessInstancePickerReady(input.entry)) return true;
   return (
     input.entry.enabled &&
     hasRuntimeModelCatalog(input.entry.driverKind) &&
@@ -130,45 +130,45 @@ function shouldIncludeModelPickerOption(input: {
 }
 
 function shouldOfferModelPickerSetup(
-  entry: ProviderInstanceEntry,
+  entry: HarnessInstanceEntry,
   options: ReadonlyArray<ModelEsque>,
 ): boolean {
   return (
     entry.enabled &&
     entry.status !== "disabled" &&
-    hasProviderSetup(entry.snapshot) &&
-    (!isProviderInstancePickerReady(entry) ||
+    hasHarnessSetup(entry.snapshot) &&
+    (!isHarnessInstancePickerReady(entry) ||
       !entry.installed ||
       entry.snapshot.auth.status === "unauthenticated" ||
       !options.some((option) => !option.isUnavailable))
   );
 }
 
-function adjacentModelPickerProvider(input: {
-  entries: ReadonlyArray<ProviderInstanceEntry>;
-  selectedInstanceId: ProviderInstanceId | "favorites";
+function adjacentModelPickerHarness(input: {
+  entries: ReadonlyArray<HarnessInstanceEntry>;
+  selectedInstanceId: HarnessInstanceId | "favorites";
   direction: 1 | -1;
-  disabledInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
-  selectableUnavailableInstanceIds: ReadonlySet<ProviderInstanceId> | undefined;
+  disabledInstanceIds: ReadonlySet<HarnessInstanceId> | undefined;
+  selectableUnavailableInstanceIds: ReadonlySet<HarnessInstanceId> | undefined;
 }) {
-  const providers: Array<ProviderInstanceId | "favorites"> = [
+  const harnesses: Array<HarnessInstanceId | "favorites"> = [
     "favorites",
     ...input.entries
       .filter(
         (entry) =>
           !input.disabledInstanceIds?.has(entry.instanceId) &&
-          (isProviderInstancePickerReady(entry) ||
+          (isHarnessInstancePickerReady(entry) ||
             input.selectableUnavailableInstanceIds?.has(entry.instanceId)),
       )
       .map((entry) => entry.instanceId),
   ];
-  const index = providers.indexOf(input.selectedInstanceId);
-  return providers[
+  const index = harnesses.indexOf(input.selectedInstanceId);
+  return harnesses[
     index < 0
       ? input.direction === 1
         ? 0
-        : providers.length - 1
-      : (index + input.direction + providers.length) % providers.length
+        : harnesses.length - 1
+      : (index + input.direction + harnesses.length) % harnesses.length
   ]!;
 }
 
@@ -203,22 +203,22 @@ function modelJumpLabelsByKey(
   return mapping.size > 0 ? mapping : EMPTY_MODEL_JUMP_LABELS;
 }
 
-function ModelPickerProviderNotices({
+function ModelPickerHarnessNotices({
   setupEntries,
   updateRequiredNotices,
   emptyLabel,
   onRequestClose,
-  onOpenProviderSetup,
+  onOpenHarnessSetup,
 }: {
-  setupEntries: ReadonlyArray<ProviderInstanceEntry>;
+  setupEntries: ReadonlyArray<HarnessInstanceEntry>;
   emptyLabel: string;
   updateRequiredNotices: ReadonlyArray<{
-    instanceId: ProviderInstanceId;
+    instanceId: HarnessInstanceId;
     notice: string;
     canUpdateInSettings: boolean;
   }>;
   onRequestClose: (() => void) | undefined;
-  onOpenProviderSetup: ((instanceId: ProviderInstanceId) => void) | undefined;
+  onOpenHarnessSetup: ((instanceId: HarnessInstanceId) => void) | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -230,18 +230,18 @@ function ModelPickerProviderNotices({
           {setupEntries.map((entry) => (
             <div key={entry.instanceId} className="px-1 py-1.5 text-xs leading-snug">
               <p className="line-clamp-3 text-muted-foreground">
-                {getProviderStatusMessage(entry.snapshot, messages)}
+                {getHarnessStatusMessage(entry.snapshot, messages)}
               </p>
               <InlineButton
                 className="mt-1"
                 onClick={() => {
                   onRequestClose?.();
-                  onOpenProviderSetup?.(entry.instanceId);
+                  onOpenHarnessSetup?.(entry.instanceId);
                 }}
               >
                 {setupEntries.length > 1
                   ? gt("Set up {provider}", { provider: entry.displayName })
-                  : gt("Open provider setup")}
+                  : gt("Open harness setup")}
               </InlineButton>
             </div>
           ))}
@@ -261,10 +261,10 @@ function ModelPickerProviderNotices({
               <InlineButton
                 onClick={() => {
                   onRequestClose?.();
-                  void navigate({ to: "/settings/providers" });
+                  void navigate({ to: "/settings/harnesses" });
                 }}
               >
-                <T>Provider settings</T>
+                <T>Harness settings</T>
               </InlineButton>
             </>
           ) : null}
@@ -348,20 +348,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   environmentId: EnvironmentId | null;
   /** Keeps the open provider tab's catalog fresh for this directory. */
   workspaceCwd?: string | null;
-  activeInstanceId: ProviderInstanceId;
+  activeInstanceId: HarnessInstanceId;
   model: string;
-  selectedModels?: ReadonlyArray<{ instanceId: ProviderInstanceId; model: string }>;
-  onToggleModel?: (instanceId: ProviderInstanceId, model: string) => void;
-  lockedProvider: ProviderDriverKind | null;
+  selectedModels?: ReadonlyArray<{ instanceId: HarnessInstanceId; model: string }>;
+  onToggleModel?: (instanceId: HarnessInstanceId, model: string) => void;
+  lockedHarness: HarnessDriverKind | null;
   lockedContinuationGroupKey?: string | null;
-  instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  instanceEntries: ReadonlyArray<HarnessInstanceEntry>;
   keybindings?: ResolvedKeybindingsConfig;
-  modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
+  modelOptionsByInstance: ReadonlyMap<HarnessInstanceId, ReadonlyArray<ModelEsque>>;
   terminalOpen: boolean;
   onRequestClose?: () => void;
-  onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
-  getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
-  onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
+  onOpenHarnessSetup?: (instanceId: HarnessInstanceId) => void;
+  getModelDisabledReason?: (instanceId: HarnessInstanceId, model: string) => string | null;
+  onInstanceModelChange: (instanceId: HarnessInstanceId, model: string) => void;
   /** The owning popup moves focus here when it opens (its `initialFocus`). */
   searchInputRef: RefObject<HTMLInputElement | null>;
   /** Sits beside an effort column: fills the shared row, and stacks above it on narrow screens. */
@@ -383,7 +383,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     onInstanceModelChange,
     onToggleModel,
     onRequestClose,
-    onOpenProviderSetup,
+    onOpenHarnessSetup,
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
@@ -427,28 +427,28 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         activeModel: activeModelSlug,
       }),
     ) &&
-    !isProviderInstancePickerReady(activeEntry);
+    !isHarnessInstancePickerReady(activeEntry);
   const activeInstanceNeedsSetup =
-    onOpenProviderSetup !== undefined &&
+    onOpenHarnessSetup !== undefined &&
     activeEntry !== undefined &&
     shouldOfferModelPickerSetup(
       activeEntry,
       modelOptionsByInstance.get(props.activeInstanceId) ?? [],
     );
-  const [selectedInstanceId, setSelectedInstanceId] = useState<ProviderInstanceId | "favorites">(
+  const [selectedInstanceId, setSelectedInstanceId] = useState<HarnessInstanceId | "favorites">(
     () => {
       if (
-        props.lockedProvider !== null ||
+        props.lockedHarness !== null ||
         activeInstanceHasSelectableUnavailableModel ||
         activeInstanceNeedsSetup
       ) {
         return props.activeInstanceId;
       }
       const hasPickableFavorite = favorites.some((favorite) => {
-        const entry = instanceEntries.find((entry) => entry.instanceId === favorite.provider);
+        const entry = instanceEntries.find((entry) => entry.instanceId === favorite.harness);
         return (
           entry !== undefined &&
-          (modelOptionsByInstance.get(favorite.provider) ?? []).some(
+          (modelOptionsByInstance.get(favorite.harness) ?? []).some(
             (option) =>
               option.slug === favorite.model &&
               shouldIncludeModelPickerOption({
@@ -463,27 +463,27 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       return hasPickableFavorite ? "favorites" : props.activeInstanceId;
     },
   );
-  const { scanning: workspaceModelsScanning } = useProviderWorkspaceSnapshotRefresh({
+  const { scanning: workspaceModelsScanning } = useHarnessWorkspaceSnapshotRefresh({
     environmentId: props.environmentId,
     gitCwd: props.workspaceCwd ?? null,
     instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
   });
-  const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
+  const favoritesSet = new Set(favorites.map((fav) => harnessModelKey(fav.harness, fav.model)));
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
     () =>
-      new Set<ProviderInstanceId>(
+      new Set<HarnessInstanceId>(
         activeModel?.isLegacy &&
-          !favoritesSet.has(providerModelKey(props.activeInstanceId, activeModelSlug))
+          !favoritesSet.has(harnessModelKey(props.activeInstanceId, activeModelSlug))
           ? [props.activeInstanceId]
           : [],
       ),
   );
   // The thread's backend opens expanded, so its models show without a click.
-  const [expandedSubProviderKeys, setExpandedSubProviderKeys] = useState(
+  const [expandedProviderKeys, setExpandedProviderKeys] = useState(
     () =>
       new Set<string>(
-        activeModel?.subProvider
-          ? [modelPickerSubProviderSectionKey(props.activeInstanceId, activeModel.subProvider)]
+        activeModel?.provider
+          ? [modelPickerProviderSectionKey(props.activeInstanceId, activeModel.provider)]
           : [],
       ),
   );
@@ -496,7 +496,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     searchInputRef.current?.focus({ preventScroll: true });
   };
 
-  const handleSelectInstance = (instanceId: ProviderInstanceId | "favorites") => {
+  const handleSelectInstance = (instanceId: HarnessInstanceId | "favorites") => {
     setSelectedInstanceId(instanceId);
     // Focusing the search on touch raises the on-screen keyboard on every provider tap.
     if (window.matchMedia("(pointer: coarse)").matches) return;
@@ -505,7 +505,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   };
 
-  const toggleLegacySection = (instanceId: ProviderInstanceId) => {
+  const toggleLegacySection = (instanceId: HarnessInstanceId) => {
     setExpandedLegacyInstances((expanded) => {
       const next = new Set(expanded);
       if (next.has(instanceId)) {
@@ -517,8 +517,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     });
   };
 
-  const toggleSubProviderSection = (key: string) => {
-    setExpandedSubProviderKeys((expanded) => {
+  const toggleProviderSection = (key: string) => {
+    setExpandedProviderKeys((expanded) => {
       const next = new Set(expanded);
       if (!next.delete(key)) next.add(key);
       return next;
@@ -527,7 +527,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const handleModelSelect = (
     modelSlug: string,
-    instanceId: ProviderInstanceId,
+    instanceId: HarnessInstanceId,
     additive = false,
   ): string | null => {
     if (getModelDisabledReason?.(instanceId, modelSlug)) {
@@ -556,26 +556,26 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     terminalOpen: props.terminalOpen,
     modelPickerOpen: true,
   } as const;
-  const lockedProvider = props.lockedProvider;
+  const lockedHarness = props.lockedHarness;
   const lockedContinuationGroupKey = props.lockedContinuationGroupKey;
-  const canOpenProviderSetup = onOpenProviderSetup !== undefined;
+  const canOpenHarnessSetup = onOpenHarnessSetup !== undefined;
 
   const entryByInstanceId = new Map(instanceEntries.map((entry) => [entry.instanceId, entry]));
-  const matchesLockedProvider = (
-    entry: Pick<ProviderInstanceEntry, "driverKind" | "continuationGroupKey">,
+  const matchesLockedHarness = (
+    entry: Pick<HarnessInstanceEntry, "driverKind" | "continuationGroupKey">,
   ): boolean => {
-    if (lockedProvider === null) return true;
-    if (entry.driverKind !== lockedProvider) return false;
+    if (lockedHarness === null) return true;
+    if (entry.driverKind !== lockedHarness) return false;
     if (!lockedContinuationGroupKey) return true;
     return entry.continuationGroupKey === lockedContinuationGroupKey;
   };
 
   const selectableUnavailableInstanceIds = (() => {
-    const instanceIds = new Set<ProviderInstanceId>();
+    const instanceIds = new Set<HarnessInstanceId>();
     if (activeInstanceHasSelectableUnavailableModel) {
       instanceIds.add(props.activeInstanceId);
     }
-    if (canOpenProviderSetup) {
+    if (canOpenHarnessSetup) {
       for (const entry of instanceEntries) {
         if (
           shouldOfferModelPickerSetup(entry, modelOptionsByInstance.get(entry.instanceId) ?? [])
@@ -613,7 +613,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           slug: model.slug,
           name: model.name,
           ...(model.shortName ? { shortName: model.shortName } : {}),
-          ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+          ...(model.provider ? { provider: model.provider } : {}),
           ...(model.badge ? { badge: model.badge } : {}),
           ...(model.isLegacy ? { isLegacy: true } : {}),
           ...(model.isUnavailable ? { isUnavailable: true } : {}),
@@ -632,29 +632,29 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     return out;
   })();
 
-  const subProvidersByInstance = new Map(
+  const providersByInstance = new Map(
     instanceEntries.flatMap((entry) =>
-      entry.snapshot.subProviders?.length
-        ? [[entry.instanceId, entry.snapshot.subProviders] as const]
+      entry.snapshot.providers?.length
+        ? [[entry.instanceId, entry.snapshot.providers] as const]
         : [],
     ),
   );
-  const isLocked = lockedProvider !== null;
+  const isLocked = lockedHarness !== null;
   const isSearching = searchQuery.trim().length > 0;
   // Fit the tallest tab so switching tabs never resizes the popup and moves the rail under the cursor.
   const tallestTabUnits = (() => {
-    const unitsByTab = new Map<ProviderInstanceId | "favorites", number>();
-    const addRow = (tab: ProviderInstanceId | "favorites") => {
+    const unitsByTab = new Map<HarnessInstanceId | "favorites", number>();
+    const addRow = (tab: HarnessInstanceId | "favorites") => {
       const previous = unitsByTab.get(tab);
       unitsByTab.set(
         tab,
         previous === undefined ? ROW_UNITS : previous + ROW_SEPARATOR_UNITS + ROW_UNITS,
       );
     };
-    const tabsWithLegacyRow = new Set<ProviderInstanceId>();
+    const tabsWithLegacyRow = new Set<HarnessInstanceId>();
     for (const model of flatModels) {
-      if (!matchesLockedProvider(model)) continue;
-      const isFavorite = favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+      if (!matchesLockedHarness(model)) continue;
+      const isFavorite = favoritesSet.has(harnessModelKey(model.instanceId, model.slug));
       if (isFavorite) addRow("favorites");
       if (model.isLegacy && !isFavorite) {
         tabsWithLegacyRow.add(model.instanceId);
@@ -663,8 +663,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       }
     }
     for (const instanceId of tabsWithLegacyRow) addRow(instanceId);
-    for (const [instanceId, subProviders] of subProvidersByInstance) {
-      for (const _subProvider of subProviders) addRow(instanceId);
+    for (const [instanceId, providers] of providersByInstance) {
+      for (const _provider of providers) addRow(instanceId);
     }
     return Math.max(0, ...unitsByTab.values());
   })();
@@ -672,23 +672,23 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     if (!isLocked) {
       return undefined;
     }
-    const disabled = new Set<ProviderInstanceId>();
+    const disabled = new Set<HarnessInstanceId>();
     for (const entry of instanceEntries) {
-      if (!matchesLockedProvider(entry)) {
+      if (!matchesLockedHarness(entry)) {
         disabled.add(entry.instanceId);
       }
     }
     return disabled;
   })();
   const sidebarInstanceEntries = (() => {
-    const enabledEntries = instanceEntries.filter(isProviderInstancePickerVisible);
+    const enabledEntries = instanceEntries.filter(isHarnessInstancePickerVisible);
     if (!isLocked) {
       return enabledEntries;
     }
-    const available: ProviderInstanceEntry[] = [];
-    const disabled: ProviderInstanceEntry[] = [];
+    const available: HarnessInstanceEntry[] = [];
+    const disabled: HarnessInstanceEntry[] = [];
     for (const entry of enabledEntries) {
-      if (matchesLockedProvider(entry)) {
+      if (matchesLockedHarness(entry)) {
         available.push(entry);
       } else {
         disabled.push(entry);
@@ -704,32 +704,32 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
     if (searchQuery.trim()) {
       const candidates =
-        lockedProvider !== null ? result.filter((m) => matchesLockedProvider(m)) : result;
+        lockedHarness !== null ? result.filter((m) => matchesLockedHarness(m)) : result;
       return rankModelPickerSearch(candidates, searchQuery, (model) => ({
         name: model.name,
         slug: model.slug,
         ...(model.shortName ? { shortName: model.shortName } : {}),
-        ...(model.subProvider ? { subProvider: model.subProvider } : {}),
+        ...(model.provider ? { provider: model.provider } : {}),
         driverKind: model.driverKind,
-        providerDisplayName: model.instanceDisplayName,
-        isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
+        harnessDisplayName: model.instanceDisplayName,
+        isFavorite: favoritesSet.has(harnessModelKey(model.instanceId, model.slug)),
       }));
     }
 
-    if (lockedProvider !== null) {
-      result = result.filter((m) => matchesLockedProvider(m));
+    if (lockedHarness !== null) {
+      result = result.filter((m) => matchesLockedHarness(m));
       if (selectedInstanceId === "favorites") {
-        result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
+        result = result.filter((m) => favoritesSet.has(harnessModelKey(m.instanceId, m.slug)));
       } else {
         result = result.filter((m) => m.instanceId === selectedInstanceId);
       }
     } else if (selectedInstanceId === "favorites") {
-      result = result.filter((m) => favoritesSet.has(providerModelKey(m.instanceId, m.slug)));
+      result = result.filter((m) => favoritesSet.has(harnessModelKey(m.instanceId, m.slug)));
     } else {
       result = result.filter((m) => m.instanceId === selectedInstanceId);
     }
 
-    return sortProviderModelItems(result, {
+    return sortHarnessModelItems(result, {
       favoriteModelKeys: favoritesSet,
       groupFavorites: selectedInstanceId !== "favorites",
       instanceOrder: selectedInstanceId === "favorites" ? instanceOrder : [],
@@ -744,7 +744,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     const legacyModels: ModelPickerItem[] = [];
     for (const model of filteredModels) {
       const isLegacy =
-        model.isLegacy && !favoritesSet.has(providerModelKey(model.instanceId, model.slug));
+        model.isLegacy && !favoritesSet.has(harnessModelKey(model.instanceId, model.slug));
       (isLegacy ? legacyModels : currentModels).push(model);
     }
     if (legacyModels.length === 0) {
@@ -760,40 +760,40 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   // A provider whose models run on several backends, such as fx, lists each
   // backend as a collapsible heading. Search and Favorites stay flat.
-  const subProviderSections = (() => {
-    const subProviders =
+  const providerSections = (() => {
+    const providers =
       isSearching || selectedInstanceId === "favorites"
         ? undefined
-        : subProvidersByInstance.get(selectedInstanceId);
-    if (!subProviders || selectedInstanceId === "favorites") return null;
-    const { ungrouped, groups } = groupModelsBySubProvider(
+        : providersByInstance.get(selectedInstanceId);
+    if (!providers || selectedInstanceId === "favorites") return null;
+    const { ungrouped, groups } = groupModelsByProvider(
       filteredModels,
-      subProviders,
-      (model) => model.subProvider,
+      providers,
+      (model) => model.provider,
     );
     return {
       ungrouped,
-      sections: groups.map(({ subProvider, models }) => {
-        const key = modelPickerSubProviderSectionKey(selectedInstanceId, subProvider.name);
+      sections: groups.map(({ provider, models }) => {
+        const key = modelPickerProviderSectionKey(selectedInstanceId, provider.name);
         return {
           key,
-          name: subProvider.name,
-          unavailableReason: subProvider.unavailableReason,
+          name: provider.name,
+          unavailableReason: provider.unavailableReason,
           models,
-          isExpanded: expandedSubProviderKeys.has(key),
+          isExpanded: expandedProviderKeys.has(key),
         };
       }),
     };
   })();
-  const subProviderSectionByKey = new Map(
-    subProviderSections?.sections.map((section) => [section.key, section] as const),
+  const providerSectionByKey = new Map(
+    providerSections?.sections.map((section) => [section.key, section] as const),
   );
 
   const visibleModels = (() => {
-    if (subProviderSections) {
+    if (providerSections) {
       return [
-        ...subProviderSections.ungrouped,
-        ...subProviderSections.sections.flatMap((section) =>
+        ...providerSections.ungrouped,
+        ...providerSections.sections.flatMap((section) =>
           section.isExpanded ? section.models : [],
         ),
       ];
@@ -809,11 +809,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const selectedEntry =
     selectedInstanceId === "favorites" ? undefined : entryByInstanceId.get(selectedInstanceId);
-  const providerSetupEntries =
-    !isSearching && canOpenProviderSetup
+  const harnessSetupEntries =
+    !isSearching && canOpenHarnessSetup
       ? instanceEntries.filter(
           (entry) =>
-            matchesLockedProvider(entry) &&
+            matchesLockedHarness(entry) &&
             shouldOfferModelPickerSetup(
               entry,
               modelOptionsByInstance.get(entry.instanceId) ?? [],
@@ -826,17 +826,17 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const updateRequiredNotices = instanceEntries.flatMap((entry) => {
     const shown = isSearching
-      ? matchesLockedProvider(entry)
+      ? matchesLockedHarness(entry)
       : entry.instanceId === selectedEntry?.instanceId;
     const notice = shown
-      ? formatProviderUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
+      ? formatHarnessUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
       : null;
     return notice
       ? [
           {
             instanceId: entry.instanceId,
             notice,
-            canUpdateInSettings: !providerUpdateChannelLags(entry.snapshot, searchQuery),
+            canUpdateInSettings: !harnessUpdateChannelLags(entry.snapshot, searchQuery),
           },
         ]
       : [];
@@ -853,18 +853,16 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         .filter((model) => model.isLegacy)
         .map((model) => modelPickerLegacySectionKey(model.instanceId)),
     ),
-    ...[...subProvidersByInstance].flatMap(([instanceId, subProviders]) =>
-      subProviders.map((subProvider) =>
-        modelPickerSubProviderSectionKey(instanceId, subProvider.name),
-      ),
+    ...[...providersByInstance].flatMap(([instanceId, providers]) =>
+      providers.map((provider) => modelPickerProviderSectionKey(instanceId, provider.name)),
     ),
   ])();
   const filteredItemKeys = ((): string[] => {
     const keyOf = (model: ModelPickerItem) => modelPickerModelKey(model.instanceId, model.slug);
-    if (subProviderSections) {
+    if (providerSections) {
       return [
-        ...subProviderSections.ungrouped.map(keyOf),
-        ...subProviderSections.sections.flatMap((section) => [
+        ...providerSections.ungrouped.map(keyOf),
+        ...providerSections.sections.flatMap((section) => [
           section.key,
           ...(section.isExpanded ? section.models.map(keyOf) : []),
         ]),
@@ -914,13 +912,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       platform: navigator.platform,
       context: modelJumpShortcutContext,
     });
-    if (command === "modelPicker.previousProvider" || command === "modelPicker.nextProvider") {
+    if (command === "modelPicker.previousHarness" || command === "modelPicker.nextHarness") {
       event.preventDefault();
       event.stopPropagation();
-      const next = adjacentModelPickerProvider({
+      const next = adjacentModelPickerHarness({
         entries: sidebarInstanceEntries,
         selectedInstanceId,
-        direction: command === "modelPicker.nextProvider" ? 1 : -1,
+        direction: command === "modelPicker.nextHarness" ? 1 : -1,
         disabledInstanceIds: lockedDisabledInstanceIds,
         selectableUnavailableInstanceIds,
       });
@@ -988,9 +986,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             {...(lockedDisabledInstanceIds
               ? {
                   disabledInstanceIds: lockedDisabledInstanceIds,
-                  getDisabledInstanceTooltip: (entry: ProviderInstanceEntry) =>
+                  getDisabledInstanceTooltip: (entry: HarnessInstanceEntry) =>
                     gt(
-                      "{provider} is unavailable in this thread. Start a new thread to switch providers.",
+                      "{provider} is unavailable in this thread. Start a new thread to switch harnesses.",
                       { provider: entry.displayName },
                     ),
                 }
@@ -1030,8 +1028,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               toggleLegacySection(legacyInstanceId);
               return;
             }
-            if (subProviderSectionByKey.has(modelKey)) {
-              toggleSubProviderSection(modelKey);
+            if (providerSectionByKey.has(modelKey)) {
+              toggleProviderSection(modelKey);
               return;
             }
             const model = parseModelPickerModelKey(modelKey);
@@ -1126,8 +1124,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     toggleLegacySection(legacyInstanceId);
                     return;
                   }
-                  if (subProviderSectionByKey.has(highlightedModelKeyRef.current)) {
-                    toggleSubProviderSection(highlightedModelKeyRef.current);
+                  if (providerSectionByKey.has(highlightedModelKeyRef.current)) {
+                    toggleProviderSection(highlightedModelKeyRef.current);
                     return;
                   }
                   const model = parseModelPickerModelKey(highlightedModelKeyRef.current);
@@ -1164,22 +1162,22 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     </ComboboxItem>
                   );
                 }
-                const subProviderSection = subProviderSectionByKey.get(modelKey);
-                if (subProviderSection) {
-                  const unavailable = subProviderSection.unavailableReason !== undefined;
+                const providerSection = providerSectionByKey.get(modelKey);
+                if (providerSection) {
+                  const unavailable = providerSection.unavailableReason !== undefined;
                   return (
                     <ComboboxItem
                       hideIndicator
                       index={index}
                       value={modelKey}
                       disabled={unavailable}
-                      aria-expanded={unavailable ? undefined : subProviderSection.isExpanded}
+                      aria-expanded={unavailable ? undefined : providerSection.isExpanded}
                       className="group w-full cursor-pointer"
                     >
                       <div className="min-w-0 flex-1 text-left">
                         <div className="flex min-w-0 items-center gap-2">
                           <div className="min-w-0 truncate text-sm font-normal leading-snug">
-                            {subProviderSection.name}
+                            {providerSection.name}
                           </div>
                           {unavailable ? (
                             <Badge variant="outline" size="sm">
@@ -1188,9 +1186,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                           ) : null}
                         </div>
                         <div className="mt-1 text-xs font-normal leading-snug text-muted-foreground">
-                          {subProviderSection.unavailableReason ??
+                          {providerSection.unavailableReason ??
                             gt("{count, plural, one {{count} model} other {{count} models}}", {
-                              count: subProviderSection.models.length,
+                              count: providerSection.models.length,
                             })}
                         </div>
                       </div>
@@ -1198,7 +1196,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                         <ChevronRightIcon
                           className={cn(
                             "size-4 shrink-0 transition-transform",
-                            subProviderSection.isExpanded && "rotate-90",
+                            providerSection.isExpanded && "rotate-90",
                           )}
                         />
                       )}
@@ -1217,14 +1215,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     index={index}
                     slug={model.slug}
                     name={model.name}
-                    subProvider={model.subProvider}
+                    provider={model.provider}
                     instanceId={model.instanceId}
                     driverKind={model.driverKind}
-                    providerDisplayName={model.instanceDisplayName}
-                    providerAccentColor={model.instanceAccentColor}
+                    harnessDisplayName={model.instanceDisplayName}
+                    harnessAccentColor={model.instanceAccentColor}
                     acpRegistryAgentId={model.acpRegistryAgentId}
                     acpRegistryIconUrl={model.acpRegistryIconUrl}
-                    isFavorite={favoritesSet.has(providerModelKey(model.instanceId, model.slug))}
+                    isFavorite={favoritesSet.has(harnessModelKey(model.instanceId, model.slug))}
                     isSelected={
                       selectedModelKeys !== undefined
                         ? selectedModelKeySet.has(modelKey)
@@ -1241,8 +1239,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 );
               }}
             />
-            <ModelPickerProviderNotices
-              setupEntries={providerSetupEntries}
+            <ModelPickerHarnessNotices
+              setupEntries={harnessSetupEntries}
               updateRequiredNotices={updateRequiredNotices}
               emptyLabel={
                 selectedInstanceId === "favorites" && !isSearching
@@ -1252,7 +1250,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     : gt("No models found")
               }
               onRequestClose={onRequestClose}
-              onOpenProviderSetup={onOpenProviderSetup}
+              onOpenHarnessSetup={onOpenHarnessSetup}
             />
             {props.listFooter}
           </div>

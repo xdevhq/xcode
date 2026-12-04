@@ -28,7 +28,7 @@ const seed = Effect.fn("AccountingTest.seed")(function* (
     (admission_id,project_id,binding_id,root_id,root_task_id,thread_id,run_id,generation,fence,command_id,phase,depth,writable,root_deadline,expires_at,snapshot_json,limits_json)
     VALUES (${id},${projectId},${id},'root-binding',${root},${id},${id},0,0,${id},${phase},0,0,${deadline},${deadline},'{}','{"maximumTokens":100}')`;
   yield* sql`INSERT INTO orchestration_v2_projection_run_attempts
-    (attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,provider,provider_thread_id,status,payload_json)
+    (attempt_id,thread_id,run_id,attempt_ordinal,root_node_id,harness,harness_thread_id,status,payload_json)
     VALUES (${id},${id},${id},1,${id},'codex',${id},'completed','{}')`;
 });
 const report = Effect.fn("AccountingTest.report")(function* (
@@ -52,10 +52,10 @@ const report = Effect.fn("AccountingTest.report")(function* (
           },
         },
   );
-  yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
-    (provider_turn_id,thread_id,provider_thread_id,node_id,run_attempt_id,ordinal,status,payload_json)
+  yield* sql`INSERT INTO orchestration_v2_projection_harness_turns
+    (harness_turn_id,thread_id,harness_thread_id,node_id,run_attempt_id,ordinal,status,payload_json)
     VALUES (${`${id}-${ordinal}`},${id},${id},${id},${id},${ordinal},${status},${payload})
-    ON CONFLICT(provider_turn_id) DO UPDATE SET payload_json=excluded.payload_json,status=excluded.status`;
+    ON CONFLICT(harness_turn_id) DO UPDATE SET payload_json=excluded.payload_json,status=excluded.status`;
 });
 
 it.effect(
@@ -199,7 +199,7 @@ it.effect("fails closed for corrupt persisted usage and unsafe totals", () =>
       reason: "overflow",
     });
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE orchestration_v2_projection_provider_turns SET payload_json='{"turnTokenUsage":{"usageStatus":"complete"}}'`;
+    yield* sql`UPDATE orchestration_v2_projection_harness_turns SET payload_json='{"turnTokenUsage":{"usageStatus":"complete"}}'`;
     assert.deepStrictEqual(yield* accounting.checkAdmission(request), {
       _tag: "Blocked",
       reason: "ledger-invalid",

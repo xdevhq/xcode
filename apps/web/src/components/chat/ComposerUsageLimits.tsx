@@ -8,7 +8,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
-import { providerClients } from "../settings/providerDriverMeta";
+import { harnessClients } from "../settings/harnessDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
 import { ComposerBanner } from "./ComposerBanner";
@@ -16,7 +16,7 @@ import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
 function accountLabel(account: UsageLimitsReport["accounts"][number]): string {
   if (!account.instanceId) return account.label;
-  const driver = providerClients.get(account.driver)?.label ?? String(account.driver);
+  const driver = harnessClients.get(account.driver)?.label ?? String(account.driver);
   const instance =
     account.displayName?.trim() ||
     (String(account.instanceId) !== String(account.driver) ? account.instanceId : "");
@@ -80,7 +80,7 @@ export function usageLimitsBannerItem(
 export function modelFallbackBannerItem(
   {
     fallbackModelName,
-    defaultProviderName,
+    defaultHarnessName,
     defaultModelName,
     resetsAt,
     timestampFormat,
@@ -88,7 +88,7 @@ export function modelFallbackBannerItem(
     onDismiss,
   }: {
     readonly fallbackModelName: string;
-    readonly defaultProviderName: string;
+    readonly defaultHarnessName: string;
     readonly defaultModelName: string;
     readonly resetsAt: string | null;
     readonly timestampFormat: TimestampFormat;
@@ -105,7 +105,7 @@ export function modelFallbackBannerItem(
     description: resetsAt
       ? resolve(
           msg("{provider} is out of usage · resets {time}", {
-            provider: defaultProviderName,
+            provider: defaultHarnessName,
             time: formatUpcomingTimestamp(
               resetsAt,
               timestampFormat,
@@ -115,7 +115,7 @@ export function modelFallbackBannerItem(
             ),
           }),
         )
-      : resolve(msg("{provider} is out of usage", { provider: defaultProviderName })),
+      : resolve(msg("{provider} is out of usage", { provider: defaultHarnessName })),
     actions: (
       <Button size="xs" variant="ghost" onClick={onUseDefault}>
         {resolve(msg("Use {model}", { model: defaultModelName }))}

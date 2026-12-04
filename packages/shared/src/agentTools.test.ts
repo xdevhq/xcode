@@ -1,5 +1,5 @@
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
@@ -155,13 +155,13 @@ describe("mcpServers patches", () => {
 
   it("needs provider management to define a server, not to switch one for a project", () => {
     expect(requiredScopesForServerSettingsPatch({ mcpServers: { linear } })).toEqual([
-      AuthProvidersManageScope,
+      AuthHarnessesManageScope,
     ]);
     expect(
       requiredScopesForServerSettingsPatch({
         projectSettingsOverrides: { [projectId]: { mcpServers: { linear } } },
       }),
-    ).toEqual([AuthSettingsWriteScope, AuthProvidersManageScope]);
+    ).toEqual([AuthSettingsWriteScope, AuthHarnessesManageScope]);
     expect(
       requiredScopesForServerSettingsPatch({
         projectSettingsOverrides: { [projectId]: { mcpServers: { linear: { enabled: false } } } },

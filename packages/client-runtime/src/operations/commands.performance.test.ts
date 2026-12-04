@@ -33,9 +33,9 @@ import { startThreadTurn } from "./commands.ts";
 const ROW_COUNT = 600;
 const OUTPUT_BYTES_PER_ROW = 8_192;
 
-const HISTORICAL_FULL_PROJECTION_APPLICATION_BYTES = 10_371_419;
-const HISTORICAL_FORMER_SEND_APPLICATION_BYTES = 10_371_678;
-const FORMER_SEND_RPC_JSON_BYTES = 10_372_184;
+const HISTORICAL_FULL_PROJECTION_APPLICATION_BYTES = 10_369_014;
+const HISTORICAL_FORMER_SEND_APPLICATION_BYTES = 10_369_273;
+const FORMER_SEND_RPC_JSON_BYTES = 10_369_779;
 const MAX_CURRENT_SEND_RPC_JSON_BYTES = 1_024;
 
 const RPC_TRACE_CONTEXT = {
@@ -99,8 +99,8 @@ function makeLargeProjection(): OrchestrationV2ThreadProjection {
         threadId: v2ThreadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: index + 1,

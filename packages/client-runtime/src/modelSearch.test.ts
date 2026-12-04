@@ -7,18 +7,18 @@ describe("scoreModelPickerSearch", () => {
     const exactScore = scoreModelPickerSearch(
       {
         driverKind: "opencode",
-        providerDisplayName: "opencode",
+        harnessDisplayName: "opencode",
         name: "Claude Opus 4.7",
-        subProvider: "GitHub Copilot",
+        provider: "GitHub Copilot",
       },
       "copilot opus",
     );
     const fuzzyScore = scoreModelPickerSearch(
       {
         driverKind: "opencode",
-        providerDisplayName: "opencode",
+        harnessDisplayName: "opencode",
         name: "Claude Opus 4.7",
-        subProvider: "GitHub Copilot",
+        provider: "GitHub Copilot",
       },
       "coplt op",
     );
@@ -32,7 +32,7 @@ describe("scoreModelPickerSearch", () => {
     const favoriteScore = scoreModelPickerSearch(
       {
         driverKind: "claudeAgent",
-        providerDisplayName: "Claude",
+        harnessDisplayName: "Claude",
         name: "Claude Opus 4.7",
         isFavorite: true,
       },
@@ -41,7 +41,7 @@ describe("scoreModelPickerSearch", () => {
     const nonFavoriteExactScore = scoreModelPickerSearch(
       {
         driverKind: "cursor",
-        providerDisplayName: "Cursor",
+        harnessDisplayName: "Cursor",
         name: "Opus 4.7",
       },
       "opus 4.7",
@@ -55,19 +55,19 @@ describe("scoreModelPickerSearch", () => {
 
 type CatalogModel = {
   driverKind: string;
-  providerDisplayName: string;
+  harnessDisplayName: string;
   name: string;
   slug?: string;
-  subProvider?: string;
+  provider?: string;
   isFavorite?: boolean;
 };
 
 function instanceModels(
   driverKind: string,
-  providerDisplayName: string,
+  harnessDisplayName: string,
   names: ReadonlyArray<string>,
 ): CatalogModel[] {
-  return names.map((name) => ({ driverKind, providerDisplayName, name }));
+  return names.map((name) => ({ driverKind, harnessDisplayName, name }));
 }
 
 const catalog: CatalogModel[] = [
@@ -112,28 +112,28 @@ const catalog: CatalogModel[] = [
   ]),
   {
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
     name: "Kimi K3",
-    subProvider: "Moonshot",
+    provider: "Moonshot",
   },
   {
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
     name: "Kimi K2.5",
-    subProvider: "Moonshot",
+    provider: "Moonshot",
   },
   {
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
     name: "Kimi K2",
-    subProvider: "Moonshot",
+    provider: "Moonshot",
   },
   {
     driverKind: "opencode",
-    providerDisplayName: "OpenCode",
+    harnessDisplayName: "OpenCode",
     name: "DeepSeek V4.1 Flash 1017",
     slug: "opencode-go/deepseek-v4.1-flash",
-    subProvider: "OpenCode Go",
+    provider: "OpenCode Go",
   },
 ];
 

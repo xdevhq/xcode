@@ -35,7 +35,7 @@ export function v2PullRequestThread(thread: PullRequestTestThread): Orchestratio
     id: thread.id,
     projectId: thread.projectId,
     title: thread.title,
-    providerInstanceId: thread.modelSelection.instanceId,
+    harnessInstanceId: thread.modelSelection.instanceId,
     modelSelection: thread.modelSelection,
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
@@ -46,7 +46,7 @@ export function v2PullRequestThread(thread: PullRequestTestThread): Orchestratio
     branchPullRequest: thread.branchPullRequest,
     createdBy: "user",
     creationSource: "web",
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: thread.lineage ?? {
       rootThreadId: thread.id,
       parentThreadId: null,

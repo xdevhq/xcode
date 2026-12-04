@@ -15,7 +15,7 @@ import {
   EnvironmentId,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScheduledTaskWebhookDeliveryId,
   WS_METHODS,
   WsRpcGroup,
@@ -613,7 +613,7 @@ Server.prototype.emit = function (event, ...args) {
 `;
 
 const makeClient = RpcClient.make(WsRpcGroup);
-const replayInstanceId = ProviderInstanceId.make("hookReplay");
+const replayInstanceId = HarnessInstanceId.make("hookReplay");
 
 const proveEmbeddedAdmission = Effect.fn("SelfHostedRelayHookTest.proveEmbeddedAdmission")(
   function* (
@@ -841,7 +841,7 @@ it.live.each(["standalone", "embedded"] as const)(
         yield* files.writeFileString(
           `${setup.directory}/userdata/settings.json`,
           encode({
-            providerInstances: {
+            harnessInstances: {
               [replayInstanceId]: {
                 displayName: "Replay hook fixture",
                 driver: "acpRegistry",

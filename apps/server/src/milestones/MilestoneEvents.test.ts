@@ -5,7 +5,7 @@ import {
   type MilestoneEvent,
   MilestoneId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -52,11 +52,11 @@ const scopes: Record<string, McpInvocationContext.McpInvocationScope> = {
   },
   [threadToken]: {
     environmentId,
-    requestNamespace: "provider-session",
+    requestNamespace: "harness-session",
     thread: {
       threadId: ThreadId.make("thread-agent"),
-      providerSessionId: "provider-session",
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: "harness-session",
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     capabilities: new Set(["orchestration"]),

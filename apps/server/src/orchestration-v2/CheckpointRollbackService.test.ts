@@ -7,15 +7,15 @@ import {
   MessageId,
   NodeId,
   type OrchestrationV2DomainEvent,
-  ProviderDriverKind,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessTurnId,
   RunAttemptId,
   RunId,
   CheckpointScopeId,
   ProjectId,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
   ThreadId,
 } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
@@ -34,20 +34,20 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
-import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
+import { HarnessWorkspaceMissingError } from "../harness/Errors.ts";
 import { resolveCodexRollbackTurnCount } from "./Adapters/CodexAdapterV2.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ThreadHistoryArchive from "./ThreadHistoryArchiveService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as EventSink from "./EventSink.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
 
 const unrelatedProject = Option.some({
   workspaceRoot: "/nonexistent/xcode-rollback-project",
@@ -76,11 +76,11 @@ it.effect.each(["initial", "waiting"])(
   "rejects a non-ready checkpoint from %s before opening a session or restoring files",
   (state) => {
     const threadId = ThreadId.make("thread:rollback-non-ready");
-    const providerThreadId = ProviderThreadId.make("provider-thread:rollback-non-ready");
-    const providerSessionId = ProviderSessionId.make("provider-session:rollback-non-ready");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:rollback-non-ready");
+    const harnessSessionId = HarnessSessionId.make("harness-session:rollback-non-ready");
     const checkpointId = CheckpointId.make("checkpoint:rollback-non-ready");
     const scopeId = CheckpointScopeId.make("checkpoint-scope:rollback-non-ready");
-    const providerInstanceId = ProviderInstanceId.make("provider_rollback_non_ready");
+    const harnessInstanceId = HarnessInstanceId.make("harness_rollback_non_ready");
     const restore = vi.fn(() => Effect.die("checkpoint restore must not run"));
     const open = vi.fn(() => Effect.die("provider session open must not run"));
     const resolveRuntimePolicy = vi.fn(() => Effect.die("runtime policy resolution must not run"));
@@ -89,11 +89,11 @@ it.effect.each(["initial", "waiting"])(
     let projection = {
       thread: {
         worktreePath: process.cwd(),
-        activeProviderThreadId: providerThreadId,
-        modelSelection: { instanceId: providerInstanceId, model: "test-model" },
+        activeHarnessThreadId: harnessThreadId,
+        modelSelection: { instanceId: harnessInstanceId, model: "test-model" },
         deletedAt: null,
       },
-      providerThread: { id: providerThreadId, providerSessionId, providerInstanceId },
+      harnessThread: { id: harnessThreadId, harnessSessionId, harnessInstanceId },
       checkpoint: {
         id: checkpointId,
         scopeId,
@@ -127,7 +127,7 @@ it.effect.each(["initial", "waiting"])(
                 archivedThreads: [],
               }),
           }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({ open }),
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({ open }),
           Layer.mock(RuntimePolicy.RuntimePolicyV2)({ resolve: resolveRuntimePolicy }),
         ),
       ),
@@ -144,7 +144,7 @@ it.effect.each(["initial", "waiting"])(
       const rollback = yield* service
         .execute({
           threadId,
-          providerThreadId,
+          harnessThreadId,
           checkpointId,
           scopeId,
         })
@@ -166,7 +166,7 @@ it.effect.each(["initial", "waiting"])(
           threadId,
           {
             threadId,
-            providerThreadId,
+            harnessThreadId,
             checkpointId,
             scopeId,
           },
@@ -175,7 +175,7 @@ it.effect.each(["initial", "waiting"])(
       assert.equal(error.reason, "rollback-target-invalid");
       assert.equal(
         error.message,
-        `Rollback target ${checkpointId} for provider thread ${providerThreadId} on thread ${threadId} is incomplete or invalid.`,
+        `Rollback target ${checkpointId} for provider thread ${harnessThreadId} on thread ${threadId} is incomplete or invalid.`,
       );
       assert.equal(error.cause, undefined);
       assert.equal(resolveRuntimePolicy.mock.calls.length, 0);
@@ -194,13 +194,13 @@ it.effect.each([
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, shared: true },
   { order: "cleanup-first", restoreFiles: true, leavesFolder: true, createFails: true },
   // Grok ACP threads: the adapter is gone, or a cursor instance took over its id.
-  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, provider: "retired" },
-  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, provider: "reused" },
+  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, harness: "retired" },
+  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, harness: "reused" },
   // Reconcile hands the instance to cursor after the check, while the checkout is recreated.
-  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, provider: "reconciled" },
+  { order: "cleanup-first", restoreFiles: true, leavesFolder: true, harness: "reconciled" },
 ])("locks rollback with %s", (row) =>
   Effect.gen(function* () {
-    const { order, restoreFiles, unmanaged, leavesFolder, shared, createFails, provider } = row;
+    const { order, restoreFiles, unmanaged, leavesFolder, shared, createFails, harness } = row;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const workspaceRoot = yield* fileSystem.realPath(
@@ -213,16 +213,16 @@ it.effect.each([
     yield* fileSystem.makeDirectory(path.join(worktreePath, ".git"), { recursive: true });
     const threadId = ThreadId.make("rollback-worktree");
     const projectId = ProjectId.make("rollback-worktree-project");
-    const providerThreadId = ProviderThreadId.make("rollback-worktree-provider-thread");
-    const providerSessionId = ProviderSessionId.make("rollback-worktree-provider-session");
-    const providerInstanceId = ProviderInstanceId.make(
-      provider === undefined ? "rollback-worktree-provider-instance" : "grok",
+    const harnessThreadId = HarnessThreadId.make("rollback-worktree-harness-thread");
+    const harnessSessionId = HarnessSessionId.make("rollback-worktree-harness-session");
+    const harnessInstanceId = HarnessInstanceId.make(
+      harness === undefined ? "rollback-worktree-harness-instance" : "grok",
     );
-    const driver = ProviderDriverKind.make(provider === undefined ? "codex" : "grok");
+    const driver = HarnessDriverKind.make(harness === undefined ? "codex" : "grok");
     const registeredDrivers = new Map<string, string>([
-      ["rollback-worktree-provider-instance", "codex"],
-      ...(provider === "reused" ? [["grok", "cursor"] as const] : []),
-      ...(provider === "reconciled" ? [["grok", "grok"] as const] : []),
+      ["rollback-worktree-harness-instance", "codex"],
+      ...(harness === "reused" ? [["grok", "cursor"] as const] : []),
+      ...(harness === "reconciled" ? [["grok", "grok"] as const] : []),
     ]);
     const checkpointId = CheckpointId.make("rollback-worktree-checkpoint");
     const scopeId = CheckpointScopeId.make("rollback-worktree-scope");
@@ -231,19 +231,19 @@ it.effect.each([
     const openEntered = Deferred.makeUnsafe<void>();
     const calls: string[] = [];
     let cleanupEntered = false;
-    const providerThread = { id: providerThreadId, providerSessionId, providerInstanceId, driver };
+    const harnessThread = { id: harnessThreadId, harnessSessionId, harnessInstanceId, driver };
     const projection = {
       thread: {
         id: threadId,
         projectId,
         worktreePath,
         branch,
-        activeProviderThreadId: providerThreadId,
-        modelSelection: { instanceId: providerInstanceId, model: "test-model" },
+        activeHarnessThreadId: harnessThreadId,
+        modelSelection: { instanceId: harnessInstanceId, model: "test-model" },
         deletedAt: null,
       },
-      providerThread,
-      providerSession: undefined,
+      harnessThread,
+      harnessSession: undefined,
       checkpoint: { id: checkpointId, scopeId, status: "ready", appRunOrdinal: 0 },
       scope: { id: scopeId, cwd: worktreePath },
       runsToRollback: [],
@@ -251,7 +251,7 @@ it.effect.each([
       rolledBackAttemptIds: [],
       staleCheckpoints: [],
       rootNodes: [],
-      providerTurns: [],
+      harnessTurns: [],
     } as unknown as ProjectionStore.ProjectionCheckpointRollbackContext;
     const testLayer = CheckpointRollbackService.layer.pipe(
       Layer.provide(
@@ -290,7 +290,7 @@ it.effect.each([
                   path: worktreePath,
                 });
                 calls.push("create");
-                if (provider === "reconciled") registeredDrivers.set("grok", "cursor");
+                if (harness === "reconciled") registeredDrivers.set("grok", "cursor");
                 if (createFails) return yield* Effect.die("the branch is gone");
                 yield* fileSystem
                   .makeDirectory(path.join(worktreePath, ".git"), { recursive: true })
@@ -337,23 +337,23 @@ it.effect.each([
                 archivedThreads: [],
               } as never),
             getCheckpointContext: () => Effect.succeed({ checkpointScopes: [] } as never),
-            getThreadProviderContext: () => Effect.succeed({ providerSessions: [] } as never),
+            getThreadHarnessContext: () => Effect.succeed({ harnessSessions: [] } as never),
           }),
-          Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
             checkCompatible: (input) =>
               registeredDrivers.get(input.instanceId) === input.expectedDriver
                 ? Effect.void
                 : Effect.fail(
-                    new ProviderSessionManager.ProviderSessionOpenError({
+                    new HarnessSessionManager.HarnessSessionOpenError({
                       instanceId: input.instanceId,
-                      providerSessionId: input.providerSessionId,
+                      harnessSessionId: input.harnessSessionId,
                     }),
                   ),
             open: (input) =>
               Effect.gen(function* () {
                 assert.equal(input.runtimePolicy.cwd, worktreePath);
                 if (!(yield* fileSystem.exists(worktreePath).pipe(Effect.orDie))) {
-                  return yield* new ProviderWorkspaceMissingError({
+                  return yield* new HarnessWorkspaceMissingError({
                     threadId,
                     cwd: worktreePath,
                   });
@@ -361,9 +361,9 @@ it.effect.each([
                 if (
                   registeredDrivers.get(input.modelSelection.instanceId) !== input.expectedDriver
                 ) {
-                  return yield* new ProviderSessionManager.ProviderSessionOpenError({
+                  return yield* new HarnessSessionManager.HarnessSessionOpenError({
                     instanceId: input.modelSelection.instanceId,
-                    providerSessionId: input.providerSessionId,
+                    harnessSessionId: input.harnessSessionId,
                   });
                 }
                 calls.push("session");
@@ -402,7 +402,7 @@ it.effect.each([
           ? yield* cleanupEffect.pipe(Effect.forkChild({ startImmediately: true }))
           : undefined;
       const rollback = yield* service
-        .execute({ threadId, providerThreadId, checkpointId, scopeId, restoreFiles })
+        .execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles })
         .pipe(Effect.forkChild({ startImmediately: true }));
       if (order === "cleanup-first") assert.deepEqual(calls, []);
       if (order === "rollback-first") yield* Deferred.await(openEntered);
@@ -423,14 +423,14 @@ it.effect.each([
         }
         return;
       }
-      if (provider !== undefined) {
+      if (harness !== undefined) {
         const error = yield* Fiber.join(rollback).pipe(Effect.flip);
         assert.equal(error._tag, "CheckpointRollbackExecutionError");
         // No session or snapshot restore, and the folder is as it was: never checked out, or
         // its checkout replaced by the set-aside files once the session refused to open.
         assert.deepEqual(
           calls,
-          provider === "reconciled" ? ["cleanup", "prune", "create"] : ["cleanup"],
+          harness === "reconciled" ? ["cleanup", "prune", "create"] : ["cleanup"],
         );
         assert.deepEqual(yield* fileSystem.readDirectory(worktreePath), ["unsaved.txt"]);
         assert.equal(
@@ -493,8 +493,8 @@ it.effect.each([
       const worktreePath = path.join(worktreesDir, "repo", "feature");
       yield* fileSystem.makeDirectory(path.join(worktreePath, ".git"), { recursive: true });
       const threadId = ThreadId.make("rollback-reservation");
-      const providerThreadId = ProviderThreadId.make("rollback-reservation-provider-thread");
-      const providerInstanceId = ProviderInstanceId.make("rollback-reservation-provider");
+      const harnessThreadId = HarnessThreadId.make("rollback-reservation-harness-thread");
+      const harnessInstanceId = HarnessInstanceId.make("rollback-reservation-harness");
       const checkpointId = CheckpointId.make("rollback-reservation-checkpoint");
       const scopeId = CheckpointScopeId.make("rollback-reservation-scope");
       const release = Deferred.makeUnsafe<void>();
@@ -508,16 +508,16 @@ it.effect.each([
           projectId: ProjectId.make("rollback-reservation-project"),
           worktreePath,
           branch: "feature/rollback-reservation",
-          activeProviderThreadId: providerThreadId,
-          modelSelection: { instanceId: providerInstanceId, model: "test-model" },
+          activeHarnessThreadId: harnessThreadId,
+          modelSelection: { instanceId: harnessInstanceId, model: "test-model" },
           deletedAt: null,
         },
-        providerThread: {
-          id: providerThreadId,
-          providerSessionId: ProviderSessionId.make("rollback-reservation-session"),
-          providerInstanceId,
+        harnessThread: {
+          id: harnessThreadId,
+          harnessSessionId: HarnessSessionId.make("rollback-reservation-session"),
+          harnessInstanceId,
         },
-        providerSession: undefined,
+        harnessSession: undefined,
         checkpoint: { id: checkpointId, scopeId, status, appRunOrdinal: 0 },
         scope: { id: scopeId, cwd: worktreePath },
         runsToRollback: [],
@@ -525,7 +525,7 @@ it.effect.each([
         rolledBackAttemptIds: [],
         staleCheckpoints: [],
         rootNodes: [],
-        providerTurns: [],
+        harnessTurns: [],
       } as unknown as ProjectionStore.ProjectionCheckpointRollbackContext;
       const testLayer = CheckpointRollbackService.layer.pipe(
         Layer.provide(
@@ -567,7 +567,7 @@ it.effect.each([
                   archivedThreads: [],
                 }),
             }),
-            Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+            Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
               open: () =>
                 Deferred.succeed(openEntered, undefined).pipe(
                   Effect.andThen(Deferred.await(release)),
@@ -583,7 +583,7 @@ it.effect.each([
       yield* Effect.gen(function* () {
         const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
         const rollback = yield* service
-          .execute({ threadId, providerThreadId, checkpointId, scopeId, restoreFiles })
+          .execute({ threadId, harnessThreadId, checkpointId, scopeId, restoreFiles })
           .pipe(Effect.forkChild({ startImmediately: true }));
         yield* Deferred.await(openEntered);
         // A synchronous realPath lets the forked start reach the reservation
@@ -624,18 +624,18 @@ const seedRollbackHistory = Effect.gen(function* () {
   const store = yield* ProjectionStore.ProjectionStoreV2;
   const now = yield* DateTime.now;
   const threadId = ThreadId.make("rollback-history");
-  const providerThreadId = ProviderThreadId.make("rollback-history-provider");
-  const providerSessionId = ProviderSessionId.make("rollback-history-session");
-  const providerInstanceId = ProviderInstanceId.make("codex");
-  const driver = ProviderDriverKind.make("codex");
-  const modelSelection = { instanceId: providerInstanceId, model: "test" };
+  const harnessThreadId = HarnessThreadId.make("rollback-history-harness");
+  const harnessSessionId = HarnessSessionId.make("rollback-history-session");
+  const harnessInstanceId = HarnessInstanceId.make("codex");
+  const driver = HarnessDriverKind.make("codex");
+  const modelSelection = { instanceId: harnessInstanceId, model: "test" };
   const scopeId = CheckpointScopeId.make("rollback-history-root");
   const otherScopeId = CheckpointScopeId.make("rollback-history-child");
   const repositoryScopeId = CheckpointScopeId.make("rollback-history-repository");
   const runId = (ordinal: number) => RunId.make(`rollback-history-run-${ordinal}`);
   const nodeId = (ordinal: number) => NodeId.make(`rollback-history-node-${ordinal}`);
   const attemptId = (ordinal: number) => RunAttemptId.make(`rollback-history-attempt-${ordinal}`);
-  const turnId = (ordinal: number) => ProviderTurnId.make(`rollback-history-turn-${ordinal}`);
+  const turnId = (ordinal: number) => HarnessTurnId.make(`rollback-history-turn-${ordinal}`);
   const checkpointId = (ordinal: number) =>
     CheckpointId.make(`rollback-history-checkpoint-${ordinal}`);
   type EventInput<Event = OrchestrationV2DomainEvent> = Event extends OrchestrationV2DomainEvent
@@ -657,13 +657,13 @@ const seedRollbackHistory = Effect.gen(function* () {
       creationSource: "web",
       projectId: ProjectId.make("rollback-history-project"),
       title: "Rollback history",
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: process.cwd(),
-      activeProviderThreadId: providerThreadId,
+      activeHarnessThreadId: harnessThreadId,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: now,
@@ -675,11 +675,11 @@ const seedRollbackHistory = Effect.gen(function* () {
       deletedAt: null,
     },
   });
-  const providerThread = {
-    id: providerThreadId,
+  const harnessThread = {
+    id: harnessThreadId,
     driver,
-    providerInstanceId,
-    providerSessionId,
+    harnessInstanceId,
+    harnessSessionId,
     appThreadId: threadId,
     ownerNodeId: null,
     nativeThreadRef: null,
@@ -692,7 +692,7 @@ const seedRollbackHistory = Effect.gen(function* () {
     createdAt: now,
     updatedAt: now,
   };
-  yield* apply({ type: "provider-thread.updated", payload: providerThread });
+  yield* apply({ type: "harness-thread.updated", payload: harnessThread });
   for (const id of [scopeId, otherScopeId]) {
     yield* apply({
       type: "checkpoint-scope.created",
@@ -702,7 +702,7 @@ const seedRollbackHistory = Effect.gen(function* () {
         runId: runId(1),
         nodeId: nodeId(1),
         parentScopeId: id === scopeId ? null : scopeId,
-        providerThreadId,
+        harnessThreadId,
         kind: id === scopeId ? "root_run" : "subagent",
         ordinalWithinParent: 0,
         advancesAppRunCount: id === scopeId,
@@ -728,9 +728,9 @@ const seedRollbackHistory = Effect.gen(function* () {
         id: runId(ordinal),
         threadId,
         ordinal,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId,
+        harnessThreadId,
         userMessageId: MessageId.make(`rollback-history-message-${ordinal}`),
         rootNodeId: nodeId(ordinal),
         activeAttemptId: attemptId(ordinal),
@@ -753,8 +753,8 @@ const seedRollbackHistory = Effect.gen(function* () {
         kind: "root_turn",
         status,
         countsForRun: true,
-        providerThreadId,
-        providerTurnId: turnId(ordinal),
+        harnessThreadId,
+        harnessTurnId: turnId(ordinal),
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: scopeId,
@@ -772,9 +772,9 @@ const seedRollbackHistory = Effect.gen(function* () {
           runId: runId(ordinal),
           attemptOrdinal: attemptOrdinal === ordinal ? 2 : 1,
           rootNodeId: nodeId(ordinal),
-          providerInstanceId,
-          providerThreadId,
-          providerTurnId: turnId(attemptOrdinal),
+          harnessInstanceId,
+          harnessThreadId,
+          harnessTurnId: turnId(attemptOrdinal),
           reason: "initial",
           status: "completed",
           startedAt: now,
@@ -782,10 +782,10 @@ const seedRollbackHistory = Effect.gen(function* () {
         },
       });
       yield* apply({
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         payload: {
           id: turnId(attemptOrdinal),
-          providerThreadId,
+          harnessThreadId,
           nodeId: nodeId(ordinal),
           runAttemptId: attemptId(attemptOrdinal),
           nativeTurnRef: { driver, nativeId: `native-turn-${attemptOrdinal}`, strength: "strong" },
@@ -799,10 +799,10 @@ const seedRollbackHistory = Effect.gen(function* () {
   }
   // A continuation shares the target attempt; its first provider turn is no longer the boundary.
   yield* apply({
-    type: "provider-turn.updated",
+    type: "harness-turn.updated",
     payload: {
       id: turnId(2.5),
-      providerThreadId,
+      harnessThreadId,
       nodeId: nodeId(2),
       runAttemptId: attemptId(2),
       nativeTurnRef: { driver, nativeId: "native-turn-2-continuation", strength: "strong" },
@@ -841,7 +841,7 @@ const seedRollbackHistory = Effect.gen(function* () {
       runId: runId(2),
       nodeId: nodeId(2),
       parentScopeId: scopeId,
-      providerThreadId,
+      harnessThreadId,
       kind: "manual",
       ordinalWithinParent: 1,
       advancesAppRunCount: false,
@@ -913,13 +913,13 @@ const seedRollbackHistory = Effect.gen(function* () {
               ),
             ),
         }),
-        Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+        Layer.mock(HarnessSessionManager.HarnessSessionManagerV2)({
           open: () =>
             Effect.succeed({
-              rollbackThread: (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
+              rollbackThread: (input: HarnessAdapter.HarnessAdapterV2RollbackThreadInput) =>
                 Effect.gen(function* () {
                   rollbackCounts.push(yield* resolveCodexRollbackTurnCount(input));
-                  return { providerThread: input.providerThread };
+                  return { harnessThread: input.harnessThread };
                 }),
             } as never),
         }),
@@ -932,7 +932,7 @@ const seedRollbackHistory = Effect.gen(function* () {
       const service = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
       yield* service.execute({
         threadId,
-        providerThreadId,
+        harnessThreadId,
         scopeId,
         checkpointId: checkpointId(ordinal),
         ...(restoreFiles === undefined ? {} : { restoreFiles }),
@@ -969,7 +969,7 @@ it.layer(layerProjections)("rollback history reads", (it) => {
       const { threadId, runId, nodeId, checkpointId } = history;
       yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES ('rollback-obsolete-transcript', ${threadId}, ${runId(1)}, ${nodeId(1)},
             NULL, NULL, NULL, 1, 'assistant_message', 'completed', ${DateTime.formatIso(history.now)},
@@ -1089,7 +1089,7 @@ it.layer(layerProjections)("rollback history reads", (it) => {
         id: EventId.make("rollback-history-deleted"),
         type: "thread.deleted",
         threadId: history.threadId,
-        providerInstanceId: thread.providerInstanceId,
+        harnessInstanceId: thread.harnessInstanceId,
         occurredAt: history.now,
         payload: { ...thread, deletedAt: history.now, updatedAt: history.now },
       });

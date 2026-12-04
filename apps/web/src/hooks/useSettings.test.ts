@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@xcode/contracts";
+import { DEFAULT_SERVER_SETTINGS, HarnessInstanceId } from "@xcode/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@xcode/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -37,13 +37,13 @@ describe("client settings hydration", () => {
   const savedSettings = {
     ...DEFAULT_CLIENT_SETTINGS,
     timestampFormat: "12-hour" as const,
-    favorites: [{ provider: ProviderInstanceId.make("codex_work"), model: "gpt-5.6" }],
+    favorites: [{ harness: HarnessInstanceId.make("codex_work"), model: "gpt-5.6" }],
   };
   const onboardingCompletedAt = "2026-09-05T12:00:00.000Z";
   const complete = (current: ClientSettings) => ({ ...current, onboardingCompletedAt });
 
   it("waits for saved model preferences before applying the first server edit", async () => {
-    const provider = ProviderInstanceId.make("codex_work");
+    const harness = HarnessInstanceId.make("codex_work");
     let finishRead!: (settings: ClientSettings) => void;
     persistenceMocks.getClientSettings.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -51,19 +51,19 @@ describe("client settings hydration", () => {
       }),
     );
     const patch = prepareModelPreferencesPatch(DEFAULT_SERVER_SETTINGS, {
-      setModelFavorites: [{ provider, model: "new", favorite: true }],
-      setModelsHidden: [{ provider, model: "new", hidden: true }],
+      setModelFavorites: [{ harness, model: "new", favorite: true }],
+      setModelsHidden: [{ harness, model: "new", hidden: true }],
     });
     expect(getClientSettings()).toBe(DEFAULT_CLIENT_SETTINGS);
     finishRead({
       ...savedSettings,
-      providerModelPreferences: {
-        [provider]: { hiddenModels: ["saved-hidden"], modelOrder: ["saved-order"] },
+      harnessModelPreferences: {
+        [harness]: { hiddenModels: ["saved-hidden"], modelOrder: ["saved-order"] },
       },
     });
     const edited = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, await patch);
-    expect(edited.favorites).toEqual([...savedSettings.favorites, { provider, model: "new" }]);
-    expect(edited.providerModelPreferences?.[provider]).toEqual({
+    expect(edited.favorites).toEqual([...savedSettings.favorites, { harness, model: "new" }]);
+    expect(edited.harnessModelPreferences?.[harness]).toEqual({
       hiddenModels: ["saved-hidden", "new"],
       modelOrder: ["saved-order"],
     });
@@ -76,7 +76,7 @@ describe("client settings hydration", () => {
     persistenceMocks.getClientSettings.mockRejectedValueOnce(failure);
     await expect(
       prepareModelPreferencesPatch(DEFAULT_SERVER_SETTINGS, {
-        setProviderModelOrder: { provider: ProviderInstanceId.make("codex_work"), modelOrder: [] },
+        setHarnessModelOrder: { harness: HarnessInstanceId.make("codex_work"), modelOrder: [] },
       }),
     ).rejects.toBe(failure);
   });
@@ -317,7 +317,7 @@ describe("onboarding completion persistence", () => {
       timestampFormat: "12-hour" as const,
       favorites: [
         {
-          provider: ProviderInstanceId.make("codex_work"),
+          harness: HarnessInstanceId.make("codex_work"),
           model: "gpt-5.6",
         },
       ],
@@ -345,16 +345,16 @@ describe("onboarding completion persistence", () => {
 it("uses the environment's model preferences after migration, including empty lists", () => {
   const client = {
     ...DEFAULT_CLIENT_SETTINGS,
-    favorites: [{ provider: ProviderInstanceId.make("codex_work"), model: "old" }],
-    providerModelPreferences: { codex_work: { hiddenModels: ["old"], modelOrder: [] } },
+    favorites: [{ harness: HarnessInstanceId.make("codex_work"), model: "old" }],
+    harnessModelPreferences: { codex_work: { hiddenModels: ["old"], modelOrder: [] } },
   };
   expect(mergeEnvironmentSettings(DEFAULT_SERVER_SETTINGS, client).favorites).toEqual(
     client.favorites,
   );
   const merged = mergeEnvironmentSettings(
-    { ...DEFAULT_SERVER_SETTINGS, favorites: [], providerModelPreferences: {} },
+    { ...DEFAULT_SERVER_SETTINGS, favorites: [], harnessModelPreferences: {} },
     client,
   );
   expect(merged.favorites).toEqual([]);
-  expect(merged.providerModelPreferences).toEqual({});
+  expect(merged.harnessModelPreferences).toEqual({});
 });

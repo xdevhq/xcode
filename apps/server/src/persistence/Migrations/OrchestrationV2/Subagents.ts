@@ -10,8 +10,8 @@ export default Effect.gen(function* () {
       thread_id TEXT NOT NULL,
       run_id TEXT,
       parent_node_id TEXT NOT NULL,
-      provider TEXT NOT NULL,
-      provider_thread_id TEXT,
+      harness TEXT NOT NULL,
+      harness_thread_id TEXT,
       child_thread_id TEXT,
       origin TEXT NOT NULL,
       status TEXT NOT NULL,
@@ -23,6 +23,6 @@ export default Effect.gen(function* () {
   `;
   yield* sql`CREATE INDEX orchestration_v2_projection_subagents_thread_idx ON orchestration_v2_projection_subagents(thread_id, started_at, subagent_id)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_subagents_parent_node_idx ON orchestration_v2_projection_subagents(parent_node_id)`;
-  yield* sql`CREATE INDEX orchestration_v2_projection_subagents_provider_thread_idx ON orchestration_v2_projection_subagents(provider_thread_id)`;
+  yield* sql`CREATE INDEX orchestration_v2_projection_subagents_harness_thread_idx ON orchestration_v2_projection_subagents(harness_thread_id)`;
   yield* sql`CREATE INDEX orchestration_v2_projection_subagents_child_thread_idx ON orchestration_v2_projection_subagents(child_thread_id)`;
 });

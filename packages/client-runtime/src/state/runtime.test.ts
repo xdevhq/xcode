@@ -13,7 +13,7 @@ import {
   type OrchestrationV2ArchivedShellSnapshot,
   ThreadId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   SkillCatalogRevision,
   type SkillCatalogChanged,
   ManagedTextResourceCatalogRevision,
@@ -2144,7 +2144,7 @@ it.effect("refreshes mounted skill application revisions after global and projec
       const globalRefreshed = yield* Deferred.make<void>();
       const projectRefreshed = yield* Deferred.make<void>();
       const closed = yield* Deferred.make<void>();
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const threadId = ThreadId.make("thread-a");
       let reads = 0;
       const harness = yield* makeEnvironmentQueryHarness(Effect.void, {
@@ -2153,7 +2153,7 @@ it.effect("refreshes mounted skill application revisions after global and projec
           client: {
             [WS_METHODS.skillsApplicationGet]: () =>
               Effect.sync(() => ({
-                providerInstanceId,
+                harnessInstanceId,
                 threadId,
                 desiredRevision: SkillCatalogRevision.make(++reads),
                 appliedRevision: SkillCatalogRevision.make(1),
@@ -2168,7 +2168,7 @@ it.effect("refreshes mounted skill application revisions after global and projec
       const atoms = createSkillsEnvironmentAtoms(harness.runtime);
       const target = {
         environmentId: QUERY_ENVIRONMENT.environmentId,
-        input: { providerInstanceId, threadId },
+        input: { harnessInstanceId, threadId },
       };
       const application = atoms.application(target);
       const registry = AtomRegistry.make();
@@ -2220,10 +2220,10 @@ it.effect("coalesced destination notices refresh every mounted skill query depen
     Effect.gen(function* () {
       const signals = makeSkillInvalidationSignals();
       const threadId = ThreadId.make("thread-a");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const target = {
         environmentId: QUERY_ENVIRONMENT.environmentId,
-        input: { threadId, providerInstanceId },
+        input: { threadId, harnessInstanceId },
       };
       const tags = [
         WS_METHODS.skillsCatalogList,

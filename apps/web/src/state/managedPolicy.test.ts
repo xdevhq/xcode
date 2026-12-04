@@ -1,16 +1,16 @@
-import { ProviderDriverKind, type ManagedPolicySummary } from "@xcode/contracts";
+import { HarnessDriverKind, type ManagedPolicySummary } from "@xcode/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { managedInstanceLocks } from "./managedPolicy";
 
-const codex = ProviderDriverKind.make("codex");
-const claude = ProviderDriverKind.make("claudeAgent");
+const codex = HarnessDriverKind.make("codex");
+const claude = HarnessDriverKind.make("claudeAgent");
 
 const policy: ManagedPolicySummary = {
   organization: "Example Corp",
   lockedSettings: [],
   limits: {
-    providers: {
+    harnesses: {
       lockedInstanceFields: {
         [codex]: ["config.binaryPath", "environment.OPENAI_BASE_URL", "environment.HTTPS_PROXY"],
       },
@@ -30,7 +30,7 @@ describe("managedInstanceLocks", () => {
     const ceilingPolicy = {
       ...policy,
       limits: {
-        providers: { lockedInstanceFields: { [codex]: ["config.binaryPath", "environment"] } },
+        harnesses: { lockedInstanceFields: { [codex]: ["config.binaryPath", "environment"] } },
       },
     };
     const locks = managedInstanceLocks(ceilingPolicy, codex);

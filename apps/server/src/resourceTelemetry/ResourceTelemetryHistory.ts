@@ -265,7 +265,7 @@ export function buildResourceTelemetryHistory(
       (processDelta) =>
         processDelta.category === "server" ||
         processDelta.category === "server-child" ||
-        processDelta.category === "provider-root" ||
+        processDelta.category === "harness-root" ||
         processDelta.category === "terminal-root",
     );
     legacyBackendAggregateSamples.push({

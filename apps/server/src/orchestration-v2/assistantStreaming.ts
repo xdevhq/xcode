@@ -1,5 +1,5 @@
 import type { ResponseStreamingMode } from "@xcode/contracts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 // List fences can open at any indentation; closers may be at most three spaces deeper.
 // A backtick fence's info string cannot contain a backtick, so "```npm test``` runs" is inline code.
@@ -186,12 +186,12 @@ interface StreamTrack {
   readonly text: string;
   readonly at: number;
   // Latest snapshot whose text has not all been delivered yet.
-  readonly held: ProviderAdapter.ProviderAdapterV2Event | null;
+  readonly held: HarnessAdapter.HarnessAdapterV2Event | null;
   readonly dueAt: number;
   readonly scan: AssistantTextScan;
 }
 
-function streamedMessage(event: ProviderAdapter.ProviderAdapterV2Event): StreamedMessage | null {
+function streamedMessage(event: HarnessAdapter.HarnessAdapterV2Event): StreamedMessage | null {
   if (event.type === "message.updated" && event.message.role === "assistant") return event.message;
   if (
     event.type === "turn_item.updated" &&
@@ -202,9 +202,9 @@ function streamedMessage(event: ProviderAdapter.ProviderAdapterV2Event): Streame
 }
 
 function withText(
-  event: ProviderAdapter.ProviderAdapterV2Event,
+  event: HarnessAdapter.HarnessAdapterV2Event,
   text: string,
-): ProviderAdapter.ProviderAdapterV2Event {
+): HarnessAdapter.HarnessAdapterV2Event {
   if (event.type === "message.updated") return { ...event, message: { ...event.message, text } };
   if (
     event.type === "turn_item.updated" &&
@@ -234,9 +234,9 @@ export function makeAssistantStreamingFilter(
   };
   return {
     filter(
-      event: ProviderAdapter.ProviderAdapterV2Event,
+      event: HarnessAdapter.HarnessAdapterV2Event,
       now: number,
-    ): ProviderAdapter.ProviderAdapterV2Event | null {
+    ): HarnessAdapter.HarnessAdapterV2Event | null {
       if (
         event.type === "node.updated" &&
         event.node.kind === "assistant_message" &&
@@ -281,8 +281,8 @@ export function makeAssistantStreamingFilter(
     },
     nextIdleFlushAt: (): number | null => nextDueAt,
     /** Returns the held snapshots due by `now` and counts them as delivered. */
-    takeIdleFlushes(now: number): ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event> {
-      const due: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+    takeIdleFlushes(now: number): ReadonlyArray<HarnessAdapter.HarnessAdapterV2Event> {
+      const due: Array<HarnessAdapter.HarnessAdapterV2Event> = [];
       nextDueAt = null;
       for (const [key, current] of tracks) {
         const event = current.held;

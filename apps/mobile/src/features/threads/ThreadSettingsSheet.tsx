@@ -8,7 +8,7 @@ import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@xcode/contracts";
+import { DEFAULT_SERVER_SETTINGS, HarnessInstanceId } from "@xcode/contracts";
 import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
@@ -17,8 +17,8 @@ import type {
   EnvironmentId,
   ModelSelection,
   ProjectId,
-  ProviderOptionDescriptor,
-  ProviderOptionSelection,
+  HarnessOptionDescriptor,
+  HarnessOptionSelection,
   RuntimeMode,
   ServerSettings,
   ThreadId,
@@ -26,7 +26,7 @@ import type {
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { getProviderOptionCurrentLabel, getProviderOptionCurrentValue } from "@xcode/shared/model";
+import { getHarnessOptionCurrentLabel, getHarnessOptionCurrentValue } from "@xcode/shared/model";
 import {
   useNavigation,
   useRoute,
@@ -59,21 +59,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ProviderIcon } from "../../components/ProviderIcon";
+import { HarnessIcon } from "../../components/HarnessIcon";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
   buildModelOptions,
-  groupByProvider,
+  groupByHarness,
   serverConfigForCwd,
   type ModelOption,
-  type ProviderGroup,
+  type HarnessGroup,
   withStoredThreadModelOptions,
 } from "../../lib/modelOptions";
-import { groupModelsBySubProvider } from "@xcode/client-runtime/providerSubProviders";
-import { applyProviderOptionSelection } from "../../lib/providerOptions";
-import { resolveProviderOptionDescriptors } from "../../lib/providerOptions";
+import { groupModelsByProvider } from "@xcode/client-runtime/harnessProviders";
+import { applyHarnessOptionSelection } from "../../lib/harnessOptions";
+import { resolveHarnessOptionDescriptors } from "../../lib/harnessOptions";
 import {
   rememberModelOptions,
   withRememberedModelOptions,
@@ -94,17 +94,17 @@ import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run
 import { selectThreadModel } from "../../state/thread-model-selection";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
-import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
-import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
+import { harnessWorkspaceSnapshotRefresh } from "../../state/harness-workspace-snapshot-refresh";
+import { threadAllowsHarnessSwitch } from "../../state/thread-harness-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import {
-  createProviderCatalogRefreshRunner,
-  providerCatalogRefreshError,
-} from "./provider-catalog-refresh";
+  createHarnessCatalogRefreshRunner,
+  harnessCatalogRefreshError,
+} from "./harness-catalog-refresh";
 import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
 import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
@@ -112,7 +112,7 @@ import {
   compatibleRuntimeModeForChoices,
   runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
-  withProviderRuntimeModeLimits,
+  withHarnessRuntimeModeLimits,
   type RuntimeModeChoice,
   selectableChoices,
 } from "./thread-settings-options";
@@ -121,13 +121,13 @@ import {
   favoriteCatalogModels,
   modelFavoriteKey,
   pendingModelAfterPress,
-  providerSectionIsCollapsed,
+  harnessSectionIsCollapsed,
   visibleCatalogModels,
 } from "./thread-settings-sheet-state";
-import { formatProviderUpdateRequiredNotice } from "@xcode/client-runtime/providerUpdateRequiredModels";
+import { formatHarnessUpdateRequiredNotice } from "@xcode/client-runtime/harnessUpdateRequiredModels";
 import type { MessageResolver } from "../../i18n/messages";
 
-const PRIMARY_PROVIDER_DRIVERS: ReadonlySet<string> = new Set([
+const PRIMARY_HARNESS_DRIVERS: ReadonlySet<string> = new Set([
   "claudeAgent",
   "codex",
   "antigravity",
@@ -142,13 +142,13 @@ const THREAD_SETTINGS_OPTIONS_LAYOUT_TRANSITION = LinearTransition.duration(180)
 const THREAD_SETTINGS_OPTION_ENTER_TRANSITION = FadeIn.duration(140);
 const THREAD_SETTINGS_OPTION_EXIT_TRANSITION = FadeOut.duration(100);
 const EMPTY_MODEL_FAVORITES: ReadonlyArray<{
-  readonly provider: ProviderInstanceId;
+  readonly harness: HarnessInstanceId;
   readonly model: string;
 }> = [];
 const FAVORITES_SECTION_KEY = "section:favorites";
 // Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
 const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
-function ProviderHeader(props: {
+function HarnessHeader(props: {
   readonly icon?: ReactNode;
   readonly driver?: string | undefined;
   readonly iconUrl?: string | undefined;
@@ -168,7 +168,7 @@ function ProviderHeader(props: {
       {props.nested ? null : props.icon !== undefined ? (
         props.icon
       ) : (
-        <ProviderIcon iconUrl={props.iconUrl} provider={props.driver} size={15} />
+        <HarnessIcon iconUrl={props.iconUrl} harness={props.driver} size={15} />
       )}
       {props.detail ? (
         <View className="min-w-0 flex-1 py-1">
@@ -292,17 +292,17 @@ type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
-  readonly providerInstanceId?: ProviderInstanceId;
-  readonly lockedProviderInstanceId?: ProviderInstanceId;
-  readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  readonly harnessInstanceId?: HarnessInstanceId;
+  readonly lockedHarnessInstanceId?: HarnessInstanceId;
+  readonly harnessGroups: ReadonlyArray<HarnessGroup>;
   readonly selectedModel: ModelSelection | null;
   readonly prompt: string;
   readonly onPromptChange: (prompt: string) => void;
   readonly reportedModelSelection?: ModelSelection | null;
   readonly onSelectModel: (option: ModelOption) => void;
   readonly restoreSelection?: (selection: ModelSelection) => ModelSelection;
-  readonly optionDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
-  readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
+  readonly optionDescriptors: ReadonlyArray<HarnessOptionDescriptor>;
+  readonly onUpdateOptionSelections: (selections: ReadonlyArray<HarnessOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
 };
@@ -316,8 +316,8 @@ export type ExistingThreadSettingsRouteParams = {
 
 type ThreadSettingsSessionValue = {
   readonly environmentId: EnvironmentId | null;
-  readonly providerInstanceId?: ProviderInstanceId;
-  readonly providerGroups: ReadonlyArray<ProviderGroup>;
+  readonly harnessInstanceId?: HarnessInstanceId;
+  readonly harnessGroups: ReadonlyArray<HarnessGroup>;
   readonly favoriteKeys: ReadonlySet<string>;
   readonly favoritesLoaded: boolean;
   readonly toggleFavorite: (option: ModelOption) => void;
@@ -328,15 +328,15 @@ type ThreadSettingsSessionValue = {
   readonly runtimeMode: RuntimeMode;
   readonly runtimeModeChoices: ReadonlyArray<RuntimeModeChoice>;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
-  readonly displayedDescriptors: ReadonlyArray<ProviderOptionDescriptor>;
+  readonly displayedDescriptors: ReadonlyArray<HarnessOptionDescriptor>;
   readonly promptTraits: ReturnType<typeof getPromptControlledTraits>;
   readonly displayedModelSelection: ModelSelection | null;
   readonly reportedModelSelection: ModelSelection | null;
-  readonly providerExpansionOverrides: ReadonlySet<string>;
+  readonly harnessExpansionOverrides: ReadonlySet<string>;
   readonly hasLegacyModels: boolean;
   readonly pendingModel: ModelOption | null;
   readonly favoritesOnly: boolean;
-  readonly providerFilter: string | null;
+  readonly harnessFilter: string | null;
   readonly searchQuery: string;
   readonly showLegacy: boolean;
   readonly applyOptionChange: (id: string, value: string | boolean) => void;
@@ -345,12 +345,12 @@ type ThreadSettingsSessionValue = {
   readonly isDisplayed: (option: ModelOption) => boolean;
   readonly pressModel: (option: ModelOption) => void;
   readonly setFavoritesOnly: (favoritesOnly: boolean) => void;
-  readonly setProviderFilter: (providerKey: string | null) => void;
+  readonly setHarnessFilter: (harnessKey: string | null) => void;
   readonly setSearchQuery: (query: string) => void;
   readonly setShowLegacy: (showLegacy: boolean) => void;
-  readonly toggleProvider: (providerKey: string) => void;
+  readonly toggleHarness: (harnessKey: string) => void;
   /** The provider whose catalog for this folder the picker keeps fresh. */
-  readonly workspaceScan: { readonly instanceId: ProviderInstanceId; readonly cwd: string } | null;
+  readonly workspaceScan: { readonly instanceId: HarnessInstanceId; readonly cwd: string } | null;
 };
 
 const ThreadSettingsSessionContext = createContext<ThreadSettingsSessionValue | null>(null);
@@ -375,18 +375,18 @@ function ThreadSettingsSessionProvider(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
   const [pendingHiddenKeys, setPendingHiddenKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const providerGroups =
+  const harnessGroups =
     manageHidden && config
-      ? groupByProvider(
+      ? groupByHarness(
           buildModelOptions(
             serverConfigForCwd(config, props.cwd),
             props.selectedModel,
-            props.lockedProviderInstanceId,
+            props.lockedHarnessInstanceId,
             props.projectId,
             true,
           ),
         )
-      : props.providerGroups;
+      : props.harnessGroups;
   const legacyFavorites = AsyncResult.isSuccess(preferences)
     ? (preferences.value.modelFavorites ?? EMPTY_MODEL_FAVORITES)
     : EMPTY_MODEL_FAVORITES;
@@ -419,7 +419,7 @@ function ThreadSettingsSessionProvider(
     settings,
   ]);
   const favoriteKeys = new Set(
-    modelFavorites.map((favorite) => modelFavoriteKey(favorite.provider, favorite.model)),
+    modelFavorites.map((favorite) => modelFavoriteKey(favorite.harness, favorite.model)),
   );
   const toggleFavorite = async (option: ModelOption) => {
     const environmentId = props.environmentId;
@@ -440,7 +440,7 @@ function ThreadSettingsSessionProvider(
         ? previous.favorite
         : favorites.some(
             (favorite) =>
-              favorite.provider === option.selection.instanceId &&
+              favorite.harness === option.selection.instanceId &&
               favorite.model === option.selection.model,
           );
     const pending = { favorite: !previousFavorite, settings: currentSettings, pending: true };
@@ -452,7 +452,7 @@ function ThreadSettingsSessionProvider(
         patch: {
           setModelFavorites: [
             {
-              provider: option.selection.instanceId,
+              harness: option.selection.instanceId,
               model: option.selection.model,
               favorite: pending.favorite,
             },
@@ -498,7 +498,7 @@ function ThreadSettingsSessionProvider(
         patch: {
           setModelsHidden: [
             {
-              provider: option.selection.instanceId,
+              harness: option.selection.instanceId,
               model: option.selection.model,
               hidden: !option.isHidden,
             },
@@ -512,9 +512,9 @@ function ThreadSettingsSessionProvider(
   };
   const [showLegacyToggle, setShowLegacyToggle] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [providerFilter, setProviderFilter] = useState<string | null>(null);
+  const [harnessFilter, setHarnessFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [providerExpansionOverrides, setProviderExpansionOverrides] = useState<ReadonlySet<string>>(
+  const [harnessExpansionOverrides, setHarnessExpansionOverrides] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [pendingModel, setPendingModel] = useState<ModelOption | null>(null);
@@ -528,7 +528,7 @@ function ThreadSettingsSessionProvider(
     pendingModel ? option.key === pendingModel.key : isApplied(option);
 
   const displayedDescriptors = pendingModel
-    ? resolveProviderOptionDescriptors({
+    ? resolveHarnessOptionDescriptors({
         capabilities: pendingModel.capabilities,
         selections: pendingModel.selection.options,
       })
@@ -536,18 +536,18 @@ function ThreadSettingsSessionProvider(
   const promptTraits = getPromptControlledTraits(displayedDescriptors, displayedPrompt);
   const displayedModel =
     pendingModel ??
-    props.providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ??
+    props.harnessGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ??
     null;
   // The sheet mounts when it opens, which asks again once the last answer is a few seconds old.
   const runtimeModeLimits = useEnvironmentQuery(
     props.environmentId && props.cwd && displayedModel
-      ? serverEnvironment.providerRuntimeModeLimits({
+      ? serverEnvironment.harnessRuntimeModeLimits({
           environmentId: props.environmentId,
           input: { instanceId: displayedModel.selection.instanceId, cwd: props.cwd },
         })
       : null,
   ).data?.limits;
-  const runtimeModeChoices = withProviderRuntimeModeLimits(
+  const runtimeModeChoices = withHarnessRuntimeModeLimits(
     withManagedRuntimeModeLimits(
       runtimeModeChoicesForSupportedModes(displayedModel?.supportedRuntimeModes),
       [config?.managedPolicy],
@@ -561,15 +561,15 @@ function ThreadSettingsSessionProvider(
     runtimeModeChoices,
   );
 
-  const hasLegacyModels = props.providerGroups.some((group) =>
+  const hasLegacyModels = props.harnessGroups.some((group) =>
     group.models.some((model) => model.isLegacy),
   );
   const commitPendingModel = () => {
     if (pendingModel) {
-      if (!canCommitPendingModel(pendingModel, props.providerGroups)) {
+      if (!canCommitPendingModel(pendingModel, props.harnessGroups)) {
         Dialog.alert(
           gt("Model unavailable"),
-          gt("Set up this provider on web or desktop, or select another model."),
+          gt("Set up this harness on web or desktop, or select another model."),
         );
         return false;
       }
@@ -605,7 +605,7 @@ function ThreadSettingsSessionProvider(
     }
     const next = change
       ? (change.modelOptions ?? [])
-      : applyProviderOptionSelection(displayedDescriptors, { id, value });
+      : applyHarnessOptionSelection(displayedDescriptors, { id, value });
     if (!next) {
       return;
     }
@@ -620,11 +620,11 @@ function ThreadSettingsSessionProvider(
     }
   };
 
-  const toggleProvider = (providerKey: string) => {
-    setProviderExpansionOverrides((current) => {
+  const toggleHarness = (harnessKey: string) => {
+    setHarnessExpansionOverrides((current) => {
       const next = new Set(current);
-      if (!next.delete(providerKey)) {
-        next.add(providerKey);
+      if (!next.delete(harnessKey)) {
+        next.add(harnessKey);
       }
       return next;
     });
@@ -648,14 +648,14 @@ function ThreadSettingsSessionProvider(
   const environmentId = props.environmentId;
   // Like the web picker's open tab: scanning every provider would spawn a probe per provider.
   const scannedInstanceId =
-    providerFilter !== null ? ProviderInstanceId.make(providerFilter) : props.providerInstanceId;
+    harnessFilter !== null ? HarnessInstanceId.make(harnessFilter) : props.harnessInstanceId;
   const workspaceScan =
     props.cwd && scannedInstanceId ? { instanceId: scannedInstanceId, cwd: props.cwd } : null;
 
   const value = {
     environmentId,
-    providerInstanceId: props.providerInstanceId,
-    providerGroups,
+    harnessInstanceId: props.harnessInstanceId,
+    harnessGroups,
     manageHidden,
     setManageHidden,
     toggleHidden,
@@ -669,11 +669,11 @@ function ThreadSettingsSessionProvider(
     reportedModelSelection: pendingModel ? null : (props.reportedModelSelection ?? null),
     favoriteKeys,
     favoritesLoaded,
-    providerExpansionOverrides,
+    harnessExpansionOverrides,
     hasLegacyModels,
     pendingModel,
     favoritesOnly,
-    providerFilter,
+    harnessFilter,
     searchQuery,
     showLegacy: showLegacyToggle,
     applyOptionChange,
@@ -682,10 +682,10 @@ function ThreadSettingsSessionProvider(
     isDisplayed,
     pressModel,
     setFavoritesOnly,
-    setProviderFilter,
+    setHarnessFilter,
     setSearchQuery,
     setShowLegacy: setShowLegacyToggle,
-    toggleProvider,
+    toggleHarness,
     toggleFavorite,
     workspaceScan,
   } satisfies ThreadSettingsSessionValue;
@@ -693,7 +693,7 @@ function ThreadSettingsSessionProvider(
   return (
     <ThreadSettingsSessionContext.Provider value={value}>
       {environmentId && workspaceScan ? (
-        <ProviderWorkspaceSnapshotScan
+        <HarnessWorkspaceSnapshotScan
           key={workspaceScan.instanceId}
           environmentId={environmentId}
           instanceId={workspaceScan.instanceId}
@@ -706,12 +706,12 @@ function ThreadSettingsSessionProvider(
 }
 
 /** A project's own provider config can add models only its workspace scan lists. */
-function ProviderWorkspaceSnapshotScan(props: {
+function HarnessWorkspaceSnapshotScan(props: {
   readonly environmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
+  readonly instanceId: HarnessInstanceId;
   readonly cwd: string;
 }) {
-  useAtomMount(providerWorkspaceSnapshotRefresh(props));
+  useAtomMount(harnessWorkspaceSnapshotRefresh(props));
   return null;
 }
 
@@ -723,7 +723,7 @@ function useThreadSettingsSession() {
   return value;
 }
 
-type ThreadSettingsProviderCatalog = {
+type ThreadSettingsHarnessCatalog = {
   readonly key: string;
   readonly driver: string | undefined;
   readonly iconUrl: string | undefined;
@@ -743,12 +743,12 @@ type ThreadSettingsCatalogItem =
       readonly modelCount: number;
     }
   | {
-      readonly kind: "provider";
+      readonly kind: "harness";
       readonly key: string;
-      readonly provider: ThreadSettingsProviderCatalog;
+      readonly harness: ThreadSettingsHarnessCatalog;
     }
   | {
-      readonly kind: "subProvider";
+      readonly kind: "provider";
       readonly key: string;
       readonly expansionKey: string;
       readonly label: string;
@@ -760,7 +760,7 @@ type ThreadSettingsCatalogItem =
       readonly kind: "model";
       readonly key: string;
       readonly option: ModelOption;
-      readonly showProvider?: boolean;
+      readonly showHarness?: boolean;
       readonly isFirst: boolean;
       readonly isLast: boolean;
     }
@@ -780,7 +780,7 @@ type ThreadSettingsCatalogItem =
 
 function ThreadSettingsModelListRow(props: {
   readonly option: ModelOption;
-  readonly showProvider?: boolean | undefined;
+  readonly showHarness?: boolean | undefined;
   readonly isFirst: boolean;
   readonly isLast: boolean;
 }) {
@@ -802,7 +802,7 @@ function ThreadSettingsModelListRow(props: {
       }
       hiddenUpdatePending={session.pendingHiddenKeys.has(props.option.key)}
       option={props.option}
-      showProvider={props.showProvider === true}
+      showHarness={props.showHarness === true}
       selected={session.isDisplayed(props.option)}
     />
   );
@@ -813,10 +813,10 @@ function ThreadSettingsFavoritesListHeader(props: {
 }) {
   const gt = useGT();
   const session = useThreadSettingsSession();
-  const onToggle = () => session.toggleProvider(FAVORITES_SECTION_KEY);
+  const onToggle = () => session.toggleHarness(FAVORITES_SECTION_KEY);
 
   return (
-    <ProviderHeader
+    <HarnessHeader
       collapsible={props.item.collapsible}
       collapsed={props.item.collapsed}
       icon={
@@ -829,33 +829,33 @@ function ThreadSettingsFavoritesListHeader(props: {
   );
 }
 
-function ThreadSettingsProviderListHeader(props: {
-  readonly provider: ThreadSettingsProviderCatalog;
+function ThreadSettingsHarnessListHeader(props: {
+  readonly harness: ThreadSettingsHarnessCatalog;
 }) {
   const session = useThreadSettingsSession();
-  const onToggle = () => session.toggleProvider(props.provider.key);
+  const onToggle = () => session.toggleHarness(props.harness.key);
 
   return (
-    <ProviderHeader
-      collapsible={props.provider.collapsible}
-      collapsed={props.provider.collapsed}
-      driver={props.provider.driver}
-      iconUrl={props.provider.iconUrl}
-      label={props.provider.label}
-      modelCount={props.provider.modelCount}
+    <HarnessHeader
+      collapsible={props.harness.collapsible}
+      collapsed={props.harness.collapsed}
+      driver={props.harness.driver}
+      iconUrl={props.harness.iconUrl}
+      label={props.harness.label}
+      modelCount={props.harness.modelCount}
       onToggle={onToggle}
     />
   );
 }
 
-function ThreadSettingsSubProviderListHeader(props: {
-  readonly item: Extract<ThreadSettingsCatalogItem, { kind: "subProvider" }>;
+function ThreadSettingsProviderListHeader(props: {
+  readonly item: Extract<ThreadSettingsCatalogItem, { kind: "provider" }>;
 }) {
   const session = useThreadSettingsSession();
-  const onToggle = () => session.toggleProvider(props.item.expansionKey);
+  const onToggle = () => session.toggleHarness(props.item.expansionKey);
 
   return (
-    <ProviderHeader
+    <HarnessHeader
       nested
       collapsible={props.item.detail === undefined}
       collapsed={props.item.collapsed}
@@ -871,15 +871,15 @@ function ThreadSettingsSubProviderListHeader(props: {
 
 const modelItems = (
   models: ReadonlyArray<ModelOption>,
-  options?: { readonly keyPrefix?: string; readonly showProvider?: boolean },
+  options?: { readonly keyPrefix?: string; readonly showHarness?: boolean },
 ) => {
   const keyPrefix = options?.keyPrefix ?? "model";
-  const showProvider = options?.showProvider === true;
+  const showHarness = options?.showHarness === true;
   return models.map((option, index) => ({
     kind: "model" as const,
     key: `${keyPrefix}:${option.key}`,
     option,
-    ...(showProvider ? { showProvider: true } : {}),
+    ...(showHarness ? { showHarness: true } : {}),
     isFirst: index === 0,
     isLast: index === models.length - 1,
   }));
@@ -890,41 +890,37 @@ const modelItems = (
  * backend under its own collapsible heading; the thread's backend opens.
  * Search and Favorites stay flat.
  */
-function subProviderCatalogItems(
+function providerCatalogItems(
   session: ThreadSettingsSessionValue,
-  group: ProviderGroup,
+  group: HarnessGroup,
   models: ReadonlyArray<ModelOption>,
 ): ReadonlyArray<ThreadSettingsCatalogItem> | null {
-  if (
-    !group.subProviders?.length ||
-    session.searchQuery.trim().length > 0 ||
-    session.favoritesOnly
-  ) {
+  if (!group.providers?.length || session.searchQuery.trim().length > 0 || session.favoritesOnly) {
     return null;
   }
-  const { ungrouped, groups } = groupModelsBySubProvider(
+  const { ungrouped, groups } = groupModelsByProvider(
     models,
-    group.subProviders,
+    group.providers,
     (option) => option.subtitle,
   );
   return [
     ...modelItems(ungrouped),
-    ...groups.flatMap(({ subProvider, models: backendModels }) => {
-      const expansionKey = `${group.providerKey}:sub-provider:${subProvider.name}`;
+    ...groups.flatMap(({ provider, models: backendModels }) => {
+      const expansionKey = `${group.harnessKey}:provider:${provider.name}`;
       const collapsed =
-        subProvider.unavailableReason !== undefined ||
-        providerSectionIsCollapsed({
+        provider.unavailableReason !== undefined ||
+        harnessSectionIsCollapsed({
           defaultExpanded: backendModels.some(session.isApplied),
-          hasExpansionOverride: session.providerExpansionOverrides.has(expansionKey),
+          hasExpansionOverride: session.harnessExpansionOverrides.has(expansionKey),
           isNarrowed: false,
         });
       return [
         {
-          kind: "subProvider" as const,
-          key: `sub-provider:${expansionKey}`,
+          kind: "provider" as const,
+          key: `provider:${expansionKey}`,
           expansionKey,
-          label: subProvider.name,
-          detail: subProvider.unavailableReason,
+          label: provider.name,
+          detail: provider.unavailableReason,
           collapsed,
           modelCount: backendModels.length,
         },
@@ -944,14 +940,14 @@ function buildThreadSettingsCatalogItems(
 ): ReadonlyArray<ThreadSettingsCatalogItem> {
   const isUnfiltered =
     !session.favoritesOnly &&
-    session.providerFilter === null &&
+    session.harnessFilter === null &&
     session.searchQuery.trim().length === 0;
   const favoriteModels = isUnfiltered
-    ? favoriteCatalogModels(session.providerGroups, session.favoriteKeys)
+    ? favoriteCatalogModels(session.harnessGroups, session.favoriteKeys)
     : [];
-  const favoritesCollapsed = providerSectionIsCollapsed({
+  const favoritesCollapsed = harnessSectionIsCollapsed({
     defaultExpanded: true,
-    hasExpansionOverride: session.providerExpansionOverrides.has(FAVORITES_SECTION_KEY),
+    hasExpansionOverride: session.harnessExpansionOverrides.has(FAVORITES_SECTION_KEY),
     isNarrowed: false,
   });
   const favoritesItems: ReadonlyArray<ThreadSettingsCatalogItem> =
@@ -967,19 +963,19 @@ function buildThreadSettingsCatalogItems(
           },
           ...(favoritesCollapsed
             ? []
-            : modelItems(favoriteModels, { keyPrefix: "favorite-model", showProvider: true })),
+            : modelItems(favoriteModels, { keyPrefix: "favorite-model", showHarness: true })),
         ];
 
   return [
     ...favoritesItems,
-    ...session.providerGroups.flatMap((group) => {
-      if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
+    ...session.harnessGroups.flatMap((group) => {
+      if (session.harnessFilter !== null && group.harnessKey !== session.harnessFilter) {
         return [];
       }
-      const driver = group.models[0]?.providerDriver ?? group.providerKey;
+      const driver = group.models[0]?.harnessDriver ?? group.harnessKey;
       const visibleModels = visibleCatalogModels({
         models: group.models,
-        providerLabel: group.providerLabel,
+        harnessLabel: group.harnessLabel,
         query: session.searchQuery,
         favoriteKeys: session.favoriteKeys,
         favoritesOnly: session.favoritesOnly,
@@ -988,7 +984,7 @@ function buildThreadSettingsCatalogItems(
       });
       const updateRequiredNotice =
         group.updateRequired && !session.favoritesOnly
-          ? formatProviderUpdateRequiredNotice(
+          ? formatHarnessUpdateRequiredNotice(
               group.updateRequired,
               session.searchQuery,
               resolve,
@@ -998,23 +994,23 @@ function buildThreadSettingsCatalogItems(
       if (visibleModels.length === 0 && !updateRequiredNotice) {
         return [];
       }
-      const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
+      const isPrimary = driver !== undefined && PRIMARY_HARNESS_DRIVERS.has(driver);
       const containsAppliedSelection = group.models.some(session.isApplied);
       const isNarrowed =
         session.favoritesOnly ||
-        session.providerFilter !== null ||
+        session.harnessFilter !== null ||
         session.searchQuery.trim().length > 0;
       const collapsible = !isNarrowed;
-      const collapsed = providerSectionIsCollapsed({
+      const collapsed = harnessSectionIsCollapsed({
         defaultExpanded: isPrimary || containsAppliedSelection,
-        hasExpansionOverride: session.providerExpansionOverrides.has(group.providerKey),
+        hasExpansionOverride: session.harnessExpansionOverrides.has(group.harnessKey),
         isNarrowed,
       });
-      const provider: ThreadSettingsProviderCatalog = {
-        key: group.providerKey,
+      const harness: ThreadSettingsHarnessCatalog = {
+        key: group.harnessKey,
         driver,
-        iconUrl: group.models[0]?.providerIconUrl,
-        label: group.providerLabel,
+        iconUrl: group.models[0]?.harnessIconUrl,
+        label: group.harnessLabel,
         collapsible,
         collapsed,
         modelCount: visibleModels.length,
@@ -1022,17 +1018,17 @@ function buildThreadSettingsCatalogItems(
       };
       return [
         {
-          kind: "provider" as const,
-          key: `provider:${group.providerKey}`,
-          provider,
+          kind: "harness" as const,
+          key: `provider:${group.harnessKey}`,
+          harness,
         },
-        ...((collapsed ? null : subProviderCatalogItems(session, group, provider.models)) ??
-          modelItems(provider.models)),
+        ...((collapsed ? null : providerCatalogItems(session, group, harness.models)) ??
+          modelItems(harness.models)),
         ...(!collapsed && updateRequiredNotice
           ? [
               {
                 kind: "notice" as const,
-                key: `notice:${group.providerKey}`,
+                key: `notice:${group.harnessKey}`,
                 text: updateRequiredNotice,
               },
             ]
@@ -1052,15 +1048,15 @@ function ThreadSettingsOptionsItem(props: {
   const m = useMessages();
   const session = useThreadSettingsSession();
   const configs = useAtomValue(environmentServerConfigsAtom);
-  const selectedProvider = session.environmentId
+  const selectedHarness = session.environmentId
     ? (configs
         .get(session.environmentId)
-        ?.providers.find((provider) => provider.instanceId === session.providerInstanceId) ?? null)
+        ?.harnesses.find((harness) => harness.instanceId === session.harnessInstanceId) ?? null)
     : null;
 
   return (
     <View style={{ paddingBottom: insets.bottom + props.bottomInset + 12 }}>
-      <ChatGptSharingStatus provider={selectedProvider} />
+      <ChatGptSharingStatus harness={selectedHarness} />
       <Text className="px-5 pb-2 pt-2 text-sm font-xcode-medium text-foreground-muted">
         <T>Options</T>
       </Text>
@@ -1085,7 +1081,7 @@ function ThreadSettingsOptionsItem(props: {
                     session.promptTraits.ultrathinkPromptControlled &&
                     descriptor.id === session.promptTraits.primarySelectDescriptor?.id
                       ? "Ultrathink"
-                      : getProviderOptionCurrentLabel(
+                      : getHarnessOptionCurrentLabel(
                           descriptor,
                           session.displayedModelSelection,
                           session.reportedModelSelection,
@@ -1149,10 +1145,10 @@ function ThreadSettingsMainContent(props: {
   const m = useMessages();
   const locale = useLocale();
   const session = useThreadSettingsSession();
-  const refreshProvidersCommand = useAtomCommand(serverEnvironment.refreshProviders, {
+  const refreshHarnessesCommand = useAtomCommand(serverEnvironment.refreshHarnesses, {
     reportFailure: false,
   });
-  const refreshProviderCatalog = createProviderCatalogRefreshRunner(refreshProvidersCommand);
+  const refreshHarnessCatalog = createHarnessCatalogRefreshRunner(refreshHarnessesCommand);
   const registry = use(RegistryContext);
   const refreshModelCatalog = useEffectEvent(() => {
     const environmentId = session.environmentId;
@@ -1160,24 +1156,24 @@ function ThreadSettingsMainContent(props: {
     // An older server drops the field and probes every provider.
     const config = registry.get(environmentServerConfigsAtom).get(environmentId);
     if (config?.environment.capabilities.modelCatalogRefresh !== true) return;
-    void refreshProvidersCommand({ environmentId, input: { modelCatalogOnly: true } });
+    void refreshHarnessesCommand({ environmentId, input: { modelCatalogOnly: true } });
   });
   // oxlint-disable-next-line xcode/no-unreasoned-state-sync -- asks the server for newly released models when the model list opens
   useEffect(() => {
     refreshModelCatalog();
   }, []);
-  const [isRefreshingProviders, setIsRefreshingProviders] = useState(false);
-  const refreshProviders = () => {
-    if (!session.environmentId || isRefreshingProviders) return;
-    setIsRefreshingProviders(true);
+  const [isRefreshingHarnesses, setIsRefreshingHarnesses] = useState(false);
+  const refreshHarnesses = () => {
+    if (!session.environmentId || isRefreshingHarnesses) return;
+    setIsRefreshingHarnesses(true);
     const environmentId = session.environmentId;
     const workspaceScan = session.workspaceScan;
-    void refreshProviderCatalog(environmentId)
+    void refreshHarnessCatalog(environmentId)
       .then(async (result) => {
         // A project's own models are read per folder, so the machine refresh alone keeps them stale.
         // A failed folder read keeps its previous models and retries, so only the machine result alerts.
         if (result._tag === "Success" && workspaceScan) {
-          await refreshProvidersCommand({
+          await refreshHarnessesCommand({
             environmentId,
             input: { ...workspaceScan, fresh: true },
           });
@@ -1185,8 +1181,8 @@ function ThreadSettingsMainContent(props: {
         return result;
       })
       .then((result) => {
-        setIsRefreshingProviders(false);
-        const error = providerCatalogRefreshError(result);
+        setIsRefreshingHarnesses(false);
+        const error = harnessCatalogRefreshError(result);
         if (error) Dialog.alert(gt("Could not refresh models"), error);
       });
   };
@@ -1198,7 +1194,7 @@ function ThreadSettingsMainContent(props: {
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
   const hasActiveCatalogFilter =
     session.favoritesOnly ||
-    session.providerFilter !== null ||
+    session.harnessFilter !== null ||
     session.searchQuery.trim().length > 0;
   const listItems = [
     ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
@@ -1211,11 +1207,11 @@ function ThreadSettingsMainContent(props: {
     if (item.kind === "favorites") {
       return <ThreadSettingsFavoritesListHeader item={item} />;
     }
-    if (item.kind === "provider") {
-      return <ThreadSettingsProviderListHeader provider={item.provider} />;
+    if (item.kind === "harness") {
+      return <ThreadSettingsHarnessListHeader harness={item.harness} />;
     }
-    if (item.kind === "subProvider") {
-      return <ThreadSettingsSubProviderListHeader item={item} />;
+    if (item.kind === "provider") {
+      return <ThreadSettingsProviderListHeader item={item} />;
     }
     if (item.kind === "model") {
       return (
@@ -1223,7 +1219,7 @@ function ThreadSettingsMainContent(props: {
           isFirst={item.isFirst}
           isLast={item.isLast}
           option={item.option}
-          showProvider={item.showProvider}
+          showHarness={item.showHarness}
         />
       );
     }
@@ -1235,7 +1231,7 @@ function ThreadSettingsMainContent(props: {
         <View className="items-center px-8 py-14">
           <Text className="text-center text-sm text-foreground-muted">
             {session.favoritesOnly &&
-            session.providerFilter === null &&
+            session.harnessFilter === null &&
             session.searchQuery.trim().length === 0
               ? gt("No favorite models")
               : hasActiveCatalogFilter
@@ -1267,7 +1263,7 @@ function ThreadSettingsMainContent(props: {
       estimatedItemSize={ROW_MIN_HEIGHT.item}
       extraData={animationsReady}
       getItemType={(item) =>
-        item.kind === "model" && item.showProvider ? "favoriteModel" : item.kind
+        item.kind === "model" && item.showHarness ? "favoriteModel" : item.kind
       }
       itemLayoutAnimation={THREAD_SETTINGS_CATALOG_LAYOUT_TRANSITION}
       keyExtractor={(item) => item.key}
@@ -1277,7 +1273,7 @@ function ThreadSettingsMainContent(props: {
       recycleItems
       refreshControl={
         session.environmentId ? (
-          <RefreshControl refreshing={isRefreshingProviders} onRefresh={refreshProviders} />
+          <RefreshControl refreshing={isRefreshingHarnesses} onRefresh={refreshHarnesses} />
         ) : undefined
       }
       onLoad={() => setListLoaded(true)}
@@ -1332,7 +1328,7 @@ function ThreadSettingsChoiceContent(props: {
                 (session.promptTraits.ultrathinkPromptControlled &&
                 activeDescriptor.id === session.promptTraits.primarySelectDescriptor?.id
                   ? "ultrathink"
-                  : getProviderOptionCurrentValue(
+                  : getHarnessOptionCurrentValue(
                       activeDescriptor,
                       session.displayedModelSelection,
                       session.reportedModelSelection,
@@ -1420,7 +1416,7 @@ function ThreadSettingsModelsScreen() {
   const presentation = useThreadSettingsPickerPresentation();
   const navigation = useNavigation<NativeStackNavigationProp<ThreadSettingsPickerStackParams>>();
   const hasCustomCatalogFilter =
-    session.favoritesOnly || session.providerFilter !== null || session.showLegacy;
+    session.favoritesOnly || session.harnessFilter !== null || session.showLegacy;
   const commitAndClose = useEffectEvent(() => {
     if (!session.commitPendingModel()) return;
     presentation.onClose();
@@ -1434,12 +1430,12 @@ function ThreadSettingsModelsScreen() {
     compactToolbar: true,
   };
   const searchToolbarInset = useSearchToolbarInset(search);
-  const providerFilters = [
-    { id: "all-providers", title: gt("All providers"), value: null },
-    ...session.providerGroups.map((group) => ({
-      id: `provider:${group.providerKey}`,
-      title: group.providerLabel,
-      value: group.providerKey,
+  const harnessFilters = [
+    { id: "all-harnesses", title: gt("All harnesses"), value: null },
+    ...session.harnessGroups.map((group) => ({
+      id: `provider:${group.harnessKey}`,
+      title: group.harnessLabel,
+      value: group.harnessKey,
     })),
   ];
 
@@ -1465,12 +1461,12 @@ function ThreadSettingsModelsScreen() {
               },
               {
                 id: "provider",
-                title: gt("Provider"),
-                items: providerFilters.map((filter) => ({
+                title: gt("Harness"),
+                items: harnessFilters.map((filter) => ({
                   id: filter.id,
                   title: filter.title,
-                  selected: session.providerFilter === filter.value,
-                  onPress: () => session.setProviderFilter(filter.value),
+                  selected: session.harnessFilter === filter.value,
+                  onPress: () => session.setHarnessFilter(filter.value),
                 })),
               },
               ...(session.hasLegacyModels
@@ -1488,8 +1484,8 @@ function ThreadSettingsModelsScreen() {
         ]}
         optionsVersion={[
           session.favoritesOnly,
-          session.providerFilter,
-          session.providerGroups.map((group) => group.providerKey),
+          session.harnessFilter,
+          session.harnessGroups.map((group) => group.harnessKey),
           session.showLegacy,
           session.hasLegacyModels,
         ]}
@@ -1606,7 +1602,7 @@ export function ExistingThreadSettingsRouteScreen({
   const modelSelection =
     (agentOwner.kind === "canonical" ? undefined : draftSettings.modelSelection) ??
     selectedThread.modelSelection;
-  const lockedProviderInstanceId = threadAllowsProviderSwitch({
+  const lockedHarnessInstanceId = threadAllowsHarnessSwitch({
     thread: selectedThread,
     projection: structure?.projection,
   })
@@ -1615,7 +1611,7 @@ export function ExistingThreadSettingsRouteScreen({
   const modelOptions = buildModelOptions(
     serverConfig,
     modelSelection,
-    lockedProviderInstanceId,
+    lockedHarnessInstanceId,
     selectedThread.projectId,
   );
   const currentModelOption =
@@ -1634,9 +1630,9 @@ export function ExistingThreadSettingsRouteScreen({
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
-      providerInstanceId={modelSelection.instanceId}
-      {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
-      providerGroups={groupByProvider(modelOptions)}
+      harnessInstanceId={modelSelection.instanceId}
+      {...(lockedHarnessInstanceId ? { lockedHarnessInstanceId } : {})}
+      harnessGroups={groupByHarness(modelOptions)}
       selectedModel={modelSelection}
       prompt={prompt}
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
@@ -1650,7 +1646,7 @@ export function ExistingThreadSettingsRouteScreen({
         )
       }
       restoreSelection={withRememberedModelOptions}
-      optionDescriptors={resolveProviderOptionDescriptors({
+      optionDescriptors={resolveHarnessOptionDescriptors({
         capabilities: currentModelOption?.capabilities,
         selections: modelSelection.options,
       })}
@@ -1675,7 +1671,7 @@ export function ExistingThreadSettingsRouteScreen({
 export function NewTaskThreadSettingsRouteScreen() {
   const flow = useNewTaskFlow();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
-  const optionDescriptors = resolveProviderOptionDescriptors({
+  const optionDescriptors = resolveHarnessOptionDescriptors({
     capabilities: flow.selectedModelOption?.capabilities,
     selections: flow.selectedModel?.options,
   });
@@ -1685,8 +1681,8 @@ export function NewTaskThreadSettingsRouteScreen() {
       environmentId={flow.selectedEnvironmentId}
       projectId={flow.selectedProject?.id ?? null}
       cwd={flow.workspaceCwd}
-      {...(flow.selectedModel ? { providerInstanceId: flow.selectedModel.instanceId } : {})}
-      providerGroups={flow.providerGroups}
+      {...(flow.selectedModel ? { harnessInstanceId: flow.selectedModel.instanceId } : {})}
+      harnessGroups={flow.harnessGroups}
       selectedModel={flow.selectedModel}
       prompt={flow.prompt}
       onPromptChange={flow.setPrompt}

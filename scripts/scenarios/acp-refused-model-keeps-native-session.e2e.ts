@@ -73,7 +73,7 @@ test(
     const originalSettings = await NodeFSP.readFile(settingsPath, "utf8");
     const settings = JSON.parse(originalSettings);
     await NodeFSP.writeFile(script, ACP);
-    settings.providerInstances["refusing-agent"] = {
+    settings.harnessInstances["refusing-agent"] = {
       driver: "acpRegistry",
       displayName: "Refusing Agent",
       enabled: true,
@@ -88,11 +88,11 @@ test(
           yield* client.subscribeServerConfig({}).pipe(
             Stream.filter((event) =>
               (event.type === "snapshot"
-                ? event.config.providers
-                : event.type === "providerStatuses"
-                  ? event.payload.providers
+                ? event.config.harnesses
+                : event.type === "harnessStatuses"
+                  ? event.payload.harnesses
                   : []
-              ).some((provider) => provider.instanceId === "refusing-agent"),
+              ).some((harness) => harness.instanceId === "refusing-agent"),
             ),
             Stream.runHead,
           );
@@ -144,7 +144,7 @@ test(
       // The composer names the model only once the server has the agent's model list offering it,
       // which the server publishes after updating the list the next turn start checks.
       await xcode.open({ threadId: first.threadId });
-      const modelLabel = browser.locator("[data-chat-provider-model-picker-label]").first();
+      const modelLabel = browser.locator("[data-chat-harness-model-picker-label]").first();
       await NodeFSP.writeFile(onlineFlag, "online");
       await expect(modelLabel).toHaveText("Model A", { timeout: 30_000 });
       const last = await send(first.threadId, "Fourth request");

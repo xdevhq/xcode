@@ -150,13 +150,13 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     }
     setState({ status: "opened" });
     const notes: Array<string> = [];
-    if (link.kind === "new" && link.provider !== null) {
-      const providers =
+    if (link.kind === "new" && link.harness !== null) {
+      const harnesses =
         appAtomRegistry
-          .get(environmentPresentations.providersByEnvironmentAtom)
+          .get(environmentPresentations.harnessesByEnvironmentAtom)
           .get(project.environmentId) ?? [];
-      const resolved = resolvePromptLinkModelSelection(providers, {
-        provider: link.provider,
+      const resolved = resolvePromptLinkModelSelection(harnesses, {
+        harness: link.harness,
         model: link.model,
       });
       if (resolved !== null) {
@@ -170,11 +170,11 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
           resolved === null
             ? gt(
                 "The link asked for {provider}, which is not set up here, so your default model is used.",
-                { provider: link.provider },
+                { provider: link.harness },
               )
             : gt(
                 "The link asked for {model}, which {provider} does not offer here, so its default model is used.",
-                { model: link.model, provider: link.provider },
+                { model: link.model, provider: link.harness },
               ),
         );
       }

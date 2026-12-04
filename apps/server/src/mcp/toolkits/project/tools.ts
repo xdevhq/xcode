@@ -12,7 +12,7 @@ import {
   OrchestrationV2RunStatus,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
-  ProviderInteractionMode,
+  HarnessInteractionMode,
   Project,
   ProjectCreatePayload,
   ProjectUpdatePayload,
@@ -26,9 +26,9 @@ import {
   OrchestratorMcpThreadImportResult,
 } from "@xcode/contracts";
 import * as FileSystem from "effect/FileSystem";
-import * as DocumentText from "../../../provider/DocumentText.ts";
+import * as DocumentText from "../../../harness/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
-import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../../../harness/HarnessRegistry.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -150,7 +150,7 @@ const ThreadLaunchTool = Tool.make("xcode_thread_launch", {
     generateTitle: Schema.optional(Schema.Boolean),
     modelSelection: Schema.optional(ModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
-    interactionMode: Schema.optional(ProviderInteractionMode),
+    interactionMode: Schema.optional(HarnessInteractionMode),
     workspaceStrategy: Schema.optional(
       OrchestrationV2ThreadLaunchWorkspaceStrategy.annotate({
         description:
@@ -191,7 +191,7 @@ const ThreadLaunchTool = Tool.make("xcode_thread_launch", {
     FileSystem.FileSystem,
     ServerConfig.ServerConfig,
     ServerSettings.ServerSettingsService,
-    ProviderRegistry.ProviderRegistry,
+    HarnessRegistry.HarnessRegistry,
     DocumentText.DocumentText,
     Digest.Digest,
   ],
@@ -208,7 +208,7 @@ const ThreadImportTool = Tool.make("xcode_thread_import", {
   dependencies: [
     ...shared.dependencies,
     ThreadImportService.ThreadImportService,
-    ProviderRegistry.ProviderRegistry,
+    HarnessRegistry.HarnessRegistry,
     HandoffImport.HandoffImport,
     GitVcsDriver.GitVcsDriver,
     FileSystem.FileSystem,

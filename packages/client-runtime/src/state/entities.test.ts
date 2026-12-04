@@ -2,9 +2,9 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
-  ProviderDriverKind,
-  ProviderSessionId,
-  ProviderThreadId,
+  HarnessDriverKind,
+  HarnessSessionId,
+  HarnessThreadId,
   RunId,
   RuntimeRequestId,
   TurnItemId,
@@ -108,7 +108,7 @@ describe("V2 client presentation", () => {
     const watched = presentThreadShell(environmentId, {
       ...v2ThreadShell,
       latestRunId: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       activeRunId: null,
       status: "idle",
       pendingBackgroundTasks: [watch],
@@ -118,7 +118,7 @@ describe("V2 client presentation", () => {
       presentThreadShell(environmentId, {
         ...v2ThreadShell,
         latestRunId: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         status: "idle",
         pendingBackgroundTasks: [],
       }).runtime,
@@ -129,7 +129,7 @@ describe("V2 client presentation", () => {
     const imported = presentThreadShell(environmentId, {
       ...v2ThreadShell,
       historyOrigin: "v1_import",
-      activeProviderThreadId: ProviderThreadId.make("provider-thread-imported"),
+      activeHarnessThreadId: HarnessThreadId.make("harness-thread-imported"),
       latestRunId: null,
       activeRunId: null,
       status: "idle",
@@ -263,9 +263,9 @@ describe("V2 client presentation", () => {
           id: runId,
           threadId: v2Projection.thread.id,
           ordinal: 1,
-          providerInstanceId: v2Projection.thread.providerInstanceId,
+          harnessInstanceId: v2Projection.thread.harnessInstanceId,
           modelSelection: v2Projection.thread.modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message-user"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -305,7 +305,7 @@ describe("V2 client presentation", () => {
     expect(deriveThreadRuntime(projection)).toMatchObject({
       status: "running",
       activeRunId: runId,
-      providerInstanceId: projection.thread.providerInstanceId,
+      harnessInstanceId: projection.thread.harnessInstanceId,
     });
     for (const status of ["queued", "cancelled"] as const) {
       const later = DateTime.add(now, { hours: 1 });
@@ -362,9 +362,9 @@ describe("V2 client presentation", () => {
       id: runId,
       threadId: v2Projection.thread.id,
       ordinal: 1,
-      providerInstanceId: v2Projection.thread.providerInstanceId,
+      harnessInstanceId: v2Projection.thread.harnessInstanceId,
       modelSelection: v2Projection.thread.modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make("message-background-presentation"),
       rootNodeId: null,
       activeAttemptId: null,
@@ -380,8 +380,8 @@ describe("V2 client presentation", () => {
       threadId: v2Projection.thread.id,
       runId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -392,9 +392,9 @@ describe("V2 client presentation", () => {
       updatedAt: now,
       type: "subagent" as const,
       subagentId: NodeId.make("subagent-review"),
-      origin: "provider_native" as const,
-      driver: ProviderDriverKind.make("codex"),
-      providerInstanceId: v2Projection.thread.providerInstanceId,
+      origin: "harness_native" as const,
+      driver: HarnessDriverKind.make("codex"),
+      harnessInstanceId: v2Projection.thread.harnessInstanceId,
       childThreadId: null,
       prompt: "Review the changes",
       result: null,
@@ -452,11 +452,11 @@ describe("V2 client presentation", () => {
     }
 
     for (const held of [{ kind: "monitor", awaited: true }, { kind: "background_task" }] as const) {
-      const providerThread = {
-        id: ProviderThreadId.make("provider-thread-background"),
-        driver: ProviderDriverKind.make("claudeCode"),
-        providerInstanceId: v2Projection.thread.providerInstanceId,
-        providerSessionId: null,
+      const harnessThread = {
+        id: HarnessThreadId.make("harness-thread-background"),
+        driver: HarnessDriverKind.make("claudeCode"),
+        harnessInstanceId: v2Projection.thread.harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: v2Projection.thread.id,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -475,7 +475,7 @@ describe("V2 client presentation", () => {
           deriveThreadRuntime({
             ...v2Projection,
             runs: [{ ...run, status, completedAt: now }],
-            providerThreads: [providerThread],
+            harnessThreads: [harnessThread],
           }),
         ).toMatchObject({ status: status === "failed" ? "failed" : "idle", activeRunId: null });
       }
@@ -490,8 +490,8 @@ describe("V2 client presentation", () => {
       threadId: v2Projection.thread.id,
       runId: null,
       nodeId: NodeId.make("node-root"),
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,
@@ -511,7 +511,7 @@ describe("V2 client presentation", () => {
         {
           id: requestId,
           nodeId: NodeId.make("node-root"),
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "command" as const,
           status: "pending" as const,
@@ -546,13 +546,13 @@ describe("V2 client presentation", () => {
     const runtimeRequests = [multiRequestId, legacyRequestId].map((id) => ({
       id,
       nodeId: NodeId.make(`node-${id}`),
-      providerTurnId: null,
+      harnessTurnId: null,
       nativeRequestRef: null,
       kind: "user_input" as const,
       status: "pending" as const,
       responseCapability: {
         type: "live" as const,
-        providerSessionId: ProviderSessionId.make("provider-session-questions"),
+        harnessSessionId: HarnessSessionId.make("harness-session-questions"),
       },
       createdAt: now,
       resolvedAt: null,
@@ -560,8 +560,8 @@ describe("V2 client presentation", () => {
     const common = {
       threadId: v2Projection.thread.id,
       runId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 0,

@@ -1,5 +1,5 @@
-import type { ProviderApprovalPushHooks } from "@xcode/contracts";
-import type * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import type { HarnessApprovalPushHooks } from "@xcode/contracts";
+import type * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -19,7 +19,7 @@ export class McpClientInput extends Context.Service<
   {
     readonly request: Ref.Ref<McpSchema.InputRequired | undefined>;
     /** Where a thread's adapter finds what X Code asks through the thread's own client. */
-    readonly sessions?: McpProviderSessions.McpProviderSessions["Service"] | undefined;
+    readonly sessions?: McpHarnessSessions.McpHarnessSessions["Service"] | undefined;
   }
 >()("xcode/mcp/McpClientInput") {}
 
@@ -64,7 +64,7 @@ const accepted = Effect.fnUntraced(function* (id: string | undefined, state?: st
   const { sessions, thread } = requests;
   const request =
     id === undefined ? undefined : yield* sessions.takeApprovalRequest(thread.threadId, id);
-  if (!(yield* sessions.areApprovalRequestsShown(thread.providerInstanceId))) {
+  if (!(yield* sessions.areApprovalRequestsShown(thread.harnessInstanceId))) {
     return "accepted" as const;
   }
   return request?.approved === true && (state === undefined || request.state === state)
@@ -100,7 +100,7 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   readonly key: string;
   readonly state: string;
   readonly message: string;
-  readonly pushHooks?: ProviderApprovalPushHooks;
+  readonly pushHooks?: HarnessApprovalPushHooks;
 }): Effect.fn.Return<Approval> {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   const elicitation = context?.clientCapabilities.elicitation;

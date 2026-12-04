@@ -29,7 +29,7 @@ import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
   durationToSeconds,
-  PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
+  HARNESS_HEALTH_INTERVAL_STEP_SECONDS,
   resolveBackgroundActivityProfileOption,
 } from "./SettingsPanels.logic";
 import { IntervalSecondsField } from "./IntervalSecondsField";
@@ -106,8 +106,8 @@ function BackgroundActivityAdvancedDialog({
   const automaticGitFetchIntervalSeconds = durationToSeconds(
     resolvedBackgroundActivity.automaticGitFetchInterval,
   );
-  const providerHealthRefreshIntervalSeconds = durationToSeconds(
-    resolvedBackgroundActivity.providerHealthRefreshInterval,
+  const harnessHealthRefreshIntervalSeconds = durationToSeconds(
+    resolvedBackgroundActivity.harnessHealthRefreshInterval,
   );
   const hostPowerMonitorActiveIntervalSeconds = durationToSeconds(
     resolvedBackgroundActivity.hostPowerMonitorActiveInterval,
@@ -215,31 +215,31 @@ function BackgroundActivityAdvancedDialog({
             <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <div className="text-sm font-medium">
-                  <T>Provider health interval</T>
+                  <T>Harness health interval</T>
                 </div>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   <T>
-                    Refresh provider availability, versions, and auth state. Model catalog updates
-                    follow Provider update checks.
+                    Refresh harness availability, versions, and auth state. Model catalog updates
+                    follow Harness update checks.
                   </T>
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <IntervalSecondsField
                   labels={{
-                    decrease: gt("Decrease provider health interval"),
-                    input: gt("Provider health interval in seconds"),
-                    increase: gt("Increase provider health interval"),
+                    decrease: gt("Decrease harness health interval"),
+                    input: gt("Harness health interval in seconds"),
+                    increase: gt("Increase harness health interval"),
                   }}
-                  value={providerHealthRefreshIntervalSeconds}
+                  value={harnessHealthRefreshIntervalSeconds}
                   min={0}
-                  step={PROVIDER_HEALTH_INTERVAL_STEP_SECONDS}
+                  step={HARNESS_HEALTH_INTERVAL_STEP_SECONDS}
                   onCommit={(seconds, options) =>
                     updateSettings(
                       backgroundActivityOverrideSettings(
                         settings.backgroundActivity,
                         resolvedBackgroundActivity,
-                        { providerHealthRefreshInterval: Duration.seconds(seconds) },
+                        { harnessHealthRefreshInterval: Duration.seconds(seconds) },
                       ),
                       options,
                     )
@@ -402,7 +402,7 @@ export function BackgroundActivitySettingsRow() {
           {searchableSetting("background-activity").title}
           <PolicyTooltip>
             {gt(
-              "This shared policy gates background work such as Git refreshes and provider health probes after their individual intervals elapse.",
+              "This shared policy gates background work such as Git refreshes and harness health probes after their individual intervals elapse.",
             )}
           </PolicyTooltip>
         </span>

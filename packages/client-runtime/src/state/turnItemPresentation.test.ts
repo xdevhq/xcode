@@ -21,8 +21,8 @@ function command(input: string): OrchestrationV2TurnItem {
     threadId: ThreadId.make("thread-1"),
     runId: RunId.make("run-1"),
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 1,
@@ -105,7 +105,7 @@ describe("workspacePreparationRetryRunIds", () => {
     expect(
       workspacePreparationRetryRunIds(
         [run("failed", worktree)],
-        [preparationFailure("failed", "provider_crashed")],
+        [preparationFailure("failed", "harness_crashed")],
       ).size,
     ).toBe(0);
   });

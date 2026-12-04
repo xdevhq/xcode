@@ -3,9 +3,9 @@ import {
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  type ServerHarness,
 } from "@xcode/contracts";
 import {
   DEFAULT_CLIENT_SETTINGS,
@@ -16,13 +16,13 @@ import { describe, expect, it } from "vite-plus/test";
 import { createModelSelection } from "@xcode/shared/model";
 import { resolveProjectSettings } from "@xcode/shared/projectSettings";
 import { deriveEffectiveComposerModelState } from "./composerDraftStore";
-import { getComposerProviderState } from "./components/chat/composerProviderState";
-import { resolveComposerProviderSelection } from "./components/ChatView.logic";
+import { getComposerHarnessState } from "./components/chat/composerHarnessState";
+import { resolveComposerHarnessSelection } from "./components/ChatView.logic";
 import {
-  deriveProviderInstanceEntries,
-  NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
-} from "./providerInstances";
+  deriveHarnessInstanceEntries,
+  NO_HARNESS_MODEL_SELECTION,
+  harnessInstanceEntriesFor,
+} from "./harnessInstances";
 import {
   defaultModelSelectionsAreMixed,
   getAppModelOptionsForInstance,
@@ -33,19 +33,19 @@ import {
   resolveEffectiveDefaultModelSelection,
 } from "./modelSelection";
 
-function provider(input: {
-  provider?: ProviderDriverKind;
+function harness(input: {
+  harness?: HarnessDriverKind;
   instanceId: string;
   models?: ReadonlyArray<string>;
   supportsTextGeneration?: boolean;
-}): ServerProvider {
+}): ServerHarness {
   const driver =
-    input.provider ??
+    input.harness ??
     (input.instanceId.startsWith("claude_")
-      ? ProviderDriverKind.make("claudeAgent")
-      : ProviderDriverKind.make("codex"));
+      ? HarnessDriverKind.make("claudeAgent")
+      : HarnessDriverKind.make("codex"));
   return {
-    instanceId: ProviderInstanceId.make(input.instanceId),
+    instanceId: HarnessInstanceId.make(input.instanceId),
     driver,
     ...(input.supportsTextGeneration === undefined
       ? {}
@@ -59,6 +59,7 @@ function provider(input: {
     models: (input.models ?? []).map((slug) => ({
       slug,
       name: slug,
+      provider: "test",
       isCustom: false,
       capabilities: {},
     })),
@@ -67,16 +68,16 @@ function provider(input: {
   };
 }
 
-function settingsWithProviderInstances(): UnifiedSettings {
+function settingsWithHarnessInstances(): UnifiedSettings {
   return {
     ...DEFAULT_UNIFIED_SETTINGS,
-    providerInstances: {
-      [ProviderInstanceId.make("claudeAgent")]: {
-        driver: ProviderDriverKind.make("claudeAgent"),
+    harnessInstances: {
+      [HarnessInstanceId.make("claudeAgent")]: {
+        driver: HarnessDriverKind.make("claudeAgent"),
         config: { customModels: [] },
       },
-      [ProviderInstanceId.make("claude_openrouter")]: {
-        driver: ProviderDriverKind.make("claudeAgent"),
+      [HarnessInstanceId.make("claude_openrouter")]: {
+        driver: HarnessDriverKind.make("claudeAgent"),
         config: { customModels: ["openai/gpt-5.5"] },
       },
     },
@@ -89,15 +90,15 @@ describe("scoped default model selections", () => {
     const codex = {
       projectId: null,
       settings: DEFAULT_UNIFIED_SETTINGS,
-      providers: [provider({ instanceId: "codex", models: ["gpt-6-astra"] })],
+      harnesses: [harness({ instanceId: "codex", models: ["gpt-6-astra"] })],
     };
     const claude = {
       projectId: null,
       settings: DEFAULT_UNIFIED_SETTINGS,
-      providers: [
-        provider({
+      harnesses: [
+        harness({
           instanceId: "claudeAgent",
-          provider: ProviderDriverKind.make("claudeAgent"),
+          harness: HarnessDriverKind.make("claudeAgent"),
           models: ["claude-sonnet-4-6"],
         }),
       ],
@@ -109,12 +110,12 @@ describe("scoped default model selections", () => {
     expect(defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [claude])).toBe(false);
     expect(defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [])).toBe(false);
     expect(
-      defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [codex, { ...codex, providers: [] }]),
+      defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [codex, { ...codex, harnesses: [] }]),
     ).toBe(true);
     expect(
       defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [
         codex,
-        { ...codex, providers: [provider({ instanceId: "codex", models: ["gpt-6-sol"] })] },
+        { ...codex, harnesses: [harness({ instanceId: "codex", models: ["gpt-6-sol"] })] },
       ]),
     ).toBe(true);
 
@@ -125,11 +126,11 @@ describe("scoped default model selections", () => {
         ...DEFAULT_SERVER_SETTINGS,
         projectSettingsOverrides: {
           [projectId]: {
-            providerInstances: { [ProviderInstanceId.make("codex")]: { enabled: false } },
+            harnessInstances: { [HarnessInstanceId.make("codex")]: { enabled: false } },
           },
         },
       },
-      providers: [...codex.providers, ...claude.providers],
+      harnesses: [...codex.harnesses, ...claude.harnesses],
     };
     const remoteProject = { ...claude, projectId: ProjectId.make("remote-project") };
     expect(defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [project, remoteProject])).toBe(
@@ -149,14 +150,14 @@ describe("scoped default model selections", () => {
       projectId: null,
       settings: {
         ...DEFAULT_SERVER_SETTINGS,
-        providerModelPreferences: {
-          [ProviderInstanceId.make("codex")]: {
+        harnessModelPreferences: {
+          [HarnessInstanceId.make("codex")]: {
             hiddenModels: ["gpt-6-astra"],
             modelOrder: [],
           },
         },
       },
-      providers: [provider({ instanceId: "codex", models: ["gpt-6-astra", "gpt-6-sol"] })],
+      harnesses: [harness({ instanceId: "codex", models: ["gpt-6-astra", "gpt-6-sol"] })],
     };
     const inherited = { ...configured, settings: DEFAULT_SERVER_SETTINGS };
     expect(defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [configured, inherited])).toBe(
@@ -167,29 +168,26 @@ describe("scoped default model selections", () => {
     );
     const clientSettings = {
       ...DEFAULT_CLIENT_SETTINGS,
-      providerModelPreferences: configured.settings.providerModelPreferences,
+      harnessModelPreferences: configured.settings.harnessModelPreferences,
     };
     expect(defaultModelSelectionsAreMixed(clientSettings, [configured, inherited])).toBe(false);
     expect(defaultModelSelectionsAreMixed(clientSettings, [inherited, configured])).toBe(false);
     expect(
       defaultModelSelectionsAreMixed(clientSettings, [
-        { ...inherited, settings: { ...DEFAULT_SERVER_SETTINGS, providerModelPreferences: {} } },
+        { ...inherited, settings: { ...DEFAULT_SERVER_SETTINGS, harnessModelPreferences: {} } },
         inherited,
       ]),
     ).toBe(true);
   });
 
   it("keeps automatic, explicit, and different saved options distinct", () => {
-    const providers = [provider({ instanceId: "codex", models: ["gpt-6-astra"] })];
+    const harnesses = [harness({ instanceId: "codex", models: ["gpt-6-astra"] })];
     const selected = {
       projectId: null,
-      providers,
+      harnesses,
       settings: {
         ...DEFAULT_UNIFIED_SETTINGS,
-        defaultModelSelection: createModelSelection(
-          ProviderInstanceId.make("codex"),
-          "gpt-6-astra",
-        ),
+        defaultModelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-6-astra"),
       },
     };
     expect(
@@ -198,7 +196,7 @@ describe("scoped default model selections", () => {
     expect(
       defaultModelSelectionsAreMixed(DEFAULT_CLIENT_SETTINGS, [
         selected,
-        { projectId: null, providers, settings: DEFAULT_UNIFIED_SETTINGS },
+        { projectId: null, harnesses, settings: DEFAULT_UNIFIED_SETTINGS },
       ]),
     ).toBe(true);
     expect(
@@ -221,132 +219,138 @@ describe("scoped default model selections", () => {
 
 describe("instance-scoped model selection", () => {
   it("keeps custom models on the provider instance that declared them", () => {
-    const providers = [
-      provider({
+    const harnesses = [
+      harness({
         instanceId: "claudeAgent",
         models: ["claude-sonnet-4-6"],
       }),
-      provider({
+      harness({
         instanceId: "claude_openrouter",
         models: ["claude-sonnet-4-6"],
       }),
     ];
-    const entries = deriveProviderInstanceEntries(providers);
+    const entries = deriveHarnessInstanceEntries(harnesses);
     const stock = entries.find((entry) => entry.instanceId === "claudeAgent")!;
     const openrouter = entries.find((entry) => entry.instanceId === "claude_openrouter")!;
 
     expect(
-      getAppModelOptionsForInstance(settingsWithProviderInstances(), stock).map(
+      getAppModelOptionsForInstance(settingsWithHarnessInstances(), stock).map(
         (option) => option.slug,
       ),
     ).not.toContain("openai/gpt-5.5");
     expect(
-      getAppModelOptionsForInstance(settingsWithProviderInstances(), openrouter).map(
+      getAppModelOptionsForInstance(settingsWithHarnessInstances(), openrouter).map(
         (option) => option.slug,
       ),
     ).toContain("openai/gpt-5.5");
   });
 
   it("preserves a custom slug that collides with a provider alias", () => {
-    const providers = [
-      provider({
-        provider: ProviderDriverKind.make("claudeAgent"),
+    const harnesses = [
+      harness({
+        harness: HarnessDriverKind.make("claudeAgent"),
         instanceId: "claude_openrouter",
         models: ["claude-opus-4-8"],
       }),
     ];
     const settings: UnifiedSettings = {
-      ...settingsWithProviderInstances(),
-      providerInstances: {
-        ...settingsWithProviderInstances().providerInstances,
-        [ProviderInstanceId.make("claude_openrouter")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+      ...settingsWithHarnessInstances(),
+      harnessInstances: {
+        ...settingsWithHarnessInstances().harnessInstances,
+        [HarnessInstanceId.make("claude_openrouter")]: {
+          driver: HarnessDriverKind.make("claudeAgent"),
           config: { customModels: ["opus"] },
         },
       },
     };
-    const openrouter = deriveProviderInstanceEntries(providers)[0]!;
+    const openrouter = deriveHarnessInstanceEntries(harnesses)[0]!;
 
     expect(
       getAppModelOptionsForInstance(settings, openrouter).map((option) => option.slug),
     ).toEqual(["claude-opus-4-8", "opus"]);
     expect(
       resolveAppModelSelectionForInstance(
-        ProviderInstanceId.make("claude_openrouter"),
+        HarnessInstanceId.make("claude_openrouter"),
         settings,
-        providers,
+        harnesses,
         "opus",
       ),
     ).toBe("opus");
   });
 
   it("offers and resolves every saved custom model, past the first 32", () => {
-    const providers = [
-      provider({
-        provider: ProviderDriverKind.make("claudeAgent"),
+    const harnesses = [
+      harness({
+        harness: HarnessDriverKind.make("claudeAgent"),
         instanceId: "claude_openrouter",
       }),
     ];
     const customModels = Array.from({ length: 40 }, (_, index) => `proxy/model-${index + 1}`);
     const settings: UnifiedSettings = {
-      ...settingsWithProviderInstances(),
-      providerInstances: {
-        ...settingsWithProviderInstances().providerInstances,
-        [ProviderInstanceId.make("claude_openrouter")]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+      ...settingsWithHarnessInstances(),
+      harnessInstances: {
+        ...settingsWithHarnessInstances().harnessInstances,
+        [HarnessInstanceId.make("claude_openrouter")]: {
+          driver: HarnessDriverKind.make("claudeAgent"),
           config: { customModels },
         },
       },
     };
-    const openrouter = deriveProviderInstanceEntries(providers)[0]!;
+    const openrouter = deriveHarnessInstanceEntries(harnesses)[0]!;
 
     expect(
       getAppModelOptionsForInstance(settings, openrouter).map((option) => option.slug),
     ).toEqual(customModels);
     expect(
       resolveAppModelSelectionForInstance(
-        ProviderInstanceId.make("claude_openrouter"),
+        HarnessInstanceId.make("claude_openrouter"),
         settings,
-        providers,
+        harnesses,
         "proxy/model-40",
       ),
     ).toBe("proxy/model-40");
   });
 
   it("drops server-reported custom rows that are no longer in settings", () => {
-    const baseProvider = provider({
+    const baseHarness = harness({
       instanceId: "claude_openrouter",
       models: ["claude-sonnet-4-6"],
     });
-    const providers = [
+    const harnesses = [
       {
-        ...baseProvider,
+        ...baseHarness,
         models: [
-          ...baseProvider.models,
-          { slug: "removed/custom", name: "removed/custom", isCustom: true, capabilities: {} },
+          ...baseHarness.models,
+          {
+            slug: "removed/custom",
+            name: "removed/custom",
+            provider: "test",
+            isCustom: true,
+            capabilities: {},
+          },
         ],
       },
     ];
-    const openrouter = deriveProviderInstanceEntries(providers)[0]!;
+    const openrouter = deriveHarnessInstanceEntries(harnesses)[0]!;
 
     expect(
-      getAppModelOptionsForInstance(settingsWithProviderInstances(), openrouter).map(
+      getAppModelOptionsForInstance(settingsWithHarnessInstances(), openrouter).map(
         (option) => option.slug,
       ),
     ).toEqual(["claude-sonnet-4-6", "openai/gpt-5.5"]);
   });
 
   it("falls back when the selected model is hidden", () => {
-    const providers = [
-      provider({
+    const harnesses = [
+      harness({
         instanceId: "claudeAgent",
         models: ["claude-opus-4-6", "claude-sonnet-4-6"],
       }),
     ];
     const settings: UnifiedSettings = {
-      ...settingsWithProviderInstances(),
-      providerModelPreferences: {
-        [ProviderInstanceId.make("claudeAgent")]: {
+      ...settingsWithHarnessInstances(),
+      harnessModelPreferences: {
+        [HarnessInstanceId.make("claudeAgent")]: {
           hiddenModels: ["claude-opus-4-6"],
           modelOrder: [],
         },
@@ -355,17 +359,17 @@ describe("instance-scoped model selection", () => {
 
     expect(
       resolveAppModelSelectionForInstance(
-        ProviderInstanceId.make("claudeAgent"),
+        HarnessInstanceId.make("claudeAgent"),
         settings,
-        providers,
+        harnesses,
         "claude-opus-4-6",
       ),
     ).toBe("claude-sonnet-4-6");
     expect(
       resolveAppModelSelectionForInstance(
-        ProviderInstanceId.make("claudeAgent"),
+        HarnessInstanceId.make("claudeAgent"),
         settings,
-        providers,
+        harnesses,
         "claude-opus-4-6",
         { preserveUnavailableSelection: true },
       ),
@@ -373,12 +377,12 @@ describe("instance-scoped model selection", () => {
   });
 
   it("falls back instead of resolving a custom slug against the wrong instance", () => {
-    const providers = [
-      provider({
+    const harnesses = [
+      harness({
         instanceId: "claudeAgent",
         models: ["claude-sonnet-4-6"],
       }),
-      provider({
+      harness({
         instanceId: "claude_openrouter",
         models: ["claude-sonnet-4-6"],
       }),
@@ -386,9 +390,9 @@ describe("instance-scoped model selection", () => {
 
     expect(
       resolveAppModelSelectionForInstance(
-        ProviderInstanceId.make("claudeAgent"),
-        settingsWithProviderInstances(),
-        providers,
+        HarnessInstanceId.make("claudeAgent"),
+        settingsWithHarnessInstances(),
+        harnesses,
         "openai/gpt-5.5",
       ),
     ).toBe("claude-sonnet-4-6");
@@ -422,9 +426,9 @@ describe("instance-scoped model selection", () => {
     },
   ])("$driverName catalog gaps", ({ driverName, availableModel, missingModel }) => {
     it("preserves a selected model when a catalog refresh no longer contains it", () => {
-      const providers = [
-        provider({
-          provider: ProviderDriverKind.make(driverName),
+      const harnesses = [
+        harness({
+          harness: HarnessDriverKind.make(driverName),
           instanceId: driverName,
           models: [availableModel],
         }),
@@ -432,35 +436,35 @@ describe("instance-scoped model selection", () => {
 
       expect(
         resolveAppModelSelectionForInstance(
-          ProviderInstanceId.make(driverName),
-          settingsWithProviderInstances(),
-          providers,
+          HarnessInstanceId.make(driverName),
+          settingsWithHarnessInstances(),
+          harnesses,
           missingModel,
           { preserveUnavailableSelection: true },
         ),
       ).toBe(missingModel);
       expect(
         resolveAppModelSelectionForInstance(
-          ProviderInstanceId.make(driverName),
-          settingsWithProviderInstances(),
-          providers,
+          HarnessInstanceId.make(driverName),
+          settingsWithHarnessInstances(),
+          harnesses,
           missingModel,
         ),
       ).toBe(availableModel);
     });
 
     it("adds the selected missing model as an unavailable option", () => {
-      const providers = [
-        provider({
-          provider: ProviderDriverKind.make(driverName),
+      const harnesses = [
+        harness({
+          harness: HarnessDriverKind.make(driverName),
           instanceId: driverName,
           models: [availableModel],
         }),
       ];
-      const entry = deriveProviderInstanceEntries(providers)[0]!;
+      const entry = deriveHarnessInstanceEntries(harnesses)[0]!;
 
       expect(
-        getAppModelOptionsForInstance(settingsWithProviderInstances(), entry, missingModel),
+        getAppModelOptionsForInstance(settingsWithHarnessInstances(), entry, missingModel),
       ).toEqual([
         expect.objectContaining({ slug: availableModel }),
         expect.objectContaining({
@@ -472,23 +476,23 @@ describe("instance-scoped model selection", () => {
     });
 
     it("does not resurrect a hidden model when the raw catalog omits it", () => {
-      const instanceId = ProviderInstanceId.make(driverName);
-      const driver = ProviderDriverKind.make(driverName);
+      const instanceId = HarnessInstanceId.make(driverName);
+      const driver = HarnessDriverKind.make(driverName);
       const settings: UnifiedSettings = {
-        ...settingsWithProviderInstances(),
-        providerModelPreferences: {
+        ...settingsWithHarnessInstances(),
+        harnessModelPreferences: {
           [instanceId]: {
             hiddenModels: [missingModel],
             modelOrder: [],
           },
         },
       };
-      const providers = [provider({ provider: driver, instanceId, models: [] })];
-      const entry = deriveProviderInstanceEntries(providers)[0]!;
+      const harnesses = [harness({ harness: driver, instanceId, models: [] })];
+      const entry = deriveHarnessInstanceEntries(harnesses)[0]!;
 
       expect(getAppModelOptionsForInstance(settings, entry, missingModel)).toEqual([]);
       expect(
-        resolveAppModelSelectionForInstance(instanceId, settings, providers, missingModel, {
+        resolveAppModelSelectionForInstance(instanceId, settings, harnesses, missingModel, {
           preserveUnavailableSelection: true,
         }),
       ).toBeNull();
@@ -496,44 +500,44 @@ describe("instance-scoped model selection", () => {
   });
 
   it("keeps an unavailable selection on an instance named constructor without model preferences", () => {
-    const providers = [
-      provider({
-        provider: ProviderDriverKind.make("opencode"),
+    const harnesses = [
+      harness({
+        harness: HarnessDriverKind.make("opencode"),
         instanceId: "constructor",
         models: [],
       }),
     ];
-    const entry = deriveProviderInstanceEntries(providers)[0]!;
+    const entry = deriveHarnessInstanceEntries(harnesses)[0]!;
     expect(
-      getAppModelOptionsForInstance(settingsWithProviderInstances(), entry, "opencode/kimi-k3"),
+      getAppModelOptionsForInstance(settingsWithHarnessInstances(), entry, "opencode/kimi-k3"),
     ).toEqual([expect.objectContaining({ slug: "opencode/kimi-k3", isUnavailable: true })]);
   });
 
   it("falls back from an explicit draft with a missing model on a static catalog", () => {
-    const instanceId = ProviderInstanceId.make("claudeAgent");
-    const driver = ProviderDriverKind.make("claudeAgent");
-    const providers = [provider({ provider: driver, instanceId, models: ["claude-opus-5-5"] })];
+    const instanceId = HarnessInstanceId.make("claudeAgent");
+    const driver = HarnessDriverKind.make("claudeAgent");
+    const harnesses = [harness({ harness: driver, instanceId, models: ["claude-opus-5-5"] })];
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: {
-        activeProvider: instanceId,
-        modelSelectionByProvider: {
+        activeHarness: instanceId,
+        modelSelectionByHarness: {
           [instanceId]: createModelSelection(instanceId, "claude-missing", [
             { id: "effort", value: "max" },
           ]),
         },
       },
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: null,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
-    const dispatch = getComposerProviderState({
-      provider: driver,
+    const dispatch = getComposerHarnessState({
+      harness: driver,
       model: state.selectedModel,
-      models: providers[0]!.models,
+      models: harnesses[0]!.models,
       modelOptions: state.modelOptions?.[instanceId],
     });
 
@@ -542,26 +546,26 @@ describe("instance-scoped model selection", () => {
   });
 
   it("sends a Cursor thread's stored model and options when the catalog lacks them", () => {
-    const instanceId = ProviderInstanceId.make("cursor");
-    const driver = ProviderDriverKind.make("cursor");
+    const instanceId = HarnessInstanceId.make("cursor");
+    const driver = HarnessDriverKind.make("cursor");
     const stored = createModelSelection(instanceId, "claude-opus-5-5", [
       { id: "effort", value: "medium" },
     ]);
-    const providers = [provider({ provider: driver, instanceId, models: ["auto-smart"] })];
+    const harnesses = [harness({ harness: driver, instanceId, models: ["auto-smart"] })];
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: null,
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: stored,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
-    const dispatch = getComposerProviderState({
-      provider: driver,
+    const dispatch = getComposerHarnessState({
+      harness: driver,
       model: state.selectedModel,
-      models: providers[0]!.models,
+      models: harnesses[0]!.models,
       modelOptions: state.modelOptions?.[instanceId],
     });
 
@@ -571,49 +575,49 @@ describe("instance-scoped model selection", () => {
   });
 
   it("keeps a Codex thread's stored model when a catalog refresh omits it", () => {
-    const instanceId = ProviderInstanceId.make("codex");
-    const driver = ProviderDriverKind.make("codex");
+    const instanceId = HarnessInstanceId.make("codex");
+    const driver = HarnessDriverKind.make("codex");
     const stored = createModelSelection(instanceId, "gpt-6.2-sol", [
       { id: "effort", value: "high" },
     ]);
-    const codex = provider({ provider: driver, instanceId, models: ["gpt-6-astra"] });
-    const providers = [
+    const codex = harness({ harness: driver, instanceId, models: ["gpt-6-astra"] });
+    const harnesses = [
       { ...codex, models: codex.models.map((model) => ({ ...model, isDefault: true })) },
     ];
     const state = deriveEffectiveComposerModelState({
       threadStarted: true,
       draft: null,
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: stored,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
 
     expect(state.selectedModel).toBe("gpt-6.2-sol");
   });
 
   it("preserves an explicit draft OpenCode selection while the catalog is empty", () => {
-    const instanceId = ProviderInstanceId.make("opencode_work");
-    const driver = ProviderDriverKind.make("opencode");
+    const instanceId = HarnessInstanceId.make("opencode_work");
+    const driver = HarnessDriverKind.make("opencode");
     const draftSelection = createModelSelection(instanceId, "openrouter/kimi-k3", [
       { id: "variant", value: "max" },
       { id: "agent", value: "build" },
     ]);
-    const providers = [provider({ provider: driver, instanceId, models: [] })];
+    const harnesses = [harness({ harness: driver, instanceId, models: [] })];
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: {
-        activeProvider: instanceId,
-        modelSelectionByProvider: { [instanceId]: draftSelection },
+        activeHarness: instanceId,
+        modelSelectionByHarness: { [instanceId]: draftSelection },
       },
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: null,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
 
     expect(state.selectedModel).toBe("openrouter/kimi-k3");
@@ -621,49 +625,49 @@ describe("instance-scoped model selection", () => {
   });
 
   it("preserves the Antigravity model in drafts and existing threads after sign-out", () => {
-    const instanceId = ProviderInstanceId.make("antigravity_work");
-    const driver = ProviderDriverKind.make("antigravity");
+    const instanceId = HarnessInstanceId.make("antigravity_work");
+    const driver = HarnessDriverKind.make("antigravity");
     const saved = createModelSelection(instanceId, "gemini-3.1-pro-high");
-    const providers = [
+    const harnesses = [
       {
-        ...provider({ provider: driver, instanceId, models: [] }),
+        ...harness({ harness: driver, instanceId, models: [] }),
         status: "error" as const,
         auth: { status: "unauthenticated" as const },
       },
     ];
     for (const draft of [
       null,
-      { activeProvider: instanceId, modelSelectionByProvider: { [instanceId]: saved } },
+      { activeHarness: instanceId, modelSelectionByHarness: { [instanceId]: saved } },
     ]) {
       const state = deriveEffectiveComposerModelState({
         threadStarted: false,
         draft,
-        providers,
-        selectedProvider: driver,
+        harnesses,
+        selectedHarness: driver,
         selectedInstanceId: instanceId,
         threadModelSelection: saved,
         projectModelSelection: null,
-        settings: settingsWithProviderInstances(),
+        settings: settingsWithHarnessInstances(),
       });
       expect(state.selectedModel).toBe(saved.model);
     }
   });
 
   it("does not borrow a default model while a new Antigravity account has no catalog", () => {
-    const driver = ProviderDriverKind.make("antigravity");
-    const instanceId = ProviderInstanceId.make("antigravity_work");
-    const providers = [
-      provider({ instanceId: "codex", models: ["gpt-5.6-sol"] }),
-      provider({ provider: driver, instanceId: "antigravity", models: ["gemini-other-account"] }),
-      provider({ provider: driver, instanceId, models: [] }),
+    const driver = HarnessDriverKind.make("antigravity");
+    const instanceId = HarnessInstanceId.make("antigravity_work");
+    const harnesses = [
+      harness({ instanceId: "codex", models: ["gpt-5.6-sol"] }),
+      harness({ harness: driver, instanceId: "antigravity", models: ["gemini-other-account"] }),
+      harness({ harness: driver, instanceId, models: [] }),
     ];
 
-    const otherAccountId = ProviderInstanceId.make("antigravity");
+    const otherAccountId = HarnessInstanceId.make("antigravity");
     for (const draft of [
       null,
       {
-        activeProvider: instanceId,
-        modelSelectionByProvider: {
+        activeHarness: instanceId,
+        modelSelectionByHarness: {
           [otherAccountId]: createModelSelection(otherAccountId, "gemini-other-account"),
         },
       },
@@ -671,37 +675,34 @@ describe("instance-scoped model selection", () => {
       const state = deriveEffectiveComposerModelState({
         threadStarted: false,
         draft,
-        providers,
-        selectedProvider: driver,
+        harnesses,
+        selectedHarness: driver,
         selectedInstanceId: instanceId,
         threadModelSelection: null,
-        projectModelSelection: createModelSelection(
-          ProviderInstanceId.make("codex"),
-          "gpt-5.6-sol",
-        ),
-        settings: settingsWithProviderInstances(),
+        projectModelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.6-sol"),
+        settings: settingsWithHarnessInstances(),
       });
       expect(state.selectedModel).toBe("");
     }
   });
 
   it("offers only account catalog models for Antigravity despite custom model settings", () => {
-    const driver = ProviderDriverKind.make("antigravity");
-    const customId = ProviderInstanceId.make("antigravity_work");
+    const driver = HarnessDriverKind.make("antigravity");
+    const customId = HarnessInstanceId.make("antigravity_work");
     const nativeModel = "gemini-3.1-pro";
     const settings: UnifiedSettings = {
       ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [ProviderInstanceId.make("antigravity")]: {
+      harnessInstances: {
+        [HarnessInstanceId.make("antigravity")]: {
           driver,
           config: { customModels: ["api-only-model"] },
         },
         [customId]: { driver, config: { customModels: ["unknown-model"] } },
       },
     };
-    const entries = deriveProviderInstanceEntries([
-      provider({ provider: driver, instanceId: "antigravity", models: [nativeModel] }),
-      provider({ provider: driver, instanceId: customId, models: [nativeModel] }),
+    const entries = deriveHarnessInstanceEntries([
+      harness({ harness: driver, instanceId: "antigravity", models: [nativeModel] }),
+      harness({ harness: driver, instanceId: customId, models: [nativeModel] }),
     ]);
 
     for (const entry of entries) {
@@ -717,13 +718,13 @@ describe("instance-scoped model selection", () => {
   ])(
     "resolves the $driver default marker without creating an unavailable model",
     ({ driver, marker, nativeModel }) => {
-      const instanceId = ProviderInstanceId.make(`${driver}_work`);
-      const base = provider({
-        provider: ProviderDriverKind.make(driver),
+      const instanceId = HarnessInstanceId.make(`${driver}_work`);
+      const base = harness({
+        harness: HarnessDriverKind.make(driver),
         instanceId,
         models: [nativeModel],
       });
-      const liveProvider = {
+      const liveHarness = {
         ...base,
         models: base.models.map((model) => ({
           ...model,
@@ -731,36 +732,36 @@ describe("instance-scoped model selection", () => {
           ...(driver === "antigravity" ? { aliases: [marker] } : {}),
         })),
       };
-      const settings = settingsWithProviderInstances();
+      const settings = settingsWithHarnessInstances();
 
       expect(
         getAppModelOptionsForInstance(
           settings,
-          deriveProviderInstanceEntries([liveProvider])[0]!,
+          deriveHarnessInstanceEntries([liveHarness])[0]!,
           marker,
         ).map((model) => model.slug),
       ).toEqual([nativeModel]);
       expect(
-        resolveAppModelSelectionForInstance(instanceId, settings, [liveProvider], marker, {
+        resolveAppModelSelectionForInstance(instanceId, settings, [liveHarness], marker, {
           preserveUnavailableSelection: true,
         }),
       ).toBe(nativeModel);
 
       const hiddenSettings: UnifiedSettings = {
         ...settings,
-        providerModelPreferences: {
+        harnessModelPreferences: {
           [instanceId]: { hiddenModels: [nativeModel], modelOrder: [] },
         },
       };
       expect(
-        resolveAppModelSelectionForInstance(instanceId, hiddenSettings, [liveProvider], marker, {
+        resolveAppModelSelectionForInstance(instanceId, hiddenSettings, [liveHarness], marker, {
           preserveUnavailableSelection: true,
         }),
       ).toBeNull();
       expect(
         getAppModelOptionsForInstance(
           settings,
-          deriveProviderInstanceEntries([{ ...base, models: [] }])[0]!,
+          deriveHarnessInstanceEntries([{ ...base, models: [] }])[0]!,
           marker,
         ),
       ).toEqual([]);
@@ -768,9 +769,9 @@ describe("instance-scoped model selection", () => {
   );
 
   it("preserves saved options through dispatch when the model is absent from the catalog", () => {
-    const instanceId = ProviderInstanceId.make("opencode");
-    const driver = ProviderDriverKind.make("opencode");
-    const providers = [provider({ provider: driver, instanceId, models: ["opencode/big-pickle"] })];
+    const instanceId = HarnessInstanceId.make("opencode");
+    const driver = HarnessDriverKind.make("opencode");
+    const harnesses = [harness({ harness: driver, instanceId, models: ["opencode/big-pickle"] })];
     const saved = createModelSelection(instanceId, "opencode/kimi-k3", [
       { id: "variant", value: "max" },
       { id: "agent", value: "build" },
@@ -778,17 +779,17 @@ describe("instance-scoped model selection", () => {
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: null,
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: saved,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
-    const dispatch = getComposerProviderState({
-      provider: driver,
+    const dispatch = getComposerHarnessState({
+      harness: driver,
       model: state.selectedModel,
-      models: providers[0]!.models,
+      models: harnesses[0]!.models,
       modelOptions: state.modelOptions?.[instanceId],
     });
 
@@ -798,10 +799,10 @@ describe("instance-scoped model selection", () => {
   });
 
   describe("composer model option precedence", () => {
-    const instanceId = ProviderInstanceId.make("claudeAgent");
-    const driver = ProviderDriverKind.make("claudeAgent");
-    const base = provider({ provider: driver, instanceId, models: ["claude-opus-5-5"] });
-    const providers = [
+    const instanceId = HarnessInstanceId.make("claudeAgent");
+    const driver = HarnessDriverKind.make("claudeAgent");
+    const base = harness({ harness: driver, instanceId, models: ["claude-opus-5-5"] });
+    const harnesses = [
       {
         ...base,
         models: base.models.map((model) => ({
@@ -832,17 +833,17 @@ describe("instance-scoped model selection", () => {
       const state = deriveEffectiveComposerModelState({
         threadStarted: false,
         draft: null,
-        providers,
-        selectedProvider: driver,
+        harnesses,
+        selectedHarness: driver,
         selectedInstanceId: instanceId,
         threadModelSelection,
         projectModelSelection: settingsDefault,
-        settings: settingsWithProviderInstances(),
+        settings: settingsWithHarnessInstances(),
       });
-      const dispatch = getComposerProviderState({
-        provider: driver,
+      const dispatch = getComposerHarnessState({
+        harness: driver,
         model: state.selectedModel,
-        models: providers[0]!.models,
+        models: harnesses[0]!.models,
         modelOptions: state.modelOptions?.[instanceId],
       });
       return createModelSelection(
@@ -870,11 +871,11 @@ describe("instance-scoped model selection", () => {
   });
 
   it("keeps a custom-instance draft model while dropping unsupported options", () => {
-    const instanceId = ProviderInstanceId.make("claude_openrouter");
-    const driver = ProviderDriverKind.make("claudeAgent");
-    const providers = [
-      provider({ provider: driver, instanceId: "claudeAgent", models: ["claude-opus-5"] }),
-      provider({ provider: driver, instanceId, models: ["claude-opus-5"] }),
+    const instanceId = HarnessInstanceId.make("claude_openrouter");
+    const driver = HarnessDriverKind.make("claudeAgent");
+    const harnesses = [
+      harness({ harness: driver, instanceId: "claudeAgent", models: ["claude-opus-5"] }),
+      harness({ harness: driver, instanceId, models: ["claude-opus-5"] }),
     ];
     const threadSelection = createModelSelection(instanceId, "claude-opus-5", [
       { id: "effort", value: "high" },
@@ -885,20 +886,20 @@ describe("instance-scoped model selection", () => {
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: {
-        activeProvider: instanceId,
-        modelSelectionByProvider: { [instanceId]: draftSelection },
+        activeHarness: instanceId,
+        modelSelectionByHarness: { [instanceId]: draftSelection },
       },
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: instanceId,
       threadModelSelection: threadSelection,
       projectModelSelection: null,
-      settings: settingsWithProviderInstances(),
+      settings: settingsWithHarnessInstances(),
     });
-    const dispatch = getComposerProviderState({
-      provider: driver,
+    const dispatch = getComposerHarnessState({
+      harness: driver,
       model: state.selectedModel,
-      models: providers[1]!.models,
+      models: harnesses[1]!.models,
       modelOptions: state.modelOptions?.[instanceId],
     });
 
@@ -908,12 +909,12 @@ describe("instance-scoped model selection", () => {
   });
 
   it("keeps a thread's stored options while the draft holds options for another provider", () => {
-    const codex = ProviderInstanceId.make("codex");
-    const claude = ProviderInstanceId.make("claudeAgent");
-    const providers = [
-      provider({ instanceId: "codex", models: ["gpt-5.5", "gpt-5.4"] }),
-      provider({
-        provider: ProviderDriverKind.make("claudeAgent"),
+    const codex = HarnessInstanceId.make("codex");
+    const claude = HarnessInstanceId.make("claudeAgent");
+    const harnesses = [
+      harness({ instanceId: "codex", models: ["gpt-5.5", "gpt-5.4"] }),
+      harness({
+        harness: HarnessDriverKind.make("claudeAgent"),
         instanceId: "claudeAgent",
         models: ["claude-opus-5-5"],
       }),
@@ -932,12 +933,12 @@ describe("instance-scoped model selection", () => {
       deriveEffectiveComposerModelState({
         threadStarted: true,
         draft: {
-          activeProvider: codex,
-          modelSelectionByProvider: draftSelections,
+          activeHarness: codex,
+          modelSelectionByHarness: draftSelections,
           modelSelectionExplicit: true,
         },
-        providers,
-        selectedProvider: ProviderDriverKind.make("codex"),
+        harnesses,
+        selectedHarness: HarnessDriverKind.make("codex"),
         selectedInstanceId: codex,
         requestedInstanceId: claude,
         threadModelSelection,
@@ -970,28 +971,28 @@ describe("instance-scoped model selection", () => {
   });
 
   it("keeps the default instance's draft model off a custom instance of the same driver", () => {
-    const driver = ProviderDriverKind.make("opencode");
-    const defaultInstanceId = ProviderInstanceId.make("opencode");
-    const kimiInstanceId = ProviderInstanceId.make("kimi_api");
+    const driver = HarnessDriverKind.make("opencode");
+    const defaultInstanceId = HarnessInstanceId.make("opencode");
+    const kimiInstanceId = HarnessInstanceId.make("kimi_api");
     const kimiModel = "kimi-code-plan-global/k3.1-pro";
-    const providers = [
-      provider({
-        provider: driver,
+    const harnesses = [
+      harness({
+        harness: driver,
         instanceId: defaultInstanceId,
         models: ["opencode-go/kimi-k3.1-pro"],
       }),
-      provider({ provider: driver, instanceId: kimiInstanceId, models: [kimiModel] }),
+      harness({ harness: driver, instanceId: kimiInstanceId, models: [kimiModel] }),
     ];
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: {
-        activeProvider: kimiInstanceId,
-        modelSelectionByProvider: {
+        activeHarness: kimiInstanceId,
+        modelSelectionByHarness: {
           [defaultInstanceId]: createModelSelection(defaultInstanceId, "opencode-go/kimi-k3.1-pro"),
         },
       },
-      providers,
-      selectedProvider: driver,
+      harnesses,
+      selectedHarness: driver,
       selectedInstanceId: kimiInstanceId,
       threadModelSelection: null,
       projectModelSelection: null,
@@ -1002,61 +1003,61 @@ describe("instance-scoped model selection", () => {
   });
 
   it("self-heals a persisted selection pointing at a text-generation-incapable instance", () => {
-    const providers = [
-      provider({
-        provider: ProviderDriverKind.make("acpRegistry"),
+    const harnesses = [
+      harness({
+        harness: HarnessDriverKind.make("acpRegistry"),
         instanceId: "acp_gemini",
         models: ["default"],
         supportsTextGeneration: false,
       }),
-      provider({
+      harness({
         instanceId: "codex",
         models: ["gpt-5.6-luna"],
       }),
     ];
     const settings: UnifiedSettings = {
-      ...settingsWithProviderInstances(),
+      ...settingsWithHarnessInstances(),
       textGenerationModelSelection: {
-        instanceId: ProviderInstanceId.make("acp_gemini"),
+        instanceId: HarnessInstanceId.make("acp_gemini"),
         model: "default",
       },
     };
 
-    expect(resolveAppModelSelectionState(settings, providers).instanceId).toBe(
-      ProviderInstanceId.make("codex"),
+    expect(resolveAppModelSelectionState(settings, harnesses).instanceId).toBe(
+      HarnessInstanceId.make("codex"),
     );
   });
   it("falls back to the text generation default, not the chat default, for a removed model", () => {
-    const codex = provider({ instanceId: "codex", models: ["gpt-6-astra", "gpt-6-luna"] });
-    const providers = [
+    const codex = harness({ instanceId: "codex", models: ["gpt-6-astra", "gpt-6-luna"] });
+    const harnesses = [
       { ...codex, models: codex.models.map((m, i) => (i === 0 ? { ...m, isDefault: true } : m)) },
     ];
     const settings: UnifiedSettings = {
-      ...settingsWithProviderInstances(),
+      ...settingsWithHarnessInstances(),
       textGenerationModelSelection: createModelSelection(
-        ProviderInstanceId.make("codex"),
+        HarnessInstanceId.make("codex"),
         "gpt-5.6-luna",
       ),
     };
 
-    expect(resolveAppModelSelectionState(settings, providers).model).toBe(
+    expect(resolveAppModelSelectionState(settings, harnesses).model).toBe(
       DEFAULT_TEXT_GENERATION_MODEL,
     );
   });
 
   it("does not select a provider that cannot generate system text", () => {
-    const instanceId = ProviderInstanceId.make("antigravity");
+    const instanceId = HarnessInstanceId.make("antigravity");
     const unsupported = {
-      ...provider({
-        provider: ProviderDriverKind.make("antigravity"),
+      ...harness({
+        harness: HarnessDriverKind.make("antigravity"),
         instanceId,
         models: ["gemini-3.1-pro"],
       }),
       supportsTextGeneration: false,
     };
-    const supported = provider({ instanceId: "codex", models: ["gpt-5.6-sol"] });
+    const supported = harness({ instanceId: "codex", models: ["gpt-5.6-sol"] });
     const settings = {
-      ...settingsWithProviderInstances(),
+      ...settingsWithHarnessInstances(),
       textGenerationModelSelection: createModelSelection(instanceId, "gemini-3.1-pro"),
     };
 
@@ -1064,17 +1065,17 @@ describe("instance-scoped model selection", () => {
       createModelSelection(supported.instanceId, "gpt-5.6-sol"),
     );
     expect(resolveAppModelSelectionState(settings, [unsupported])).toEqual(
-      NO_PROVIDER_MODEL_SELECTION,
+      NO_HARNESS_MODEL_SELECTION,
     );
   });
 
   it("excludes customized extension models while preserving unknown custom and thread models", () => {
-    const pi = provider({
-      provider: ProviderDriverKind.make("pi"),
+    const pi = harness({
+      harness: HarnessDriverKind.make("pi"),
       instanceId: "pi",
       models: ["default", "demo/demo-model"],
     });
-    const providers = [
+    const harnesses = [
       {
         ...pi,
         models: pi.models.map((model) =>
@@ -1084,9 +1085,9 @@ describe("instance-scoped model selection", () => {
     ];
     const settings: UnifiedSettings = {
       ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
+      harnessInstances: {
         [pi.instanceId]: {
-          driver: ProviderDriverKind.make("pi"),
+          driver: HarnessDriverKind.make("pi"),
           config: {
             customModels: [
               { slug: "demo/demo-model", name: "My extension model" },
@@ -1097,7 +1098,7 @@ describe("instance-scoped model selection", () => {
       },
       textGenerationModelSelection: createModelSelection(pi.instanceId, "demo/demo-model"),
     };
-    const supported = providers.filter((provider) => provider.supportsTextGeneration !== false);
+    const supported = harnesses.filter((harness) => harness.supportsTextGeneration !== false);
     expect(
       getTextGenerationModelOptionsByInstance(settings, supported, pi.instanceId, "demo/demo-model")
         .get(pi.instanceId)
@@ -1116,7 +1117,7 @@ describe("instance-scoped model selection", () => {
       ).model,
     ).toBe("unknown/model");
     expect(
-      getCustomModelOptionsByInstance(settings, providers)
+      getCustomModelOptionsByInstance(settings, harnesses)
         .get(pi.instanceId)
         ?.map((option) => option.slug),
     ).toEqual(["default", "demo/demo-model", "unknown/model"]);
@@ -1126,27 +1127,27 @@ describe("instance-scoped model selection", () => {
 describe("resolveAppModelSelectionState in a project scope", () => {
   it("skips a provider the project turned off", () => {
     const projectId = ProjectId.make("project");
-    const codex = ProviderInstanceId.make("codex");
-    const lab = ProviderInstanceId.make("lab");
+    const codex = HarnessInstanceId.make("codex");
+    const lab = HarnessInstanceId.make("lab");
     // The registry's shape for a provider it could not start.
-    const unavailableClaude: ServerProvider = {
-      ...provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
+    const unavailableClaude: ServerHarness = {
+      ...harness({ harness: HarnessDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
       enabled: false,
       installed: false,
       status: "error",
       auth: { status: "unknown" },
       availability: "unavailable",
     };
-    const providers = [
-      provider({ instanceId: "codex", models: ["gpt-6-luna"] }),
+    const harnesses = [
+      harness({ instanceId: "codex", models: ["gpt-6-luna"] }),
       unavailableClaude,
-      provider({ instanceId: "lab", models: ["gpt-6-sol"] }),
+      harness({ instanceId: "lab", models: ["gpt-6-sol"] }),
     ];
     const environmentSettings: UnifiedSettings = {
       ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: { [lab]: { driver: ProviderDriverKind.make("codex"), enabled: true } },
+      harnessInstances: { [lab]: { driver: HarnessDriverKind.make("codex"), enabled: true } },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [codex]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [codex]: { enabled: false } } },
       },
       textGenerationModelSelection: createModelSelection(codex, "gpt-6-luna"),
     };
@@ -1160,22 +1161,23 @@ describe("resolveAppModelSelectionState in a project scope", () => {
     expect(
       resolveAppModelSelectionState(
         settings,
-        providers,
-        providerInstanceEntriesFor(providers, settings, projectId),
+        harnesses,
+        harnessInstanceEntriesFor(harnesses, settings, projectId),
       ),
     ).toEqual(createModelSelection(lab, "gpt-6-sol"));
   });
 });
 
 describe("resolveAppModelSelectionState with the opencode plan agent", () => {
-  const instanceId = ProviderInstanceId.make("opencode");
+  const instanceId = HarnessInstanceId.make("opencode");
   const model = "opencode/gpt-5.4";
-  const opencode: ServerProvider = {
-    ...provider({ provider: ProviderDriverKind.make("opencode"), instanceId: "opencode" }),
+  const opencode: ServerHarness = {
+    ...harness({ harness: HarnessDriverKind.make("opencode"), instanceId: "opencode" }),
     models: [
       {
         slug: model,
         name: model,
+        provider: "test",
         isCustom: false,
         capabilities: {
           optionDescriptors: [
@@ -1216,13 +1218,14 @@ describe("default model settings and new-thread composer parity", () => {
   ] as const)(
     "resolves the %s default and its traits",
     (visibility, kind, model, expectedModel, effort) => {
-      const driver = ProviderDriverKind.make(kind);
-      const instanceId = ProviderInstanceId.make(`${kind}_work`);
-      const snapshot = provider({ provider: driver, instanceId });
-      const models: ServerProvider["models"] = ["claude-opus-5-5", "claude-opus-5"].map(
+      const driver = HarnessDriverKind.make(kind);
+      const instanceId = HarnessInstanceId.make(`${kind}_work`);
+      const snapshot = harness({ harness: driver, instanceId });
+      const models: ServerHarness["models"] = ["claude-opus-5-5", "claude-opus-5"].map(
         (slug, index) => ({
           slug,
           name: slug,
+          provider: "test",
           isCustom: false,
           capabilities: {
             optionDescriptors: [
@@ -1238,11 +1241,11 @@ describe("default model settings and new-thread composer parity", () => {
           },
         }),
       );
-      const providers = [{ ...snapshot, models }];
+      const harnesses = [{ ...snapshot, models }];
       const stored = createModelSelection(instanceId, model, [{ id: "effort", value: "max" }]);
       const settings: UnifiedSettings = {
-        ...settingsWithProviderInstances(),
-        providerModelPreferences: {
+        ...settingsWithHarnessInstances(),
+        harnessModelPreferences: {
           [instanceId]: { hiddenModels: visibility === "hidden" ? [model] : [], modelOrder: [] },
         },
       };
@@ -1250,17 +1253,17 @@ describe("default model settings and new-thread composer parity", () => {
       const composer = deriveEffectiveComposerModelState({
         threadStarted: false,
         draft: null,
-        providers,
-        selectedProvider: driver,
+        harnesses,
+        selectedHarness: driver,
         selectedInstanceId: instanceId,
         threadModelSelection: stored,
         projectModelSelection: stored,
         settings,
       });
-      const effective = resolveEffectiveDefaultModelSelection(settings, providers, stored);
+      const effective = resolveEffectiveDefaultModelSelection(settings, harnesses, stored);
       const traits = (model: string, modelOptions: typeof stored.options) =>
-        getComposerProviderState({
-          provider: driver,
+        getComposerHarnessState({
+          harness: driver,
           model,
           models,
           modelOptions,
@@ -1276,14 +1279,15 @@ describe("default model settings and new-thread composer parity", () => {
 });
 
 describe("composer fallback to another instance of the same driver", () => {
-  const claude = ProviderDriverKind.make("claudeAgent");
-  const codex = ProviderDriverKind.make("codex");
-  const disabled = ProviderInstanceId.make("claudeAgent");
-  const fallback = ProviderInstanceId.make("claude_team");
-  const effortModels: ServerProvider["models"] = [
+  const claude = HarnessDriverKind.make("claudeAgent");
+  const codex = HarnessDriverKind.make("codex");
+  const disabled = HarnessInstanceId.make("claudeAgent");
+  const fallback = HarnessInstanceId.make("claude_team");
+  const effortModels: ServerHarness["models"] = [
     {
       slug: "claude-opus-5-5",
       name: "Claude Opus 5.5",
+      provider: "test",
       isCustom: false,
       capabilities: {
         optionDescriptors: [
@@ -1301,35 +1305,35 @@ describe("composer fallback to another instance of the same driver", () => {
       },
     },
   ];
-  const providers: ReadonlyArray<ServerProvider> = [
+  const harnesses: ReadonlyArray<ServerHarness> = [
     {
-      ...provider({ provider: claude, instanceId: disabled }),
+      ...harness({ harness: claude, instanceId: disabled }),
       enabled: false,
       models: effortModels,
     },
-    { ...provider({ provider: claude, instanceId: fallback }), models: effortModels },
+    { ...harness({ harness: claude, instanceId: fallback }), models: effortModels },
   ];
   const picked = createModelSelection(disabled, "claude-opus-5-5", [
     { id: "effort", value: "xhigh" },
   ]);
 
-  // The same steps useComposerProviderModel takes, without the draft store.
+  // The same steps useComposerHarnessModel takes, without the draft store.
   function composerFor(input: {
-    readonly providers: ReadonlyArray<ServerProvider>;
+    readonly harnesses: ReadonlyArray<ServerHarness>;
     readonly draft?: Parameters<typeof deriveEffectiveComposerModelState>[0]["draft"];
     readonly threadModelSelection: ReturnType<typeof createModelSelection>;
     readonly customModels?: Partial<Record<string, ReadonlyArray<string>>>;
   }) {
     const settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: Object.fromEntries(
-        input.providers.map((provider) => [
-          provider.instanceId,
+      harnessInstances: Object.fromEntries(
+        input.harnesses.map((harness) => [
+          harness.instanceId,
           {
-            driver: provider.driver,
-            enabled: provider.enabled,
+            driver: harness.driver,
+            enabled: harness.enabled,
             config: {
-              customModels: (input.customModels?.[provider.instanceId] ?? []).map((slug) => ({
+              customModels: (input.customModels?.[harness.instanceId] ?? []).map((slug) => ({
                 slug,
                 name: slug,
                 capabilities: null,
@@ -1339,29 +1343,29 @@ describe("composer fallback to another instance of the same driver", () => {
         ]),
       ),
     };
-    const selection = resolveComposerProviderSelection({
-      entries: providerInstanceEntriesFor(input.providers, settings, null),
+    const selection = resolveComposerHarnessSelection({
+      entries: harnessInstanceEntriesFor(input.harnesses, settings, null),
       candidateInstanceIds: [input.threadModelSelection.instanceId],
-      lockedProvider: null,
+      lockedHarness: null,
       lockedInstanceId: undefined,
     });
-    const selectedInstanceId = selection.selectedProviderEntry!.instanceId;
-    const selectedProvider = selection.selectedProviderEntry!.driverKind;
+    const selectedInstanceId = selection.selectedHarnessEntry!.instanceId;
+    const selectedHarness = selection.selectedHarnessEntry!.driverKind;
     const state = deriveEffectiveComposerModelState({
       threadStarted: false,
       draft: input.draft ?? null,
-      providers: input.providers,
-      selectedProvider,
+      harnesses: input.harnesses,
+      selectedHarness,
       selectedInstanceId,
       requestedInstanceId: selection.requestedInstanceId,
       threadModelSelection: input.threadModelSelection,
       projectModelSelection: null,
       settings,
     });
-    const traits = getComposerProviderState({
-      provider: selectedProvider,
+    const traits = getComposerHarnessState({
+      harness: selectedHarness,
       model: state.selectedModel,
-      models: selection.selectedProviderEntry!.models,
+      models: selection.selectedHarnessEntry!.models,
       modelOptions: state.modelOptions?.[selectedInstanceId],
     });
     return { selectedInstanceId, state, traits };
@@ -1369,7 +1373,7 @@ describe("composer fallback to another instance of the same driver", () => {
 
   it("keeps the requested instance's effort on the fallback instance", () => {
     const { selectedInstanceId, state, traits } = composerFor({
-      providers,
+      harnesses,
       threadModelSelection: picked,
     });
 
@@ -1385,11 +1389,11 @@ describe("composer fallback to another instance of the same driver", () => {
 
   it("keeps options the fallback instance already has", () => {
     const { traits } = composerFor({
-      providers,
+      harnesses,
       threadModelSelection: picked,
       draft: {
-        activeProvider: disabled,
-        modelSelectionByProvider: {
+        activeHarness: disabled,
+        modelSelectionByHarness: {
           [disabled]: picked,
           [fallback]: createModelSelection(fallback, "claude-opus-5-5", [
             { id: "effort", value: "high" },
@@ -1404,13 +1408,13 @@ describe("composer fallback to another instance of the same driver", () => {
   it("does not carry options picked with another model", () => {
     // An optionless draft pick takes its options from the thread, which holds another model.
     const { state, traits } = composerFor({
-      providers,
+      harnesses,
       threadModelSelection: createModelSelection(disabled, "claude-sonnet-4-6", [
         { id: "effort", value: "high" },
       ]),
       draft: {
-        activeProvider: disabled,
-        modelSelectionByProvider: { [disabled]: createModelSelection(disabled, "claude-opus-5-5") },
+        activeHarness: disabled,
+        modelSelectionByHarness: { [disabled]: createModelSelection(disabled, "claude-opus-5-5") },
       },
     });
 
@@ -1423,10 +1427,11 @@ describe("composer fallback to another instance of the same driver", () => {
     const reasoningModel = (
       slug: string,
       id: string,
-      extra: Partial<ServerProvider["models"][number]> = {},
-    ): ServerProvider["models"][number] => ({
+      extra: Partial<ServerHarness["models"][number]> = {},
+    ): ServerHarness["models"][number] => ({
       slug,
       name: slug,
+      provider: "test",
       isCustom: false,
       ...extra,
       capabilities: {
@@ -1450,13 +1455,13 @@ describe("composer fallback to another instance of the same driver", () => {
       ["gpt-5-codex", "gpt-5.4"],
       ["gpt-5.4", "5.4"],
     ])("keeps the effort from %s on fallback %s", (savedModel, fallbackModel) => {
-      const disabledCodex = ProviderInstanceId.make("codex");
-      const fallbackCodex = ProviderInstanceId.make("codex_team");
+      const disabledCodex = HarnessInstanceId.make("codex");
+      const fallbackCodex = HarnessInstanceId.make("codex_team");
       const models = [reasoningModel(fallbackModel, "reasoningEffort")];
       const { selectedInstanceId, state, traits } = composerFor({
-        providers: [
-          { ...provider({ provider: codex, instanceId: disabledCodex }), enabled: false, models },
-          { ...provider({ provider: codex, instanceId: fallbackCodex }), models },
+        harnesses: [
+          { ...harness({ harness: codex, instanceId: disabledCodex }), enabled: false, models },
+          { ...harness({ harness: codex, instanceId: fallbackCodex }), models },
         ],
         threadModelSelection: createModelSelection(disabledCodex, savedModel, [
           { id: "reasoningEffort", value: "xhigh" },
@@ -1485,12 +1490,12 @@ describe("composer fallback to another instance of the same driver", () => {
     ])(
       "does not alias-expand a custom model named 5.4 when the requested instance is $state",
       ({ requested }) => {
-        const disabledCodex = ProviderInstanceId.make("codex");
+        const disabledCodex = HarnessInstanceId.make("codex");
         const { state, traits } = composerFor({
-          providers: [
-            { ...provider({ provider: codex, instanceId: disabledCodex }), ...requested },
+          harnesses: [
+            { ...harness({ harness: codex, instanceId: disabledCodex }), ...requested },
             {
-              ...provider({ provider: codex, instanceId: "codex_team" }),
+              ...harness({ harness: codex, instanceId: "codex_team" }),
               models: [reasoningModel("gpt-5.4", "reasoningEffort")],
             },
           ],
@@ -1507,15 +1512,15 @@ describe("composer fallback to another instance of the same driver", () => {
 
     it("does not alias-expand the fallback instance's custom model", () => {
       const { state, traits } = composerFor({
-        providers: [
-          { ...provider({ provider: codex, instanceId: "codex" }), enabled: false },
+        harnesses: [
+          { ...harness({ harness: codex, instanceId: "codex" }), enabled: false },
           {
-            ...provider({ provider: codex, instanceId: "codex_team" }),
+            ...harness({ harness: codex, instanceId: "codex_team" }),
             models: [reasoningModel("5.4", "reasoningEffort", { isCustom: true })],
           },
         ],
         customModels: { codex_team: ["5.4"] },
-        threadModelSelection: createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4", [
+        threadModelSelection: createModelSelection(HarnessInstanceId.make("codex"), "gpt-5.4", [
           { id: "reasoningEffort", value: "xhigh" },
         ]),
       });
@@ -1526,18 +1531,18 @@ describe("composer fallback to another instance of the same driver", () => {
 
     it("does not carry options through an alias that names another model per instance", () => {
       // "antigravity-default" is each Antigravity instance's current model.
-      const antigravity = ProviderDriverKind.make("antigravity");
-      const disabledAntigravity = ProviderInstanceId.make("antigravity");
+      const antigravity = HarnessDriverKind.make("antigravity");
+      const disabledAntigravity = HarnessInstanceId.make("antigravity");
       const current = { isDefault: true, aliases: [ANTIGRAVITY_DEFAULT_MODEL] };
       const { state, traits } = composerFor({
-        providers: [
+        harnesses: [
           {
-            ...provider({ provider: antigravity, instanceId: disabledAntigravity }),
+            ...harness({ harness: antigravity, instanceId: disabledAntigravity }),
             enabled: false,
             models: [reasoningModel("gemini-3-pro", "thinking", current)],
           },
           {
-            ...provider({ provider: antigravity, instanceId: "antigravity_work" }),
+            ...harness({ harness: antigravity, instanceId: "antigravity_work" }),
             models: [reasoningModel("claude-sonnet-4-6", "thinking", current)],
           },
         ],
@@ -1552,20 +1557,20 @@ describe("composer fallback to another instance of the same driver", () => {
   });
 
   it("does not carry options to another driver", () => {
-    const codexOnly: ReadonlyArray<ServerProvider> = [
+    const codexOnly: ReadonlyArray<ServerHarness> = [
       {
-        ...provider({ provider: claude, instanceId: disabled }),
+        ...harness({ harness: claude, instanceId: disabled }),
         enabled: false,
         models: effortModels,
       },
-      provider({ provider: codex, instanceId: "codex", models: ["gpt-6-astra"] }),
+      harness({ harness: codex, instanceId: "codex", models: ["gpt-6-astra"] }),
     ];
     const { selectedInstanceId, state } = composerFor({
-      providers: codexOnly,
+      harnesses: codexOnly,
       threadModelSelection: picked,
     });
 
-    expect(selectedInstanceId).toBe(ProviderInstanceId.make("codex"));
+    expect(selectedInstanceId).toBe(HarnessInstanceId.make("codex"));
     expect(state.modelOptions?.[selectedInstanceId]).toBeUndefined();
   });
 });

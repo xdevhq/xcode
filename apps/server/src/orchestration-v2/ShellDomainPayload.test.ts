@@ -8,7 +8,7 @@ import {
   ProjectId,
   ProjectWorkCommentId,
   ProjectWorkTaskId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -41,7 +41,7 @@ import { THREAD_HISTORY_PAGE_POLICY } from "./threadHistoryPaging.ts";
 const OWNER_COUNT = 101;
 const NOW = DateTime.makeUnsafe(at);
 const ordinaryThreadId = ThreadId.make("ordinary-history");
-const providerInstanceId = ProviderInstanceId.make("codex");
+const harnessInstanceId = HarnessInstanceId.make("codex");
 const encodeFrame = Schema.encodeSync(
   Schema.toCodecJson(OrchestrationV2RpcSchemas.subscribeShell.output),
 );
@@ -84,13 +84,13 @@ const populateAndRead = Effect.fn("ShellDomainPayloadTest.populateAndRead")(func
         id: threadId,
         projectId: ownerProjectId,
         title: "Shell row",
-        providerInstanceId,
-        modelSelection: { instanceId: providerInstanceId, model: "gpt-6-astra" },
+        harnessInstanceId,
+        modelSelection: { instanceId: harnessInstanceId, model: "gpt-6-astra" },
         runtimeMode: "approval-required",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdBy: "user",
@@ -236,8 +236,8 @@ const populateAndRead = Effect.fn("ShellDomainPayloadTest.populateAndRead")(func
         threadId: ordinaryThreadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: index + 1,

@@ -4,10 +4,10 @@ import {
   fileAttachmentTooLargeMessage,
 } from "@xcode/client-runtime/state/attachments";
 import {
-  isProviderSendTurnSupportedImageMimeType,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  isHarnessSendTurnSupportedImageMimeType,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_FILE_BYTES,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@xcode/contracts";
 import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
@@ -293,19 +293,19 @@ export async function buildIncomingShareDraft(input: {
       consumedResolvedPayloadIndexes,
     );
     const uri = resolved?.contentUri ?? payload.value;
-    if (attachments.length >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+    if (attachments.length >= HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
       if (!warnedAttachmentLimit) {
         warnings.push(
           payload.shareType === "image"
             ? m(
                 msg(
                   "{count, plural, other {Only the first {count} shared images were attached.}}",
-                  { count: PROVIDER_SEND_TURN_MAX_ATTACHMENTS },
+                  { count: HARNESS_SEND_TURN_MAX_ATTACHMENTS },
                 ),
               )
             : m(
                 msg("{count, plural, other {Only the first {count} shared files were attached.}}", {
-                  count: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+                  count: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
                 }),
               ),
         );
@@ -355,8 +355,8 @@ export async function buildIncomingShareDraft(input: {
           }
           continue;
         }
-        if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
-          warnings.push(fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_FILE_BYTES, m));
+        if (sizeBytes > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
+          warnings.push(fileAttachmentTooLargeMessage(name, HARNESS_SEND_TURN_MAX_FILE_BYTES, m));
           if (persistedFileUri) {
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
           }
@@ -374,10 +374,8 @@ export async function buildIncomingShareDraft(input: {
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
             continue;
           }
-          if (sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
-            warnings.push(
-              fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_FILE_BYTES, m),
-            );
+          if (sizeBytes > HARNESS_SEND_TURN_MAX_FILE_BYTES) {
+            warnings.push(fileAttachmentTooLargeMessage(name, HARNESS_SEND_TURN_MAX_FILE_BYTES, m));
             await releaseOwnedFiles(input.fileReader, [persistedFileUri]);
             continue;
           }
@@ -413,7 +411,7 @@ export async function buildIncomingShareDraft(input: {
       await releaseOwnedFiles(input.fileReader, [uri, payload.value]);
       continue;
     }
-    if (!isProviderSendTurnSupportedImageMimeType(mimeType)) {
+    if (!isHarnessSendTurnSupportedImageMimeType(mimeType)) {
       warnings.push(
         m(
           msg("''{name}'' is not a supported image type.", {
@@ -427,7 +425,7 @@ export async function buildIncomingShareDraft(input: {
     if (
       resolved?.contentSize !== null &&
       resolved?.contentSize !== undefined &&
-      resolved.contentSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
+      resolved.contentSize > HARNESS_SEND_TURN_MAX_IMAGE_BYTES
     ) {
       warnings.push(
         m(
@@ -453,7 +451,7 @@ export async function buildIncomingShareDraft(input: {
       });
       const base64 = fitted?.base64 ?? sharedBase64;
       const decodedSize = estimateBase64ByteSize(base64);
-      if (decodedSize <= 0 || decodedSize > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
+      if (decodedSize <= 0 || decodedSize > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
         warnings.push(m(msg("''{name}'' exceeds the 10 MB attachment limit.", { name })));
         continue;
       }
@@ -464,8 +462,8 @@ export async function buildIncomingShareDraft(input: {
           warnings.push(m(msg("''{name}'' is empty or could not be read.", { name })));
           continue;
         }
-        if (sizeBytes > PROVIDER_SEND_TURN_MAX_IMAGE_BYTES) {
-          warnings.push(fileAttachmentTooLargeMessage(name, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, m));
+        if (sizeBytes > HARNESS_SEND_TURN_MAX_IMAGE_BYTES) {
+          warnings.push(fileAttachmentTooLargeMessage(name, HARNESS_SEND_TURN_MAX_IMAGE_BYTES, m));
           continue;
         }
         attachments.push({

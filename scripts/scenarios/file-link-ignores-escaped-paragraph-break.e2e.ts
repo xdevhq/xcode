@@ -19,16 +19,16 @@ test(
         const client = yield* rpcClient(XCODEAPP_HOME, app.baseUrl!);
         yield* client.subscribeServerConfig({}).pipe(
           Stream.filter((event) => {
-            const providers =
+            const harnesses =
               event.type === "snapshot"
-                ? event.config.providers
-                : event.type === "providerStatuses"
-                  ? event.payload.providers
+                ? event.config.harnesses
+                : event.type === "harnessStatuses"
+                  ? event.payload.harnesses
                   : [];
-            return providers.some(
-              (provider) =>
-                provider.instanceId === "devReplay" &&
-                provider.models?.some((model) => model.slug === "multi-turn"),
+            return harnesses.some(
+              (harness) =>
+                harness.instanceId === "devReplay" &&
+                harness.models?.some((model) => model.slug === "multi-turn"),
             );
           }),
           Stream.runHead,

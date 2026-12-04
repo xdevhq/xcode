@@ -1,17 +1,17 @@
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 import { assert, describe, it } from "@effect/vitest";
 import {
   ContextHandoffId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderThreadId,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessThreadId,
   RunId,
   ThreadId,
   TurnItemId,
   OrchestrationV2ContextHandoff,
   type OrchestrationV2HistoricalMessage,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
 } from "@xcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,7 @@ import {
   historyResponseItems,
   selectHistory,
   historicalMessage,
-} from "@xcode/provider-core/server/handoffBudget";
+} from "@xcode/harness-core/server/handoffBudget";
 import { projectContextHandoffForWire } from "./WireProjection.ts";
 import { deliverContextHandoffs } from "./ContextHandoffDelivery.ts";
 
@@ -33,15 +33,15 @@ const decodeHandoff = Schema.decodeUnknownSync(OrchestrationV2ContextHandoff);
 
 const now = DateTime.makeUnsafe("2026-09-17T00:00:00Z");
 const threadId = ThreadId.make("thread:handoff");
-const providerThread: OrchestrationV2ProviderThread = {
-  id: ProviderThreadId.make("provider-thread:target"),
-  driver: ProviderDriverKind.make("codex"),
-  providerInstanceId: ProviderInstanceId.make("codex"),
-  providerSessionId: null,
+const harnessThread: OrchestrationV2HarnessThread = {
+  id: HarnessThreadId.make("harness-thread:target"),
+  driver: HarnessDriverKind.make("codex"),
+  harnessInstanceId: HarnessInstanceId.make("codex"),
+  harnessSessionId: null,
   appThreadId: threadId,
   ownerNodeId: null,
   nativeThreadRef: {
-    driver: ProviderDriverKind.make("codex"),
+    driver: HarnessDriverKind.make("codex"),
     strength: "strong",
     nativeId: "native:target",
   },
@@ -64,7 +64,7 @@ const message = (
   text,
   threadId,
   runId: RunId.make("run:source"),
-  providerThreadId: ProviderThreadId.make("provider-thread:source"),
+  harnessThreadId: HarnessThreadId.make("harness-thread:source"),
   status: "interrupted",
   kind: role === "user" ? "user_message" : "assistant_message",
 });
@@ -76,8 +76,8 @@ const handoff: OrchestrationV2ContextHandoff = {
   id: ContextHandoffId.make("handoff:one"),
   threadId,
   targetRunId: RunId.make("run:target"),
-  fromProviderThreadIds: [],
-  toProviderThreadId: providerThread.id,
+  fromHarnessThreadIds: [],
+  toHarnessThreadId: harnessThread.id,
   coveredRunOrdinals: { from: 1, to: 2 },
   strategy: "full_thread_summary",
   status: "ready",
@@ -88,7 +88,7 @@ const handoff: OrchestrationV2ContextHandoff = {
     coverage: "Historical context; retrieve thread:handoff with xcode_thread_read.",
     omittedItems: 0,
   },
-  createdByProviderInstanceId: null,
+  createdByHarnessInstanceId: null,
   createdAt: now,
   updatedAt: now,
 };
@@ -116,8 +116,8 @@ describe("handoff budget", () => {
       threadId,
       runId: RunId.make("run:source"),
       nodeId: null,
-      providerThreadId: providerThread.id,
-      providerTurnId: null,
+      harnessThreadId: harnessThread.id,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -272,7 +272,7 @@ describe("handoff budget", () => {
       tokenCap: 16_000,
       userText: "Continue",
       attachments: [],
-      providerThread,
+      harnessThread,
       nativeContextEstimate: 0,
       modelContextWindow: 32_000,
     };
@@ -282,8 +282,8 @@ describe("handoff budget", () => {
     assert.equal(
       handoffBudget({
         ...base,
-        providerThread: {
-          ...providerThread,
+        harnessThread: {
+          ...harnessThread,
           contextUsage: { usedTokens: 23_000, maxTokens: 24_000 },
         },
       }),
@@ -310,8 +310,8 @@ describe("handoff budget", () => {
           modelContextWindow: 1_000_000,
           userText: "x".repeat(70_000),
           attachments,
-          providerThread: {
-            ...providerThread,
+          harnessThread: {
+            ...harnessThread,
             contextUsage: { usedTokens: 0, maxTokens: 1_000_000 },
           },
         }),
@@ -410,7 +410,7 @@ describe("handoff budget", () => {
             sizeBytes: 100_000,
           },
         ],
-        providerThread: { ...providerThread, contextUsage: preserved },
+        harnessThread: { ...harnessThread, contextUsage: preserved },
         nativeContextEstimate: 0,
         modelContextWindow: preserved?.maxTokens,
       }),
@@ -421,7 +421,7 @@ describe("handoff budget", () => {
         tokenCap: 16_000,
         userText: "Continue work",
         attachments: [],
-        providerThread,
+        harnessThread,
         nativeContextEstimate: 120_000,
       }),
       0,
@@ -429,11 +429,11 @@ describe("handoff budget", () => {
   });
   it("reserves context for image batches up to the attachment limit, honoring smaller known windows", () => {
     let previousBudget = 64_000;
-    for (let count = 1; count <= PROVIDER_SEND_TURN_MAX_ATTACHMENTS; count++) {
+    for (let count = 1; count <= HARNESS_SEND_TURN_MAX_ATTACHMENTS; count++) {
       const input = {
         tokenCap: 16_000,
         userText: "Compare these screenshots",
-        providerThread,
+        harnessThread,
         nativeContextEstimate: 0,
         attachments: Array.from({ length: count }, (_, index) => ({
           type: "image",
@@ -452,7 +452,7 @@ describe("handoff budget", () => {
         assert.isAbove(budget, 0);
         assert.isBelow(budget, 64_000);
       }
-      if (count === PROVIDER_SEND_TURN_MAX_ATTACHMENTS) assert.equal(budget, 0);
+      if (count === HARNESS_SEND_TURN_MAX_ATTACHMENTS) assert.equal(budget, 0);
       if (budget > 0) {
         const selected = selectHistory({ messages, coverage: "Recover omitted history", budget });
         assert.isAtMost(historyCost(selected.messages, selected.context), budget);
@@ -464,7 +464,7 @@ describe("handoff budget", () => {
       assert.equal(
         handoffBudget({
           ...input,
-          providerThread: { ...providerThread, contextUsage: { usedTokens: 0, maxTokens: 20_000 } },
+          harnessThread: { ...harnessThread, contextUsage: { usedTokens: 0, maxTokens: 20_000 } },
         }),
         smallWindowBudget,
       );
@@ -472,8 +472,8 @@ describe("handoff budget", () => {
         handoffBudget({
           ...input,
           modelContextWindow: 1_000_000,
-          providerThread: {
-            ...providerThread,
+          harnessThread: {
+            ...harnessThread,
             contextUsage: { usedTokens: 0, maxTokens: 1_000_000, autoCompactThreshold: 20_000 },
           },
         }),
@@ -502,7 +502,7 @@ describe("handoff delivery", () => {
       };
       const result = yield* deliverContextHandoffs({
         handoffs: [durable],
-        providerThread,
+        harnessThread,
         budget: 16_000,
         alreadyDeliveredItemIds: new Set(),
         inject: (value) => {
@@ -536,10 +536,10 @@ describe("handoff delivery", () => {
       const history: unknown[] = [];
       const statuses: string[] = [];
       const input = {
-        providerThread,
+        harnessThread,
         budget: 16_000,
         alreadyDeliveredItemIds: new Set<string>(),
-        inject: (value: ProviderAdapter.ProviderAdapterV2HistoricalContext) =>
+        inject: (value: HarnessAdapter.HarnessAdapterV2HistoricalContext) =>
           Effect.sync(() => {
             history.push(...historyResponseItems(value.messages, value.context));
             return true;
@@ -567,7 +567,7 @@ describe("handoff delivery", () => {
         let durable = handoff;
         const result = yield* deliverContextHandoffs({
           handoffs: [handoff],
-          providerThread,
+          harnessThread,
           budget: 16_000,
           alreadyDeliveredItemIds: new Set(),
           inject: () => Effect.succeed(false),
@@ -595,7 +595,7 @@ describe("handoff delivery", () => {
           });
         const compact = yield* deliverContextHandoffs({
           handoffs: [durable],
-          providerThread,
+          harnessThread,
           budget: 16_000,
           alreadyDeliveredItemIds: new Set(),
           deferInline: true,
@@ -607,7 +607,7 @@ describe("handoff delivery", () => {
         assert.isUndefined((() => durable.delivery)());
         const next = yield* deliverContextHandoffs({
           handoffs: [durable],
-          providerThread,
+          harnessThread,
           budget: 16_000,
           alreadyDeliveredItemIds: new Set(),
           inject: () => Effect.succeed(false),
@@ -625,10 +625,10 @@ describe("handoff delivery", () => {
         ...handoff,
         id: ContextHandoffId.make(`handoff:retry:${index}`),
       }));
-      let captured: ProviderAdapter.ProviderAdapterV2HistoricalContext | undefined;
+      let captured: HarnessAdapter.HarnessAdapterV2HistoricalContext | undefined;
       const result = yield* deliverContextHandoffs({
         handoffs: many,
-        providerThread,
+        harnessThread,
         budget: 2_500,
         alreadyDeliveredItemIds: new Set(),
         inject: (history) =>
@@ -653,7 +653,7 @@ describe("handoff delivery", () => {
       let durable = handoff;
       let calls = 0;
       const input = {
-        providerThread,
+        harnessThread,
         budget: 16_000,
         alreadyDeliveredItemIds: new Set<string>(),
         inject: () =>
@@ -688,7 +688,7 @@ describe("handoff delivery", () => {
       let delivered: ReadonlyArray<unknown> = [];
       yield* deliverContextHandoffs({
         handoffs: [handoff, extra],
-        providerThread,
+        harnessThread,
         budget: 2_500,
         alreadyDeliveredItemIds: new Set(["item:one"]),
         inject: (value) =>
@@ -711,7 +711,7 @@ describe("handoff delivery", () => {
       let calls = 0;
       const result = yield* deliverContextHandoffs({
         handoffs: [handoff],
-        providerThread,
+        harnessThread,
         budget: 0,
         alreadyDeliveredItemIds: new Set(),
         inject: () =>

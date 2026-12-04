@@ -13,7 +13,7 @@ import {
 } from "@xcode/client-runtime/voice-input";
 import {
   AuthOrchestrationOperateScope,
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   AuthSettingsWriteScope,
   CloudSpeechApiKey,
   CloudSpeechModelId,
@@ -177,7 +177,7 @@ export function CloudVoiceConfiguration({
   const prepared = Option.getOrNull(usePreparedConnection(id));
   const canUse = useEnvironmentScope(id, AuthOrchestrationOperateScope);
   const canManage = useEnvironmentScope(id, AuthSettingsWriteScope);
-  const canUseReferences = useEnvironmentScope(id, AuthProvidersManageScope);
+  const canUseReferences = useEnvironmentScope(id, AuthHarnessesManageScope);
   const [presence, refresh] = useCloudRead(canUse ? prepared : null, getCloudSpeechKeys);
   const [models, refreshModels] = useCloudRead(
     routed && canUse ? prepared : null,

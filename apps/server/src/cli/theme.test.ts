@@ -69,7 +69,7 @@ describe("xcode-cli theme", () => {
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
       writeSettings(baseDir, {
-        enableProviderUpdateChecks: false,
+        enableHarnessUpdateChecks: false,
         somethingFromANewerBuild: { nested: true },
       });
 
@@ -77,7 +77,7 @@ describe("xcode-cli theme", () => {
 
       const settings = readSettings(baseDir);
       assert.equal(settings.defaultTheme, "ocean");
-      assert.equal(settings.enableProviderUpdateChecks, false);
+      assert.equal(settings.enableHarnessUpdateChecks, false);
       assert.deepEqual(settings.somethingFromANewerBuild, { nested: true });
     }),
   );
@@ -85,14 +85,14 @@ describe("xcode-cli theme", () => {
   it.effect("clears the default back to leaving fresh clients alone", () =>
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
-      writeSettings(baseDir, { enableProviderUpdateChecks: false });
+      writeSettings(baseDir, { enableHarnessUpdateChecks: false });
 
       yield* runCli(["theme", "set", "ocean", "--base-dir", baseDir]);
       yield* runCli(["theme", "clear", "--base-dir", baseDir]);
 
       const settings = readSettings(baseDir);
       assert.equal(Object.hasOwn(settings, "defaultTheme"), false);
-      assert.equal(settings.enableProviderUpdateChecks, false);
+      assert.equal(settings.enableHarnessUpdateChecks, false);
     }),
   );
 
@@ -440,7 +440,7 @@ describe("xcode-cli theme", () => {
   it.effect.skipIf(windowsHost)("refuses to write when the settings file cannot be read", () =>
     Effect.gen(function* () {
       const baseDir = makeBaseDir();
-      writeSettings(baseDir, { enableProviderUpdateChecks: false });
+      writeSettings(baseDir, { enableHarnessUpdateChecks: false });
       NodeFS.chmodSync(settingsPathFor(baseDir), 0o000);
 
       const failure = yield* runCli(["theme", "set", "ocean", "--base-dir", baseDir]).pipe(
@@ -449,7 +449,7 @@ describe("xcode-cli theme", () => {
 
       NodeFS.chmodSync(settingsPathFor(baseDir), 0o644);
       assert.include(String(failure), "Could not read");
-      assert.equal(readSettings(baseDir).enableProviderUpdateChecks, false);
+      assert.equal(readSettings(baseDir).enableHarnessUpdateChecks, false);
       assert.equal(Object.hasOwn(readSettings(baseDir), "defaultTheme"), false);
     }),
   );

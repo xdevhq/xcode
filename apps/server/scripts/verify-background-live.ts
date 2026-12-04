@@ -19,7 +19,7 @@ import {
   ORCHESTRATION_PROTOCOL_HEADER,
   CommandId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ThreadId,
   WsRpcGroup,
   type OrchestrationV2ThreadProjection,
@@ -28,7 +28,7 @@ import {
 const { values } = NodeUtil.parseArgs({
   options: {
     model: { type: "string", default: "claude-sonnet-4-6" },
-    provider: { type: "string", default: "claudeAgent" },
+    harness: { type: "string", default: "claudeAgent" },
     timeout: { type: "string", default: "240" },
     scenario: { type: "string", default: "all" },
     repeat: { type: "string", default: "1" },
@@ -63,8 +63,8 @@ if (values.scenario === "all" || repeat > 1) {
           scenario,
           "--model",
           values.model,
-          "--provider",
-          values.provider,
+          "--harness",
+          values.harness,
           "--timeout",
           values.timeout,
           ...(values["fail-gate"] ? ["--fail-gate"] : []),
@@ -143,7 +143,7 @@ NodeFS.writeFileSync(
         cwd: root,
         encoding: "utf8",
       }),
-      provider: values.provider,
+      harness: values.harness,
       model: values.model,
       scenario: values.scenario,
       startedAt: new Date().toISOString(),
@@ -298,7 +298,7 @@ try {
   const launch =
     values.scenario === "native"
       ? `Use your native background Bash tool to run curl --fail --silent ${gateUrl} with run_in_background=true. Do not delegate an X Code child.`
-      : `Use X Code delegate_task with mode=async to create exactly one child using provider ${values.provider}, model ${values.model}. Give the child this task: ${values.scenario === "nested" ? "Use X Code delegate_task with mode=async to delegate the following task to a grandchild, then end your initial turn. On notification read task_status and return only the grandchild result: " : ""}Run curl --fail --silent ${gateUrl} with a terminal tool timeout of 600000 milliseconds and return exactly the response as your final answer. Do not read other files. Do not retry failures.`;
+      : `Use X Code delegate_task with mode=async to create exactly one child using provider ${values.harness}, model ${values.model}. Give the child this task: ${values.scenario === "nested" ? "Use X Code delegate_task with mode=async to delegate the following task to a grandchild, then end your initial turn. On notification read task_status and return only the grandchild result: " : ""}Run curl --fail --silent ${gateUrl} with a terminal tool timeout of 600000 milliseconds and return exactly the response as your final answer. Do not read other files. Do not retry failures.`;
   const timing =
     values.scenario === "active"
       ? `After delegating, run curl --fail --silent ${gateUrl}/parent in your foreground terminal tool. This keeps your turn active until X Code delivers the child's completion notification. Do not poll the child.`
@@ -313,7 +313,7 @@ try {
       threadId,
       projectId,
       title: `Background verification: ${values.scenario}`,
-      modelSelection: { instanceId: ProviderInstanceId.make(values.provider), model: values.model },
+      modelSelection: { instanceId: HarnessInstanceId.make(values.harness), model: values.model },
       runtimeMode: "full-access",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },
@@ -453,7 +453,7 @@ try {
       NodeAssert.ok(child.subagents[0]?.result?.includes(secret), "Nested result was lost");
     }
     NodeAssert.ok(
-      final.providerThreads.every((thread) => (thread.pendingBackgroundTasks?.length ?? 0) === 0),
+      final.harnessThreads.every((thread) => (thread.pendingBackgroundTasks?.length ?? 0) === 0),
       "Stale background work remains after completion",
     );
     if (values.scenario === "active") {

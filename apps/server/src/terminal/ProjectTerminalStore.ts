@@ -13,16 +13,16 @@ export const ProjectTerminalOwnership = Schema.Struct({
   threadId: Schema.String,
   runId: Schema.String,
   runAttemptId: Schema.String,
-  providerThreadId: Schema.String,
-  providerSessionId: Schema.String,
+  harnessThreadId: Schema.String,
+  harnessSessionId: Schema.String,
 });
 export type ProjectTerminalOwnership = typeof ProjectTerminalOwnership.Type;
 export const ProjectTerminalCompletionAuthority = Schema.Struct({
   runId: Schema.String,
   nativeTarget: Schema.Struct({
     runAttemptId: Schema.String,
-    providerThreadId: Schema.String,
-    providerSessionId: Schema.String,
+    harnessThreadId: Schema.String,
+    harnessSessionId: Schema.String,
   }),
   owner: Schema.optional(ProjectTerminalOwnership),
 });

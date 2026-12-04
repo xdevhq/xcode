@@ -146,7 +146,7 @@ So the overshoot comes from vacuum page movement, not from the delete. Bounding 
 - **Preserved.**
   - Builtin-only backend with embedded addon.
   - Standalone and docked versioned panel hosts.
-  - Remote, MCP, provider-matrix, and assistant paths.
+  - Remote, MCP, harness-matrix, and assistant paths.
   - Bounded envelopes and chunks.
   - Commit-before-handoff dispatch intent and conservative `unknown`.
   - Enqueue-and-query with `seq` merge and reconnect reconciliation.

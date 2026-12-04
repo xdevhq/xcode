@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderFailureClass } from "@xcode/contracts";
+import type { OrchestrationV2HarnessFailureClass } from "@xcode/contracts";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_WORKSPACE_ADMIN_REQUEST,
@@ -86,7 +86,7 @@ export const ThreadErrorBanner = memo(function ThreadErrorBanner({
   errorCode,
 }: {
   error: string | null;
-  errorClass?: OrchestrationV2ProviderFailureClass | null;
+  errorClass?: OrchestrationV2HarnessFailureClass | null;
   errorCode?: string | null;
   onDismiss?: () => void;
 }) {

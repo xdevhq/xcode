@@ -264,7 +264,7 @@ function ConfigurationFields({
       </WorkRow>
       <AgentResourceBindings
         binding={context.detail.summary.binding}
-        providerInstanceId={configuration.modelSelection.instanceId}
+        harnessInstanceId={configuration.modelSelection.instanceId}
         value={configuration.resources}
         disabled={disabled}
         onChange={(resources) => set("resources", resources)}

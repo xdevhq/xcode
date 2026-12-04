@@ -6,7 +6,7 @@ import {
   AuthSettingsWriteScope,
   EnvironmentId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   type McpCatalogSessionId,
   ThreadId,
 } from "@xcode/contracts";
@@ -17,9 +17,9 @@ import * as Queue from "effect/Queue";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
-  McpProviderSessions,
+  McpHarnessSessions,
   layer as sessionsLayer,
-} from "@xcode/provider-core/server/McpProviderSessions";
+} from "@xcode/harness-core/server/McpHarnessSessions";
 import { McpCatalogApplicationService, layer } from "./McpCatalogApplicationService.ts";
 import { McpCatalogService, layer as catalogLayer } from "./McpCatalogService.ts";
 import {
@@ -39,18 +39,18 @@ it.effect(
       const environmentId = EnvironmentId.make("env");
       const threadId = ThreadId.make("thread");
       const projectId = ProjectId.make("project");
-      const codex = ProviderInstanceId.make("codex");
-      const claude = ProviderInstanceId.make("claude");
+      const codex = HarnessInstanceId.make("codex");
+      const claude = HarnessInstanceId.make("claude");
       let current: McpCatalogGatewaySession | undefined;
       const bindings = new Map<string, McpNativeRuntimeBinding>();
       const actions: string[] = [];
       const gateway = Layer.mock(McpCatalogGateway)({
         resolveCatalogSession: () => Effect.sync(() => current),
-        resolveProviderSession: (identity) =>
-          Effect.sync(() => (current?.providerSessionId === identity ? current : undefined)),
+        resolveHarnessSession: (identity) =>
+          Effect.sync(() => (current?.harnessSessionId === identity ? current : undefined)),
         applyCatalogRevision: (input) =>
           Effect.sync(() => {
-            actions.push("stage:" + input.providerInstanceId);
+            actions.push("stage:" + input.harnessInstanceId);
             current = input;
             return input;
           }),
@@ -63,11 +63,11 @@ it.effect(
       const registry = Layer.mock(McpSessionRegistry)({
         bindNativeRuntime: (input) =>
           Effect.sync(() => {
-            actions.push("bind:" + input.providerInstanceId);
-            bindings.set(input.providerSessionId, input);
+            actions.push("bind:" + input.harnessInstanceId);
+            bindings.set(input.harnessSessionId, input);
           }),
         resolveNativeRuntime: (identity) => Effect.sync(() => bindings.get(identity)),
-        revokeProviderSession: (identity) =>
+        revokeHarnessSession: (identity) =>
           Effect.sync(() => {
             actions.push("revoke:" + identity);
             bindings.delete(identity);
@@ -92,7 +92,7 @@ it.effect(
         yield* sql`INSERT INTO projection_projects VALUES(${projectId},NULL)`;
         yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES(${threadId},${projectId},NULL)`;
         const catalog = yield* McpCatalogService;
-        const sessions = yield* McpProviderSessions;
+        const sessions = yield* McpHarnessSessions;
         const application = yield* McpCatalogApplicationService;
         const actor = {
           environmentId,
@@ -114,7 +114,7 @@ it.effect(
               definition: {
                 name: "Codex only",
                 enabled: true,
-                providerInstanceIds: [codex],
+                harnessInstanceIds: [codex],
                 transport,
               },
             },
@@ -131,7 +131,7 @@ it.effect(
               definition: {
                 name: "Shared",
                 enabled: true,
-                providerInstanceIds: [codex, claude],
+                harnessInstanceIds: [codex, claude],
                 transport,
               },
             },
@@ -141,8 +141,8 @@ it.effect(
         const old = {
           environmentId,
           threadId,
-          providerSessionId: "old-issued",
-          providerInstanceId: codex,
+          harnessSessionId: "old-issued",
+          harnessInstanceId: codex,
           endpoint: "http://127.0.0.1/mcp",
           catalogEndpoint: "http://127.0.0.1/mcp/catalog/old-issued",
           authorizationHeader: "Bearer old",
@@ -152,7 +152,7 @@ it.effect(
         yield* application.prepareNativeRuntime({
           threadId,
           projectId,
-          providerInstanceId: codex,
+          harnessInstanceId: codex,
           runtimeId: "old-runtime",
         });
         const original = yield* catalog.activeSessionForThread(threadId);
@@ -163,26 +163,26 @@ it.effect(
         assert.equal((yield* catalog.activeSessionForThread(threadId))?.appliedRevision, 1);
         const next = {
           ...old,
-          providerSessionId: "new-issued",
-          providerInstanceId: claude,
+          harnessSessionId: "new-issued",
+          harnessInstanceId: claude,
           catalogEndpoint: "http://127.0.0.1/mcp/catalog/new-issued",
         };
         yield* sessions.set(next);
         assert.equal(
-          yield* application.requiresRestart({ threadId, projectId, providerInstanceId: claude }),
+          yield* application.requiresRestart({ threadId, projectId, harnessInstanceId: claude }),
           true,
         );
-        assert.equal((yield* catalog.activeSessionForThread(threadId))?.providerInstanceId, codex);
+        assert.equal((yield* catalog.activeSessionForThread(threadId))?.harnessInstanceId, codex);
         yield* application.prepareNativeRuntime({
           threadId,
           projectId,
-          providerInstanceId: claude,
+          harnessInstanceId: claude,
           runtimeId: "new-runtime",
         });
         const rebound = yield* catalog.activeSessionForThread(threadId);
         assert.equal(rebound?.catalogSessionId, original.catalogSessionId);
         assert.deepEqual(rebound?.baseline, original.baseline);
-        assert.equal(rebound?.providerInstanceId, claude);
+        assert.equal(rebound?.harnessInstanceId, claude);
         assert.equal(rebound?.desiredRevision, 2);
         assert.equal(rebound?.appliedRevision, 1);
         assert.deepEqual(actions, [
@@ -215,28 +215,28 @@ it.effect(
           );
         yield* sessions.set({
           ...old,
-          providerSessionId: "stale-issued",
+          harnessSessionId: "stale-issued",
           nativeRuntimeId: "stale-runtime",
         });
         const obsolete = yield* application
           .prepareNativeRuntime({
             threadId,
             projectId,
-            providerInstanceId: codex,
+            harnessInstanceId: codex,
             runtimeId: "stale-runtime",
           })
           .pipe(Effect.forkChild);
         yield* Deferred.await(entered);
         yield* sessions.set({
           ...next,
-          providerSessionId: "successor-issued",
+          harnessSessionId: "successor-issued",
           nativeRuntimeId: "successor-runtime",
         });
         const successor = yield* application
           .prepareNativeRuntime({
             threadId,
             projectId,
-            providerInstanceId: claude,
+            harnessInstanceId: claude,
             runtimeId: "successor-runtime",
           })
           .pipe(Effect.forkChild);
@@ -247,7 +247,7 @@ it.effect(
         assert.ok(successorConfig);
         yield* sessions.acknowledgeCatalogEndpoint(successorConfig);
         assert.equal(bindings.get("successor-issued")?.runtimeId, "successor-runtime");
-        assert.equal((yield* catalog.activeSessionForThread(threadId))?.providerInstanceId, claude);
+        assert.equal((yield* catalog.activeSessionForThread(threadId))?.harnessInstanceId, claude);
         assert.equal((yield* catalog.activeSessionForThread(threadId))?.desiredRevision, 2);
         assert.deepEqual(actions.slice(6), ["bind:claude", "stage:claude"]);
         yield* catalog.requestApplication({
@@ -269,14 +269,14 @@ it.effect(
         yield* Deferred.await(oldRecordEntered);
         yield* sessions.set({
           ...successorConfig,
-          providerSessionId: "reopened-issued",
+          harnessSessionId: "reopened-issued",
           nativeRuntimeId: "reopened-runtime",
         });
         const reopening = yield* application
           .prepareNativeRuntime({
             threadId,
             projectId,
-            providerInstanceId: claude,
+            harnessInstanceId: claude,
             runtimeId: "reopened-runtime",
           })
           .pipe(Effect.forkChild);
@@ -290,7 +290,7 @@ it.effect(
         assert.equal((yield* catalog.pendingApplications()).length, 1);
         assert.equal(yield* sessions.readCatalogEndpointReceipt(threadId), undefined);
         assert.equal(
-          yield* application.requiresRestart({ threadId, projectId, providerInstanceId: claude }),
+          yield* application.requiresRestart({ threadId, projectId, harnessInstanceId: claude }),
           true,
         );
         const reopenedConfig = yield* sessions.read(threadId);
@@ -306,12 +306,12 @@ it.effect(
         yield* catalog.materializeSession({
           threadId: unrelatedThread,
           projectId,
-          providerInstanceId: claude,
+          harnessInstanceId: claude,
         });
         yield* sessions.set({
           ...reopenedConfig,
           threadId: unrelatedThread,
-          providerSessionId: "unrelated-issued",
+          harnessSessionId: "unrelated-issued",
           nativeRuntimeId: "unrelated-runtime",
         });
         const unrelatedEntered = yield* Deferred.make<void>();
@@ -328,7 +328,7 @@ it.effect(
           .prepareNativeRuntime({
             threadId: unrelatedThread,
             projectId,
-            providerInstanceId: claude,
+            harnessInstanceId: claude,
             runtimeId: "unrelated-runtime",
           })
           .pipe(Effect.forkChild);
@@ -358,7 +358,7 @@ it.effect(
     Effect.gen(function* () {
       const environmentId = EnvironmentId.make("env");
       const projectId = ProjectId.make("project");
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const harnessInstanceId = HarnessInstanceId.make("codex");
       const threadIds = [ThreadId.make("thread-a"), ThreadId.make("thread-b")];
       const base = Layer.merge(NodeSqliteClient.layer({ filename: ":memory:" }), NodeCrypto.layer);
       yield* Effect.gen(function* () {
@@ -382,7 +382,7 @@ it.effect(
               definition: {
                 name: "Shared",
                 enabled: true,
-                providerInstanceIds: [providerInstanceId],
+                harnessInstanceIds: [harnessInstanceId],
                 transport: {
                   type: "streamable-http",
                   url: "https://example.test/mcp",
@@ -429,9 +429,9 @@ it.effect(
         });
         const gateway = Layer.mock(McpCatalogGateway)({
           resolveCatalogSession: (id) => Effect.sync(() => active.get(id)),
-          resolveProviderSession: (identity, id) =>
+          resolveHarnessSession: (identity, id) =>
             Effect.sync(() =>
-              active.get(id)?.providerSessionId === identity ? active.get(id) : undefined,
+              active.get(id)?.harnessSessionId === identity ? active.get(id) : undefined,
             ),
           applyCatalogRevision: (input) =>
             Effect.suspend(() =>
@@ -455,7 +455,7 @@ it.effect(
         const registry = Layer.mock(McpSessionRegistry)({
           bindNativeRuntime: (input) =>
             Effect.sync(() => {
-              bindings.set(input.providerSessionId, input);
+              bindings.set(input.harnessSessionId, input);
             }),
           resolveNativeRuntime: (id) => Effect.sync(() => bindings.get(id)),
         });
@@ -469,13 +469,13 @@ it.effect(
         );
         yield* Effect.gen(function* () {
           const application = yield* McpCatalogApplicationService;
-          const sessions = yield* McpProviderSessions;
+          const sessions = yield* McpHarnessSessions;
           for (const threadId of threadIds) {
             yield* sessions.set({
               environmentId,
               threadId,
-              providerSessionId: "issued-" + threadId,
-              providerInstanceId,
+              harnessSessionId: "issued-" + threadId,
+              harnessInstanceId,
               endpoint: "http://127.0.0.1/mcp",
               catalogEndpoint: "http://127.0.0.1/mcp/catalog/" + threadId,
               authorizationHeader: "Bearer fixture",
@@ -485,7 +485,7 @@ it.effect(
             yield* application.prepareNativeRuntime({
               threadId,
               projectId,
-              providerInstanceId,
+              harnessInstanceId,
               runtimeId: "runtime-" + threadId,
             });
             const config = yield* sessions.read(threadId);

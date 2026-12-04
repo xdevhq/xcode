@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { ModelSelection } from "./modelSelection.ts";
-import { ProviderInstanceId } from "./providerInstance.ts";
+import { HarnessInstanceId } from "./harnessInstance.ts";
 
 const decodeModelSelection = Schema.decodeUnknownEffect(ModelSelection);
 const encodeModelSelection = Schema.encodeUnknownEffect(ModelSelection);
@@ -11,11 +11,11 @@ const encodeModelSelection = Schema.encodeUnknownEffect(ModelSelection);
 it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () =>
   Effect.gen(function* () {
     const parsed = yield* decodeModelSelection({
-      provider: "codex",
+      harness: "codex",
       model: "gpt-5-codex",
       options: [{ id: "reasoningEffort", value: "high" }],
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex"));
+    assert.strictEqual(parsed.instanceId, HarnessInstanceId.make("codex"));
     assert.strictEqual(parsed.model, "gpt-5-codex");
     assert.deepStrictEqual(parsed.options, [{ id: "reasoningEffort", value: "high" }]);
   }),
@@ -24,11 +24,11 @@ it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () 
 it.effect("ModelSelection prefers explicit instanceId over legacy provider", () =>
   Effect.gen(function* () {
     const parsed = yield* decodeModelSelection({
-      provider: "codex",
+      harness: "codex",
       instanceId: "codex_personal",
       model: "gpt-5-codex",
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex_personal"));
+    assert.strictEqual(parsed.instanceId, HarnessInstanceId.make("codex_personal"));
   }),
 );
 
@@ -40,7 +40,7 @@ it.effect("ModelSelection treats null options as omitted", () =>
       options: null,
     });
     assert.deepStrictEqual(parsed, {
-      instanceId: ProviderInstanceId.make("codex"),
+      instanceId: HarnessInstanceId.make("codex"),
       model: "gpt-5",
     });
   }),
@@ -51,11 +51,11 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const parsed = yield* decodeModelSelection({
-        provider: "ollama",
+        harness: "ollama",
         model: "llama3:70b",
         options: [{ id: "temperature", value: "0.4" }],
       });
-      assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("ollama"));
+      assert.strictEqual(parsed.instanceId, HarnessInstanceId.make("ollama"));
       assert.strictEqual(parsed.model, "llama3:70b");
     }),
 );
@@ -65,7 +65,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const decoded = yield* decodeModelSelection({
-        provider: "claudeAgent",
+        harness: "claudeAgent",
         model: "claude-opus-4-6",
         options: {
           effort: "max",

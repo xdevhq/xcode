@@ -13,10 +13,10 @@ import {
 
 const readTranscriptRecords = (
   path: string,
-  provider: keyof typeof TEST_FORMATS,
+  harness: keyof typeof TEST_FORMATS,
   position?: TranscriptParsePosition,
 ) =>
-  readWithDefaultThreshold(path, TEST_FORMATS[provider], position, {
+  readWithDefaultThreshold(path, TEST_FORMATS[harness], position, {
     streamingThresholdBytes: 256 * 1024,
   });
 
@@ -97,12 +97,12 @@ const grok = {
 
 async function scan(
   lines: readonly unknown[],
-  provider: keyof typeof TEST_FORMATS,
+  harness: keyof typeof TEST_FORMATS,
   name = "history",
 ) {
   const path = NodePath.join(dir, `${name}.jsonl`);
   await NodeFSP.writeFile(path, lines.map((line) => JSON.stringify(line)).join("\n") + "\n");
-  const result = await readTranscriptRecords(path, provider);
+  const result = await readTranscriptRecords(path, harness);
   expect(result).not.toBeNull();
   return result!;
 }
@@ -179,7 +179,7 @@ describe("large usage records", () => {
     const result = await scan([{ type: "session", id: "pi-session" }, entry], "pi");
     expect(result.records).toEqual([
       {
-        provider: "pi",
+        harness: "pi",
         model: "anthropic/actual",
         rateModel: "actual",
         sessionId: "pi-session",
@@ -202,7 +202,7 @@ describe("large usage records", () => {
     const result = await scan([claude()], "claude");
     expect(result.records).toEqual([
       {
-        provider: "claude",
+        harness: "claude",
         timestampMs: Date.parse(timestamp),
         sessionId: "s1",
         model: "claude-fable-5",
@@ -222,19 +222,19 @@ describe("large usage records", () => {
 
   it.each(["claude", "codex", "grok"] as const)(
     "matches ordinary %s records with large irrelevant fields in either order",
-    async (provider) => {
+    async (harness) => {
       const small =
-        provider === "codex"
+        harness === "codex"
           ? codex
-          : provider === "grok"
+          : harness === "grok"
             ? [grok]
             : [{ ...claude(), message: { ...claude().message, content: [] } }];
-      const expected = await scan(small, provider, "small");
+      const expected = await scan(small, harness, "small");
       for (const first of [true, false]) {
         const large = small.map((record) =>
           first ? { padding: content, ...record } : { ...record, padding: content },
         );
-        const actual = await scan(large, provider);
+        const actual = await scan(large, harness);
         expect(actual.records).toEqual(expected.records);
         expect(actual.position.state).toEqual(expected.position.state);
       }

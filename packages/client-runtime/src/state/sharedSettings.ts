@@ -1,5 +1,5 @@
 import type { ServerSettings, ServerSettingsPatch } from "@xcode/contracts";
-import { isModelSelectionProviderEnabled } from "@xcode/shared/serverSettings";
+import { isModelSelectionHarnessEnabled } from "@xcode/shared/serverSettings";
 import * as Struct from "effect/Struct";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -51,9 +51,9 @@ export function filterSharedServerPatch(
     patch.textGenerationModelSelection &&
     (!settings ||
       (instanceId !== undefined &&
-        (sourceSettings?.providerInstances[instanceId]?.driver ?? instanceId) !==
-          (settings.providerInstances[instanceId]?.driver ?? instanceId)) ||
-      !isModelSelectionProviderEnabled(settings, {
+        (sourceSettings?.harnessInstances[instanceId]?.driver ?? instanceId) !==
+          (settings.harnessInstances[instanceId]?.driver ?? instanceId)) ||
+      !isModelSelectionHarnessEnabled(settings, {
         ...settings.textGenerationModelSelection,
         ...patch.textGenerationModelSelection,
       }))

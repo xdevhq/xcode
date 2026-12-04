@@ -53,7 +53,7 @@ it.effect(
           { migration_id: 3, name: "ProjectTeams" },
           { migration_id: 4, name: "ProjectIssueIntake" },
           { migration_id: 5, name: "ProjectWorkRunAdmission" },
-          { migration_id: 6, name: "ProviderInstruction" },
+          { migration_id: 6, name: "HarnessInstruction" },
           { migration_id: 7, name: "McpCatalog" },
           { migration_id: 8, name: "ProjectTerminal" },
           { migration_id: 9, name: "ManagedSkills" },
@@ -85,7 +85,7 @@ it.effect("keeps feature history independent on a populated database and repeate
       [3, "ProjectTeams"],
       [4, "ProjectIssueIntake"],
       [5, "ProjectWorkRunAdmission"],
-      [6, "ProviderInstruction"],
+      [6, "HarnessInstruction"],
       [7, "McpCatalog"],
       [8, "ProjectTerminal"],
       [9, "ManagedSkills"],
@@ -373,7 +373,7 @@ it.effect(
         yield* sql`SELECT * FROM xcode_workflow_v2_migrations ORDER BY migration_id`;
       assert.deepStrictEqual(
         yield* runWorkflowFeatureMigrations(workflowFeatureMigrations.slice(0, 6)),
-        [[6, "ProviderInstruction"]],
+        [[6, "HarnessInstruction"]],
       );
       assert.deepStrictEqual(yield* readUpgradePreservation(), before);
       assert.deepStrictEqual(
@@ -444,7 +444,7 @@ it.effect("interrupted P6 upgrade leaves the populated P5 ledger and schema inta
     );
     assert.deepStrictEqual(
       yield* runWorkflowFeatureMigrations(workflowFeatureMigrations.slice(0, 6)),
-      [[6, "ProviderInstruction"]],
+      [[6, "HarnessInstruction"]],
     );
     assert.deepStrictEqual(
       yield* runWorkflowFeatureMigrations(workflowFeatureMigrations.slice(0, 6)),
@@ -469,7 +469,7 @@ it.effect.each(["unledgered", "column", "index"] as const)(
           yield* sql`ALTER TABLE xcode_workflow_v2_instruction_deliveries ADD COLUMN foreign_snapshot TEXT`;
         } else {
           yield* sql`DROP INDEX xcode_workflow_v2_idx_instruction_deliveries_session`;
-          yield* sql`CREATE INDEX xcode_workflow_v2_idx_instruction_deliveries_session ON xcode_workflow_v2_instruction_deliveries(provider_session_id)`;
+          yield* sql`CREATE INDEX xcode_workflow_v2_idx_instruction_deliveries_session ON xcode_workflow_v2_instruction_deliveries(harness_session_id)`;
         }
       }
       const schema = yield* sql`SELECT type,name,sql FROM sqlite_master ORDER BY name`;
@@ -497,9 +497,9 @@ it.effect(
         '{ "configurationHash":"config-1", "resourceRevision":"resource-2", "memoryEpoch":0, "roleInstructions":"Keep \\u2603 CASE", "toolIds":["tool-b","tool-a"], "skillIds":["skill-1"] }';
       const createdAt = "2026-01-01T00:00:00.000Z";
       yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries (
-      run_attempt_id, thread_id, run_id, provider_thread_id, provider_session_id,
+      run_attempt_id, thread_id, run_id, harness_thread_id, harness_session_id,
       run_ordinal, requested_snapshot_json, state, created_at
-    ) VALUES ('attempt-1', 'thread-1', 'run-1', 'provider-thread-1', 'session-1',
+    ) VALUES ('attempt-1', 'thread-1', 'run-1', 'harness-thread-1', 'session-1',
       1, ${snapshot}, 'pending', ${createdAt})`;
       assert.deepStrictEqual(
         yield* sql`SELECT applied_snapshot_json, applied_at FROM xcode_workflow_v2_instruction_deliveries`,
@@ -520,8 +520,8 @@ it.effect(
           run_attempt_id: "attempt-1",
           thread_id: "thread-1",
           run_id: "run-1",
-          provider_thread_id: "provider-thread-1",
-          provider_session_id: "session-1",
+          harness_thread_id: "harness-thread-1",
+          harness_session_id: "session-1",
           run_ordinal: 1,
           requested_snapshot_json: snapshot,
           applied_snapshot_json: snapshot,
@@ -554,7 +554,7 @@ it.effect(
       yield* seedUpgradePreservation("/fixture-workspace");
       const instructionBytes =
         '{ "configurationHash":"old-configuration", "roleInstructions":"Keep \\u2603 CASE", "toolIds":["b","a"] }';
-      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at) VALUES('retained-attempt','retained-thread','retained-run','retained-provider-thread','retained-provider-session',1,${instructionBytes},'pending','2026-01-01T00:00:00.000Z')`;
+      yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries(run_attempt_id,thread_id,run_id,harness_thread_id,harness_session_id,run_ordinal,requested_snapshot_json,state,created_at) VALUES('retained-attempt','retained-thread','retained-run','retained-harness-thread','retained-harness-session',1,${instructionBytes},'pending','2026-01-01T00:00:00.000Z')`;
       const before = yield* readUpgradePreservation();
       const schema = yield* sql`SELECT type,name,sql FROM sqlite_master ORDER BY name`;
       const mainHistory = yield* sql`SELECT * FROM effect_sql_migrations ORDER BY migration_id`;

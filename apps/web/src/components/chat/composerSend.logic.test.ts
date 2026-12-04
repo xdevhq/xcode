@@ -44,8 +44,8 @@ it("detects draft edits during upload preparation without treating upload metada
     environmentContexts: [],
     pluginReferences: [],
     replyTo: null,
-    modelSelectionByProvider: {},
-    activeProvider: null,
+    modelSelectionByHarness: {},
+    activeHarness: null,
     runtimeMode: null,
     interactionMode: null,
   };

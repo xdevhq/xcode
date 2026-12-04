@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   EnvironmentId,
-  ProviderDriverKind,
+  HarnessDriverKind,
   ThreadId,
   TurnItemId,
   type OrchestrationV2TurnItem,
@@ -47,7 +47,7 @@ it("highlights the code argument of OpenCode's execute tool", () => {
   const tool = {
     toolName: "execute",
     nativeItemRef: {
-      driver: ProviderDriverKind.make("opencode"),
+      driver: HarnessDriverKind.make("opencode"),
       nativeId: "call-execute",
       strength: "strong" as const,
     },
@@ -90,8 +90,8 @@ function toolItem(output: unknown): OrchestrationV2TurnItem {
     threadId: ThreadId.make("thread"),
     runId: null,
     nodeId: null,
-    providerThreadId: null,
-    providerTurnId: null,
+    harnessThreadId: null,
+    harnessTurnId: null,
     nativeItemRef: null,
     parentItemId: null,
     ordinal: 1,

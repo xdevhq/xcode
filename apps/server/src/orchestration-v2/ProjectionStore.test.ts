@@ -12,18 +12,18 @@ import {
   ContextHandoffId,
   MessageId,
   type ModelSelection,
-  type OrchestrationV2ProviderThread,
+  type OrchestrationV2HarnessThread,
   type OrchestrationV2TurnItem,
   type OrchestrationV2ThreadHistoryPage,
   type OrchestrationV2ThreadShellSnapshot,
   NodeId,
   PlanId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RuntimeRequestId,
   RunAttemptId,
   RunId,
@@ -48,7 +48,7 @@ import { projectThreadAwarenessV2 } from "@xcode/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@xcode/shared/mcpApp";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
@@ -80,11 +80,11 @@ const layerTest = Layer.mergeAll(
   SqlitePersistence.layerMemory,
 );
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4",
 } satisfies ModelSelection;
-const driver = ProviderDriverKind.make("codex");
-const providerInstanceId = modelSelection.instanceId;
+const driver = HarnessDriverKind.make("codex");
+const harnessInstanceId = modelSelection.instanceId;
 const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const traceSqlStatements = () => {
@@ -191,9 +191,9 @@ const addRolledBackRecoveryCandidate = Effect.fn("addRolledBackRecoveryCandidate
     id: runId,
     threadId,
     ordinal: 1,
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`message:${suffix}:rolled-back`),
     rootNodeId,
     activeAttemptId: null,
@@ -216,13 +216,13 @@ const addRolledBackRecoveryCandidate = Effect.fn("addRolledBackRecoveryCandidate
       id: threadId,
       projectId: ProjectId.make(`project:${suffix}`),
       title: "Rolled-back recovery candidate",
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,
@@ -245,7 +245,7 @@ const addRolledBackRecoveryCandidate = Effect.fn("addRolledBackRecoveryCandidate
     runId,
     nodeId: rootNodeId,
     driver,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: run,
   });
@@ -262,8 +262,8 @@ const addRolledBackRecoveryCandidate = Effect.fn("addRolledBackRecoveryCandidate
       threadId,
       runId,
       nodeId: rootNodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -434,18 +434,18 @@ it.effect("record reads restrict provider histories to delivery identities", () 
     const sql = yield* SqlClient.SqlClient;
     const now = yield* DateTime.now;
     for (const suffix of ["selected", "history"]) {
-      const id = ProviderThreadId.make(`provider-thread:${suffix}`);
+      const id = HarnessThreadId.make(`harness-thread:${suffix}`);
       yield* store.apply({
         id: EventId.make(`event:delivery-identities:${suffix}`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         occurredAt: now,
         payload: {
           id,
           appThreadId: threadId,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           ownerNodeId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
@@ -466,12 +466,12 @@ it.effect("record reads restrict provider histories to delivery identities", () 
     ] as const) {
       yield* store.apply({
         id: EventId.make(`event:delivery-turn:${suffix}`),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         occurredAt: now,
         payload: {
-          id: ProviderTurnId.make(`turn:${suffix}`),
-          providerThreadId: ProviderThreadId.make("provider-thread:selected"),
+          id: HarnessTurnId.make(`turn:${suffix}`),
+          harnessThreadId: HarnessThreadId.make("harness-thread:selected"),
           nodeId: NodeId.make("node:delivery"),
           runAttemptId: attempt === null ? null : RunAttemptId.make(attempt),
           nativeTurnRef: null,
@@ -483,28 +483,28 @@ it.effect("record reads restrict provider histories to delivery identities", () 
       });
     }
     assert.deepEqual(
-      (yield* store.getThreadRecords(threadId, ["providerTurns"], {
-        providerTurnAttemptIds: [RunAttemptId.make("current")],
-      })).providerTurns.map((turn) => turn.id),
+      (yield* store.getThreadRecords(threadId, ["harnessTurns"], {
+        harnessTurnAttemptIds: [RunAttemptId.make("current")],
+      })).harnessTurns.map((turn) => turn.id),
       ["turn:selected"],
     );
     assert.deepEqual(
-      (yield* store.getThreadRecords(threadId, ["providerTurns"], {
-        providerTurnAttemptIds: [],
-      })).providerTurns,
+      (yield* store.getThreadRecords(threadId, ["harnessTurns"], {
+        harnessTurnAttemptIds: [],
+      })).harnessTurns,
       [],
     );
-    const selected = yield* store.getThreadRecords(threadId, ["providerThreads"], {
-      providerThreadIds: [ProviderThreadId.make("provider-thread:selected")],
+    const selected = yield* store.getThreadRecords(threadId, ["harnessThreads"], {
+      harnessThreadIds: [HarnessThreadId.make("harness-thread:selected")],
     });
     assert.deepEqual(
-      selected.providerThreads.map((row) => row.id),
-      ["provider-thread:selected"],
+      selected.harnessThreads.map((row) => row.id),
+      ["harness-thread:selected"],
     );
     assert.deepEqual(
-      (yield* store.getThreadRecords(threadId, ["providerThreads"], {
-        providerThreadIds: [],
-      })).providerThreads,
+      (yield* store.getThreadRecords(threadId, ["harnessThreads"], {
+        harnessThreadIds: [],
+      })).harnessThreads,
       [],
     );
     const ownerNodeId = NodeId.make("node:delivery-identities:owner");
@@ -525,8 +525,8 @@ it.effect("record reads restrict provider histories to delivery identities", () 
         kind: "subagent",
         status: "completed",
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -536,15 +536,15 @@ it.effect("record reads restrict provider histories to delivery identities", () 
     });
     yield* store.apply({
       id: EventId.make("event:delivery-identities:owned"),
-      type: "provider-thread.updated",
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: ProviderThreadId.make("provider-thread:owned"),
+        id: HarnessThreadId.make("harness-thread:owned"),
         appThreadId: ThreadId.make("thread:delivery-identities:child"),
         driver,
-        providerInstanceId,
-        providerSessionId: null,
+        harnessInstanceId,
+        harnessSessionId: null,
         ownerNodeId,
         nativeThreadRef: null,
         nativeConversationHeadRef: null,
@@ -558,18 +558,18 @@ it.effect("record reads restrict provider histories to delivery identities", () 
       },
     });
     assert.deepEqual(
-      (yield* store.getThreadRecords(threadId, ["providerThreads"])).providerThreads.map(
+      (yield* store.getThreadRecords(threadId, ["harnessThreads"])).harnessThreads.map(
         (row) => row.id,
       ),
-      ["provider-thread:history", "provider-thread:selected", "provider-thread:owned"],
+      ["harness-thread:history", "harness-thread:selected", "harness-thread:owned"],
     );
     // Unselected history must not be decoded, even if its payload is unreadable.
-    yield* sql`UPDATE orchestration_v2_projection_provider_threads SET payload_json = '{}'
-      WHERE provider_thread_id = 'provider-thread:history'`;
+    yield* sql`UPDATE orchestration_v2_projection_harness_threads SET payload_json = '{}'
+      WHERE harness_thread_id = 'harness-thread:history'`;
     assert.lengthOf(
-      (yield* store.getThreadRecords(threadId, ["providerThreads"], {
-        providerThreadIds: [ProviderThreadId.make("provider-thread:selected")],
-      })).providerThreads,
+      (yield* store.getThreadRecords(threadId, ["harnessThreads"], {
+        harnessThreadIds: [HarnessThreadId.make("harness-thread:selected")],
+      })).harnessThreads,
       1,
     );
   }).pipe(Effect.provide(layerTest)),
@@ -582,7 +582,7 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
     const threadId = yield* addRolledBackRecoveryCandidate("idle-compaction");
     const now = yield* DateTime.now;
     const minutes = (count: number) => DateTime.add(now, { minutes: count });
-    const selected = ProviderThreadId.make("provider-thread:idle-selected");
+    const selected = HarnessThreadId.make("harness-thread:idle-selected");
     const nodeId = NodeId.make("node:idle-compaction");
     for (const [ordinal, status] of [
       [2, "completed"],
@@ -599,15 +599,15 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
         runId,
         nodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: runId,
           threadId,
           ordinal,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: selected,
+          harnessThreadId: selected,
           userMessageId: MessageId.make(`message:idle-compaction:${ordinal}`),
           rootNodeId: nodeId,
           activeAttemptId: null,
@@ -620,28 +620,23 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
         },
       });
     }
-    for (const [id, providerThreadId, ordinal, usageAt] of [
+    for (const [id, harnessThreadId, ordinal, usageAt] of [
       ["turn:idle-old", selected, 1, minutes(1)],
       ["turn:idle-newest", selected, 2, minutes(3)],
       ["turn:idle-later-ordinal", selected, 3, minutes(2)],
       ["turn:idle-no-usage", selected, 4, null],
-      [
-        "turn:idle-other-thread",
-        ProviderThreadId.make("provider-thread:idle-other"),
-        1,
-        minutes(9),
-      ],
+      ["turn:idle-other-thread", HarnessThreadId.make("harness-thread:idle-other"), 1, minutes(9)],
     ] as const) {
       yield* store.apply({
         id: EventId.make(`event:${id}`),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         nodeId,
         driver,
         occurredAt: now,
         payload: {
-          id: ProviderTurnId.make(id),
-          providerThreadId,
+          id: HarnessTurnId.make(id),
+          harnessThreadId,
           nodeId,
           runAttemptId: null,
           nativeTurnRef: null,
@@ -665,7 +660,7 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
         payload: {
           id: RuntimeRequestId.make(`request:idle-compaction:${status}`),
           nodeId,
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "user_input",
           status,
@@ -688,8 +683,8 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
           targetThreadId: threadId,
           sourcePoint: { threadId: ThreadId.make("thread:idle-compaction:side") },
           basePoint: null,
-          sourceProviderInstanceId: providerInstanceId,
-          targetProviderInstanceId: providerInstanceId,
+          sourceHarnessInstanceId: harnessInstanceId,
+          targetHarnessInstanceId: harnessInstanceId,
           targetRunId: null,
           status,
           resolution: null,
@@ -704,12 +699,12 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
 
     const records = yield* store.getThreadRecords(
       threadId,
-      ["runs", "providerTurns", "runtimeRequests", "contextTransfers"],
+      ["runs", "harnessTurns", "runtimeRequests", "contextTransfers"],
       {
         runStatuses: ["preparing", "starting", "running", "rolled_back"],
         includeLatestRun: true,
-        providerTurnThreadIds: [selected],
-        latestProviderTurnUsageOnly: true,
+        harnessTurnThreadIds: [selected],
+        latestHarnessTurnUsageOnly: true,
         runtimeRequestStatuses: ["pending"],
         contextTransferStatuses: ["pending"],
       },
@@ -779,14 +774,14 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
     const found = yield* store
       .getThreadRecords(
         threadId,
-        ["runs", "nodes", "subagents", "messages", "attempts", "providerTurns", "checkpoints"],
+        ["runs", "nodes", "subagents", "messages", "attempts", "harnessTurns", "checkpoints"],
         {
           runIds: [RunId.make("run:idle-compaction:4")],
           nodeIds: [nodeId],
           subagentIds: [nodeId],
           messageIds: [MessageId.make("message:idle-compaction:4")],
           attemptIds: [RunAttemptId.make("attempt:idle-compaction")],
-          providerTurnIds: [ProviderTurnId.make("turn:idle-old")],
+          harnessTurnIds: [HarnessTurnId.make("turn:idle-old")],
           checkpointIds: [CheckpointId.make("checkpoint:idle-compaction")],
         },
       )
@@ -796,7 +791,7 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
       ["run:idle-compaction:4"],
     );
     assert.deepEqual(
-      found.providerTurns.map((turn) => turn.id),
+      found.harnessTurns.map((turn) => turn.id),
       ["turn:idle-old"],
     );
     // A task's turn item and a child thread's tasks are found through their own indexes.
@@ -813,7 +808,7 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
         "subagents",
         "messages",
         "run_attempts",
-        "provider_turns",
+        "harness_turns",
         "checkpoints",
       ].map((name) => [name, `sqlite_autoindex_orchestration_v2_projection_${name}_1`] as const),
       ["subagents", "orchestration_v2_projection_subagents_child_thread_idx"],
@@ -897,8 +892,8 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
         threadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 2,
@@ -937,7 +932,7 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
       );
     }
     assert.deepEqual(
-      records.providerTurns.map((turn) => turn.id),
+      records.harnessTurns.map((turn) => turn.id),
       ["turn:idle-newest"],
     );
     assert.deepEqual(
@@ -948,12 +943,12 @@ it.effect("idle compaction filters keep the latest run, live work and the newest
       records.contextTransfers.map((transfer) => transfer.id),
       ["transfer:idle-compaction:pending"],
     );
-    const empty = yield* store.getThreadRecords(threadId, ["runs", "providerTurns"], {
+    const empty = yield* store.getThreadRecords(threadId, ["runs", "harnessTurns"], {
       runStatuses: [],
-      providerTurnThreadIds: [],
-      latestProviderTurnUsageOnly: true,
+      harnessTurnThreadIds: [],
+      latestHarnessTurnUsageOnly: true,
     });
-    assert.deepEqual([empty.runs, empty.providerTurns], [[], []]);
+    assert.deepEqual([empty.runs, empty.harnessTurns], [[], []]);
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -968,7 +963,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
     const runId = (ordinal: number) => RunId.make(`run:compacted:${ordinal}`);
     const rootNodeId = (ordinal: number) => NodeId.make(`node:compacted:${ordinal}`);
     const attemptId = (ordinal: number) => RunAttemptId.make(`attempt:compacted:${ordinal}`);
-    const providerThreadId = ProviderThreadId.make("provider-thread:compacted");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:compacted");
     const messageId = (ordinal: number) => MessageId.make(`message:compacted:${ordinal}`);
     const item = (
       ordinal: number,
@@ -978,8 +973,8 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       threadId,
       runId: runId(ordinal),
       nodeId: rootNodeId(ordinal),
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: itemOrdinal,
@@ -1034,15 +1029,15 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
         runId: runId(ordinal),
         nodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: at(ordinal),
         payload: {
           id: runId(ordinal),
           threadId,
           ordinal,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: messageId(ordinal),
           rootNodeId: nodeId,
           activeAttemptId: attemptId(ordinal),
@@ -1068,9 +1063,9 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
           runId: runId(ordinal),
           attemptOrdinal: 1,
           rootNodeId: nodeId,
-          providerInstanceId,
-          providerThreadId,
-          providerTurnId: null,
+          harnessInstanceId,
+          harnessThreadId,
+          harnessTurnId: null,
           reason: "initial",
           status: ended === null ? "running" : "completed",
           startedAt: at(ordinal),
@@ -1094,8 +1089,8 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
           kind: "root_turn",
           status: ended === null ? "running" : "completed",
           countsForRun: true,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -1105,14 +1100,14 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       });
       yield* store.apply({
         id: EventId.make(`event:compacted:turn-${ordinal}`),
-        type: "provider-turn.updated",
+        type: "harness-turn.updated",
         threadId,
         nodeId,
         driver,
         occurredAt: at(ordinal),
         payload: {
-          id: ProviderTurnId.make(`turn:compacted:${ordinal}`),
-          providerThreadId,
+          id: HarnessTurnId.make(`turn:compacted:${ordinal}`),
+          harnessThreadId,
           nodeId,
           runAttemptId: attemptId(ordinal),
           nativeTurnRef: null,
@@ -1170,7 +1165,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       store
         .getThreadRecords(
           threadId,
-          ["runs", "attempts", "nodes", "providerTurns", "messages", "turnItems"],
+          ["runs", "attempts", "nodes", "harnessTurns", "messages", "turnItems"],
           {
             messageRoles: ["user"],
             omitSettledLeafNodes: true,
@@ -1182,7 +1177,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
             runs: records.runs.length,
             attempts: ordinals(records.attempts.map((attempt) => attempt.runId)),
             nodes: ordinals(records.nodes.map((node) => node.runId)),
-            providerTurns: ordinals(records.providerTurns.map((turn) => turn.runAttemptId)),
+            harnessTurns: ordinals(records.harnessTurns.map((turn) => turn.runAttemptId)),
             messages: ordinals(records.messages.map((message) => message.runId)),
             turnItems: ordinals(records.turnItems.map((row) => row.runId)),
           })),
@@ -1198,7 +1193,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       runs: 15,
       attempts: recent,
       nodes: recent,
-      providerTurns: recent,
+      harnessTurns: recent,
       messages: recent,
       turnItems: [...new Set([5, ...prompts])].toSorted((a, b) => a - b),
     });
@@ -1276,18 +1271,18 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
 
     // A command also skips the node and the provider thread of each settled task. Tasks ended on
     // both sides of the compaction; one ran in the provider thread the thread's own runs use.
-    const addProviderThread = (id: ProviderThreadId, appThreadId: ThreadId) =>
+    const addHarnessThread = (id: HarnessThreadId, appThreadId: ThreadId) =>
       store.apply({
         id: EventId.make(`event:compacted:${id}`),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         occurredAt: created,
         payload: {
           id,
           appThreadId,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           ownerNodeId: null,
           nativeThreadRef: null,
           nativeConversationHeadRef: null,
@@ -1300,7 +1295,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
           updatedAt: created,
         },
       });
-    yield* addProviderThread(providerThreadId, threadId);
+    yield* addHarnessThread(harnessThreadId, threadId);
     for (const [name, ordinal, delivery] of [
       ["old-delivered", 5, "delivered"],
       ["old-pending", 5, "pending"],
@@ -1309,13 +1304,13 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       ["recent-pending", 12, "pending"],
     ] as const) {
       const id = NodeId.make(`node:compacted:task:${name}`);
-      const taskProviderThreadId =
+      const taskHarnessThreadId =
         name === "old-own-thread"
-          ? providerThreadId
-          : ProviderThreadId.make(`provider-thread:compacted:task:${name}`);
-      if (taskProviderThreadId !== providerThreadId) {
-        yield* addProviderThread(
-          taskProviderThreadId,
+          ? harnessThreadId
+          : HarnessThreadId.make(`harness-thread:compacted:task:${name}`);
+      if (taskHarnessThreadId !== harnessThreadId) {
+        yield* addHarnessThread(
+          taskHarnessThreadId,
           ThreadId.make(`thread:compacted:child:${name}`),
         );
       }
@@ -1335,15 +1330,15 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
         runId: runId(ordinal),
         nodeId: id,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: at(ordinal),
         payload: {
           ...task,
           origin: "app_owned",
           createdBy: "agent",
           driver,
-          providerInstanceId,
-          providerThreadId: taskProviderThreadId,
+          harnessInstanceId,
+          harnessThreadId: taskHarnessThreadId,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: "Do the work",
@@ -1367,8 +1362,8 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
           rootNodeId: rootNodeId(ordinal),
           kind: "subagent",
           countsForRun: false,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -1380,15 +1375,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       store
         .getThreadRecords(
           threadId,
-          [
-            "runs",
-            "attempts",
-            "nodes",
-            "providerThreads",
-            "providerTurns",
-            "messages",
-            "turnItems",
-          ],
+          ["runs", "attempts", "nodes", "harnessThreads", "harnessTurns", "messages", "turnItems"],
           { messageRoles: ["user"], omitSettledLeafNodes: true, ...filter },
         )
         .pipe(
@@ -1402,8 +1389,8 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
             taskNodes: names(
               records.nodes.flatMap((node) => (node.kind === "subagent" ? [node.id] : [])),
             ),
-            providerThreads: names(records.providerThreads.map((thread) => thread.id)),
-            providerTurns: names(records.providerTurns.map((turn) => turn.id)),
+            harnessThreads: names(records.harnessThreads.map((thread) => thread.id)),
+            harnessTurns: names(records.harnessTurns.map((turn) => turn.id)),
             messages: names(records.messages.map((message) => message.id)),
           })),
         );
@@ -1415,9 +1402,9 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
     const both = yield* readWithTasks({ ...window, omitSettledSubagentRecords: true });
     // Each filter alone keeps records the other one drops.
     assert.deepEqual(windowed.taskNodes, ["recent-delivered", "recent-pending"]);
-    assert.lengthOf(windowed.providerThreads, 5);
+    assert.lengthOf(windowed.harnessThreads, 5);
     assert.deepEqual(unsettled.taskNodes, ["old-pending", "recent-pending"]);
-    assert.deepEqual(unsettled.providerThreads, ["compacted", "old-pending", "recent-pending"]);
+    assert.deepEqual(unsettled.harnessThreads, ["compacted", "old-pending", "recent-pending"]);
     assert.lengthOf(unsettled.rootNodes, all.length);
     assert.lengthOf(unsettled.runs, 15);
     // Together: every run and the provider thread the runs use stay, and the windowed records are
@@ -1429,7 +1416,7 @@ it.effect("a compacted thread reads every run, but records and prompts only for 
       attempts: recentRuns,
       rootNodes: recentRuns,
       taskNodes: ["recent-pending"],
-      providerTurns: recentRuns,
+      harnessTurns: recentRuns,
       messages: recentRuns,
     });
     const keptUnsettled = new Map(Object.entries(unsettled));
@@ -1775,8 +1762,8 @@ it.effect("SQL shells flag only an active turn blocked solely on X Code thread w
     const previousCommand = initial.turnItems.find((item) => item.type === "command_execution")!;
     const itemBase = {
       ...previousCommand,
-      providerThreadId: previousCommand.providerThreadId ?? null,
-      providerTurnId: previousCommand.providerTurnId ?? null,
+      harnessThreadId: previousCommand.harnessThreadId ?? null,
+      harnessTurnId: previousCommand.harnessTurnId ?? null,
       nativeItemRef: previousCommand.nativeItemRef ?? null,
       parentItemId: previousCommand.parentItemId ?? null,
     };
@@ -1940,7 +1927,7 @@ it.effect("SQL shells flag only an active turn blocked solely on X Code thread w
       subagentId: NodeId.make("node:thread-wait:child"),
       origin: "app_owned",
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       childThreadId: ThreadId.make("child-thread"),
       prompt: "Review",
       result: null,
@@ -1952,52 +1939,52 @@ it.effect("SQL shells flag only an active turn blocked solely on X Code thread w
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("SQL shells use the latest subagent owner for duplicate provider-thread ids", () =>
+it.effect("SQL shells use the latest subagent owner for duplicate harness-thread ids", () =>
   Effect.gen(function* () {
     const store = yield* ProjectionStore.ProjectionStoreV2;
-    const threadId = yield* addRolledBackRecoveryCandidate("duplicate-provider-thread-owner");
+    const threadId = yield* addRolledBackRecoveryCandidate("duplicate-harness-thread-owner");
     const initial = yield* store.getThreadProjection(threadId);
     const at = initial.updatedAt;
     const otherThreadId = yield* addRolledBackRecoveryCandidate(
-      "duplicate-provider-thread-owner:other",
+      "duplicate-harness-thread-owner:other",
     );
     const other = yield* store.getThreadProjection(otherThreadId);
     const otherRun = other.runs[0]!;
-    const otherInstanceId = ProviderInstanceId.make("codex-other");
+    const otherInstanceId = HarnessInstanceId.make("codex-other");
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:other-completed"),
+      id: EventId.make("event:duplicate-harness-thread-owner:other-completed"),
       type: "run.updated",
       threadId: otherThreadId,
       occurredAt: at,
       payload: { ...otherRun, status: "completed", completedAt: at },
     });
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:other-switched"),
-      type: "thread.provider-switched",
+      id: EventId.make("event:duplicate-harness-thread-owner:other-switched"),
+      type: "thread.harness-switched",
       threadId: otherThreadId,
       occurredAt: at,
       payload: {
         ...other.thread,
-        providerInstanceId: otherInstanceId,
+        harnessInstanceId: otherInstanceId,
         modelSelection: { ...modelSelection, instanceId: otherInstanceId },
       },
     });
-    const providerThreadId = ProviderThreadId.make("provider-thread:duplicate-owner");
-    const nativeTaskId = "native-task:duplicate-provider-thread-owner";
+    const harnessThreadId = HarnessThreadId.make("harness-thread:duplicate-owner");
+    const nativeTaskId = "native-task:duplicate-harness-thread-owner";
     for (const [appThreadId, owner] of [
       [otherThreadId, otherInstanceId],
-      [threadId, providerInstanceId],
+      [threadId, harnessInstanceId],
     ] as const) {
       yield* store.apply({
-        id: EventId.make(`event:duplicate-provider-thread-owner:${owner}`),
-        type: "provider-thread.updated",
+        id: EventId.make(`event:duplicate-harness-thread-owner:${owner}`),
+        type: "harness-thread.updated",
         threadId: appThreadId,
         occurredAt: at,
         payload: {
-          id: providerThreadId,
+          id: harnessThreadId,
           driver,
-          providerInstanceId: owner,
-          providerSessionId: null,
+          harnessInstanceId: owner,
+          harnessSessionId: null,
           appThreadId,
           ownerNodeId: null,
           nativeThreadRef: null,
@@ -2017,7 +2004,7 @@ it.effect("SQL shells use the latest subagent owner for duplicate provider-threa
       });
     }
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:completed"),
+      id: EventId.make("event:duplicate-harness-thread-owner:completed"),
       type: "run.updated",
       threadId,
       occurredAt: at,
@@ -2025,53 +2012,53 @@ it.effect("SQL shells use the latest subagent owner for duplicate provider-threa
     });
     const item = {
       ...initial.turnItems[0]!,
-      id: TurnItemId.make("item:duplicate-provider-thread-owner"),
-      providerThreadId,
+      id: TurnItemId.make("item:duplicate-harness-thread-owner"),
+      harnessThreadId,
       nativeItemRef: { driver, nativeId: nativeTaskId, strength: "strong" as const },
       type: "subagent" as const,
       status: "running" as const,
-      subagentId: NodeId.make("node:duplicate-provider-thread-owner"),
-      origin: "provider_native" as const,
+      subagentId: NodeId.make("node:duplicate-harness-thread-owner"),
+      origin: "harness_native" as const,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       childThreadId: null,
       title: "Review",
       prompt: "Review",
       result: null,
     };
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:item"),
+      id: EventId.make("event:duplicate-harness-thread-owner:item"),
       type: "turn-item.updated",
       threadId,
       occurredAt: at,
       payload: item,
     });
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:other-item"),
+      id: EventId.make("event:duplicate-harness-thread-owner:other-item"),
       type: "turn-item.updated",
       threadId: otherThreadId,
       occurredAt: at,
       payload: {
         ...item,
-        id: TurnItemId.make("item:duplicate-provider-thread-owner:other"),
+        id: TurnItemId.make("item:duplicate-harness-thread-owner:other"),
         threadId: otherThreadId,
         runId: otherRun.id,
         nodeId: otherRun.rootNodeId,
-        subagentId: NodeId.make("node:duplicate-provider-thread-owner:other"),
+        subagentId: NodeId.make("node:duplicate-harness-thread-owner:other"),
       },
     });
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:switched"),
-      type: "thread.provider-switched",
+      id: EventId.make("event:duplicate-harness-thread-owner:switched"),
+      type: "thread.harness-switched",
       threadId,
       occurredAt: at,
       payload: {
         ...initial.thread,
-        providerInstanceId: otherInstanceId,
+        harnessInstanceId: otherInstanceId,
         modelSelection: { ...modelSelection, instanceId: otherInstanceId },
       },
     });
-    assert.deepEqual((yield* store.getThreadProjection(otherThreadId)).providerThreads, []);
+    assert.deepEqual((yield* store.getThreadProjection(otherThreadId)).harnessThreads, []);
     const assertOwners = Effect.fnUntraced(function* (
       targetThreadId: ThreadId,
       expected: ReadonlyArray<unknown>,
@@ -2081,7 +2068,7 @@ it.effect("SQL shells use the latest subagent owner for duplicate provider-threa
       );
       yield* assertShellIndexCoversShells();
       for (const shell of [yield* store.getThreadShell(targetThreadId), listed]) {
-        assert.equal(shell?.providerInstanceId, otherInstanceId);
+        assert.equal(shell?.harnessInstanceId, otherInstanceId);
         assert.equal(shell?.activeRunId, null);
         assert.deepEqual(
           shell?.pendingBackgroundTasks?.filter((task) => task.kind === "subagent"),
@@ -2090,39 +2077,39 @@ it.effect("SQL shells use the latest subagent owner for duplicate provider-threa
       }
     });
     const owned = [
-      { taskId: nativeTaskId, description: item.title, kind: "subagent", providerInstanceId },
+      { taskId: nativeTaskId, description: item.title, kind: "subagent", harnessInstanceId },
     ];
     yield* assertOwners(threadId, owned);
     yield* assertOwners(otherThreadId, owned);
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:stopped"),
+      id: EventId.make("event:duplicate-harness-thread-owner:stopped"),
       type: "turn-item.updated",
       threadId,
       occurredAt: at,
       payload: { ...item, status: "cancelled", completedAt: at },
     });
     yield* assertOwners(threadId, []);
-    const ownerSnapshot = (yield* store.getThreadProjection(threadId)).providerThreads[0]!;
+    const ownerSnapshot = (yield* store.getThreadProjection(threadId)).harnessThreads[0]!;
     // Rollback writes its provider snapshot before the rolled-back run events.
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:rollback-provider-thread"),
-      type: "provider-thread.updated",
+      id: EventId.make("event:duplicate-harness-thread-owner:rollback-harness-thread"),
+      type: "harness-thread.updated",
       threadId: otherThreadId,
       occurredAt: at,
       payload: ownerSnapshot,
     });
     yield* store.apply({
-      id: EventId.make("event:duplicate-provider-thread-owner:other-rolled-back"),
+      id: EventId.make("event:duplicate-harness-thread-owner:other-rolled-back"),
       type: "run.updated",
       threadId: otherThreadId,
       occurredAt: at,
       payload: { ...otherRun, status: "rolled_back", completedAt: at },
     });
     const rolledBack = yield* store.getThreadProjection(otherThreadId);
-    assert.deepEqual(rolledBack.providerThreads, []);
+    assert.deepEqual(rolledBack.harnessThreads, []);
     assert.equal(
-      (yield* store.getThreadProjection(threadId)).thread.activeProviderThreadId,
-      providerThreadId,
+      (yield* store.getThreadProjection(threadId)).thread.activeHarnessThreadId,
+      harnessThreadId,
     );
     assert.deepEqual(
       ProjectionStore.threadShellFromProjection(rolledBack).pendingBackgroundTasks,
@@ -2151,13 +2138,13 @@ const addOrphanedRecoveryCandidate = Effect.fn("addOrphanedRecoveryCandidate")(f
       id: threadId,
       projectId: ProjectId.make(`project:${suffix}`),
       title: "Orphaned recovery candidate",
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: {
         parentThreadId: null,
         relationshipToParent: null,
@@ -2186,8 +2173,8 @@ const addOrphanedRecoveryCandidate = Effect.fn("addOrphanedRecoveryCandidate")(f
       threadId,
       runId,
       nodeId: rootNodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -2215,7 +2202,7 @@ const restartCancelledWorkSurvivesStaleRunUpdate = Effect.gen(function* () {
     type: "run.background-work-cancelled",
     threadId,
     runId: run.id,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: { runId: run.id, restartCancelledBackgroundWork: work },
   });
@@ -2224,7 +2211,7 @@ const restartCancelledWorkSurvivesStaleRunUpdate = Effect.gen(function* () {
     type: "run.updated",
     threadId,
     runId: run.id,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: { ...run, status: "completed", completedAt: now },
   });
@@ -2244,13 +2231,13 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
       id: threadId,
       projectId: ProjectId.make("project:worktree-paths"),
       title: `Title for ${id}`,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access" as const,
       interactionMode: "default" as const,
       branch: input.worktreePath === null ? null : id,
       worktreePath: input.worktreePath,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: now,
@@ -2324,7 +2311,7 @@ const threadWorktreePathsIncludeArchivedOnRequest = Effect.gen(function* () {
 const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
   const store = yield* ProjectionStore.ProjectionStoreV2;
   const sql = yield* SqlClient.SqlClient;
-  const sharedSessionId = ProviderSessionId.make("session:settled-subagents:shared");
+  const sharedSessionId = HarnessSessionId.make("session:settled-subagents:shared");
   const now = yield* DateTime.now;
   const threadId = yield* addRolledBackRecoveryCandidate("settled-leaf-nodes");
   const settledRun = (yield* store.getThreadProjection(threadId)).runs[0]!;
@@ -2344,7 +2331,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
     runId: activeRun.id,
     nodeId: activeRun.rootNodeId,
     driver,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: now,
     payload: activeRun,
   });
@@ -2378,8 +2365,8 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         kind,
         status,
         countsForRun: kind === "root_turn",
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -2498,8 +2485,8 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         threadId,
         runId: run.id,
         nodeId: id,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 100 + index,
@@ -2511,7 +2498,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         subagentId: id,
         origin: "app_owned",
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         childThreadId,
         prompt: "Do the work",
         result: null,
@@ -2524,7 +2511,7 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       runId: run.id,
       nodeId: id,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         id,
@@ -2534,8 +2521,8 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         origin: "app_owned",
         createdBy: "agent",
         driver,
-        providerInstanceId,
-        providerThreadId: ProviderThreadId.make(`provider-thread:settled-subagents:${name}`),
+        harnessInstanceId,
+        harnessThreadId: HarnessThreadId.make(`harness-thread:settled-subagents:${name}`),
         childThreadId,
         nativeTaskRef: null,
         prompt: "Do the work",
@@ -2569,8 +2556,8 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
         kind: "subagent",
         status,
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -2579,17 +2566,17 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       },
     });
     yield* store.apply({
-      id: EventId.make(`event:settled-subagents:provider-thread:${name}`),
-      type: "provider-thread.updated",
+      id: EventId.make(`event:settled-subagents:harness-thread:${name}`),
+      type: "harness-thread.updated",
       threadId,
       occurredAt: now,
       payload: {
-        id: ProviderThreadId.make(`provider-thread:settled-subagents:${name}`),
+        id: HarnessThreadId.make(`harness-thread:settled-subagents:${name}`),
         appThreadId: ThreadId.make(`thread:settled-subagents:child:${name}`),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         // One settled task ran in a provider session this thread also uses.
-        providerSessionId: name === "acknowledged" ? sharedSessionId : null,
+        harnessSessionId: name === "acknowledged" ? sharedSessionId : null,
         ownerNodeId: null,
         nativeThreadRef: null,
         nativeConversationHeadRef: null,
@@ -2603,14 +2590,14 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       },
     });
   }
-  yield* sql`INSERT INTO orchestration_v2_projection_provider_session_bindings
-    (provider_session_id, thread_id) VALUES (${sharedSessionId}, ${threadId})`;
+  yield* sql`INSERT INTO orchestration_v2_projection_harness_session_bindings
+    (harness_session_id, thread_id) VALUES (${sharedSessionId}, ${threadId})`;
   // A command drops the node and the provider thread of each task it drops. The provider thread
   // in the shared session stays: detaching that session probes it for background work.
   const kept = ["active-run-delivered", "claimed", "no-delivery", "pending-delivery", "running"];
   const commandTrace = traceSqlStatements();
   const commandRecords = yield* store
-    .getThreadRecords(threadId, ["nodes", "providerThreads"], {
+    .getThreadRecords(threadId, ["nodes", "harnessThreads"], {
       omitSettledLeafNodes: true,
       omitSettledSubagentRecords: true,
     })
@@ -2623,24 +2610,24 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
     [...kept, "settled-subagent"],
   );
   assert.deepEqual(
-    commandRecords.providerThreads.map((thread) => thread.id.split(":").at(-1)).toSorted(),
+    commandRecords.harnessThreads.map((thread) => thread.id.split(":").at(-1)).toSorted(),
     ["acknowledged", ...kept],
   );
   assert.lengthOf(
-    (yield* store.getThreadRecords(threadId, ["providerThreads"])).providerThreads,
+    (yield* store.getThreadRecords(threadId, ["harnessThreads"])).harnessThreads,
     subagents.length,
   );
   // Both reads stay inside their indexes: no scan of the thread's nodes or provider threads.
   // A dispatcher's statistics: the mostly NULL owner and session indexes match every row.
-  yield* sql`ANALYZE orchestration_v2_projection_provider_threads`;
-  yield* sql`DELETE FROM sqlite_stat1 WHERE tbl = 'orchestration_v2_projection_provider_threads'`;
+  yield* sql`ANALYZE orchestration_v2_projection_harness_threads`;
+  yield* sql`DELETE FROM sqlite_stat1 WHERE tbl = 'orchestration_v2_projection_harness_threads'`;
   for (const [index, stat] of [
-    ["sqlite_autoindex_orchestration_v2_projection_provider_threads_1", "5531 1"],
-    ["orchestration_v2_projection_provider_threads_thread_idx", "5531 1"],
-    ["orchestration_v2_projection_provider_threads_owner_idx", "5531 5531"],
-    ["orchestration_v2_projection_provider_threads_session_idx", "5531 2766"],
+    ["sqlite_autoindex_orchestration_v2_projection_harness_threads_1", "5531 1"],
+    ["orchestration_v2_projection_harness_threads_thread_idx", "5531 1"],
+    ["orchestration_v2_projection_harness_threads_owner_idx", "5531 5531"],
+    ["orchestration_v2_projection_harness_threads_session_idx", "5531 2766"],
   ] as const) {
-    yield* sql`INSERT INTO sqlite_stat1 VALUES ('orchestration_v2_projection_provider_threads', ${index}, ${stat})`;
+    yield* sql`INSERT INTO sqlite_stat1 VALUES ('orchestration_v2_projection_harness_threads', ${index}, ${stat})`;
   }
   yield* sql`ANALYZE sqlite_schema`;
   for (const [table, seeks] of [
@@ -2655,10 +2642,10 @@ const commandReadsSkipSettledLeafNodes = Effect.gen(function* () {
       ],
     ],
     [
-      "provider_threads",
+      "harness_threads",
       [
-        "SEARCH orchestration_v2_projection_provider_threads USING INTEGER PRIMARY KEY",
-        "provider_threads_session_idx (provider_session_id=?)",
+        "SEARCH orchestration_v2_projection_harness_threads USING INTEGER PRIMARY KEY",
+        "harness_threads_session_idx (harness_session_id=?)",
         "SEARCH run USING COVERING INDEX orchestration_v2_projection_runs_run_status_idx",
       ],
     ],
@@ -2745,13 +2732,13 @@ const backgroundThreadUpdatesKeepTimestamp = Effect.gen(function* () {
     id: threadId,
     projectId: ProjectId.make("project:background-updates"),
     title: "Background updates",
-    providerInstanceId,
+    harnessInstanceId,
     modelSelection,
     runtimeMode: "full-access" as const,
     interactionMode: "default" as const,
     branch: null,
     worktreePath: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt,
@@ -2881,13 +2868,13 @@ it.effect("awareness snapshots leave a linked environment's finished task to its
         id: threadId,
         projectId: ProjectId.make("project:delegated-awareness"),
         title: "Delegated task",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         delegatedFrom: {
           environmentId: EnvironmentId.make("environment:parent"),
@@ -2913,9 +2900,9 @@ it.effect("awareness snapshots leave a linked environment's finished task to its
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make("message:delegated-awareness"),
         rootNodeId: NodeId.make("node:delegated-awareness"),
         activeAttemptId: null,
@@ -2952,18 +2939,18 @@ const runlessNativeSubagentNeedsRecovery = Effect.gen(function* () {
       threadId,
       nodeId: id,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         id,
         threadId,
         runId: null,
         parentNodeId: NodeId.make("node:runless-native-parent"),
-        origin: "provider_native",
+        origin: "harness_native",
         createdBy: "agent",
         driver,
-        providerInstanceId,
-        providerThreadId: null,
+        harnessInstanceId,
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: { driver, nativeId: "runless-native", strength: "strong" },
         prompt: "Do the work",
@@ -2995,7 +2982,7 @@ const subagentRecordsSelectById = Effect.gen(function* () {
       threadId,
       nodeId: id,
       driver,
-      providerInstanceId,
+      harnessInstanceId,
       occurredAt: now,
       payload: {
         id,
@@ -3005,8 +2992,8 @@ const subagentRecordsSelectById = Effect.gen(function* () {
         origin: "app_owned",
         createdBy: "agent",
         driver,
-        providerInstanceId,
-        providerThreadId: null,
+        harnessInstanceId,
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: null,
         prompt: "Do the work",
@@ -3035,7 +3022,7 @@ const recordsThreadCreated = (threadId: ThreadId) =>
     id: EventId.make(`event:${threadId}:created`),
     type: "thread.created",
     threadId,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: recordsAt(0),
     payload: {
       createdBy: "user",
@@ -3043,13 +3030,13 @@ const recordsThreadCreated = (threadId: ThreadId) =>
       id: threadId,
       projectId: ProjectId.make("project:records"),
       title: threadId,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
-      activeProviderThreadId: null,
+      activeHarnessThreadId: null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
       forkedFrom: null,
       createdAt: recordsAt(0),
@@ -3072,7 +3059,7 @@ const snapshotsReadDeletedThreadAsMissing = Effect.gen(function* () {
     id: EventId.make(`event:${threadId}:deleted`),
     type: "thread.deleted",
     threadId,
-    providerInstanceId,
+    harnessInstanceId,
     occurredAt: recordsAt(1),
     payload: { ...created.payload, deletedAt: recordsAt(1) },
   } as never);
@@ -3127,8 +3114,8 @@ const messageOrdinalsReadThroughTheirIndex = Effect.gen(function* () {
       threadId,
       runId,
       nodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: firstOrdinal + index,
@@ -3145,7 +3132,7 @@ const messageOrdinalsReadThroughTheirIndex = Effect.gen(function* () {
       occurredAt: recordsAt(second),
       payload: {
         createdBy: role === "user" ? "user" : "agent",
-        creationSource: role === "user" ? "web" : "provider",
+        creationSource: role === "user" ? "web" : "harness",
         id,
         threadId,
         runId,
@@ -3271,13 +3258,13 @@ const assertProjectScopedShells = Effect.fn("assertProjectScopedShells")(functio
         id: input.threadId,
         projectId: input.projectId,
         title: input.threadId,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage:
           input.forkedFromRunOf === undefined
             ? { parentThreadId: null, relationshipToParent: null, rootThreadId: input.threadId }
@@ -3317,9 +3304,9 @@ const assertProjectScopedShells = Effect.fn("assertProjectScopedShells")(functio
       id: sourceRunId,
       threadId: sourceThreadId,
       ordinal: 1,
-      providerInstanceId,
+      harnessInstanceId,
       modelSelection,
-      providerThreadId: null,
+      harnessThreadId: null,
       userMessageId: MessageId.make(`message:${suffix}:source-user`),
       rootNodeId: sourceNodeId,
       activeAttemptId: null,
@@ -3342,8 +3329,8 @@ const assertProjectScopedShells = Effect.fn("assertProjectScopedShells")(functio
       threadId: sourceThreadId,
       runId: sourceRunId,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: 1,
@@ -3412,13 +3399,13 @@ it.effect("SQL shells read a subagent family and a worktree's threads", () =>
         id: id(input.name),
         projectId,
         title: input.name,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: input.worktreePath ?? null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: input.parent === undefined ? null : id(input.parent),
           relationshipToParent: input.parent === undefined ? null : "subagent",
@@ -3536,13 +3523,13 @@ it.effect("SQL list older settled threads below a cursor", () =>
           id: id(input.name),
           projectId: ProjectId.make(input.project ?? "project:a"),
           title: input.name,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: input.subagent === true ? id("b") : null,
             relationshipToParent: input.subagent === true ? "subagent" : null,
@@ -3622,13 +3609,13 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
         id: threadId,
         projectId: ProjectId.make("project:pending-request-window"),
         title: "Pending request window",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -3646,8 +3633,8 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
       threadId,
       runId,
       nodeId,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: null,
       parentItemId: null,
       ordinal: ++ordinal,
@@ -3660,12 +3647,12 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
     const request = (id: string, nodeId: NodeId, kind: "user_input" | "command") => ({
       id: RuntimeRequestId.make(`request:pending-request-window:${id}`),
       nodeId,
-      providerTurnId: null,
+      harnessTurnId: null,
       nativeRequestRef: null,
       kind,
       responseCapability: {
         type: "live" as const,
-        providerSessionId: ProviderSessionId.make("session:pending-request-window"),
+        harnessSessionId: HarnessSessionId.make("session:pending-request-window"),
       },
       createdAt: now,
     });
@@ -3685,9 +3672,9 @@ it.effect("SQL snapshot windows keep cards for requests still pending", () =>
           id: runId,
           threadId,
           ordinal: turn,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make(`message:pending-request-window:${turn}`),
           rootNodeId: nodeId,
           activeAttemptId: null,
@@ -3841,13 +3828,13 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         id: threadId,
         projectId: ProjectId.make("project:handoff-window"),
         title: "Handoff window",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -3859,15 +3846,15 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         deletedAt: null,
       },
     });
-    const providerThreadId = ProviderThreadId.make("provider-thread:handoff-window");
+    const harnessThreadId = HarnessThreadId.make("harness-thread:handoff-window");
     const earlierItemId = TurnItemId.make("item:handoff-window:earlier");
     const handoff = (id: string, status: "ready" | "superseded") => ({
       id: ContextHandoffId.make(`handoff:handoff-window:${id}`),
       transferId: null,
       threadId,
       targetRunId: RunId.make("run:handoff-window"),
-      fromProviderThreadIds: [providerThreadId],
-      toProviderThreadId: providerThreadId,
+      fromHarnessThreadIds: [harnessThreadId],
+      toHarnessThreadId: harnessThreadId,
       coveredRunOrdinals: { from: 1, to: 1 },
       strategy: "full_thread_summary" as const,
       status,
@@ -3881,7 +3868,7 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
             threadId,
             runId: null,
             itemId: earlierItemId,
-            providerThreadId,
+            harnessThreadId,
             status: "completed",
             kind: "user_message",
           },
@@ -3890,7 +3877,7 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         omittedItems: 0,
       },
       delivery: { nativeThreadId: "native", status: "injected" as const, itemIds: [earlierItemId] },
-      createdByProviderInstanceId: providerInstanceId,
+      createdByHarnessInstanceId: harnessInstanceId,
       createdAt: now,
       updatedAt: now,
     });
@@ -3919,8 +3906,8 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         threadId,
         runId: null,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 1,
@@ -3931,10 +3918,10 @@ it.effect("SQL snapshot windows leave handoff bodies in SQLite without changing 
         updatedAt: now,
         type: "handoff",
         contextHandoffId: handoffs[1]!.id,
-        fromProviderThreadIds: [providerThreadId],
-        toProviderThreadId: providerThreadId,
-        fromProviderInstanceIds: [providerInstanceId],
-        toProviderInstanceId: providerInstanceId,
+        fromHarnessThreadIds: [harnessThreadId],
+        toHarnessThreadId: harnessThreadId,
+        fromHarnessInstanceIds: [harnessInstanceId],
+        toHarnessInstanceId: harnessInstanceId,
         strategy: "full_thread_summary",
       },
     });
@@ -3974,7 +3961,7 @@ it.effect("lists only active subagent IDs without loading shell data", () =>
     ] as const) {
       yield* sql`
         INSERT INTO orchestration_v2_projection_threads (
-          thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+          thread_id, project_id, title, default_harness, runtime_mode, interaction_mode,
           created_at, updated_at, archived_at, deleted_at, payload_json
         ) VALUES (
           ${id}, 'project:test', ${id}, 'codex', 'full-access', 'default',
@@ -4009,13 +3996,13 @@ it.effect("lists every thread in the shell snapshot past SQLite's bound variable
         id: templateId,
         projectId: ProjectId.make("project:many"),
         title: "Many",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access",
         interactionMode: "default",
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: templateId },
         forkedFrom: null,
         createdAt: now,
@@ -4062,13 +4049,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const threadId = ThreadId.make("thread:command-notice");
       const runId = RunId.make("run:command-notice");
       const now = yield* DateTime.now;
-      const providerThreadId = ProviderThreadId.make("provider-thread:command-notice");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:command-notice");
       const base = {
         threadId,
         runId,
         nodeId: null,
-        providerThreadId,
-        providerTurnId: null,
+        harnessThreadId,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         status: "completed" as const,
@@ -4204,8 +4191,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
                 threadId,
                 runId,
                 nodeId: null,
-                providerThreadId: null,
-                providerTurnId: null,
+                harnessThreadId: null,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal: 1,
@@ -4274,7 +4261,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           type: "run.updated",
           threadId,
           runId: run.id,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload,
         });
@@ -4296,7 +4283,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         type: "run.updated",
         threadId,
         runId: run.id,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: { ...run, status: "completed", completedAt: now },
       });
@@ -4306,7 +4293,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         type: "run.background-work-cancelled",
         threadId,
         runId: run.id,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: { runId: run.id, restartCancelledBackgroundWork: work },
       });
@@ -4329,10 +4316,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:provider-usage-reload");
-      const providerThreadId = ProviderThreadId.make("provider-thread:provider-usage-reload");
-      const providerTurnId = ProviderTurnId.make("provider-turn:provider-usage-reload");
-      const nodeId = NodeId.make("node:provider-usage-reload");
+      const threadId = ThreadId.make("thread:harness-usage-reload");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:harness-usage-reload");
+      const harnessTurnId = HarnessTurnId.make("harness-turn:harness-usage-reload");
+      const nodeId = NodeId.make("node:harness-usage-reload");
       const initialUsage = {
         usedTokens: 12_000,
         maxTokens: 200_000,
@@ -4349,7 +4336,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       } as const;
 
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-usage-reload:thread"),
+        id: EventId.make("event:harness-usage-reload:thread"),
         type: "thread.created",
         threadId,
         occurredAt: now,
@@ -4357,15 +4344,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           createdBy: "user",
           creationSource: "web",
           id: threadId,
-          projectId: ProjectId.make("project:provider-usage-reload"),
+          projectId: ProjectId.make("project:harness-usage-reload"),
           title: "Provider usage reload",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -4378,9 +4365,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
 
-      const providerTurn = {
-        id: providerTurnId,
-        providerThreadId,
+      const harnessTurn = {
+        id: harnessTurnId,
+        harnessThreadId,
         nodeId,
         runAttemptId: null,
         nativeTurnRef: null,
@@ -4390,37 +4377,37 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         completedAt: null,
       };
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-usage-reload:running"),
-        type: "provider-turn.updated",
+        id: EventId.make("event:harness-usage-reload:running"),
+        type: "harness-turn.updated",
         threadId,
         nodeId,
         driver,
         occurredAt: now,
-        payload: { ...providerTurn, tokenUsage: initialUsage },
+        payload: { ...harnessTurn, tokenUsage: initialUsage },
       });
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-usage-reload:completed"),
-        type: "provider-turn.updated",
+        id: EventId.make("event:harness-usage-reload:completed"),
+        type: "harness-turn.updated",
         threadId,
         nodeId,
         driver,
         occurredAt: now,
-        payload: { ...providerTurn, status: "completed", completedAt: now },
+        payload: { ...harnessTurn, status: "completed", completedAt: now },
       });
 
       const reloaded = yield* projectionStore.getThreadProjection(threadId);
-      assert.deepEqual(reloaded.providerTurns[0]?.tokenUsage, initialUsage);
-      assert.strictEqual(reloaded.providerTurns[0]?.status, "completed");
+      assert.deepEqual(reloaded.harnessTurns[0]?.tokenUsage, initialUsage);
+      assert.strictEqual(reloaded.harnessTurns[0]?.status, "completed");
 
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-usage-reload:replacement"),
-        type: "provider-turn.updated",
+        id: EventId.make("event:harness-usage-reload:replacement"),
+        type: "harness-turn.updated",
         threadId,
         nodeId,
         driver,
         occurredAt: now,
         payload: {
-          ...providerTurn,
+          ...harnessTurn,
           status: "completed",
           completedAt: now,
           tokenUsage: replacementUsage,
@@ -4428,7 +4415,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
 
       const replaced = yield* projectionStore.getThreadProjection(threadId);
-      assert.deepEqual(replaced.providerTurns[0]?.tokenUsage, replacementUsage);
+      assert.deepEqual(replaced.harnessTurns[0]?.tokenUsage, replacementUsage);
     }),
   );
 
@@ -4462,13 +4449,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId: ProjectId.make("project:bounded-sql-history"),
           title: "Bounded SQL history",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -4487,7 +4474,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const message = ordinal === 1 || ordinal === 1_000;
         yield* sql`
           INSERT INTO orchestration_v2_projection_runs (
-            run_id, thread_id, ordinal, provider, provider_thread_id, status,
+            run_id, thread_id, ordinal, harness, harness_thread_id, status,
             requested_at, completed_at, payload_json
           ) VALUES (
             ${runId}, ${threadId}, ${ordinal}, 'codex', NULL, 'completed', ${nowIso}, ${nowIso},
@@ -4495,9 +4482,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               id: runId,
               threadId,
               ordinal,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
-              providerThreadId: null,
+              harnessThreadId: null,
               userMessageId: `message:bounded-sql-history:${ordinal}`,
               rootNodeId: `node:bounded-sql-history:${ordinal}`,
               activeAttemptId: null,
@@ -4512,7 +4499,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         `;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, ${runId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -4522,8 +4509,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -4586,7 +4573,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId: RunId.make("run:bounded-sql-history:1000"),
           nodeId: NodeId.make("node:bounded-sql-history:1000"),
           parentScopeId: null,
-          providerThreadId: null,
+          harnessThreadId: null,
           kind: "root_run",
           ordinalWithinParent: 0,
           advancesAppRunCount: true,
@@ -4624,7 +4611,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId: RunId.make("run:bounded-sql-history:1"),
         nodeId: NodeId.make("node:bounded-sql-history:1"),
         parentScopeId: scopeId,
-        providerThreadId: null,
+        harnessThreadId: null,
         kind: "manual" as const,
         ordinalWithinParent: 1,
         advancesAppRunCount: false,
@@ -4753,7 +4740,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         messageId: string | null | undefined,
       ) => sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${`turn-item:bounded-sql-history:ordinal-${suffix}`}, ${itemThreadId}, NULL, NULL, NULL,
@@ -4894,8 +4881,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       yield* sql`
         UPDATE orchestration_v2_projection_turn_items
         SET type = 'subagent', payload_json = json_set(payload_json,
-          '$.type', 'subagent', '$.subagentId', ${subagentId}, '$.origin', 'provider_native',
-          '$.driver', ${driver}, '$.providerInstanceId', ${providerInstanceId},
+          '$.type', 'subagent', '$.subagentId', ${subagentId}, '$.origin', 'harness_native',
+          '$.driver', ${driver}, '$.harnessInstanceId', ${harnessInstanceId},
           '$.childThreadId', json('null'), '$.prompt', 'Look', '$.result', 'Done')
         WHERE thread_id = ${threadId} AND ordinal = 580
       `;
@@ -4905,18 +4892,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         nodeId: subagentId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: subagentId,
           threadId,
           runId: RunId.make("run:bounded-sql-history:580"),
           parentNodeId: NodeId.make("node:bounded-sql-history:580"),
-          origin: "provider_native",
+          origin: "harness_native",
           createdBy: "agent",
           driver,
-          providerInstanceId,
-          providerThreadId: null,
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId: null,
           nativeTaskRef: null,
           prompt: "Look",
@@ -5218,8 +5205,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId: (yield* projectionStore.getTurnItem({ threadId, itemId: secondItemId }))!.runId,
         nodeId: null,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 2,
@@ -5397,17 +5384,17 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId: sharedRunId,
           attemptOrdinal: ordinal + 1,
           rootNodeId: `node:bounded-sql-history:attempt-${ordinal === 0 ? 1 : ordinal}`,
-          providerInstanceId,
-          providerThreadId: "provider-thread:bounded-sql-history",
-          providerTurnId: null,
+          harnessInstanceId,
+          harnessThreadId: "harness-thread:bounded-sql-history",
+          harnessTurnId: null,
           reason: ordinal === 1 ? "initial" : "steering_restart",
           status,
           startedAt: nowIso,
           completedAt: status === "superseded" ? nowIso : null,
         };
         yield* sql`INSERT INTO orchestration_v2_projection_run_attempts
-          (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_instance_id, provider_thread_id, provider_turn_id, status, payload_json)
-          VALUES (${attempt.id}, ${threadId}, ${sharedRunId}, ${attempt.attemptOrdinal}, ${attempt.rootNodeId}, ${providerInstanceId}, ${providerInstanceId}, ${attempt.providerThreadId}, NULL, ${status}, ${encodeUnknownJsonString(attempt)})`;
+          (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, harness, harness_instance_id, harness_thread_id, harness_turn_id, status, payload_json)
+          VALUES (${attempt.id}, ${threadId}, ${sharedRunId}, ${attempt.attemptOrdinal}, ${attempt.rootNodeId}, ${harnessInstanceId}, ${harnessInstanceId}, ${attempt.harnessThreadId}, NULL, ${status}, ${encodeUnknownJsonString(attempt)})`;
       }
       yield* sql`UPDATE orchestration_v2_projection_turn_items
         SET node_id = CASE WHEN ordinal < 990 AND ordinal <> 10 THEN 'node:bounded-sql-history:attempt-1' ELSE 'node:bounded-sql-history:attempt-2' END,
@@ -5649,7 +5636,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const foreignThreadId = "thread:bounded-sql-history:foreign";
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         )
         SELECT turn_item_id || ':foreign', ${foreignThreadId}, run_id, NULL, NULL, NULL,
@@ -5739,10 +5726,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       for (const id of tiedIds) {
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           )
-          SELECT ${id}, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          SELECT ${id}, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, 2000, type, status, updated_at,
             json_set(payload_json, '$.id', ${id}, '$.ordinal', 2000)
           FROM orchestration_v2_projection_turn_items
@@ -5762,7 +5749,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const hiddenRunId = RunId.make("run:bounded-sql-history:hidden-suffix");
       yield* sql`
         INSERT INTO orchestration_v2_projection_runs (
-          run_id, thread_id, ordinal, provider, provider_thread_id, status,
+          run_id, thread_id, ordinal, harness, harness_thread_id, status,
           requested_at, completed_at, payload_json
         ) VALUES (
           ${hiddenRunId}, ${threadId}, 1001, 'codex', NULL, 'rolled_back', ${nowIso}, ${nowIso},
@@ -5770,9 +5757,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: hiddenRunId,
             threadId,
             ordinal: 1001,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: "message:bounded-sql-history:hidden-suffix",
             rootNodeId: "node:bounded-sql-history:hidden-suffix",
             activeAttemptId: null,
@@ -5789,7 +5776,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:bounded-sql-history:hidden:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, ${hiddenRunId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -5799,8 +5786,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId: hiddenRunId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -5853,7 +5840,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const cancelledRunId = RunId.make("run:bounded-sql-history:cancelled-suffix");
       yield* sql`
         INSERT INTO orchestration_v2_projection_runs (
-          run_id, thread_id, ordinal, provider, provider_thread_id, status,
+          run_id, thread_id, ordinal, harness, harness_thread_id, status,
           requested_at, completed_at, payload_json
         ) VALUES (
           ${cancelledRunId}, ${threadId}, 1002, 'codex', NULL, 'cancelled', ${nowIso}, ${nowIso},
@@ -5861,9 +5848,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: cancelledRunId,
             threadId,
             ordinal: 1002,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: "message:bounded-sql-history:cancelled-suffix",
             rootNodeId: "node:bounded-sql-history:cancelled-suffix",
             activeAttemptId: null,
@@ -5880,7 +5867,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:bounded-sql-history:cancelled:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, ${cancelledRunId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -5892,8 +5879,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId: cancelledRunId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -5914,7 +5901,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const runlessQueuedId = "turn-item:bounded-sql-history:runless-queued";
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${runlessQueuedId}, ${threadId}, NULL, NULL, NULL, NULL, NULL, 1201,
@@ -5926,8 +5913,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId: null,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1201,
@@ -5947,7 +5934,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const laterCancelledId = "turn-item:bounded-sql-history:cancelled:1202";
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${laterCancelledId}, ${threadId}, ${cancelledRunId}, NULL, NULL, NULL, NULL, 1202,
@@ -5959,8 +5946,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId: cancelledRunId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1202,
@@ -6030,7 +6017,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const steeredRunId = RunId.make("run:bounded-sql-history:1000");
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${steeredItemId}, ${threadId}, ${steeredRunId}, NULL, NULL, NULL, NULL, 1203,
@@ -6040,8 +6027,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId: steeredRunId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1203,
@@ -6079,18 +6066,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const interruptResultId = TurnItemId.make("turn-item:bounded-sql-history:interrupt-result");
       yield* sql`
         INSERT INTO orchestration_v2_projection_runs (
-          run_id, thread_id, ordinal, provider, provider_thread_id, status,
+          run_id, thread_id, ordinal, harness, harness_thread_id, status,
           requested_at, completed_at, payload_json
         ) VALUES (
-          ${interruptRunId}, ${threadId}, 1003, 'codex', 'provider-thread:interrupt', 'completed',
+          ${interruptRunId}, ${threadId}, 1003, 'codex', 'harness-thread:interrupt', 'completed',
           ${nowIso}, ${nowIso},
           ${encodeUnknownJsonString({
             id: interruptRunId,
             threadId,
             ordinal: 1003,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: "provider-thread:interrupt",
+            harnessThreadId: "harness-thread:interrupt",
             userMessageId: "message:interrupt",
             rootNodeId: interruptNodeId,
             activeAttemptId: "attempt:bounded-sql-history:interrupt",
@@ -6105,20 +6092,20 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       `;
       yield* sql`
         INSERT INTO orchestration_v2_projection_run_attempts (
-          attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
-          provider_instance_id, provider_thread_id, provider_turn_id, status, payload_json
+          attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, harness,
+          harness_instance_id, harness_thread_id, harness_turn_id, status, payload_json
         ) VALUES (
           'attempt:bounded-sql-history:interrupt', ${threadId}, ${interruptRunId}, 1,
-          ${interruptNodeId}, 'codex', ${providerInstanceId}, 'provider-thread:interrupt', NULL,
+          ${interruptNodeId}, 'codex', ${harnessInstanceId}, 'harness-thread:interrupt', NULL,
           'superseded',
           ${encodeUnknownJsonString({
             id: "attempt:bounded-sql-history:interrupt",
             runId: interruptRunId,
             attemptOrdinal: 1,
             rootNodeId: interruptNodeId,
-            providerInstanceId,
-            providerThreadId: "provider-thread:interrupt",
-            providerTurnId: null,
+            harnessInstanceId,
+            harnessThreadId: "harness-thread:interrupt",
+            harnessTurnId: null,
             reason: "initial",
             status: "superseded",
             startedAt: nowIso,
@@ -6132,7 +6119,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         type: "run_interrupt_request" | "run_interrupt_result";
       }) => sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${input.id}, ${threadId}, ${interruptRunId}, ${interruptNodeId}, NULL, NULL, NULL,
@@ -6142,8 +6129,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId: interruptRunId,
             nodeId: interruptNodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: input.ordinal,
@@ -6166,7 +6153,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:bounded-sql-history:interrupt-filler:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, NULL, NULL, NULL, NULL, NULL, ${ordinal},
@@ -6176,8 +6163,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId: null,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -6223,7 +6210,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         SET type = 'user_message',
           payload_json = json_set(payload_json,
             '$.type', 'user_message', '$.inputIntent', 'turn_start',
-            '$.createdBy', 'agent', '$.creationSource', 'provider',
+            '$.createdBy', 'agent', '$.creationSource', 'harness',
             '$.messageId', 'message:bounded-sql-history:agent-prompt',
             '$.text', 'Continue the child task', '$.attachments', json('[]'))
         WHERE turn_item_id = ${agentPromptId}
@@ -6262,13 +6249,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId: ProjectId.make("project:open-question-window"),
           title: "Open question window",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -6284,7 +6271,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:open-question-window:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, NULL, NULL, NULL, NULL, NULL, ${ordinal},
@@ -6294,8 +6281,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId: null,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -6330,8 +6317,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           kind: "user_input_request",
           status: "waiting",
           countsForRun: false,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: requestId,
           checkpointScopeId: null,
@@ -6342,7 +6329,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const request = {
         id: requestId,
         nodeId,
-        providerTurnId: null,
+        harnessTurnId: null,
         nativeRequestRef: null,
         kind: "user_input" as const,
         status: "pending" as const,
@@ -6370,8 +6357,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId: null,
           nodeId,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 5,
@@ -6434,13 +6421,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId: ProjectId.make("project:paged-scrollback"),
           title: "Paged scrollback",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -6454,7 +6441,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
       yield* sql`
         INSERT INTO orchestration_v2_projection_runs (
-          run_id, thread_id, ordinal, provider, provider_thread_id, status,
+          run_id, thread_id, ordinal, harness, harness_thread_id, status,
           requested_at, completed_at, payload_json
         ) VALUES (
           ${runId}, ${threadId}, 1, 'codex', NULL, 'completed', ${nowIso}, ${nowIso},
@@ -6462,9 +6449,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: "message:paged-scrollback",
             rootNodeId: "node:paged-scrollback",
             activeAttemptId: null,
@@ -6482,7 +6469,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const message = ordinal % 9 === 0;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${threadId}, ${runId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -6492,8 +6479,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -6588,13 +6575,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: forkThreadId,
           projectId: ProjectId.make("project:paged-scrollback"),
           title: "Paged scrollback fork",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: threadId,
             relationshipToParent: "fork",
@@ -6626,8 +6613,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: itemCount,
@@ -6646,7 +6633,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const directId = "turn-item:paged-scrollback:direct";
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${directId}, ${threadId}, ${runId}, NULL, NULL, NULL, NULL, ${itemCount + 1},
@@ -6656,8 +6643,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: itemCount + 1,
@@ -6793,13 +6780,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: threadId,
             projectId: ProjectId.make("project:window-equivalence"),
             title: "Window equivalence",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -6868,9 +6855,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: runId,
             threadId,
             ordinal: run,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: `message:window-equivalence:${round}:${run}`,
             rootNodeId: nodeId,
             activeAttemptId: null,
@@ -6886,9 +6873,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             runId,
             attemptOrdinal: 1,
             rootNodeId: nodeId,
-            providerInstanceId,
-            providerThreadId: "provider-thread:window-equivalence",
-            providerTurnId: null,
+            harnessInstanceId,
+            harnessThreadId: "harness-thread:window-equivalence",
+            harnessTurnId: null,
             reason: "initial",
             status: kind === "replaced attempt" || chance(0.2) ? "superseded" : "completed",
             startedAt: nowIso,
@@ -6908,8 +6895,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId,
               nodeId,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -7007,7 +6994,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         }
         yield* sql`
           INSERT INTO orchestration_v2_projection_runs (
-            run_id, thread_id, ordinal, provider, provider_thread_id, status,
+            run_id, thread_id, ordinal, harness, harness_thread_id, status,
             requested_at, completed_at, payload_json
           )
           SELECT json_extract(value, '$.id'), ${threadId}, json_extract(value, '$.ordinal'), 'codex',
@@ -7015,16 +7002,16 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           FROM json_each(${encodeUnknownJsonString(runs)})`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_run_attempts (
-            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
-            provider_instance_id, provider_thread_id, provider_turn_id, status, payload_json
+            attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, harness,
+            harness_instance_id, harness_thread_id, harness_turn_id, status, payload_json
           )
           SELECT json_extract(value, '$.id'), ${threadId}, json_extract(value, '$.runId'), 1,
-            json_extract(value, '$.rootNodeId'), ${providerInstanceId}, ${providerInstanceId},
-            json_extract(value, '$.providerThreadId'), NULL, json_extract(value, '$.status'), value
+            json_extract(value, '$.rootNodeId'), ${harnessInstanceId}, ${harnessInstanceId},
+            json_extract(value, '$.harnessThreadId'), NULL, json_extract(value, '$.status'), value
           FROM json_each(${encodeUnknownJsonString(attempts)})`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           )
           SELECT json_extract(value, '$.id'), ${threadId}, json_extract(value, '$.runId'),
@@ -7134,22 +7121,22 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const projectId = ProjectId.make("project:bounded-provider-scope");
-      const targetThreadId = ThreadId.make("thread:bounded-provider-scope:target");
-      const unrelatedThreadId = ThreadId.make("thread:bounded-provider-scope:unrelated");
+      const projectId = ProjectId.make("project:bounded-harness-scope");
+      const targetThreadId = ThreadId.make("thread:bounded-harness-scope:target");
+      const unrelatedThreadId = ThreadId.make("thread:bounded-harness-scope:unrelated");
       const makeThread = (threadId: ThreadId) => ({
         createdBy: "user" as const,
         creationSource: "web" as const,
         id: threadId,
         projectId,
         title: String(threadId),
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: now,
@@ -7162,44 +7149,44 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
       for (const threadId of [targetThreadId, unrelatedThreadId]) {
         yield* projectionStore.apply({
-          id: EventId.make(`event:bounded-provider-scope:thread:${threadId}`),
+          id: EventId.make(`event:bounded-harness-scope:thread:${threadId}`),
           type: "thread.created",
           threadId,
           occurredAt: now,
           payload: makeThread(threadId),
         });
-        const sessionId = ProviderSessionId.make(`provider-session:${threadId}`);
-        const providerThreadId = ProviderThreadId.make(`provider-thread:${threadId}`);
+        const sessionId = HarnessSessionId.make(`harness-session:${threadId}`);
+        const harnessThreadId = HarnessThreadId.make(`harness-thread:${threadId}`);
         yield* projectionStore.apply({
-          id: EventId.make(`event:bounded-provider-scope:session:${threadId}`),
-          type: "provider-session.attached",
+          id: EventId.make(`event:bounded-harness-scope:session:${threadId}`),
+          type: "harness-session.attached",
           threadId,
           driver,
           occurredAt: now,
           payload: {
             id: sessionId,
             driver,
-            providerInstanceId,
+            harnessInstanceId,
             status: "running",
             cwd: "/workspace",
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: now,
             updatedAt: now,
             lastError: null,
           },
         });
         yield* projectionStore.apply({
-          id: EventId.make(`event:bounded-provider-scope:provider-thread:${threadId}`),
-          type: "provider-thread.updated",
+          id: EventId.make(`event:bounded-harness-scope:harness-thread:${threadId}`),
+          type: "harness-thread.updated",
           threadId,
           driver,
           occurredAt: now,
           payload: {
-            id: providerThreadId,
+            id: harnessThreadId,
             driver,
-            providerInstanceId,
-            providerSessionId: sessionId,
+            harnessInstanceId,
+            harnessSessionId: sessionId,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -7220,12 +7207,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
 
       assert.deepEqual(
-        snapshot.projection.providerSessions.map((session) => session.id),
-        [ProviderSessionId.make(`provider-session:${targetThreadId}`)],
+        snapshot.projection.harnessSessions.map((session) => session.id),
+        [HarnessSessionId.make(`harness-session:${targetThreadId}`)],
       );
       assert.deepEqual(
-        snapshot.projection.providerThreads.map((thread) => thread.id),
-        [ProviderThreadId.make(`provider-thread:${targetThreadId}`)],
+        snapshot.projection.harnessThreads.map((thread) => thread.id),
+        [HarnessThreadId.make(`harness-thread:${targetThreadId}`)],
       );
     }),
   );
@@ -7234,12 +7221,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const projectId = ProjectId.make("project:provider-history");
-      const threadId = ThreadId.make("thread:provider-history");
-      const claudeInstanceId = ProviderInstanceId.make("claude");
-      const claudeDriver = ProviderDriverKind.make("claudeAgent");
+      const projectId = ProjectId.make("project:harness-history");
+      const threadId = ThreadId.make("thread:harness-history");
+      const claudeInstanceId = HarnessInstanceId.make("claude");
+      const claudeDriver = HarnessDriverKind.make("claudeAgent");
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-history:thread"),
+        id: EventId.make("event:harness-history:thread"),
         type: "thread.created",
         threadId,
         occurredAt: now,
@@ -7249,13 +7236,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId,
           title: "Provider history",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -7267,32 +7254,32 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           deletedAt: null,
         },
       });
-      const providerThreads = [
-        { suffix: "codex", instanceId: providerInstanceId, ownerNodeId: null, seconds: 0 },
+      const harnessThreads = [
+        { suffix: "codex", instanceId: harnessInstanceId, ownerNodeId: null, seconds: 0 },
         {
           suffix: "claude-subagent",
           instanceId: claudeInstanceId,
-          ownerNodeId: NodeId.make("node:provider-history"),
+          ownerNodeId: NodeId.make("node:harness-history"),
           seconds: 1,
         },
         { suffix: "claude", instanceId: claudeInstanceId, ownerNodeId: null, seconds: 2 },
-        { suffix: "codex-again", instanceId: providerInstanceId, ownerNodeId: null, seconds: 3 },
+        { suffix: "codex-again", instanceId: harnessInstanceId, ownerNodeId: null, seconds: 3 },
       ] as const;
-      for (const providerThread of providerThreads) {
-        const createdAt = DateTime.add(now, { seconds: providerThread.seconds });
+      for (const harnessThread of harnessThreads) {
+        const createdAt = DateTime.add(now, { seconds: harnessThread.seconds });
         yield* projectionStore.apply({
-          id: EventId.make(`event:provider-history:${providerThread.suffix}`),
-          type: "provider-thread.updated",
+          id: EventId.make(`event:harness-history:${harnessThread.suffix}`),
+          type: "harness-thread.updated",
           threadId,
-          driver: providerThread.instanceId === claudeInstanceId ? claudeDriver : driver,
+          driver: harnessThread.instanceId === claudeInstanceId ? claudeDriver : driver,
           occurredAt: createdAt,
           payload: {
-            id: ProviderThreadId.make(`provider-thread:provider-history:${providerThread.suffix}`),
-            driver: providerThread.instanceId === claudeInstanceId ? claudeDriver : driver,
-            providerInstanceId: providerThread.instanceId,
-            providerSessionId: null,
+            id: HarnessThreadId.make(`harness-thread:harness-history:${harnessThread.suffix}`),
+            driver: harnessThread.instanceId === claudeInstanceId ? claudeDriver : driver,
+            harnessInstanceId: harnessThread.instanceId,
+            harnessSessionId: null,
             appThreadId: threadId,
-            ownerNodeId: providerThread.ownerNodeId,
+            ownerNodeId: harnessThread.ownerNodeId,
             nativeThreadRef: null,
             nativeConversationHeadRef: null,
             status: "idle",
@@ -7309,7 +7296,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const shell = (yield* projectionStore.getShellSnapshot()).threads.find(
         (thread) => thread.id === threadId,
       );
-      assert.deepEqual(shell?.providerInstanceHistory, [providerInstanceId, claudeInstanceId]);
+      assert.deepEqual(shell?.harnessInstanceHistory, [harnessInstanceId, claudeInstanceId]);
     }),
   );
 
@@ -7317,9 +7304,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const threadId = ThreadId.make("thread:provider-goal");
+      const threadId = ThreadId.make("thread:harness-goal");
       yield* projectionStore.apply({
-        id: EventId.make("event:provider-goal:thread"),
+        id: EventId.make("event:harness-goal:thread"),
         type: "thread.created",
         threadId,
         occurredAt: now,
@@ -7327,15 +7314,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           createdBy: "user",
           creationSource: "web",
           id: threadId,
-          projectId: ProjectId.make("project:provider-goal"),
+          projectId: ProjectId.make("project:harness-goal"),
           title: "Provider goal",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: now,
@@ -7347,22 +7334,22 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           deletedAt: null,
         },
       });
-      const applyProviderThread = (
+      const applyHarnessThread = (
         suffix: string,
-        goal: OrchestrationV2ProviderThread["goal"],
+        goal: OrchestrationV2HarnessThread["goal"],
         seconds: number,
       ) =>
         projectionStore.apply({
-          id: EventId.make(`event:provider-goal:${suffix}:${seconds}`),
-          type: "provider-thread.updated",
+          id: EventId.make(`event:harness-goal:${suffix}:${seconds}`),
+          type: "harness-thread.updated",
           threadId,
           driver,
           occurredAt: DateTime.add(now, { seconds }),
           payload: {
-            id: ProviderThreadId.make(`provider-thread:provider-goal:${suffix}`),
+            id: HarnessThreadId.make(`harness-thread:harness-goal:${suffix}`),
             driver,
-            providerInstanceId,
-            providerSessionId: null,
+            harnessInstanceId,
+            harnessSessionId: null,
             appThreadId: threadId,
             ownerNodeId: null,
             nativeThreadRef: null,
@@ -7383,9 +7370,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       );
       const goal = { objective: "Ship it", status: "active" as const, tokensUsed: 10 };
 
-      yield* applyProviderThread("first", goal, 0);
+      yield* applyHarnessThread("first", goal, 0);
       assert.deepEqual(yield* shellGoal, goal);
-      yield* applyProviderThread("second", null, 1);
+      yield* applyHarnessThread("second", null, 1);
       assert.isNull(yield* shellGoal);
     }),
   );
@@ -7408,13 +7395,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: threadId,
             projectId: ProjectId.make("project:shell-read"),
             title: "Shell read",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -7459,7 +7446,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       assert.strictEqual(new Set(trace.queryTransactions).size, 1);
       assert.isFalse(
         trace.statements.some((query) =>
-          /orchestration_v2_projection_(runs|messages|turn_items|provider_threads)/.test(query),
+          /orchestration_v2_projection_(runs|messages|turn_items|harness_threads)/.test(query),
         ),
       );
       const fullShell = (yield* projectionStore.getShellSnapshot()).threads.find(
@@ -7625,7 +7612,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       // Without the hint the planner walks every settled command, tool, and subagent item.
       const pendingQuery = statements.find((statement) =>
-        statement.includes("AS owning_provider_instance_id"),
+        statement.includes("AS owning_harness_instance_id"),
       );
       assert.isDefined(pendingQuery);
       const pendingPlan = yield* planOf(pendingQuery);
@@ -7661,13 +7648,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id,
             projectId: ProjectId.make("project:turn-start-items"),
             title: id,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
             forkedFrom: null,
             createdAt: now,
@@ -7683,7 +7670,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       for (const [ordinal, runId] of [selectedRunId, emptyRunId, siblingRunId].entries()) {
         yield* sql`
           INSERT INTO orchestration_v2_projection_runs (
-            run_id, thread_id, ordinal, provider, provider_thread_id, status,
+            run_id, thread_id, ordinal, harness, harness_thread_id, status,
             requested_at, completed_at, payload_json
           ) VALUES (
             ${runId}, ${threadId}, ${ordinal + 1}, 'codex', NULL, 'completed', ${nowIso}, ${nowIso},
@@ -7691,9 +7678,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               id: runId,
               threadId,
               ordinal: ordinal + 1,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
-              providerThreadId: null,
+              harnessThreadId: null,
               userMessageId: `message:${runId}`,
               rootNodeId: `node:${runId}`,
               activeAttemptId: null,
@@ -7716,7 +7703,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       ) =>
         sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${itemThreadId}, ${runId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -7726,8 +7713,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId: itemThreadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -7748,7 +7735,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           SELECT ${from} UNION ALL SELECT position + 1 FROM history WHERE position < ${to}
         )
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         )
         SELECT 'item:turn-start-items:history:' || position, ${threadId},
@@ -7758,7 +7745,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             'id', 'item:turn-start-items:history:' || position,
             'threadId', ${threadId},
             'runId', 'run:turn-start-items:history:' || (position % 100),
-            'nodeId', NULL, 'providerThreadId', NULL, 'providerTurnId', NULL,
+            'nodeId', NULL, 'harnessThreadId', NULL, 'harnessTurnId', NULL,
             'nativeItemRef', NULL, 'parentItemId', NULL, 'ordinal', position,
             'status', 'completed', 'title', 'history', 'input', 'echo', 'output', 'ok',
             'exitCode', 0, 'startedAt', ${nowIso}, 'completedAt', ${nowIso},
@@ -7899,8 +7886,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               targetThreadId: threadId,
               sourcePoint: { threadId: otherThreadId },
               basePoint: null,
-              sourceProviderInstanceId: providerInstanceId,
-              targetProviderInstanceId: providerInstanceId,
+              sourceHarnessInstanceId: harnessInstanceId,
+              targetHarnessInstanceId: harnessInstanceId,
               targetRunId: null,
               status: "pending",
               resolution: null,
@@ -7923,14 +7910,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             transferId: ContextTransferId.make("transfer:turn-start-commands:referenced"),
             threadId,
             targetRunId: runId,
-            fromProviderThreadIds: [],
-            toProviderThreadId: ProviderThreadId.make("provider-thread:turn-start-commands"),
+            fromHarnessThreadIds: [],
+            toHarnessThreadId: HarnessThreadId.make("harness-thread:turn-start-commands"),
             coveredRunOrdinals: { from: 1, to: 1 },
             strategy: "full_thread_summary",
             status: "ready",
             summaryMessageId: null,
             summaryText: "Summary",
-            createdByProviderInstanceId: providerInstanceId,
+            createdByHarnessInstanceId: harnessInstanceId,
             createdAt: created,
             updatedAt: created,
           },
@@ -7943,7 +7930,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId,
           nodeId: nativeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: created,
           payload: {
             id: nativeId,
@@ -7953,11 +7940,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             status: "completed",
             startedAt: created,
             completedAt: created,
-            origin: "provider_native",
+            origin: "harness_native",
             createdBy: "agent",
             driver,
-            providerInstanceId,
-            providerThreadId: null,
+            harnessInstanceId,
+            harnessThreadId: null,
             childThreadId: null,
             nativeTaskRef: null,
             prompt: "Do the work",
@@ -7970,13 +7957,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
         yield* sql`
         INSERT INTO orchestration_v2_projection_subagents (
-          subagent_id, thread_id, run_id, parent_node_id, provider, origin, status, updated_at,
+          subagent_id, thread_id, run_id, parent_node_id, harness, origin, status, updated_at,
           payload_json
         ) VALUES
           ('subagent:turn-start-commands:delegated', ${threadId}, NULL, 'node', 'codex',
            'app_owned', 'completed', ${nowIso}, '{}'),
           ('subagent:turn-start-commands:running', ${threadId}, NULL, 'node', 'codex',
-           'provider_native', 'running', ${nowIso}, '{}')
+           'harness_native', 'running', ${nowIso}, '{}')
       `;
         yield* sql`
         INSERT INTO orchestration_v2_projection_context_transfers (
@@ -8057,13 +8044,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               id: threadId,
               projectId,
               title: threadId,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: null,
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
               forkedFrom: null,
               createdAt: now,
@@ -8099,9 +8086,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
                 id: runId,
                 threadId,
                 ordinal,
-                providerInstanceId,
+                harnessInstanceId,
                 modelSelection,
-                providerThreadId: null,
+                harnessThreadId: null,
                 userMessageId: MessageId.make(`message:shell-item-counts:${suffix}:user`),
                 rootNodeId,
                 activeAttemptId: null,
@@ -8132,8 +8119,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -8214,13 +8201,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId,
         title: "Projection read state",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -8283,13 +8270,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId: ProjectId.make("project:projection-activity"),
         title: "Projection activity",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: "feature/activity",
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -8323,15 +8310,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId,
           nodeId: rootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: runOccurredAt,
           payload: {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: MessageId.make("message:projection-activity"),
             rootNodeId,
             activeAttemptId: null,
@@ -8377,13 +8364,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId,
         title: "Delegated completion projection",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -8402,9 +8389,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make("message:projection-delegated-completion"),
         rootNodeId,
         activeAttemptId: null,
@@ -8428,8 +8415,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         origin: "app_owned" as const,
         createdBy: "agent" as const,
         driver,
-        providerInstanceId,
-        providerThreadId: null,
+        harnessInstanceId,
+        harnessThreadId: null,
         childThreadId: null,
         nativeTaskRef: null,
         prompt: "Inspect the stop barrier.",
@@ -8460,7 +8447,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: run,
       });
@@ -8471,7 +8458,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId,
         nodeId: taskId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: task,
       });
@@ -8483,7 +8470,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: { runId, output },
       });
@@ -8497,7 +8484,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId,
         nodeId: rootNodeId,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: later,
         payload: {
           ...staleRun,
@@ -8514,7 +8501,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId,
         nodeId: taskId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: later,
         payload: {
           ...staleTask,
@@ -8564,13 +8551,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: threadId,
             projectId: ProjectId.make("project:projection-shell-silent"),
             title: "Idle compaction",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -8615,9 +8602,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: runId,
             threadId,
             ordinal: 1,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: null,
+            harnessThreadId: null,
             userMessageId: messageId,
             rootNodeId: null,
             activeAttemptId: null,
@@ -8712,8 +8699,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -8749,9 +8736,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: runId,
         threadId,
         ordinal: 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: null,
+        harnessThreadId: null,
         userMessageId: MessageId.make("message:projection-shell-interruptible"),
         rootNodeId,
         activeAttemptId: null,
@@ -8774,13 +8761,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId,
           title: "Interruptible shell run",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: null,
             relationshipToParent: null,
@@ -8825,7 +8812,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const requestId = RuntimeRequestId.make("request:projection-shell-question");
       for (const [responseCapability, blocking] of [
         [{ type: "message" }, false],
-        [{ type: "live", providerSessionId: ProviderSessionId.make("session:question") }, true],
+        [{ type: "live", harnessSessionId: HarnessSessionId.make("session:question") }, true],
       ] as const) {
         yield* projectionStore.apply({
           id: EventId.make(`event:projection-shell-question:${responseCapability.type}`),
@@ -8837,7 +8824,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           payload: {
             id: requestId,
             nodeId: rootNodeId,
-            providerTurnId: null,
+            harnessTurnId: null,
             nativeRequestRef: null,
             kind: "user_input",
             status: "pending",
@@ -9042,13 +9029,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId,
         title: "Recovery candidate",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -9083,15 +9070,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId,
         nodeId: rootNodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: runId,
           threadId: runningThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:recovery-candidates:running"),
           rootNodeId,
           activeAttemptId: null,
@@ -9116,8 +9103,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         kind: "subagent" as const,
         status: "running" as const,
         countsForRun: false,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: nativeTaskRef,
         runtimeRequestId: null,
         checkpointScopeId: null,
@@ -9130,18 +9117,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId: memberThreadId,
         nodeId: memberId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: memberId,
           threadId: memberThreadId,
           runId: null,
           parentNodeId: memberNode.parentNodeId,
-          origin: "provider_native",
+          origin: "harness_native",
           createdBy: "agent",
           driver,
-          providerInstanceId,
-          providerThreadId: null,
+          harnessInstanceId,
+          harnessThreadId: null,
           childThreadId,
           nativeTaskRef,
           prompt: "Do the work",
@@ -9206,7 +9193,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId: memberThreadId,
         nodeId: memberId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           ...memberRecovery.subagents[0]!,
@@ -9231,8 +9218,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId: original.id,
         nodeId: original.rootNodeId,
-        providerThreadId: null,
-        providerTurnId: null,
+        harnessThreadId: null,
+        harnessTurnId: null,
         nativeItemRef: null,
         parentItemId: null,
         ordinal: 2,
@@ -9316,7 +9303,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId: queuedRunId,
         nodeId: NodeId.make("node:limit-shell:queued"),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           ...original,
@@ -9348,7 +9335,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId: cancelledRunId,
         nodeId: NodeId.make("node:limit-shell:cancelled-queued"),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           ...original,
@@ -9376,8 +9363,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId: cancelledRunId,
           nodeId: NodeId.make("node:limit-shell:cancelled-queued"),
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 3,
@@ -9402,7 +9389,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId: aheadRunId,
         nodeId: NodeId.make("node:limit-shell:ran-ahead"),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           ...original,
@@ -9529,13 +9516,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       );
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = ${originalRow!.payload_json} WHERE thread_id = ${threadId}`;
       const session = {
-        id: ProviderSessionId.make("session:limit-shell:shared"),
+        id: HarnessSessionId.make("session:limit-shell:shared"),
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "ready" as const,
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -9543,10 +9530,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       for (const boundThreadId of [threadId, otherThreadId]) {
         yield* store.apply({
           id: EventId.make(`event:limit-shell:bind:${boundThreadId}`),
-          type: "provider-session.attached",
+          type: "harness-session.attached",
           threadId: boundThreadId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: session,
         });
@@ -9554,7 +9541,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       yield* assertSummary("Plan limit reached.", "usage_limit");
       yield* store.apply({
         id: EventId.make("event:limit-shell:session-failed"),
-        type: "provider-session.updated",
+        type: "harness-session.updated",
         threadId,
         occurredAt: now,
         payload: { ...session, status: "error", lastError: "Provider process exited." },
@@ -9562,7 +9549,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       yield* assertSummary("Provider process exited.", null);
       yield* store.apply({
         id: EventId.make("event:limit-shell:session-recovered"),
-        type: "provider-session.updated",
+        type: "harness-session.updated",
         threadId,
         occurredAt: now,
         payload: session,
@@ -9578,7 +9565,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: TurnItemId.make("limit-shell:child-error"),
           nodeId: NodeId.make("child-node"),
           ordinal: 3,
-          failure: { ...limitItem.failure, class: "provider_error", message: "Child failed." },
+          failure: { ...limitItem.failure, class: "harness_error", message: "Child failed." },
         },
       });
       yield* assertSummary("Plan limit reached.", "usage_limit");
@@ -9591,10 +9578,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ...limitItem,
           id: TurnItemId.make("limit-shell:replacement"),
           ordinal: 4,
-          failure: { ...limitItem.failure, class: "provider_error", message: "Provider failed." },
+          failure: { ...limitItem.failure, class: "harness_error", message: "Provider failed." },
         },
       });
-      yield* assertSummary("Provider failed.", "provider_error");
+      yield* assertSummary("Provider failed.", "harness_error");
       for (const status of [
         "running",
         "completed",
@@ -9627,13 +9614,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId: ProjectId.make("project:settled-parent-limit"),
           title: "Settled parent limit recovery",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId,
             relationshipToParent: parentThreadId === null ? null : "subagent",
@@ -9671,9 +9658,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: runId,
           threadId: childId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make(`message:settled-parent-limit:${name}`),
           rootNodeId,
           activeAttemptId: null,
@@ -9691,7 +9678,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId,
           nodeId: rootNodeId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: run,
         });
@@ -9705,8 +9692,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: childId,
             runId,
             nodeId: rootNodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 1,
@@ -9800,11 +9787,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
     Effect.gen(function* () {
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
       const now = yield* DateTime.now;
-      const projectId = ProjectId.make("project:projection-shared-provider-session");
-      const firstThreadId = ThreadId.make("thread:projection-shared-provider-session:first");
-      const secondThreadId = ThreadId.make("thread:projection-shared-provider-session:second");
-      const providerSessionId = ProviderSessionId.make(
-        "provider-session:projection-shared-provider-session",
+      const projectId = ProjectId.make("project:projection-shared-harness-session");
+      const firstThreadId = ThreadId.make("thread:projection-shared-harness-session:first");
+      const secondThreadId = ThreadId.make("thread:projection-shared-harness-session:second");
+      const harnessSessionId = HarnessSessionId.make(
+        "harness-session:projection-shared-harness-session",
       );
       const makeThread = (threadId: ThreadId) => ({
         createdBy: "user" as const,
@@ -9812,13 +9799,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId,
         title: "Shared provider session",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: {
           parentThreadId: null,
           relationshipToParent: null,
@@ -9834,27 +9821,27 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         deletedAt: null,
       });
       const session = {
-        id: providerSessionId,
+        id: harnessSessionId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         status: "error" as const,
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: "provider process exited",
       };
 
       yield* projectionStore.apply({
-        id: EventId.make("event:projection-shared-provider-session:first-thread"),
+        id: EventId.make("event:projection-shared-harness-session:first-thread"),
         type: "thread.created",
         threadId: firstThreadId,
         occurredAt: now,
         payload: makeThread(firstThreadId),
       });
       yield* projectionStore.apply({
-        id: EventId.make("event:projection-shared-provider-session:second-thread"),
+        id: EventId.make("event:projection-shared-harness-session:second-thread"),
         type: "thread.created",
         threadId: secondThreadId,
         occurredAt: now,
@@ -9865,27 +9852,27 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         [secondThreadId, "second"],
       ] as const) {
         yield* projectionStore.apply({
-          id: EventId.make(`event:projection-shared-provider-session:${suffix}-binding`),
-          type: "provider-session.attached",
+          id: EventId.make(`event:projection-shared-harness-session:${suffix}-binding`),
+          type: "harness-session.attached",
           threadId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: now,
           payload: session,
         });
       }
 
       assert.deepEqual(
-        (yield* projectionStore.getThreadProjection(firstThreadId)).providerSessions.map(
+        (yield* projectionStore.getThreadProjection(firstThreadId)).harnessSessions.map(
           (value) => value.id,
         ),
-        [providerSessionId],
+        [harnessSessionId],
       );
       assert.deepEqual(
-        (yield* projectionStore.getThreadProjection(secondThreadId)).providerSessions.map(
+        (yield* projectionStore.getThreadProjection(secondThreadId)).harnessSessions.map(
           (value) => value.id,
         ),
-        [providerSessionId],
+        [harnessSessionId],
       );
       assert.deepEqual(
         (yield* projectionStore.getShellSnapshot()).threads
@@ -9901,21 +9888,21 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       );
 
       yield* projectionStore.apply({
-        id: EventId.make("event:projection-shared-provider-session:first-detached"),
-        type: "provider-session.detached",
+        id: EventId.make("event:projection-shared-harness-session:first-detached"),
+        type: "harness-session.detached",
         threadId: firstThreadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
-        payload: { providerSessionId, detachedAt: now },
+        payload: { harnessSessionId, detachedAt: now },
       });
 
       assert.lengthOf(
-        (yield* projectionStore.getThreadProjection(firstThreadId)).providerSessions,
+        (yield* projectionStore.getThreadProjection(firstThreadId)).harnessSessions,
         0,
       );
       assert.lengthOf(
-        (yield* projectionStore.getThreadProjection(secondThreadId)).providerSessions,
+        (yield* projectionStore.getThreadProjection(secondThreadId)).harnessSessions,
         1,
       );
     }),
@@ -9945,13 +9932,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: threadId,
             projectId,
             title: name,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
             forkedFrom: null,
             createdAt: now,
@@ -9965,19 +9952,19 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         });
         yield* projectionStore.apply({
           id: EventId.make(`event:projection-session-error-lookup:${name}:session`),
-          type: "provider-session.attached",
+          type: "harness-session.attached",
           threadId,
           driver,
-          providerInstanceId,
+          harnessInstanceId,
           occurredAt: updatedAt,
           payload: {
-            id: ProviderSessionId.make(`provider-session:projection-session-error-lookup:${name}`),
+            id: HarnessSessionId.make(`harness-session:projection-session-error-lookup:${name}`),
             driver,
-            providerInstanceId,
+            harnessInstanceId,
             status: "error",
             cwd: "/workspace",
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: CodexHarnessCapabilitiesV2,
             createdAt: updatedAt,
             updatedAt,
             lastError,
@@ -10003,15 +9990,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         runId,
         nodeId: rootNodeId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: now,
         payload: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:projection-session-error-lookup:own"),
           rootNodeId,
           activeAttemptId: null,
@@ -10033,8 +10020,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 1,
@@ -10087,10 +10074,10 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         assert.isAtLeast(bindingLookup, 0, marker);
         assert.include(
           plan[bindingLookup],
-          "orchestration_v2_projection_provider_session_bindings_thread_idx (thread_id=?)",
+          "orchestration_v2_projection_harness_session_bindings_thread_idx (thread_id=?)",
         );
         assert.isAbove(sessionLookup, bindingLookup, marker);
-        assert.include(plan[sessionLookup], "(provider_session_id=?)");
+        assert.include(plan[sessionLookup], "(harness_session_id=?)");
         const errorLookups = plan.filter(
           (detail) =>
             /^SEARCH (?:item|error) /.test(detail) && !detail.includes("(turn_item_id=?)"),
@@ -10127,8 +10114,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId,
             runId,
             nodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal,
@@ -10178,7 +10165,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         payload: {
           id: requestId,
           nodeId,
-          providerTurnId: null,
+          harnessTurnId: null,
           nativeRequestRef: null,
           kind: "user_input",
           status: "pending",
@@ -10189,7 +10176,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
 
       for (const responseCapability of [
-        { type: "live", providerSessionId: ProviderSessionId.make("session:pending-secret") },
+        { type: "live", harnessSessionId: HarnessSessionId.make("session:pending-secret") },
         { type: "message" },
       ] as const) {
         for (const fresh of [true, false]) {
@@ -10204,7 +10191,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             payload: {
               id: requestId,
               nodeId,
-              providerTurnId: null,
+              harnessTurnId: null,
               nativeRequestRef: null,
               kind: "user_input",
               status: "pending",
@@ -10285,13 +10272,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: sourceThreadId,
           projectId,
           title: "Imported fork source",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           historyOrigin: "v1_import",
           lineage: {
             parentThreadId: null,
@@ -10320,9 +10307,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: sourceRunId,
           threadId: sourceThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:projection-imported-fork-shell:run"),
           rootNodeId,
           activeAttemptId: null,
@@ -10350,13 +10337,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: threadId,
             projectId,
             title: "Imported fork target",
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
             runtimeMode: "full-access",
             interactionMode: "default",
             branch: null,
             worktreePath: null,
-            activeProviderThreadId: null,
+            activeHarnessThreadId: null,
             lineage: {
               parentThreadId: sourceThreadId,
               relationshipToParent: "fork",
@@ -10391,8 +10378,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: sourceThreadId,
             runId,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal,
@@ -10443,8 +10430,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const attemptId = RunAttemptId.make("attempt:projection-rollback-prune");
       const rootNodeId = NodeId.make("node:projection-rollback-prune:root");
       const assistantNodeId = NodeId.make("node:projection-rollback-prune:assistant");
-      const providerThreadId = ProviderThreadId.make("provider-thread:projection-rollback-prune");
-      const providerTurnId = ProviderTurnId.make("provider-turn:projection-rollback-prune");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:projection-rollback-prune");
+      const harnessTurnId = HarnessTurnId.make("harness-turn:projection-rollback-prune");
       const userMessageId = MessageId.make("message:projection-rollback-prune:user");
       const assistantMessageId = MessageId.make("message:projection-rollback-prune:assistant");
       const userTurnItemId = TurnItemId.make("turn-item:projection-rollback-prune:user");
@@ -10464,13 +10451,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId,
           title: "Projection rollback prune",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: providerThreadId,
+          activeHarnessThreadId: harnessThreadId,
           lineage: {
             parentThreadId: null,
             relationshipToParent: null,
@@ -10487,16 +10474,16 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
       yield* projectionStore.apply({
-        id: EventId.make("event:projection-rollback-prune:provider-thread"),
-        type: "provider-thread.updated",
+        id: EventId.make("event:projection-rollback-prune:harness-thread"),
+        type: "harness-thread.updated",
         threadId,
         driver,
         occurredAt: now,
         payload: {
-          id: providerThreadId,
+          id: harnessThreadId,
           driver,
-          providerInstanceId,
-          providerSessionId: null,
+          harnessInstanceId,
+          harnessSessionId: null,
           appThreadId: threadId,
           ownerNodeId: null,
           nativeThreadRef: null,
@@ -10522,9 +10509,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId,
           rootNodeId,
           activeAttemptId: attemptId,
@@ -10549,9 +10536,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runId,
           attemptOrdinal: 1,
           rootNodeId,
-          providerInstanceId,
-          providerThreadId,
-          providerTurnId,
+          harnessInstanceId,
+          harnessThreadId,
+          harnessTurnId,
           reason: "initial",
           status: "completed",
           startedAt: now,
@@ -10575,8 +10562,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           kind: "root_turn",
           status: "completed",
           countsForRun: true,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -10601,8 +10588,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           kind: "assistant_message",
           status: "completed",
           countsForRun: false,
-          providerThreadId,
-          providerTurnId,
+          harnessThreadId,
+          harnessTurnId,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -10611,16 +10598,16 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         },
       });
       yield* projectionStore.apply({
-        id: EventId.make("event:projection-rollback-prune:provider-turn"),
-        type: "provider-turn.updated",
+        id: EventId.make("event:projection-rollback-prune:harness-turn"),
+        type: "harness-turn.updated",
         threadId,
         runId,
         nodeId: rootNodeId,
         driver,
         occurredAt: now,
         payload: {
-          id: providerTurnId,
-          providerThreadId,
+          id: harnessTurnId,
+          harnessThreadId,
           nodeId: rootNodeId,
           runAttemptId: attemptId,
           nativeTurnRef: null,
@@ -10663,7 +10650,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         occurredAt: now,
         payload: {
           createdBy: "agent",
-          creationSource: "provider",
+          creationSource: "harness",
           id: assistantMessageId,
           threadId,
           runId,
@@ -10691,8 +10678,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 100,
@@ -10721,8 +10708,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId,
           nodeId: assistantNodeId,
-          providerThreadId,
-          providerTurnId,
+          harnessThreadId,
+          harnessTurnId,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 101,
@@ -10750,8 +10737,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           threadId,
           runId,
           nodeId: rootNodeId,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 300,
@@ -10776,9 +10763,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId,
           rootNodeId,
           activeAttemptId: attemptId,
@@ -10807,8 +10794,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           kind: "root_turn",
           status: "rolled_back",
           countsForRun: true,
-          providerThreadId,
-          providerTurnId: null,
+          harnessThreadId,
+          harnessTurnId: null,
           nativeItemRef: null,
           runtimeRequestId: null,
           checkpointScopeId: null,
@@ -10830,7 +10817,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           [rootNodeId, "rolled_back"],
         ],
       );
-      assert.lengthOf(projection.providerTurns, 1);
+      assert.lengthOf(projection.harnessTurns, 1);
       assert.lengthOf(projection.messages, 2);
       assert.lengthOf(projection.turnItems, 3);
       assert.lengthOf(projection.visibleTurnItems, 0);
@@ -10851,11 +10838,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const projectId = ProjectId.make("project:projection-fork-source-rollback");
       const sourceThreadId = ThreadId.make("thread:projection-fork-source-rollback:source");
       const targetThreadId = ThreadId.make("thread:projection-fork-source-rollback:target");
-      const sourceProviderThreadId = ProviderThreadId.make(
-        "provider-thread:projection-fork-source-rollback:source",
+      const sourceHarnessThreadId = HarnessThreadId.make(
+        "harness-thread:projection-fork-source-rollback:source",
       );
-      const targetProviderThreadId = ProviderThreadId.make(
-        "provider-thread:projection-fork-source-rollback:target",
+      const targetHarnessThreadId = HarnessThreadId.make(
+        "harness-thread:projection-fork-source-rollback:target",
       );
       const sourceRun1Id = RunId.make("run:projection-fork-source-rollback:source:1");
       const sourceRun2Id = RunId.make("run:projection-fork-source-rollback:source:2");
@@ -10875,13 +10862,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: sourceThreadId,
           projectId,
           title: "Projection fork source rollback source",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: sourceProviderThreadId,
+          activeHarnessThreadId: sourceHarnessThreadId,
           lineage: {
             parentThreadId: null,
             relationshipToParent: null,
@@ -10914,9 +10901,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             id: runId,
             threadId: sourceThreadId,
             ordinal,
-            providerInstanceId,
+            harnessInstanceId,
             modelSelection,
-            providerThreadId: sourceProviderThreadId,
+            harnessThreadId: sourceHarnessThreadId,
             userMessageId: MessageId.make(
               `message:projection-fork-source-rollback:user:${ordinal}`,
             ),
@@ -10945,8 +10932,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: sourceThreadId,
             runId,
             nodeId,
-            providerThreadId: sourceProviderThreadId,
-            providerTurnId: null,
+            harnessThreadId: sourceHarnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: ordinal * 100,
@@ -10975,8 +10962,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: sourceThreadId,
             runId,
             nodeId,
-            providerThreadId: sourceProviderThreadId,
-            providerTurnId: null,
+            harnessThreadId: sourceHarnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: ordinal * 100 + 1,
@@ -11006,13 +10993,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: targetThreadId,
           projectId,
           title: "Projection fork source rollback target",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: targetProviderThreadId,
+          activeHarnessThreadId: targetHarnessThreadId,
           lineage: {
             parentThreadId: sourceThreadId,
             relationshipToParent: "fork",
@@ -11051,9 +11038,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: sourceRun2Id,
           threadId: sourceThreadId,
           ordinal: 2,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: sourceProviderThreadId,
+          harnessThreadId: sourceHarnessThreadId,
           userMessageId: MessageId.make("message:projection-fork-source-rollback:user:2"),
           rootNodeId: sourceRun2NodeId,
           activeAttemptId: null,
@@ -11169,9 +11156,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: sourceRun3Id,
           threadId: sourceThreadId,
           ordinal: 4,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: sourceProviderThreadId,
+          harnessThreadId: sourceHarnessThreadId,
           userMessageId: MessageId.make("message:projection-fork-source-rollback:user:3"),
           rootNodeId: sourceRun3NodeId,
           activeAttemptId: null,
@@ -11189,18 +11176,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const ordinal = index < 10 ? 190 + index : 300 + index;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${sourceThreadId}, ${sourceRun3Id}, ${sourceRun3NodeId},
-            ${sourceProviderThreadId}, NULL, NULL, ${ordinal}, 'command_execution',
+            ${sourceHarnessThreadId}, NULL, NULL, ${ordinal}, 'command_execution',
             'completed', ${nowIso}, ${encodeUnknownJsonString({
               id,
               threadId: sourceThreadId,
               runId: sourceRun3Id,
               nodeId: sourceRun3NodeId,
-              providerThreadId: sourceProviderThreadId,
-              providerTurnId: null,
+              harnessThreadId: sourceHarnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -11277,9 +11264,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: emptyBoundaryRunId,
           threadId: sourceThreadId,
           ordinal: 3,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: sourceProviderThreadId,
+          harnessThreadId: sourceHarnessThreadId,
           userMessageId: MessageId.make(
             "message:projection-fork-source-rollback:user:empty-boundary",
           ),
@@ -11329,9 +11316,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: targetRunId,
           threadId: targetThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: targetProviderThreadId,
+          harnessThreadId: targetHarnessThreadId,
           userMessageId: MessageId.make("message:projection-fork-source-rollback:target:1"),
           rootNodeId: targetNodeId,
           activeAttemptId: null,
@@ -11347,18 +11334,18 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:projection-fork-source-rollback:target:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
-            ${id}, ${targetThreadId}, ${targetRunId}, ${targetNodeId}, ${targetProviderThreadId},
+            ${id}, ${targetThreadId}, ${targetRunId}, ${targetNodeId}, ${targetHarnessThreadId},
             NULL, NULL, ${ordinal}, 'command_execution', 'completed', ${nowIso},
             ${encodeUnknownJsonString({
               id,
               threadId: targetThreadId,
               runId: targetRunId,
               nodeId: targetNodeId,
-              providerThreadId: targetProviderThreadId,
-              providerTurnId: null,
+              harnessThreadId: targetHarnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -11384,7 +11371,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:projection-fork-source-rollback:lineage:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${sourceThreadId}, ${runId}, NULL, NULL, NULL, NULL, ${ordinal},
@@ -11394,8 +11381,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId: sourceThreadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -11417,20 +11404,20 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       );
       yield* sql`
         INSERT INTO orchestration_v2_projection_run_attempts (
-          attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider,
-          provider_instance_id, provider_thread_id, provider_turn_id, status, payload_json
+          attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, harness,
+          harness_instance_id, harness_thread_id, harness_turn_id, status, payload_json
         ) VALUES (
           'attempt:projection-fork-source-rollback:inherited-superseded',
           ${sourceThreadId}, ${sourceRun2Id}, 2, ${inheritedSupersededNodeId}, 'codex',
-          ${providerInstanceId}, ${sourceProviderThreadId}, NULL, 'superseded',
+          ${harnessInstanceId}, ${sourceHarnessThreadId}, NULL, 'superseded',
           ${encodeUnknownJsonString({
             id: "attempt:projection-fork-source-rollback:inherited-superseded",
             runId: sourceRun2Id,
             attemptOrdinal: 2,
             rootNodeId: inheritedSupersededNodeId,
-            providerInstanceId,
-            providerThreadId: sourceProviderThreadId,
-            providerTurnId: null,
+            harnessInstanceId,
+            harnessThreadId: sourceHarnessThreadId,
+            harnessTurnId: null,
             reason: "retry",
             status: "superseded",
             startedAt: nowIso,
@@ -11442,19 +11429,19 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const id = `turn-item:projection-fork-source-rollback:hidden-interrupt:${ordinal}`;
         yield* sql`
           INSERT INTO orchestration_v2_projection_turn_items (
-            turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+            turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
             parent_item_id, ordinal, type, status, updated_at, payload_json
           ) VALUES (
             ${id}, ${sourceThreadId}, ${sourceRun2Id}, ${inheritedSupersededNodeId},
-            ${sourceProviderThreadId}, NULL, NULL, ${ordinal}, 'run_interrupt_result',
+            ${sourceHarnessThreadId}, NULL, NULL, ${ordinal}, 'run_interrupt_result',
             'completed', ${nowIso},
             ${encodeUnknownJsonString({
               id,
               threadId: sourceThreadId,
               runId: sourceRun2Id,
               nodeId: inheritedSupersededNodeId,
-              providerThreadId: sourceProviderThreadId,
-              providerTurnId: null,
+              harnessThreadId: sourceHarnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal,
@@ -11480,13 +11467,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: nestedThreadId,
           projectId,
           title: "Nested bounded fork",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: targetThreadId,
             relationshipToParent: "fork",
@@ -11618,13 +11605,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: emptyMiddleThreadId,
           projectId,
           title: "Empty middle fork",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: sourceThreadId,
             relationshipToParent: "fork",
@@ -11652,9 +11639,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: emptyMiddleRunId,
           threadId: emptyMiddleThreadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:projection-fork-source-rollback:empty-middle"),
           rootNodeId: NodeId.make("node:projection-fork-source-rollback:empty-middle"),
           activeAttemptId: null,
@@ -11678,13 +11665,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: emptyLeafThreadId,
           projectId,
           title: "Leaf after empty fork",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: {
             parentThreadId: emptyMiddleThreadId,
             relationshipToParent: "fork",
@@ -11728,7 +11715,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const importedItemId = "turn-item:projection-fork-source-rollback:legacy-import";
       yield* sql`
         INSERT INTO orchestration_v2_projection_turn_items (
-          turn_item_id, thread_id, run_id, node_id, provider_thread_id, provider_turn_id,
+          turn_item_id, thread_id, run_id, node_id, harness_thread_id, harness_turn_id,
           parent_item_id, ordinal, type, status, updated_at, payload_json
         ) VALUES (
           ${importedItemId}, ${sourceThreadId}, NULL, NULL, NULL, NULL, NULL, 50,
@@ -11737,8 +11724,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: sourceThreadId,
             runId: null,
             nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 50,
@@ -11836,13 +11823,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               id: threadId,
               projectId,
               title: threadId,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
               runtimeMode: "full-access",
               interactionMode: "default",
               branch: null,
               worktreePath: null,
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: {
                 parentThreadId: forkedFrom === null ? null : sourceThreadId,
                 relationshipToParent: forkedFrom === null ? null : "fork",
@@ -11878,9 +11865,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               id: runId,
               threadId: sourceThreadId,
               ordinal,
-              providerInstanceId,
+              harnessInstanceId,
               modelSelection,
-              providerThreadId: null,
+              harnessThreadId: null,
               userMessageId: MessageId.make(`message:${runId}`),
               rootNodeId: NodeId.make(`node:${runId}`),
               activeAttemptId: runId === heldRunId ? heldAttemptId : null,
@@ -11912,8 +11899,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               threadId: input.threadId,
               runId: input.runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: input.ordinal,
@@ -11944,9 +11931,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             runId: heldRunId,
             attemptOrdinal: 1,
             rootNodeId: NodeId.make(`node:${heldRunId}`),
-            providerInstanceId,
-            providerThreadId: ProviderThreadId.make(`provider-thread:${prefix}`),
-            providerTurnId: null,
+            harnessInstanceId,
+            harnessThreadId: HarnessThreadId.make(`harness-thread:${prefix}`),
+            harnessTurnId: null,
             reason: "initial",
             status: heldStatus === "queued" ? "pending" : "cancelled",
             startedAt: null,
@@ -12049,7 +12036,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const projectId = ProjectId.make(`project:${prefix}`);
       const sourceThreadId = ThreadId.make(`thread:${prefix}:source`);
       const targetThreadId = ThreadId.make(`thread:${prefix}:target`);
-      const sourceProviderThreadId = ProviderThreadId.make(`provider-thread:${prefix}:source`);
+      const sourceHarnessThreadId = HarnessThreadId.make(`harness-thread:${prefix}:source`);
       const runIds = [1, 2, 3].map((ordinal) => RunId.make(`run:${prefix}:${ordinal}`));
       const nodeIds = [1, 2, 3].map((ordinal) => NodeId.make(`node:${prefix}:${ordinal}`));
       const threadPayload = (input: {
@@ -12062,13 +12049,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: input.id,
         projectId,
         title: input.id,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: sourceProviderThreadId,
+        activeHarnessThreadId: sourceHarnessThreadId,
         lineage:
           input.forkedFrom === null
             ? { parentThreadId: null, relationshipToParent: null, rootThreadId: sourceThreadId }
@@ -12090,9 +12077,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: runIds[index]!,
         threadId: sourceThreadId,
         ordinal: index + 1,
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
-        providerThreadId: sourceProviderThreadId,
+        harnessThreadId: sourceHarnessThreadId,
         userMessageId: MessageId.make(`message:${prefix}:user:${index + 1}`),
         rootNodeId: nodeIds[index]!,
         activeAttemptId: null,
@@ -12131,8 +12118,8 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             threadId: sourceThreadId,
             runId,
             nodeId,
-            providerThreadId: sourceProviderThreadId,
-            providerTurnId: null,
+            harnessThreadId: sourceHarnessThreadId,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: ordinal * 100 + offset,
@@ -12261,13 +12248,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         id: threadId,
         projectId: ProjectId.make("project:watched-pull-request"),
         title: "Babysit the PR",
-        providerInstanceId,
+        harnessInstanceId,
         modelSelection,
         runtimeMode: "full-access" as const,
         interactionMode: "default" as const,
         branch: null,
         worktreePath: null,
-        activeProviderThreadId: null,
+        activeHarnessThreadId: null,
         lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
         forkedFrom: null,
         createdAt: at,
@@ -12291,15 +12278,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: at,
         payload: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: MessageId.make("message:watched-pull-request"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -12378,14 +12365,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const threadId = ThreadId.make("thread:held-completion");
       const runId = RunId.make("run:held-completion");
-      const providerThreadId = ProviderThreadId.make("provider-thread:held-completion");
+      const harnessThreadId = HarnessThreadId.make("harness-thread:held-completion");
       const completedAt = DateTime.makeUnsafe("2026-09-28T12:00:00.000Z");
       const releasedAt = DateTime.makeUnsafe("2026-09-28T12:05:00.000Z");
-      const providerThread = {
-        id: providerThreadId,
+      const harnessThread = {
+        id: harnessThreadId,
         driver,
-        providerInstanceId,
-        providerSessionId: null,
+        harnessInstanceId,
+        harnessSessionId: null,
         appThreadId: threadId,
         ownerNodeId: null,
         nativeThreadRef: null,
@@ -12412,13 +12399,13 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           id: threadId,
           projectId: ProjectId.make("project:held-completion"),
           title: "Watch the build",
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
           worktreePath: null,
-          activeProviderThreadId: null,
+          activeHarnessThreadId: null,
           lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
           forkedFrom: null,
           createdAt: completedAt,
@@ -12436,15 +12423,15 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         threadId,
         runId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: completedAt,
         payload: {
           id: runId,
           threadId,
           ordinal: 1,
-          providerInstanceId,
+          harnessInstanceId,
           modelSelection,
-          providerThreadId,
+          harnessThreadId,
           userMessageId: MessageId.make("message:held-completion"),
           rootNodeId: null,
           activeAttemptId: null,
@@ -12458,12 +12445,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       });
       yield* store.apply({
         id: EventId.make("event:held-completion:monitor-running"),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: completedAt,
-        payload: providerThread,
+        payload: harnessThread,
       });
       const project = { title: "Project" };
       const environmentId = EnvironmentId.make("environment:held-completion");
@@ -12476,12 +12463,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       yield* store.apply({
         id: EventId.make("event:held-completion:monitor-ended"),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         driver,
-        providerInstanceId,
+        harnessInstanceId,
         occurredAt: releasedAt,
-        payload: { ...providerThread, pendingBackgroundTasks: [], updatedAt: releasedAt },
+        payload: { ...harnessThread, pendingBackgroundTasks: [], updatedAt: releasedAt },
       });
       yield* assertShellIndexCoversShells();
       const released = yield* store.getThreadShell(threadId);
@@ -12492,14 +12479,14 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       yield* store.apply({
         id: EventId.make("event:held-completion:monitor-restarted"),
-        type: "provider-thread.updated",
+        type: "harness-thread.updated",
         threadId,
         occurredAt: releasedAt,
-        payload: { ...providerThread, updatedAt: releasedAt },
+        payload: { ...harnessThread, updatedAt: releasedAt },
       });
-      const newerRunId = RunId.make("run:held-completion:new-provider");
+      const newerRunId = RunId.make("run:held-completion:new-harness");
       yield* store.apply({
-        id: EventId.make("event:held-completion:new-provider"),
+        id: EventId.make("event:held-completion:new-harness"),
         type: "run.created",
         threadId,
         runId: newerRunId,
@@ -12508,7 +12495,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           ...(yield* store.getThreadProjection(threadId)).runs[0]!,
           id: newerRunId,
           ordinal: 2,
-          providerThreadId: ProviderThreadId.make("provider-thread:held-completion:new-provider"),
+          harnessThreadId: HarnessThreadId.make("harness-thread:held-completion:new-harness"),
           requestedAt: releasedAt,
           startedAt: releasedAt,
           completedAt: releasedAt,

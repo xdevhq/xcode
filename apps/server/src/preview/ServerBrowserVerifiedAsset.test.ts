@@ -4,7 +4,7 @@ import * as NodeTls from "node:tls";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Crypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
-import { EnvironmentId, PreviewTabId, ProviderInstanceId, ThreadId } from "@xcode/contracts";
+import { EnvironmentId, PreviewTabId, HarnessInstanceId, ThreadId } from "@xcode/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -200,8 +200,8 @@ it.live(
             environmentId: EnvironmentId.make(environmentId),
             thread: {
               threadId,
-              providerSessionId: "browser-proof",
-              providerInstanceId: ProviderInstanceId.make("codex"),
+              harnessSessionId: "browser-proof",
+              harnessInstanceId: HarnessInstanceId.make("codex"),
             },
             client: undefined,
             requestNamespace: "verified-asset",

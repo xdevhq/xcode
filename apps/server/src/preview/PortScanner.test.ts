@@ -8,7 +8,7 @@ import {
   PREVIEW_URL_MAX_LENGTH,
   type DiscoveredLocalServer,
 } from "@xcode/contracts";
-import * as ProcessGroup from "@xcode/provider-core/server/processGroup";
+import * as ProcessGroup from "@xcode/harness-core/server/processGroup";
 import * as HostProcess from "@xcode/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Duration from "effect/Duration";
@@ -27,7 +27,7 @@ import * as ProcessLauncher from "../process/ProcessLauncher.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as PortScanner from "./PortScanner.ts";
 
-vi.mock("@xcode/provider-core/server/processGroup", { spy: true });
+vi.mock("@xcode/harness-core/server/processGroup", { spy: true });
 
 const processProbeFailure: ProcessRunner.ProcessRunner["Service"]["run"] = (input) =>
   Effect.fail(

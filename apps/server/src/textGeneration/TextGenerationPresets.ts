@@ -1,4 +1,4 @@
-import type { TextGenerationPolicy } from "@xcode/provider-core/server/textGenerationPolicy";
+import type { TextGenerationPolicy } from "@xcode/harness-core/server/textGenerationPolicy";
 
 export const conventionalCommitsTextGenerationPolicy: TextGenerationPolicy = {
   kind: "conventional_commits",

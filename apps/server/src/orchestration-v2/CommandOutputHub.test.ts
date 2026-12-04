@@ -4,8 +4,8 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2CommandOutputFrame,
   type OrchestrationV2TurnItem,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   type ThreadId,
   TurnItemId,
 } from "@xcode/contracts";
@@ -28,7 +28,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
@@ -46,11 +46,11 @@ const layerTest = Layer.mergeAll(
 );
 
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4",
 } satisfies ModelSelection;
-const CODEX_DRIVER = ProviderDriverKind.make("codex");
-const CLAUDE_DRIVER = ProviderDriverKind.make("claudeAgent");
+const CODEX_DRIVER = HarnessDriverKind.make("codex");
+const CLAUDE_DRIVER = HarnessDriverKind.make("claudeAgent");
 const ITEM_ID = TurnItemId.make("turn-item:command");
 
 function applyFrame(
@@ -74,7 +74,7 @@ const seedThread = Effect.gen(function* () {
     id: threadId,
     projectId,
     title: "Command output",
-    providerInstanceId: modelSelection.instanceId,
+    harnessInstanceId: modelSelection.instanceId,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
@@ -82,7 +82,7 @@ const seedThread = Effect.gen(function* () {
     worktreePath: null,
     branchPullRequest: null,
     activeOrderKey: null,
-    activeProviderThreadId: null,
+    activeHarnessThreadId: null,
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     forkedFrom: null,
     createdAt: now,
@@ -113,7 +113,7 @@ const writeCommandItem = (
     Extract<OrchestrationV2TurnItem, { type: "command_execution" }>,
     "status" | "output" | "exitCode"
   > & {
-    readonly driver?: ProviderDriverKind;
+    readonly driver?: HarnessDriverKind;
     readonly startedAt?: DateTime.Utc;
   },
 ) =>
@@ -127,8 +127,8 @@ const writeCommandItem = (
       threadId,
       runId: null,
       nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
+      harnessThreadId: null,
+      harnessTurnId: null,
       nativeItemRef: { driver, nativeId: "tool-1", strength: "strong" },
       parentItemId: null,
       ordinal: 1,
@@ -147,7 +147,7 @@ const writeCommandItem = (
           type: "turn-item.updated",
           threadId,
           driver,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           occurredAt: startedAt,
           payload: item,
         },

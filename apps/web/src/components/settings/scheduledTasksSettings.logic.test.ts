@@ -3,7 +3,7 @@ import {
   ProjectId,
   DEFAULT_SERVER_SETTINGS,
   type ServerConfig,
-  ProviderInstanceId,
+  HarnessInstanceId,
   ScheduledTaskId,
   type ScheduledTask,
   ThreadId,
@@ -16,7 +16,7 @@ import type {
 } from "../../sidebarProjectGrouping";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 
-import { deriveProviderInstanceEntries } from "../../providerInstances";
+import { deriveHarnessInstanceEntries } from "../../harnessInstances";
 import {
   changeDraftProject,
   scheduledTaskDefaultModel,
@@ -152,7 +152,7 @@ const legacyTask: ScheduledTask = {
   projectId: ProjectId.make("project"),
   threadId: null,
   workspaceStrategy: { type: "worktree", baseRef: "release" },
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+  modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5.4" },
   runtimeMode: "full-access",
   interactionMode: "default",
   createdBy: "user",
@@ -384,7 +384,7 @@ describe("webhook scheduled tasks", () => {
 });
 
 describe("scheduled task model defaults", () => {
-  const instanceId = ProviderInstanceId.make("codex");
+  const instanceId = HarnessInstanceId.make("codex");
   const projectId = ProjectId.make("project");
   const environmentSelection = {
     instanceId,
@@ -394,7 +394,7 @@ describe("scheduled task model defaults", () => {
   const projectSelection = { instanceId, model: "project-model" };
   const config = {
     settings: { ...DEFAULT_SERVER_SETTINGS, defaultModelSelection: environmentSelection },
-    providers: [
+    harnesses: [
       {
         instanceId,
         driver: "codex",
@@ -404,16 +404,35 @@ describe("scheduled task model defaults", () => {
         status: "ready",
         auth: { status: "authenticated" },
         models: [
-          { slug: "first-model", name: "First", isCustom: false, capabilities: null },
+          {
+            slug: "first-model",
+            name: "First",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
           {
             slug: "catalog-default",
             name: "Default",
             isDefault: true,
+            provider: "test",
             isCustom: false,
             capabilities: null,
           },
-          { slug: "environment-model", name: "Environment", isCustom: false, capabilities: null },
-          { slug: "project-model", name: "Project", isCustom: false, capabilities: null },
+          {
+            slug: "environment-model",
+            name: "Environment",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
+          {
+            slug: "project-model",
+            name: "Project",
+            provider: "test",
+            isCustom: false,
+            capabilities: null,
+          },
         ],
       },
     ],
@@ -425,7 +444,7 @@ describe("scheduled task model defaults", () => {
     scheduledTaskDefaultModel(
       value.settings,
       project,
-      deriveProviderInstanceEntries(value.providers),
+      deriveHarnessInstanceEntries(value.harnesses),
     );
   it("uses the advertised default instead of catalog order when no default is configured", () => {
     expect(
@@ -437,7 +456,7 @@ describe("scheduled task model defaults", () => {
       resolve(config, {
         id: projectId,
         defaultModelSelection: {
-          instanceId: ProviderInstanceId.make("unavailable"),
+          instanceId: HarnessInstanceId.make("unavailable"),
           model: "missing",
         },
       }),

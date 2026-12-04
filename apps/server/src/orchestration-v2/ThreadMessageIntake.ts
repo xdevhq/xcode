@@ -1,7 +1,7 @@
 import { remapComposerContextAttachments } from "@xcode/shared/composerContextReferences";
-import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
+import { appendUserInputAttachmentPaths } from "../harness/userInputAttachments.ts";
 import {
-  AuthProvidersManageScope,
+  AuthHarnessesManageScope,
   type ChatAttachment,
   type OrchestrationV2Command,
 } from "@xcode/contracts";
@@ -14,7 +14,7 @@ import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 import * as AttachmentClaims from "./AttachmentClaims.ts";
-import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
+import { isHarnessSignOutPrompt } from "./CommandPolicy.ts";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
@@ -26,16 +26,16 @@ function dispatchWasNotAccepted(
     case "OrchestratorCommandRejectedError":
     case "OrchestratorThreadAlreadyExistsError":
     case "OrchestratorProjectionError":
-    case "OrchestratorProviderAdapterError":
+    case "OrchestratorHarnessAdapterError":
     case "OrchestratorCommandPreviouslyRejectedError":
     case "OrchestratorCommandIdConflictError":
     case "OrchestratorSubagentThreadReadOnlyError":
     case "OrchestratorAssistantHomeFixedError":
     case "OrchestratorThreadMovedError":
     case "OrchestratorThreadAboveModeLimitError":
-    case "OrchestratorProviderSelectionBusyError":
+    case "OrchestratorHarnessSelectionBusyError":
     case "OrchestratorRuntimeModeAboveCeilingError":
-    case "ThreadManagementProviderInstanceDisabledError":
+    case "ThreadManagementHarnessInstanceDisabledError":
     case "ThreadManagementWorktreeRestoreError":
       return true;
     default:
@@ -94,7 +94,7 @@ const withGuestAttachments = Effect.fn("ThreadMessageIntake.withGuestAttachments
 });
 
 /**
- * For a caller without `providers:manage`. An edit that omits `attachments` keeps the queued
+ * For a caller without `harnesses:manage`. An edit that omits `attachments` keeps the queued
  * ones, so `/logout` signs out only when the queued message has none. The edit goes on with
  * the files read here, so an edit racing this one cannot strip them afterwards.
  */
@@ -103,7 +103,7 @@ export const withQueuedAttachmentsOnSignOutText = Effect.fn(
 )(function* (command: Extract<OrchestrationV2Command, { readonly type: "queued-run.edit" }>) {
   if (
     command.attachments !== undefined ||
-    !isProviderSignOutPrompt({ text: command.text, attachments: [] })
+    !isHarnessSignOutPrompt({ text: command.text, attachments: [] })
   ) {
     return command;
   }
@@ -120,23 +120,23 @@ export const withQueuedAttachmentsOnSignOutText = Effect.fn(
       : ((yield* threads.getMessagesById(command.threadId, [queuedRun.userMessageId])).get(
           queuedRun.userMessageId,
         )?.attachments ?? []);
-  if (attachments.length === 0) return yield* rpcAuthorizationError(AuthProvidersManageScope);
+  if (attachments.length === 0) return yield* rpcAuthorizationError(AuthHarnessesManageScope);
   return { ...command, attachments };
 });
 
 /**
- * `sender.managesProviders` is whether the caller holds `providers:manage`. RPC authorization
+ * `sender.managesHarnesses` is whether the caller holds `harnesses:manage`. RPC authorization
  * has already checked every command whose payload shows a provider sign-out; a queued edit
  * that keeps its attachments is the one case decided here.
  */
 export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(function* (
   incoming: OrchestrationV2Command,
-  sender: { readonly managesProviders: boolean },
+  sender: { readonly managesHarnesses: boolean },
 ) {
   const command =
     incoming.type === "message.dispatch"
       ? yield* withGuestAttachments(incoming)
-      : incoming.type === "queued-run.edit" && !sender.managesProviders
+      : incoming.type === "queued-run.edit" && !sender.managesHarnesses
         ? yield* withQueuedAttachmentsOnSignOutText(incoming)
         : incoming;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -338,7 +338,7 @@ export const launchThread = Effect.fn("ThreadMessageIntake.launchThread")(functi
         ),
       ),
       Effect.tapError((error) => {
-        if (error._tag === "ThreadManagementProviderInstanceDisabledError") {
+        if (error._tag === "ThreadManagementHarnessInstanceDisabledError") {
           return AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths);
         }
         // Project/receipt reads precede dispatch; create-thread errors can wrap post-message reads and prove nothing alone.

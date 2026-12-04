@@ -1,14 +1,14 @@
 import {
   OrchestrationV2InstructionSnapshot,
-  type OrchestrationV2ProviderCapabilities,
-  type OrchestrationV2ProviderThread,
-  type ProviderSessionId,
-  type ProviderThreadId,
+  type OrchestrationV2HarnessCapabilities,
+  type OrchestrationV2HarnessThread,
+  type HarnessSessionId,
+  type HarnessThreadId,
   type RunAttemptId,
   type RunId,
   type ThreadId,
 } from "@xcode/contracts";
-import { sameInstructionSnapshot } from "@xcode/provider-core/server/instructionSnapshot";
+import { sameInstructionSnapshot } from "@xcode/harness-core/server/instructionSnapshot";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,12 +18,12 @@ import { SkillCatalogService } from "../skills/SkillCatalogService.ts";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as EventSink from "./EventSink.ts";
-import type { ProviderAdapterV2InstructionDelivery } from "@xcode/provider-core/server/ProviderAdapter";
-import * as IdAllocator from "@xcode/provider-core/server/IdAllocator";
+import type { HarnessAdapterV2InstructionDelivery } from "@xcode/harness-core/server/HarnessAdapter";
+import * as IdAllocator from "@xcode/harness-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 export function instructionDeliveryDecision(input: {
-  readonly capabilities: OrchestrationV2ProviderCapabilities;
+  readonly capabilities: OrchestrationV2HarnessCapabilities;
   readonly previousSnapshot: OrchestrationV2InstructionSnapshot | undefined;
   readonly requestedSnapshot: OrchestrationV2InstructionSnapshot | undefined;
   readonly sessionHasOtherThreads: boolean;
@@ -45,8 +45,8 @@ export interface InstructionTarget {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly runAttemptId: RunAttemptId;
-  readonly providerThreadId: ProviderThreadId;
-  readonly providerSessionId: ProviderSessionId;
+  readonly harnessThreadId: HarnessThreadId;
+  readonly harnessSessionId: HarnessSessionId;
   readonly runOrdinal: number;
   readonly snapshot: OrchestrationV2InstructionSnapshot;
 }
@@ -70,8 +70,8 @@ export class InstructionDelivery extends Context.Service<
     ) => Effect.Effect<void, InstructionDeliveryError>;
     readonly latestApplied: (input: {
       readonly threadId: ThreadId;
-      readonly providerThread: OrchestrationV2ProviderThread;
-    }) => Effect.Effect<ProviderAdapterV2InstructionDelivery | undefined, InstructionDeliveryError>;
+      readonly harnessThread: OrchestrationV2HarnessThread;
+    }) => Effect.Effect<HarnessAdapterV2InstructionDelivery | undefined, InstructionDeliveryError>;
     readonly query: (input: { readonly runAttemptId: RunAttemptId }) => Effect.Effect<
       | {
           readonly state: "pending" | "applied" | "blocked";
@@ -101,13 +101,13 @@ const make = Effect.gen(function* () {
       const encoded = yield* encodeSnapshot(input.snapshot);
       const now = DateTime.formatIso(yield* DateTime.now);
       yield* sql`INSERT INTO xcode_workflow_v2_instruction_deliveries
-      (run_attempt_id,thread_id,run_id,provider_thread_id,provider_session_id,run_ordinal,requested_snapshot_json,state,created_at)
-      VALUES (${input.runAttemptId},${input.threadId},${input.runId},${input.providerThreadId},${input.providerSessionId},${input.runOrdinal},${encoded},'pending',${now})
+      (run_attempt_id,thread_id,run_id,harness_thread_id,harness_session_id,run_ordinal,requested_snapshot_json,state,created_at)
+      VALUES (${input.runAttemptId},${input.threadId},${input.runId},${input.harnessThreadId},${input.harnessSessionId},${input.runOrdinal},${encoded},'pending',${now})
       ON CONFLICT(run_attempt_id) DO NOTHING`;
       const rows = yield* sql<{
         requested_snapshot_json: string;
-        provider_thread_id: string;
-        provider_session_id: string;
+        harness_thread_id: string;
+        harness_session_id: string;
         run_id: string;
         thread_id: string;
       }>`SELECT * FROM xcode_workflow_v2_instruction_deliveries WHERE run_attempt_id=${input.runAttemptId}`;
@@ -116,8 +116,8 @@ const make = Effect.gen(function* () {
         row === undefined ||
         row.thread_id !== input.threadId ||
         row.run_id !== input.runId ||
-        row.provider_thread_id !== input.providerThreadId ||
-        row.provider_session_id !== input.providerSessionId ||
+        row.harness_thread_id !== input.harnessThreadId ||
+        row.harness_session_id !== input.harnessSessionId ||
         !sameInstructionSnapshot(yield* decodeSnapshot(row.requested_snapshot_json), input.snapshot)
       ) {
         return yield* new InstructionDeliveryError({ cause: "Instruction target changed." });
@@ -130,7 +130,7 @@ const make = Effect.gen(function* () {
         if (run !== undefined)
           yield* skills.value.notifyApplicationChanged({
             threadId: input.threadId,
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
           });
       }
     },
@@ -143,12 +143,12 @@ const make = Effect.gen(function* () {
       if (!sameInstructionSnapshot(input.snapshot, applied)) return;
       const projection = yield* projectionStore.getThreadRecords(input.threadId, [
         "runs",
-        "providerSessions",
-        "providerThreads",
+        "harnessSessions",
+        "harnessThreads",
       ]);
       const run = projection.runs.find((candidate) => candidate.id === input.runId);
-      const session = projection.providerSessions.find(
-        (candidate) => candidate.id === input.providerSessionId,
+      const session = projection.harnessSessions.find(
+        (candidate) => candidate.id === input.harnessSessionId,
       );
       if (run === undefined) return;
       const now = yield* DateTime.now;
@@ -170,7 +170,7 @@ const make = Effect.gen(function* () {
             type: "run.updated",
             threadId: input.threadId,
             runId: input.runId,
-            providerInstanceId: run.providerInstanceId,
+            harnessInstanceId: run.harnessInstanceId,
             occurredAt: now,
             payload: { ...run, effectiveInstructions },
           },
@@ -179,10 +179,10 @@ const make = Effect.gen(function* () {
             : [
                 {
                   id: yield* ids.allocate.event({ threadId: input.threadId }),
-                  type: "provider-session.updated" as const,
+                  type: "harness-session.updated" as const,
                   threadId: input.threadId,
                   runId: input.runId,
-                  providerInstanceId: run.providerInstanceId,
+                  harnessInstanceId: run.harnessInstanceId,
                   occurredAt: now,
                   payload: { ...session, effectiveInstructions },
                 },
@@ -192,7 +192,7 @@ const make = Effect.gen(function* () {
       if (committed.length > 0 && Option.isSome(skills))
         yield* skills.value.notifyApplicationChanged({
           threadId: input.threadId,
-          providerInstanceId: run.providerInstanceId,
+          harnessInstanceId: run.harnessInstanceId,
         });
     },
     Effect.mapError((cause) => new InstructionDeliveryError({ cause })),
@@ -221,9 +221,9 @@ const make = Effect.gen(function* () {
   const latestApplied = Effect.fn("InstructionDelivery.latestApplied")(
     function* (input: {
       readonly threadId: ThreadId;
-      readonly providerThread: OrchestrationV2ProviderThread;
+      readonly harnessThread: OrchestrationV2HarnessThread;
     }) {
-      const nativeThread = input.providerThread.nativeThreadRef;
+      const nativeThread = input.harnessThread.nativeThreadRef;
       if (nativeThread?.nativeId == null) return undefined;
       // An unacknowledged latest turn must not fall back to an older delivery receipt.
       const rows = yield* sql<{
@@ -235,15 +235,15 @@ const make = Effect.gen(function* () {
         json_extract(turn.payload_json, '$.nativeTurnRef.nativeId') AS native_turn_id,
         json_extract(turn.payload_json, '$.nativeTurnRef.driver') AS native_turn_driver,
         delivery.state, delivery.applied_snapshot_json
-        FROM orchestration_v2_projection_provider_threads AS thread
-        JOIN orchestration_v2_projection_provider_turns AS turn
-          ON turn.provider_thread_id=thread.provider_thread_id AND turn.thread_id=thread.thread_id
+        FROM orchestration_v2_projection_harness_threads AS thread
+        JOIN orchestration_v2_projection_harness_turns AS turn
+          ON turn.harness_thread_id=thread.harness_thread_id AND turn.thread_id=thread.thread_id
         LEFT JOIN xcode_workflow_v2_instruction_deliveries AS delivery
           ON delivery.run_attempt_id=turn.run_attempt_id
-          AND delivery.provider_thread_id=thread.provider_thread_id AND delivery.thread_id=thread.thread_id
-        WHERE thread.thread_id=${input.threadId} AND thread.provider_thread_id=${input.providerThread.id}
-          AND thread.provider_instance_id=${input.providerThread.providerInstanceId}
-          AND thread.driver=${input.providerThread.driver}
+          AND delivery.harness_thread_id=thread.harness_thread_id AND delivery.thread_id=thread.thread_id
+        WHERE thread.thread_id=${input.threadId} AND thread.harness_thread_id=${input.harnessThread.id}
+          AND thread.harness_instance_id=${input.harnessThread.harnessInstanceId}
+          AND thread.driver=${input.harnessThread.driver}
           AND json_extract(thread.payload_json, '$.nativeThreadRef.nativeId')=${nativeThread.nativeId}
           AND json_extract(thread.payload_json, '$.nativeThreadRef.driver')=${nativeThread.driver}
           AND json_extract(turn.payload_json, '$.nativeTurnRef.nativeId') IS NOT NULL

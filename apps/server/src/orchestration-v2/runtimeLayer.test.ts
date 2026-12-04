@@ -7,7 +7,7 @@ import {
 } from "../projectWork/ProjectWorkRepository.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
 import { WorkflowForge, unavailable as unavailableForge } from "../workflows/WorkflowForge.ts";
 import { settleTurn } from "../workflows/workflowAgent.ts";
@@ -16,7 +16,7 @@ import { PullRequestProviderError } from "@xcode/source-control-core/server/Pull
 import { PullRequestUnavailableError, SourceControlProviderKind } from "@xcode/contracts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 import { createOrchestrationV2TurnItemVisibility } from "@xcode/shared/orchestrationV2Timeline";
-import * as McpProviderSessions from "@xcode/provider-core/server/McpProviderSessions";
+import * as McpHarnessSessions from "@xcode/harness-core/server/McpHarnessSessions";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -46,11 +46,11 @@ import {
   type PullRequestComment,
   PullRequestOperationError,
   type PullRequestWatchUntil,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderSessionId,
-  ProviderThreadId,
-  ProviderTurnId,
+  HarnessDriverKind,
+  HarnessInstanceId,
+  HarnessSessionId,
+  HarnessThreadId,
+  HarnessTurnId,
   RunId,
   RunAttemptId,
   ScheduledTaskId,
@@ -83,9 +83,9 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
-import * as ModelManifest from "../provider/ModelManifest.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import type { ProviderInstance } from "@xcode/provider-core/server/driver";
+import * as ModelManifest from "../harness/ModelManifest.ts";
+import * as HarnessInstanceRegistry from "../harness/HarnessInstanceRegistry.ts";
+import type { HarnessInstance } from "@xcode/harness-core/server/driver";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -95,7 +95,7 @@ import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
-import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
+import * as HarnessRuntimeRecoveryService from "./HarnessRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
 import * as ProjectionReplay from "./testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -103,11 +103,11 @@ import * as PullRequestWatchReactor from "./PullRequestWatchReactor.ts";
 import { PULL_REQUEST_WATCH_WAKE_LIMIT } from "./pullRequestWatch.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
+import * as HarnessSessionManager from "./HarnessSessionManager.ts";
+import { layerNoTaskFolders } from "./HarnessTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexHarnessCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ScratchThreadPromotion from "../project/ScratchThreadPromotion.ts";
@@ -123,7 +123,7 @@ import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
-import type * as ProviderAdapter from "@xcode/provider-core/server/ProviderAdapter";
+import type * as HarnessAdapter from "@xcode/harness-core/server/HarnessAdapter";
 
 const layerPlatformTest = Layer.mergeAll(
   Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
@@ -151,10 +151,10 @@ const layerServerConfig = ServerConfig.layerTest(process.cwd(), {
 });
 
 const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
+  instanceId: HarnessInstanceId.make("codex"),
   model: "gpt-5.4",
 } satisfies ModelSelection;
-const alternateInstanceId = ProviderInstanceId.make("codex_alternate");
+const alternateInstanceId = HarnessInstanceId.make("codex_alternate");
 
 const layerVcsDriverRegistryTest = VcsDriverRegistry.layer.pipe(
   Layer.provide(VcsProcess.layer),
@@ -176,15 +176,15 @@ const layerProjectServiceTest = Layer.mock(ProjectService.ProjectService)({
   getById: () => Effect.succeedNone,
 });
 
-const driver = ProviderDriverKind.make("codex");
+const driver = HarnessDriverKind.make("codex");
 const orchestrationAdapter = {
   instanceId: modelSelection.instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(CodexHarnessCapabilitiesV2),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("sessions are not used by lifecycle tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
-const providerInstance = {
+} as HarnessAdapter.HarnessAdapterV2["Service"];
+const harnessInstance = {
   instanceId: modelSelection.instanceId,
   driverKind: driver,
   continuationIdentity: {
@@ -193,12 +193,12 @@ const providerInstance = {
   },
   displayName: "Codex test",
   enabled: true,
-  snapshot: { getSnapshot: Effect.succeed({}) } as unknown as ProviderInstance["snapshot"],
+  snapshot: { getSnapshot: Effect.succeed({}) } as unknown as HarnessInstance["snapshot"],
   orchestrationAdapter,
-  textGeneration: {} as ProviderInstance["textGeneration"],
-} satisfies ProviderInstance;
-const alternateProviderInstance = {
-  ...providerInstance,
+  textGeneration: {} as HarnessInstance["textGeneration"],
+} satisfies HarnessInstance;
+const alternateHarnessInstance = {
+  ...harnessInstance,
   instanceId: alternateInstanceId,
   continuationIdentity: {
     driverKind: driver,
@@ -209,11 +209,11 @@ const alternateProviderInstance = {
     ...orchestrationAdapter,
     instanceId: alternateInstanceId,
   },
-} satisfies ProviderInstance;
-const claudeInstanceId = ProviderInstanceId.make("claude_test");
-const claudeDriver = ProviderDriverKind.make("claudeAgent");
-const claudeProviderInstance = {
-  ...providerInstance,
+} satisfies HarnessInstance;
+const claudeInstanceId = HarnessInstanceId.make("claude_test");
+const claudeDriver = HarnessDriverKind.make("claudeAgent");
+const claudeHarnessInstance = {
+  ...harnessInstance,
   instanceId: claudeInstanceId,
   driverKind: claudeDriver,
   continuationIdentity: { driverKind: claudeDriver, continuationKey: "claude:test" },
@@ -223,12 +223,12 @@ const claudeProviderInstance = {
     instanceId: claudeInstanceId,
     driver: claudeDriver,
   },
-} satisfies ProviderInstance;
+} satisfies HarnessInstance;
 
-const antigravityInstanceId = ProviderInstanceId.make("antigravity_test");
-const antigravityDriver = ProviderDriverKind.make("antigravity");
-const antigravityProviderInstance = {
-  ...providerInstance,
+const antigravityInstanceId = HarnessInstanceId.make("antigravity_test");
+const antigravityDriver = HarnessDriverKind.make("antigravity");
+const antigravityHarnessInstance = {
+  ...harnessInstance,
   instanceId: antigravityInstanceId,
   driverKind: antigravityDriver,
   continuationIdentity: { driverKind: antigravityDriver, continuationKey: "antigravity:test" },
@@ -239,29 +239,29 @@ const antigravityProviderInstance = {
     driver: antigravityDriver,
     getCapabilities: () =>
       Effect.succeed({
-        ...CodexProviderCapabilitiesV2,
-        turns: { ...CodexProviderCapabilitiesV2.turns, supportsNativeGoals: true },
+        ...CodexHarnessCapabilitiesV2,
+        turns: { ...CodexHarnessCapabilitiesV2.turns, supportsNativeGoals: true },
       }),
   },
-} satisfies ProviderInstance;
+} satisfies HarnessInstance;
 
-const layerTestProviderInstanceRegistry = Layer.merge(
+const layerTestHarnessInstanceRegistry = Layer.merge(
   ModelManifest.layerTest,
-  Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
+  Layer.succeed(HarnessInstanceRegistry.HarnessInstanceRegistry, {
     getInstance: (instanceId) =>
       Effect.succeed(
         [
-          providerInstance,
-          alternateProviderInstance,
-          claudeProviderInstance,
-          antigravityProviderInstance,
+          harnessInstance,
+          alternateHarnessInstance,
+          claudeHarnessInstance,
+          antigravityHarnessInstance,
         ].find((instance) => instanceId === instance.instanceId),
       ),
     listInstances: Effect.succeed([
-      providerInstance,
-      alternateProviderInstance,
-      claudeProviderInstance,
-      antigravityProviderInstance,
+      harnessInstance,
+      alternateHarnessInstance,
+      claudeHarnessInstance,
+      antigravityHarnessInstance,
     ]),
     listUnavailable: Effect.succeed([]),
     streamChanges: Stream.empty,
@@ -395,12 +395,12 @@ const layerTest = Layer.mergeAll(
   ThreadCommandExecutor.layer,
 ).pipe(
   Layer.provide(McpSessionRegistryTestkit.layer),
-  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(McpHarnessSessions.layer),
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provide(layerTestHarnessInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
   Layer.provide(layerPlatformTest),
@@ -411,12 +411,12 @@ const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionRep
     Layer.mock(TerminalManager.TerminalManager)({ closeProjectOwner: () => Effect.void }),
   ),
   Layer.provide(McpSessionRegistryTestkit.layer),
-  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(McpHarnessSessions.layer),
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provide(layerTestHarnessInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
   Layer.provide(layerPlatformTest),
@@ -544,13 +544,13 @@ const layerProjectDeletionTest = Layer.mergeAll(
   ),
   Layer.provideMerge(layerResourceCleanupTest),
   Layer.provide(McpSessionRegistryTestkit.layer),
-  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(McpHarnessSessions.layer),
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   // Exposed so tests can reach the attachments directory that resource cleanup removes from.
   Layer.provideMerge(layerServerConfig),
   Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provide(layerTestHarnessInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provideMerge(layerPlatformTest),
 );
@@ -799,9 +799,9 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
                   id: runId,
                   threadId,
                   ordinal: input.ordinal,
-                  providerInstanceId: modelSelection.instanceId,
+                  harnessInstanceId: modelSelection.instanceId,
                   modelSelection,
-                  providerThreadId: null,
+                  harnessThreadId: null,
                   userMessageId: messageId,
                   rootNodeId: null,
                   activeAttemptId: null,
@@ -1431,12 +1431,12 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
     }),
   ),
   Layer.provide(McpSessionRegistryTestkit.layer),
-  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(McpHarnessSessions.layer),
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provide(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provide(layerTestHarnessInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerPlatformTest),
 );
@@ -1503,7 +1503,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       });
       yield* outbox.cancelUnsettled({
         threadId,
-        effectTypes: ["provider-turn.start"],
+        effectTypes: ["harness-turn.start"],
         reason: "not under test",
       });
       return {
@@ -1554,15 +1554,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const eventSink = yield* EventSink.EventSinkV2;
       const outbox = yield* EffectOutbox.EffectOutboxV2;
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
       const fileSystem = yield* FileSystem.FileSystem;
       const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "xcode-non-git-rewind-" });
       const threadId = ThreadId.make("runtime-non-git-rewind");
       const rollbackThread = vi.fn(
-        ({ providerThread }: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
+        ({ harnessThread }: HarnessAdapter.HarnessAdapterV2RollbackThreadInput) =>
           Effect.succeed({
-            providerThread: {
-              ...providerThread,
+            harnessThread: {
+              ...harnessThread,
               nativeThreadRef: {
                 driver,
                 nativeId: "rewound-native-thread",
@@ -1574,7 +1574,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const sessionSpy = vi.spyOn(sessions, "open").mockReturnValue(
         Effect.succeed({
           rollbackThread,
-        } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime),
+        } as unknown as HarnessAdapter.HarnessAdapterV2SessionRuntime),
       );
       yield* Effect.addFinalizer(() => Effect.sync(() => sessionSpy.mockRestore()));
       yield* orchestrator.dispatch({
@@ -1608,15 +1608,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           const projection = yield* orchestrator.getThreadProjection(threadId);
           const run = projection.runs.find((candidate) => candidate.userMessageId === name)!;
           const node = projection.nodes.find((candidate) => candidate.id === run.rootNodeId)!;
-          const providerThread = projection.providerThreads.find(
-            (candidate) => candidate.id === run.providerThreadId,
+          const harnessThread = projection.harnessThreads.find(
+            (candidate) => candidate.id === run.harnessThreadId,
           )!;
           const now = yield* DateTime.now;
           const commandId = CommandId.make(`${name}-complete`);
           // The provider completion is the fixture boundary; capture and rollback use real effects.
           yield* outbox.cancelUnsettled({
             threadId,
-            effectTypes: ["provider-turn.start"],
+            effectTypes: ["harness-turn.start"],
             reason: "provider completion supplied by fixture",
           });
           yield* eventSink.writeWithEffects({
@@ -1641,13 +1641,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               },
               {
                 id: EventId.make(`${name}-turn`),
-                type: "provider-turn.updated",
+                type: "harness-turn.updated",
                 threadId,
                 runId: run.id,
                 occurredAt: now,
                 payload: {
-                  id: ProviderTurnId.make(`${name}-turn`),
-                  providerThreadId: providerThread.id,
+                  id: HarnessTurnId.make(`${name}-turn`),
+                  harnessThreadId: harnessThread.id,
                   nodeId: node.id,
                   runAttemptId: run.activeAttemptId,
                   nativeTurnRef: null,
@@ -1730,9 +1730,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           );
           const projection = yield* orchestrator.getThreadProjection(threadId);
           assert.ok(projection.runs.every((run) => run.status === "rolled_back"));
-          assert.isNull(projection.providerThreads[0]!.lastRunOrdinal);
+          assert.isNull(projection.harnessThreads[0]!.lastRunOrdinal);
           assert.equal(
-            projection.providerThreads[0]!.nativeThreadRef?.nativeId,
+            projection.harnessThreads[0]!.nativeThreadRef?.nativeId,
             "rewound-native-thread",
           );
           assert.isNull(projection.thread.rollbackFailure);
@@ -1741,8 +1741,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       yield* rewind("non-git-rewind-first");
       assert.equal(rollbackThread.mock.calls[0]![0].target.type, "thread_start");
       assert.deepEqual(
-        rollbackThread.mock.calls[0]![0].providerThreadTurns.map((turn) => turn.id),
-        [ProviderTurnId.make("non-git-first-turn"), ProviderTurnId.make("non-git-second-turn")],
+        rollbackThread.mock.calls[0]![0].harnessThreadTurns.map((turn) => turn.id),
+        [HarnessTurnId.make("non-git-first-turn"), HarnessTurnId.make("non-git-second-turn")],
       );
       const discardedCommandId = CommandId.make("non-git-discarded-target");
       yield* orchestrator
@@ -1764,8 +1764,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.equal(rollbackThread.mock.calls.length, 2);
       assert.equal(rollbackThread.mock.calls[1]![0].target.type, "thread_start");
       assert.deepEqual(
-        rollbackThread.mock.calls[1]![0].providerThreadTurns.map((turn) => turn.id),
-        [ProviderTurnId.make("non-git-resent-turn")],
+        rollbackThread.mock.calls[1]![0].harnessThreadTurns.map((turn) => turn.id),
+        [HarnessTurnId.make("non-git-resent-turn")],
       );
     }).pipe(Effect.provide(Layer.merge(Layer.fresh(layerTest), NodeServices.layer))),
   );
@@ -1850,7 +1850,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           );
           assert.deepEqual(
             (yield* outbox.listByCommandId(commandId)).map((effect) => effect.request.type),
-            ["provider-thread.rollback"],
+            ["harness-thread.rollback"],
           );
           const path = yield* Path.Path.pipe(
             Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1968,7 +1968,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               (yield* outbox.listByCommandId(conversationCommandId)).map(
                 (effect) => effect.request.type,
               ),
-              ["provider-thread.rollback"],
+              ["harness-thread.rollback"],
             );
           }
         }
@@ -1981,7 +1981,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
       const outbox = yield* EffectOutbox.EffectOutboxV2;
-      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const sessions = yield* HarnessSessionManager.HarnessSessionManagerV2;
       const threadId = ThreadId.make("runtime-delivery-intent");
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -2010,23 +2010,23 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       });
       const initial = yield* orchestrator.getThreadProjection(threadId);
       const run = initial.runs[0]!;
-      const providerThread = initial.providerThreads[0]!;
+      const harnessThread = initial.harnessThreads[0]!;
       const now = yield* DateTime.now;
-      const providerSession = {
-        id: providerThread.providerSessionId!,
+      const harnessSession = {
+        id: harnessThread.harnessSessionId!,
         driver,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         status: "running" as const,
         cwd: process.cwd(),
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: CodexHarnessCapabilitiesV2,
         createdAt: now,
         updatedAt: now,
         lastError: null,
       };
-      const providerTurn = {
-        id: ProviderTurnId.make("runtime-delivery-intent-turn"),
-        providerThreadId: providerThread.id,
+      const harnessTurn = {
+        id: HarnessTurnId.make("runtime-delivery-intent-turn"),
+        harnessThreadId: harnessThread.id,
         nodeId: run.rootNodeId!,
         runAttemptId: run.activeAttemptId,
         nativeTurnRef: null,
@@ -2048,25 +2048,25 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           },
           {
             id: EventId.make("runtime-delivery-intent-session-event"),
-            type: "provider-session.attached",
+            type: "harness-session.attached",
             threadId,
             occurredAt: now,
-            payload: providerSession,
+            payload: harnessSession,
           },
           {
             id: EventId.make("runtime-delivery-intent-turn-event"),
-            type: "provider-turn.updated",
+            type: "harness-turn.updated",
             threadId,
             runId: run.id,
             occurredAt: now,
-            payload: providerTurn,
+            payload: harnessTurn,
           },
         ],
       });
       const sessionSpy = vi.spyOn(sessions, "get").mockReturnValue(
         Effect.succeedSome({
-          providerSession,
-        } as ProviderAdapter.ProviderAdapterV2SessionRuntime),
+          harnessSession,
+        } as HarnessAdapter.HarnessAdapterV2SessionRuntime),
       );
       yield* Effect.addFinalizer(() => Effect.sync(() => sessionSpy.mockRestore()));
 
@@ -2094,10 +2094,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         (yield* outbox.listByCommandId(steerCommandId)).map((effect) => effect.request),
         [
           {
-            type: "provider-turn.steer",
-            providerSessionId: providerSession.id,
-            providerThreadId: providerThread.id,
-            providerTurnId: providerTurn.id,
+            type: "harness-turn.steer",
+            harnessSessionId: harnessSession.id,
+            harnessThreadId: harnessThread.id,
+            harnessTurnId: harnessTurn.id,
             messageId: steerMessageId,
             modelSelection: run.modelSelection,
             steerFollowUpAfterRunOrdinal: run.ordinal,
@@ -2118,11 +2118,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           },
           {
             id: EventId.make("runtime-delivery-intent-turn-completed"),
-            type: "provider-turn.updated",
+            type: "harness-turn.updated",
             threadId,
             runId: run.id,
             occurredAt: now,
-            payload: { ...providerTurn, status: "completed", completedAt: now },
+            payload: { ...harnessTurn, status: "completed", completedAt: now },
           },
         ],
       });
@@ -2146,7 +2146,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       );
       assert.deepEqual(
         (yield* outbox.listByCommandId(nextCommandId)).map((effect) => effect.request.type),
-        ["provider-turn.start"],
+        ["harness-turn.start"],
       );
     }),
   );
@@ -2338,7 +2338,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
                 payload: {
                   id: requestId,
                   nodeId: childRun.rootNodeId!,
-                  providerTurnId: null,
+                  harnessTurnId: null,
                   nativeRequestRef: null,
                   kind: "user_input",
                   status: "pending",
@@ -2422,8 +2422,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             kind: "user_input_request",
             status: "waiting",
             countsForRun: false,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             runtimeRequestId: requestId,
             checkpointScopeId: null,
@@ -2440,7 +2440,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           payload: {
             id: requestId,
             nodeId,
-            providerTurnId: null,
+            harnessTurnId: null,
             nativeRequestRef: null,
             kind: "user_input",
             status: "pending",
@@ -2461,8 +2461,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             threadId,
             runId,
             nodeId,
-            providerThreadId: null,
-            providerTurnId: null,
+            harnessThreadId: null,
+            harnessTurnId: null,
             nativeItemRef: null,
             parentItemId: null,
             ordinal: 0,
@@ -2537,9 +2537,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         const runId = (yield* orchestrator.getThreadProjection(threadId)).runs[0]?.id ?? null;
         const { requestId, nodeId, itemId } = yield* seedPendingQuestion(threadId, runId, {
           type: "live",
-          providerSessionId: ProviderSessionId.make(`lost-session-${trigger}-${scope}`),
+          harnessSessionId: HarnessSessionId.make(`lost-session-${trigger}-${scope}`),
         });
-        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        const recovery = yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService;
         const original = yield* orchestrator.getThreadProjection(threadId);
         const request = original.runtimeRequests[0]!;
         const questionItem = original.turnItems.find((item) => item.type === "user_input_request")!;
@@ -2575,7 +2575,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               payload: {
                 ...original.thread,
                 id: nativeThreadId,
-                creationSource: "provider",
+                creationSource: "harness",
                 lineage: {
                   parentThreadId: threadId,
                   rootThreadId: threadId,
@@ -2672,7 +2672,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           (yield* (yield* EffectOutbox.EffectOutboxV2).listByCommandId(
             CommandId.make(`recovery-answer-${trigger}-${scope}`),
           )).map((effect) => effect.request.type),
-          ["provider-turn.start"],
+          ["harness-turn.start"],
         );
       }),
   );
@@ -2804,7 +2804,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.equal(answered.runs.length, 1);
       assert.deepEqual(
         (yield* outbox.listByCommandId(command.commandId)).map((effect) => effect.request.type),
-        ["provider-turn.start"],
+        ["harness-turn.start"],
       );
 
       const duplicate = yield* orchestrator
@@ -2922,7 +2922,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const now = yield* DateTime.now;
       const threadId = ThreadId.make("runtime-lost-answer");
       // Projected as attached, but no live session holds it, so every delivery fails.
-      const providerSessionId = ProviderSessionId.make("runtime-lost-answer-session");
+      const harnessSessionId = HarnessSessionId.make("runtime-lost-answer-session");
       const requestId = RuntimeRequestId.make("runtime-lost-answer-request");
       const nodeId = NodeId.make("runtime-lost-answer-node");
       yield* orchestrator.dispatch({
@@ -2944,18 +2944,18 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         events: [
           {
             id: EventId.make("runtime-lost-answer-session-event"),
-            type: "provider-session.attached",
+            type: "harness-session.attached",
             threadId,
             driver,
             occurredAt: now,
             payload: {
-              id: providerSessionId,
+              id: harnessSessionId,
               driver,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               status: "running",
               cwd: process.cwd(),
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexHarnessCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -2976,8 +2976,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               kind: "user_input_request",
               status: "waiting",
               countsForRun: false,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               runtimeRequestId: requestId,
               checkpointScopeId: null,
@@ -2994,11 +2994,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             payload: {
               id: requestId,
               nodeId,
-              providerTurnId: null,
+              harnessTurnId: null,
               nativeRequestRef: null,
               kind: "user_input",
               status: "pending",
-              responseCapability: { type: "live", providerSessionId },
+              responseCapability: { type: "live", harnessSessionId },
               createdAt: now,
               resolvedAt: null,
             },
@@ -3086,8 +3086,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
                 kind: "user_input_request",
                 status: "waiting",
                 countsForRun: false,
-                providerThreadId: null,
-                providerTurnId: null,
+                harnessThreadId: null,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 runtimeRequestId: requestId,
                 checkpointScopeId: null,
@@ -3104,7 +3104,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               payload: {
                 id: requestId,
                 nodeId,
-                providerTurnId: null,
+                harnessTurnId: null,
                 nativeRequestRef: null,
                 kind: "user_input",
                 status: "pending",
@@ -3125,8 +3125,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
                 threadId,
                 runId: null,
                 nodeId,
-                providerThreadId: null,
-                providerTurnId: null,
+                harnessThreadId: null,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal: 0,
@@ -3196,8 +3196,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const sourceThreadId = ThreadId.make("runtime-layer-waiting-merge-source");
       const baseRunId = RunId.make("runtime-layer-waiting-merge-base-run");
       const sourceRunId = RunId.make("runtime-layer-waiting-merge-source-run");
-      const sourceProviderThreadId = ProviderThreadId.make(
-        "runtime-layer-waiting-merge-provider-thread",
+      const sourceHarnessThreadId = HarnessThreadId.make(
+        "runtime-layer-waiting-merge-harness-thread",
       );
       const forkTransferId = ContextTransferId.make("runtime-layer-waiting-merge-fork-transfer");
 
@@ -3231,13 +3231,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             id: EventId.make("runtime-layer-waiting-merge-source-thread-event"),
             type: "thread.created",
             threadId: sourceThreadId,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             occurredAt: now,
             payload: {
               ...target.thread,
               id: sourceThreadId,
               title: "Waiting merge source",
-              activeProviderThreadId: null,
+              activeHarnessThreadId: null,
               lineage: {
                 parentThreadId: targetThreadId,
                 relationshipToParent: "fork",
@@ -3256,7 +3256,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             id: EventId.make("runtime-layer-waiting-merge-fork-transfer-event"),
             type: "context-transfer.created",
             threadId: sourceThreadId,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             occurredAt: now,
             payload: {
               id: forkTransferId,
@@ -3265,8 +3265,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               targetThreadId: sourceThreadId,
               sourcePoint: { threadId: targetThreadId, runId: baseRunId },
               basePoint: null,
-              sourceProviderInstanceId: modelSelection.instanceId,
-              targetProviderInstanceId: modelSelection.instanceId,
+              sourceHarnessInstanceId: modelSelection.instanceId,
+              targetHarnessInstanceId: modelSelection.instanceId,
               targetRunId: null,
               status: "consumed",
               resolution: null,
@@ -3278,17 +3278,17 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             },
           },
           {
-            id: EventId.make("runtime-layer-waiting-merge-provider-thread-event"),
-            type: "provider-thread.updated",
+            id: EventId.make("runtime-layer-waiting-merge-harness-thread-event"),
+            type: "harness-thread.updated",
             threadId: sourceThreadId,
             driver,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             occurredAt: now,
             payload: {
-              id: sourceProviderThreadId,
+              id: sourceHarnessThreadId,
               driver,
-              providerInstanceId: modelSelection.instanceId,
-              providerSessionId: null,
+              harnessInstanceId: modelSelection.instanceId,
+              harnessSessionId: null,
               appThreadId: sourceThreadId,
               ownerNodeId: null,
               nativeThreadRef: {
@@ -3311,15 +3311,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
             type: "run.created",
             threadId: sourceThreadId,
             runId: sourceRunId,
-            providerInstanceId: modelSelection.instanceId,
+            harnessInstanceId: modelSelection.instanceId,
             occurredAt: now,
             payload: {
               id: sourceRunId,
               threadId: sourceThreadId,
               ordinal: 1,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               modelSelection,
-              providerThreadId: sourceProviderThreadId,
+              harnessThreadId: sourceHarnessThreadId,
               userMessageId: MessageId.make("runtime-layer-waiting-merge-message"),
               rootNodeId: null,
               activeAttemptId: null,
@@ -3437,7 +3437,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.equal(transfer.targetThreadId, targetThreadId);
       assert.equal(transfer.sourcePoint.runId, sourceRunId);
       assert.isUndefined(transfer.sourcePoint.checkpointId);
-      assert.equal(transfer.sourcePoint.providerThreadRef?.nativeId, "native-waiting-merge-source");
+      assert.equal(transfer.sourcePoint.harnessThreadRef?.nativeId, "native-waiting-merge-source");
       assert.equal(transfer.basePoint?.runId, baseRunId);
       assert.isNull(transfer.error);
     }),
@@ -3671,9 +3671,9 @@ const writeHtmlRenderRun = Effect.fn("test.writeHtmlRenderRun")(function* (input
           id: runId,
           threadId: input.threadId,
           ordinal: input.ordinal,
-          providerInstanceId: modelSelection.instanceId,
+          harnessInstanceId: modelSelection.instanceId,
           modelSelection,
-          providerThreadId: null,
+          harnessThreadId: null,
           userMessageId: messageId,
           rootNodeId: null,
           activeAttemptId: null,
@@ -3718,8 +3718,8 @@ const writeHtmlRenderRun = Effect.fn("test.writeHtmlRenderRun")(function* (input
           threadId: input.threadId,
           runId,
           nodeId: null,
-          providerThreadId: null,
-          providerTurnId: null,
+          harnessThreadId: null,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 0,
@@ -3776,7 +3776,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             payload: {
               ...parent,
               id: childId,
-              creationSource: "provider",
+              creationSource: "harness",
               lineage: {
                 parentThreadId: parentId,
                 rootThreadId: parentId,
@@ -3830,7 +3830,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         payload: {
           ...parent,
           id,
-          creationSource: "provider" as const,
+          creationSource: "harness" as const,
           archivedAt: archived ? now : null,
           lineage: {
             parentThreadId,
@@ -5547,8 +5547,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId,
               nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 1,
@@ -7976,7 +7976,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
             runId: activeRun.id,
             ...(activeRun.rootNodeId === null ? {} : { nodeId: activeRun.rootNodeId }),
-            providerInstanceId: activeRun.providerInstanceId,
+            harnessInstanceId: activeRun.harnessInstanceId,
             occurredAt: completedAt,
             payload: { ...activeRun, status: "completed", completedAt },
           },
@@ -8206,7 +8206,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         yield* eventSink.commitCommand({
           commandId: CommandId.make("restart-cancel"),
           threadId,
-          commandType: "provider-runtime.reconcile",
+          commandType: "harness-runtime.reconcile",
           acceptedAt: now,
           events: [
             {
@@ -8328,7 +8328,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         yield* eventSink.commitCommand({
           commandId: CommandId.make(`restart-${status}-${kind}-reconcile`),
           threadId,
-          commandType: "provider-runtime.reconcile",
+          commandType: "harness-runtime.reconcile",
           acceptedAt: now,
           events: [
             {
@@ -8697,18 +8697,18 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       });
       const before = yield* orchestrator.getThreadProjection(threadId);
       const run = before.runs[0];
-      const providerThread = before.providerThreads[0];
-      if (run === undefined || providerThread === undefined) {
+      const harnessThread = before.harnessThreads[0];
+      if (run === undefined || harnessThread === undefined) {
         return yield* Effect.die(new Error("Run or provider thread missing."));
       }
       const now = yield* DateTime.now;
-      const subagentItem = (origin: "provider_native" | "app_owned") => ({
+      const subagentItem = (origin: "harness_native" | "app_owned") => ({
         id: EventId.make(`${threadId}:subagent`),
         type: "turn-item.updated" as const,
         threadId,
         runId: run.id,
         ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-        providerInstanceId: run.providerInstanceId,
+        harnessInstanceId: run.harnessInstanceId,
         occurredAt: now,
         payload: {
           id: TurnItemId.make(`${threadId}:subagent`),
@@ -8716,8 +8716,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           threadId,
           runId: run.id,
           nodeId: run.rootNodeId,
-          providerThreadId: providerThread.id,
-          providerTurnId: null,
+          harnessThreadId: harnessThread.id,
+          harnessTurnId: null,
           nativeItemRef: null,
           parentItemId: null,
           ordinal: 2,
@@ -8728,8 +8728,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           updatedAt: now,
           subagentId: NodeId.make(`${threadId}:subagent`),
           origin,
-          driver: providerThread.driver,
-          providerInstanceId: providerThread.providerInstanceId,
+          driver: harnessThread.driver,
+          harnessInstanceId: harnessThread.harnessInstanceId,
           childThreadId: origin === "app_owned" ? ThreadId.make(`${threadId}:child`) : null,
           prompt: "Review the change",
           result: null,
@@ -8737,11 +8737,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       });
       const roster = (awaited: boolean) => ({
         id: EventId.make(`${threadId}:roster`),
-        type: "provider-thread.updated" as const,
+        type: "harness-thread.updated" as const,
         threadId,
         occurredAt: now,
         payload: {
-          ...providerThread,
+          ...harnessThread,
           updatedAt: now,
           pendingBackgroundTasks: [
             {
@@ -8755,7 +8755,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* eventSink.write({
         events: [
           work === "subagent"
-            ? subagentItem("provider_native")
+            ? subagentItem("harness_native")
             : work === "delegated"
               ? subagentItem("app_owned")
               : roster(work === "awaited-command"),
@@ -8831,7 +8831,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             {
               notification: {
                 createdBy: "agent",
-                creationSource: "provider",
+                creationSource: "harness",
                 notification: {
                   source: { kind: "background_task" },
                   outcome: "updated",
@@ -8870,7 +8870,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           yield* eventSink.commitCommand({
             commandId: CommandId.make(commandId),
             threadId,
-            commandType: "provider-runtime.reconcile",
+            commandType: "harness-runtime.reconcile",
             acceptedAt: now,
             events: projection.runs
               .filter((run) => run.status === "starting" || run.status === "queued")
@@ -9223,7 +9223,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         yield* orchestrator.dispatch({
           type: "message.dispatch",
           createdBy: automatic ? "agent" : "user",
-          creationSource: automatic ? "provider" : "web",
+          creationSource: automatic ? "harness" : "web",
           ...(automatic
             ? {
                 notification: {
@@ -9296,7 +9296,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: activeRun.id,
               ...(activeRun.rootNodeId === null ? {} : { nodeId: activeRun.rootNodeId }),
-              providerInstanceId: activeRun.providerInstanceId,
+              harnessInstanceId: activeRun.harnessInstanceId,
               occurredAt: activeCompletedAt,
               payload: {
                 ...activeRun,
@@ -9363,7 +9363,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: promotedFirst.id,
               ...(promotedFirst.rootNodeId === null ? {} : { nodeId: promotedFirst.rootNodeId }),
-              providerInstanceId: promotedFirst.providerInstanceId,
+              harnessInstanceId: promotedFirst.harnessInstanceId,
               occurredAt: firstCompletedAt,
               payload: {
                 ...promotedFirst,
@@ -9412,7 +9412,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         orchestrator.dispatch({
           type: "message.dispatch",
           createdBy: wake ? "agent" : "user",
-          creationSource: wake ? "provider" : "web",
+          creationSource: wake ? "harness" : "web",
           ...(wake
             ? {
                 notification: {
@@ -9474,7 +9474,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: run.id,
                 ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-                providerInstanceId: run.providerInstanceId,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: startedAt,
                 payload: { ...run, status: "completed", startedAt, completedAt: startedAt },
               },
@@ -9601,8 +9601,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                   origin: "app_owned",
                   createdBy: "agent",
                   driver,
-                  providerInstanceId: original.providerInstanceId,
-                  providerThreadId: null,
+                  harnessInstanceId: original.harnessInstanceId,
+                  harnessThreadId: null,
                   childThreadId: ThreadId.make("sending-agent"),
                   nativeTaskRef: null,
                   prompt: "Delegated work",
@@ -9644,8 +9644,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                   threadId,
                   runId: original.id,
                   nodeId: original.rootNodeId,
-                  providerThreadId: null,
-                  providerTurnId: null,
+                  harnessThreadId: null,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: 90,
@@ -9677,7 +9677,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: original.id,
               ...(original.rootNodeId === null ? {} : { nodeId: original.rootNodeId }),
-              providerInstanceId: original.providerInstanceId,
+              harnessInstanceId: original.harnessInstanceId,
               occurredAt: completedAt,
               payload: {
                 ...original,
@@ -9720,7 +9720,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       }),
   );
 
-  it.effect.each(["usage_limit", "provider_error"] as const)(
+  it.effect.each(["usage_limit", "harness_error"] as const)(
     "handles a queued message after a %s failure",
     (failureClass) =>
       Effect.gen(function* () {
@@ -9790,7 +9790,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: activeRun.id,
               nodeId: activeRun.rootNodeId,
-              providerInstanceId: activeRun.providerInstanceId,
+              harnessInstanceId: activeRun.harnessInstanceId,
               occurredAt: now,
               payload: {
                 id: TurnItemId.make(`${threadId}:error`),
@@ -9798,8 +9798,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: activeRun.id,
                 nodeId: activeRun.rootNodeId,
-                providerThreadId: activeRun.providerThreadId,
-                providerTurnId: null,
+                harnessThreadId: activeRun.harnessThreadId,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal: 2,
@@ -9811,7 +9811,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 failure: {
                   class: failureClass,
                   message: "Provider failed.",
-                  code: "provider_failed",
+                  code: "harness_failed",
                   retryable: null,
                   ...(failureClass === "usage_limit"
                     ? { resetAt: DateTime.formatIso(DateTime.add(now, { hours: 1 })) }
@@ -9825,14 +9825,14 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: activeRun.id,
               nodeId: activeRun.rootNodeId,
-              providerInstanceId: activeRun.providerInstanceId,
+              harnessInstanceId: activeRun.harnessInstanceId,
               occurredAt: now,
               payload: { ...activeRun, status: "failed", completedAt: now },
             },
           ],
         });
 
-        if (failureClass === "provider_error") {
+        if (failureClass === "harness_error") {
           assert.equal(yield* Queue.take(heldRunIds), queuedRun.id);
           const held = yield* orchestrator.getThreadProjection(threadId);
           assert.equal(held.runs.find((run) => run.id === queuedRun.id)?.status, "queued");
@@ -9944,7 +9944,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                       threadId,
                       runId: run.id,
                       nodeId: run.rootNodeId,
-                      providerInstanceId: run.providerInstanceId,
+                      harnessInstanceId: run.harnessInstanceId,
                       occurredAt: now,
                       payload: {
                         id: TurnItemId.make(`${threadId}:${key}:error`),
@@ -9952,8 +9952,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                         threadId,
                         runId: run.id,
                         nodeId: run.rootNodeId,
-                        providerThreadId: run.providerThreadId,
-                        providerTurnId: null,
+                        harnessThreadId: run.harnessThreadId,
+                        harnessTurnId: null,
                         nativeItemRef: null,
                         parentItemId: null,
                         ordinal: 2,
@@ -9963,9 +9963,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                         completedAt: now,
                         updatedAt: now,
                         failure: {
-                          class: "provider_error" as const,
+                          class: "harness_error" as const,
                           message: "Provider failed.",
-                          code: "provider_failed",
+                          code: "harness_failed",
                           retryable: null,
                         },
                       },
@@ -9978,7 +9978,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: run.id,
                 nodeId: run.rootNodeId,
-                providerInstanceId: run.providerInstanceId,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: now,
                 payload: { ...run, status, startedAt: now, completedAt: now, ...patch },
               },
@@ -10043,7 +10043,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
             runId: issue.id,
             nodeId: issue.rootNodeId,
-            providerInstanceId: issue.providerInstanceId,
+            harnessInstanceId: issue.harnessInstanceId,
             occurredAt: now,
             payload: {
               id: TurnItemId.make(`${threadId}:issue:interrupt-request`),
@@ -10051,8 +10051,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: issue.id,
               nodeId: issue.rootNodeId,
-              providerThreadId: issue.providerThreadId,
-              providerTurnId: null,
+              harnessThreadId: issue.harnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 2,
@@ -10199,7 +10199,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
-      const threadId = ThreadId.make("runtime-layer-queue-provider-limit");
+      const threadId = ThreadId.make("runtime-layer-queue-harness-limit");
       const queuedSelection = {
         instanceId: alternateInstanceId,
         model: "gpt-5.5",
@@ -10247,7 +10247,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
             runId: active.id,
             nodeId: active.rootNodeId!,
-            providerInstanceId: active.providerInstanceId,
+            harnessInstanceId: active.harnessInstanceId,
             occurredAt: now,
             payload: {
               id: TurnItemId.make(`${threadId}:error`),
@@ -10255,8 +10255,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: active.id,
               nodeId: active.rootNodeId!,
-              providerThreadId: active.providerThreadId,
-              providerTurnId: null,
+              harnessThreadId: active.harnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 2,
@@ -10278,24 +10278,24 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             type: "run.updated",
             threadId,
             runId: active.id,
-            providerInstanceId: active.providerInstanceId,
+            harnessInstanceId: active.harnessInstanceId,
             occurredAt: now,
             payload: { ...active, status: "failed", completedAt: now },
           },
           {
             id: EventId.make(`${threadId}:other-session`),
-            type: "provider-session.attached",
+            type: "harness-session.attached",
             threadId,
-            providerInstanceId: alternateInstanceId,
+            harnessInstanceId: alternateInstanceId,
             occurredAt: now,
             payload: {
-              id: ProviderSessionId.make(`${threadId}:other-session`),
+              id: HarnessSessionId.make(`${threadId}:other-session`),
               driver,
-              providerInstanceId: alternateInstanceId,
+              harnessInstanceId: alternateInstanceId,
               status: "error",
               cwd: process.cwd(),
               model: queuedSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: CodexHarnessCapabilitiesV2,
               createdAt: now,
               updatedAt: now,
               lastError: "Unrelated session error on the other provider",
@@ -10412,7 +10412,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: limited.id,
               nodeId: limited.rootNodeId!,
-              providerInstanceId: limited.providerInstanceId,
+              harnessInstanceId: limited.harnessInstanceId,
               occurredAt: now,
               payload: {
                 id: TurnItemId.make(`${threadId}:error`),
@@ -10420,8 +10420,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: limited.id,
                 nodeId: limited.rootNodeId!,
-                providerThreadId: limited.providerThreadId,
-                providerTurnId: null,
+                harnessThreadId: limited.harnessThreadId,
+                harnessTurnId: null,
                 nativeItemRef: null,
                 parentItemId: null,
                 ordinal: 2,
@@ -10444,7 +10444,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               type: "run.updated",
               threadId,
               runId: limited.id,
-              providerInstanceId: limited.providerInstanceId,
+              harnessInstanceId: limited.harnessInstanceId,
               occurredAt: now,
               payload: { ...limited, status: "failed", completedAt: now },
             },
@@ -10465,7 +10465,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               type: "run.updated",
               threadId,
               runId: switched!.id,
-              providerInstanceId: switched!.providerInstanceId,
+              harnessInstanceId: switched!.harnessInstanceId,
               occurredAt: now,
               payload: { ...switched!, status: "completed", completedAt: now },
             },
@@ -10495,7 +10495,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
 
   it.effect.each([
     ["server", modelSelection],
-    ["provider", modelSelection],
+    ["harness", modelSelection],
   ] as const)(
     "delivers a queued monitor update from %s after conversation selection %j",
     ([creationSource, currentSelection]) =>
@@ -10547,8 +10547,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isDefined(queued);
         const now = yield* DateTime.now;
         const current = {
-          ...before.providerThreads[0]!,
-          id: ProviderThreadId.make(`${threadId}:current`),
+          ...before.harnessThreads[0]!,
+          id: HarnessThreadId.make(`${threadId}:current`),
           updatedAt: now,
         };
         yield* orchestrator.dispatch({
@@ -10569,38 +10569,37 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             },
             {
               id: EventId.make(`${threadId}:conversation`),
-              type: "provider-thread.updated",
+              type: "harness-thread.updated",
               threadId,
               occurredAt: now,
               payload: current,
             },
           ],
         });
-        const expectedThreadId =
-          creationSource === "provider" ? queued.providerThreadId : current.id;
+        const expectedThreadId = creationSource === "harness" ? queued.harnessThreadId : current.id;
         yield* orchestrator.resumeQueuedRuns;
         const after = yield* orchestrator.getThreadProjection(threadId);
         const delivered = after.runs.find((run) => run.id === queued.id)!;
         assert.equal(delivered.status, "starting");
         assert.deepEqual(delivered.modelSelection, modelSelection);
-        assert.equal(delivered.providerInstanceId, modelSelection.instanceId);
+        assert.equal(delivered.harnessInstanceId, modelSelection.instanceId);
         assert.equal(
           after.attempts.find((attempt) => attempt.id === delivered.activeAttemptId)
-            ?.providerInstanceId,
+            ?.harnessInstanceId,
           modelSelection.instanceId,
         );
-        assert.equal(delivered.providerThreadId, expectedThreadId);
-        assert.equal(after.thread.activeProviderThreadId, expectedThreadId);
+        assert.equal(delivered.harnessThreadId, expectedThreadId);
+        assert.equal(after.thread.activeHarnessThreadId, expectedThreadId);
         assert.equal(
           after.attempts.find((attempt) => attempt.id === delivered.activeAttemptId)
-            ?.providerThreadId,
+            ?.harnessThreadId,
           expectedThreadId,
         );
         const root = after.nodes.find((node) => node.id === delivered.rootNodeId)!;
-        assert.equal(root.providerThreadId, expectedThreadId);
+        assert.equal(root.harnessThreadId, expectedThreadId);
         assert.equal(
           after.checkpointScopes.find((scope) => scope.id === root.checkpointScopeId)
-            ?.providerThreadId,
+            ?.harnessThreadId,
           expectedThreadId,
         );
       }),
@@ -10708,7 +10707,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.deepEqual(delivered.modelSelection, newerSelection);
         assert.equal(
           after.attempts.find((attempt) => attempt.id === delivered.activeAttemptId)
-            ?.providerInstanceId,
+            ?.harnessInstanceId,
           newerSelection.instanceId,
         );
         assert.deepEqual(after.thread.modelSelection, newerSelection);
@@ -10922,7 +10921,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         attachments: [],
         dispatchMode: { type: "queue_after_active" },
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
         notification: {
           source: { kind: "background_task" },
           outcome: "updated",
@@ -10937,7 +10936,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         (run) => run.userMessageId === MessageId.make(`${threadId}:wake`),
       );
       assert.deepEqual(wake?.modelSelection, modelSelection);
-      assert.equal(wake?.providerThreadId, active?.providerThreadId);
+      assert.equal(wake?.harnessThreadId, active?.harnessThreadId);
     }),
   );
 
@@ -11136,11 +11135,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.deepEqual(delivered.modelSelection, newerSelection);
         assert.equal(
           after.attempts.find((attempt) => attempt.id === delivered.activeAttemptId)
-            ?.providerInstanceId,
+            ?.harnessInstanceId,
           newerSelection.instanceId,
         );
         assert.deepEqual(after.thread.modelSelection, newerSelection);
-        assert.equal(after.thread.providerInstanceId, newerSelection.instanceId);
+        assert.equal(after.thread.harnessInstanceId, newerSelection.instanceId);
       }),
   );
 
@@ -11227,7 +11226,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.deepEqual(delivered.modelSelection, pinnedSelection);
         assert.equal(
           after.attempts.find((attempt) => attempt.id === delivered.activeAttemptId)
-            ?.providerInstanceId,
+            ?.harnessInstanceId,
           pinnedSelection.instanceId,
         );
         // Pinned tasks keep today's behaviour: the thread follows the run's selection back.
@@ -11240,7 +11239,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     () =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const threadId = ThreadId.make("runtime-layer-fresh-scheduled-provider-thread");
+        const threadId = ThreadId.make("runtime-layer-fresh-scheduled-harness-thread");
         const switchedSelection = { instanceId: alternateInstanceId, model: "gpt-5.5" };
         const scheduledMessageId = MessageId.make(`${threadId}:scheduled`);
         yield* orchestrator.dispatch({
@@ -11288,10 +11287,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           (run) => run.userMessageId === scheduledMessageId,
         )!;
         // The queue reserved an unused provider thread on the original instance.
-        const reserved = queuedProjection.providerThreads.find(
-          (providerThread) => providerThread.id === queued.providerThreadId,
+        const reserved = queuedProjection.harnessThreads.find(
+          (harnessThread) => harnessThread.id === queued.harnessThreadId,
         )!;
-        assert.equal(reserved.providerInstanceId, modelSelection.instanceId);
+        assert.equal(reserved.harnessInstanceId, modelSelection.instanceId);
         assert.isNull(reserved.firstRunOrdinal);
         assert.isNull(reserved.nativeThreadRef);
         // Stop holds the queue; a thread changes instance only while no run is active.
@@ -11319,16 +11318,16 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         const delivered = after.runs.find((run) => run.userMessageId === scheduledMessageId)!;
         assert.equal(delivered.status, "starting");
         assert.isTrue(delivered.freshContext === true);
-        assert.notEqual(delivered.providerThreadId, reserved.id);
+        assert.notEqual(delivered.harnessThreadId, reserved.id);
         assert.equal(
-          after.providerThreads.find(
-            (providerThread) => providerThread.id === delivered.providerThreadId,
-          )?.providerInstanceId,
+          after.harnessThreads.find(
+            (harnessThread) => harnessThread.id === delivered.harnessThreadId,
+          )?.harnessInstanceId,
           switchedSelection.instanceId,
         );
         assert.equal(
-          after.providerThreads.find((providerThread) => providerThread.id === reserved.id)
-            ?.providerInstanceId,
+          after.harnessThreads.find((harnessThread) => harnessThread.id === reserved.id)
+            ?.harnessInstanceId,
           modelSelection.instanceId,
         );
       }),
@@ -11465,7 +11464,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: run.id,
                 ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-                providerInstanceId: run.providerInstanceId,
+                harnessInstanceId: run.harnessInstanceId,
                 occurredAt: now,
                 payload: { ...run, status: "completed", startedAt: now, completedAt: now },
               },
@@ -11593,7 +11592,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 threadId,
                 runId: active.id,
                 ...(active.rootNodeId === null ? {} : { nodeId: active.rootNodeId }),
-                providerInstanceId: active.providerInstanceId,
+                harnessInstanceId: active.harnessInstanceId,
                 occurredAt: now,
                 payload: worktreeFailed
                   ? {
@@ -11668,7 +11667,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                   type: "run.updated",
                   threadId,
                   runId: payload.id,
-                  providerInstanceId: payload.providerInstanceId,
+                  harnessInstanceId: payload.harnessInstanceId,
                   occurredAt: now,
                   payload: { ...payload, startedAt: now, completedAt: now },
                 },
@@ -11697,7 +11696,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               commandId: CommandId.make(`${threadId}:crash-recovery`),
               threadId,
               request: {
-                type: "provider-runtime.continue",
+                type: "harness-runtime.continue",
                 sourceRunId: cut.id,
                 processLossCount: 2,
               },
@@ -11754,7 +11753,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
             runId: continuation.id,
             nodeId: continuation.rootNodeId,
-            providerInstanceId: continuation.providerInstanceId,
+            harnessInstanceId: continuation.harnessInstanceId,
             occurredAt: now,
             payload: {
               id: TurnItemId.make(`${threadId}:continuation:error`),
@@ -11762,8 +11761,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: continuation.id,
               nodeId: continuation.rootNodeId,
-              providerThreadId: continuation.providerThreadId,
-              providerTurnId: null,
+              harnessThreadId: continuation.harnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 2,
@@ -11773,7 +11772,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               completedAt: now,
               updatedAt: now,
               failure: {
-                class: "provider_error",
+                class: "harness_error",
                 message: "Claude timed out while registering its MCP tools.",
                 code: null,
                 retryable: null,
@@ -11791,7 +11790,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           `effect:restart-continuation:${continuation.id}`,
         );
         assert.deepEqual(Option.getOrUndefined(retryIntent)?.request, {
-          type: "provider-runtime.continue",
+          type: "harness-runtime.continue",
           sourceRunId: continuation.id,
           processLossCount: 2,
         });
@@ -11818,7 +11817,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     ({ trigger, started }) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        const recovery = yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService;
         const threadId = ThreadId.make(`queue-hold-${trigger}-${started}`);
         yield* orchestrator.dispatch({
           type: "thread.create",
@@ -11862,13 +11861,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               },
               {
                 id: EventId.make(`${threadId}:accepted`),
-                type: "provider-turn.updated",
+                type: "harness-turn.updated",
                 threadId,
                 runId: source.id,
                 occurredAt: yield* DateTime.now,
                 payload: {
-                  id: ProviderTurnId.make(`${threadId}:turn`),
-                  providerThreadId: source.providerThreadId!,
+                  id: HarnessTurnId.make(`${threadId}:turn`),
+                  harnessThreadId: source.harnessThreadId!,
                   nodeId: source.rootNodeId!,
                   runAttemptId: source.activeAttemptId,
                   nativeTurnRef: null,
@@ -11985,7 +11984,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           const pendingStarts = starts.filter((effect) => effect.status === "pending");
           assert.lengthOf(pendingStarts, 1);
           assert.deepEqual(pendingStarts[0]?.request, {
-            type: "provider-turn.start",
+            type: "harness-turn.start",
             runId: source.id,
           });
         }
@@ -12004,7 +12003,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     (trigger) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+        const recovery = yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService;
         const outbox = yield* EffectOutbox.EffectOutboxV2;
         const parentThreadId = ThreadId.make(`delegate-resend-${trigger}`);
         yield* orchestrator.dispatch({
@@ -12098,7 +12097,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           );
           assert.deepEqual(
             starts.filter((effect) => effect.status === "pending").map((effect) => effect.request),
-            [{ type: "provider-turn.start", runId: run.id }],
+            [{ type: "harness-turn.start", runId: run.id }],
           );
         });
         yield* recovery.reconcile(trigger);
@@ -12118,9 +12117,9 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
   it.effect("starts a provider wake queued beside a held queue", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const recovery = yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService;
+      const recovery = yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService;
       const events = yield* EventSink.EventSinkV2;
-      const threadId = ThreadId.make("queue-hold-provider-wake");
+      const threadId = ThreadId.make("queue-hold-harness-wake");
       yield* orchestrator.dispatch({
         type: "thread.create",
         createdBy: "user",
@@ -12135,7 +12134,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         branch: null,
         worktreePath: process.cwd(),
       });
-      const send = (index: number, text: string, source: "web" | "provider" | "server" = "web") =>
+      const send = (index: number, text: string, source: "web" | "harness" | "server" = "web") =>
         orchestrator.dispatch({
           type: "message.dispatch",
           createdBy: source === "web" ? "user" : "agent",
@@ -12151,8 +12150,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* send(0, "Active");
       yield* send(1, "Queued before the restart");
       yield* recovery.reconcile("startup");
-      yield* send(2, "First background task completed.", "provider");
-      yield* send(3, "Background task completed.", "provider");
+      yield* send(2, "First background task completed.", "harness");
+      yield* send(3, "Background task completed.", "harness");
       yield* send(4, "Continue after the command completed.", "server");
       const queued = yield* orchestrator.getThreadProjection(threadId);
       const [held, active, wake] = [queued.runs[1]!, queued.runs[2]!, queued.runs[3]!];
@@ -12194,7 +12193,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
-      const threadId = ThreadId.make("queue-hold-provider-wake-after-failure");
+      const threadId = ThreadId.make("queue-hold-harness-wake-after-failure");
       const messageId = (key: string) => MessageId.make(`${threadId}:${key}`);
       yield* orchestrator.dispatch({
         type: "thread.create",
@@ -12238,7 +12237,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* orchestrator.dispatch({
         type: "message.dispatch",
         createdBy: "agent",
-        creationSource: "provider",
+        creationSource: "harness",
         commandId: CommandId.make(`${threadId}:message:wake`),
         threadId,
         messageId: messageId("wake"),
@@ -12277,7 +12276,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
             runId: active.id,
             nodeId: active.rootNodeId!,
-            providerInstanceId: active.providerInstanceId,
+            harnessInstanceId: active.harnessInstanceId,
             occurredAt: now,
             payload: {
               id: TurnItemId.make(`${threadId}:active:error`),
@@ -12285,8 +12284,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               threadId,
               runId: active.id,
               nodeId: active.rootNodeId,
-              providerThreadId: active.providerThreadId,
-              providerTurnId: null,
+              harnessThreadId: active.harnessThreadId,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 2,
@@ -12296,7 +12295,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               completedAt: now,
               updatedAt: now,
               failure: {
-                class: "provider_error",
+                class: "harness_error",
                 message: "Provider request failed with HTTP 502",
                 code: null,
                 retryable: null,
@@ -12308,7 +12307,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             type: "run.updated",
             threadId,
             runId: active.id,
-            providerInstanceId: active.providerInstanceId,
+            harnessInstanceId: active.harnessInstanceId,
             occurredAt: now,
             payload: { ...active, status: "failed", startedAt: now, completedAt: now },
           },
@@ -12404,18 +12403,18 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       yield* orchestrator.resumeQueuedRuns;
       const after = yield* orchestrator.getThreadProjection(threadId);
       const started = after.runs.find((run) => run.id === queued!.id)!;
-      const instanceOf = (providerThreadId: string | null | undefined) =>
-        after.providerThreads.find((row) => row.id === providerThreadId)?.providerInstanceId;
+      const instanceOf = (harnessThreadId: string | null | undefined) =>
+        after.harnessThreads.find((row) => row.id === harnessThreadId)?.harnessInstanceId;
       assert.equal(started.status, "starting");
       assert.deepEqual(started.modelSelection, selection);
-      assert.equal(started.providerInstanceId, alternateInstanceId);
-      assert.equal(instanceOf(started.providerThreadId), alternateInstanceId);
+      assert.equal(started.harnessInstanceId, alternateInstanceId);
+      assert.equal(instanceOf(started.harnessThreadId), alternateInstanceId);
       assert.equal(
-        after.attempts.find((row) => row.id === started.activeAttemptId)?.providerInstanceId,
+        after.attempts.find((row) => row.id === started.activeAttemptId)?.harnessInstanceId,
         alternateInstanceId,
       );
       assert.equal(
-        instanceOf(after.runs.find((run) => run.id === next!.id)?.providerThreadId),
+        instanceOf(after.runs.find((run) => run.id === next!.id)?.harnessThreadId),
         modelSelection.instanceId,
       );
     }),
@@ -12685,7 +12684,7 @@ it.layer(
               id: `effect:restart-continuation:${source.id}`,
               commandId: CommandId.make(`${threadId}:recovery`),
               threadId,
-              request: { type: "provider-runtime.continue", sourceRunId: source.id },
+              request: { type: "harness-runtime.continue", sourceRunId: source.id },
             },
           ],
         });
@@ -12731,7 +12730,7 @@ it.layer(
                     Layer.mock(ThreadIssueService.ThreadIssueService)({}),
                     Layer.mock(PeerLinks.PeerLinks)({}),
                     Layer.mock(PeerMcpClient.PeerMcpClient)({}),
-                    Layer.mock(ProviderRegistry.ProviderRegistry)({}),
+                    Layer.mock(HarnessRegistry.HarnessRegistry)({}),
                     Layer.mock(ServerEnvironment.ServerEnvironment)({
                       getEnvironmentId: Effect.succeed(EnvironmentId.make("workflow-deadline")),
                     }),
@@ -12803,8 +12802,8 @@ it.layer(
                           threadId,
                           runId: continuation.id,
                           nodeId,
-                          providerThreadId: continuation.providerThreadId,
-                          providerTurnId: null,
+                          harnessThreadId: continuation.harnessThreadId,
+                          harnessTurnId: null,
                           nativeItemRef: null,
                           parentItemId: null,
                           ordinal: 2,
@@ -12814,7 +12813,7 @@ it.layer(
                           completedAt: now,
                           updatedAt: now,
                           failure: {
-                            class: "provider_error",
+                            class: "harness_error",
                             message: "Provider start timed out.",
                             code: null,
                             retryable: null,
@@ -12839,7 +12838,7 @@ it.layer(
                     const outbox = yield* EffectOutbox.EffectOutboxV2;
                     const cancelled = yield* outbox.cancelUnsettled({
                       threadId,
-                      effectTypes: ["provider-runtime.continue"],
+                      effectTypes: ["harness-runtime.continue"],
                       reason: "Recovery was disabled",
                     });
                     assert.include(cancelled, `effect:restart-continuation:${continuation.id}`);
@@ -12949,7 +12948,7 @@ it.layer(layerSharedApplicationDataPlaneTest)("pending provider interruption", (
         interrupted.turnItems.filter((item) => item.runId === run.id).map((item) => item.type),
         ["user_message", "run_interrupt_request", "run_interrupt_result"],
       );
-      assert.deepEqual(interrupted.providerTurns, []);
+      assert.deepEqual(interrupted.harnessTurns, []);
       assert.isFalse(yield* effectWorker.runOnce());
     }),
   );
@@ -13272,8 +13271,8 @@ it.layer(layerSharedApplicationDataPlaneTest)("run output after a stop", (it) =>
               threadId,
               runId: run.id,
               nodeId: run.rootNodeId,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 90,
@@ -13421,8 +13420,8 @@ it.layer(layerTest)("snooze queued runs", (it) => {
                   threadId,
                   runId: activeRun.id,
                   nodeId: activeRun.rootNodeId,
-                  providerThreadId: null,
-                  providerTurnId: null,
+                  harnessThreadId: null,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: 2,
@@ -13448,7 +13447,7 @@ it.layer(layerTest)("snooze queued runs", (it) => {
         yield* eventSink.commitCommand({
           commandId: CommandId.make(`recovery:${threadId}`),
           threadId,
-          commandType: "provider-runtime.reconcile",
+          commandType: "harness-runtime.reconcile",
           acceptedAt: now,
           events: beforeRecovery.runs.map((run) => ({
             id: EventId.make(`recovery:${run.id}`),
@@ -13542,7 +13541,7 @@ it.layer(layerTest)("snooze queued runs", (it) => {
           modelSelection,
           dispatchMode: { type: "queue_after_active" },
           createdBy: kind === "notification" ? "agent" : "user",
-          creationSource: kind === "notification" ? "provider" : "web",
+          creationSource: kind === "notification" ? "harness" : "web",
           ...(kind === "notification"
             ? {
                 notification: {
@@ -14124,15 +14123,15 @@ it.layer(layerSharedApplicationDataPlaneTest)("visited projection", (it) => {
               type: "run.created" as const,
               threadId,
               runId,
-              providerInstanceId: modelSelection.instanceId,
+              harnessInstanceId: modelSelection.instanceId,
               occurredAt: at,
               payload: {
                 id: runId,
                 threadId,
                 ordinal: index + 1,
-                providerInstanceId: modelSelection.instanceId,
+                harnessInstanceId: modelSelection.instanceId,
                 modelSelection,
-                providerThreadId: null,
+                harnessThreadId: null,
                 userMessageId: messageId,
                 rootNodeId: null,
                 activeAttemptId: null,
@@ -14524,8 +14523,8 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
                   threadId,
                   runId: source.id,
                   nodeId: source.rootNodeId,
-                  providerThreadId: null,
-                  providerTurnId: null,
+                  harnessThreadId: null,
+                  harnessTurnId: null,
                   nativeItemRef: null,
                   parentItemId: null,
                   ordinal: 2,
@@ -14698,8 +14697,8 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
               threadId,
               runId: run.id,
               nodeId: run.rootNodeId,
-              providerThreadId: null,
-              providerTurnId: null,
+              harnessThreadId: null,
+              harnessTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
               ordinal: 2,
@@ -15074,7 +15073,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
                 ...error,
                 failure: {
                   ...error.failure,
-                  class: "provider_error",
+                  class: "harness_error",
                   message: "A replacement failure.",
                 },
               },
@@ -15138,13 +15137,13 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
               },
               {
                 id: EventId.make("recovery:continuation-accepted:resume-started"),
-                type: "provider-turn.updated",
+                type: "harness-turn.updated",
                 threadId,
                 runId: continuation.id,
                 occurredAt: startedAt,
                 payload: {
-                  id: ProviderTurnId.make("recovery:continuation-turn:resume-started"),
-                  providerThreadId: continuation.providerThreadId!,
+                  id: HarnessTurnId.make("recovery:continuation-turn:resume-started"),
+                  harnessThreadId: continuation.harnessThreadId!,
                   nodeId: continuation.rootNodeId!,
                   runAttemptId: continuation.activeAttemptId,
                   nativeTurnRef: null,
@@ -15173,7 +15172,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
             ],
           });
         }
-        yield* (yield* ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService).reconcile(
+        yield* (yield* HarnessRuntimeRecoveryService.HarnessRuntimeRecoveryService).reconcile(
           "startup",
         );
         const restartedShell = (yield* orchestrator.getShellSnapshot()).threads.find(
@@ -15321,23 +15320,23 @@ const layerQueueResumeDisabledInstanceTest = Layer.mergeAll(
   ThreadCommandExecutor.layer,
 ).pipe(
   Layer.provide(McpSessionRegistryTestkit.layer),
-  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(McpHarnessSessions.layer),
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provide(
     ServerSettings.layerTest({
-      providerInstances: {
+      harnessInstances: {
         [alternateInstanceId]: { driver: "codex", enabled: true },
       },
       projectSettingsOverrides: {
         [queueResumeDisabledInstanceProjectId]: {
-          providerInstances: { [alternateInstanceId]: { enabled: false } },
+          harnessInstances: { [alternateInstanceId]: { enabled: false } },
         },
       },
     }),
   ),
-  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provide(layerTestHarnessInstanceRegistry),
   Layer.provide(layerGitWorkflowTest),
   Layer.provide(layerProjectServiceTest),
   Layer.provide(layerPlatformTest),
@@ -15634,7 +15633,7 @@ it.layer(Layer.merge(layerTest, SqlitePersistence.layerMemory))("owned run admis
             id: `${commandId}:start`,
             commandId,
             threadId,
-            request: { type: "provider-turn.start", runId: run.id },
+            request: { type: "harness-turn.start", runId: run.id },
           },
         ],
       });
@@ -15694,18 +15693,18 @@ it.layer(Layer.merge(layerTest, SqlitePersistence.layerMemory))("owned run admis
         creationSource: "web",
       });
       const run = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
-      const oldTurnId = ProviderTurnId.make(`${threadId}:old-native-turn`);
+      const oldTurnId = HarnessTurnId.make(`${threadId}:old-native-turn`);
       yield* sink.write({
         events: [
           {
             id: EventId.make(`${threadId}:native-turn`),
             threadId,
             runId: run.id,
-            type: "provider-turn.updated",
+            type: "harness-turn.updated",
             occurredAt: now,
             payload: {
               id: oldTurnId,
-              providerThreadId: run.providerThreadId!,
+              harnessThreadId: run.harnessThreadId!,
               nodeId: run.rootNodeId!,
               runAttemptId: run.activeAttemptId,
               nativeTurnRef: { driver, nativeId: "old-native-turn", strength: "strong" },
@@ -15760,10 +15759,10 @@ it.layer(Layer.merge(layerTest, SqlitePersistence.layerMemory))("owned run admis
             commandId,
             threadId,
             request: {
-              type: "provider-turn.steer",
-              providerThreadId: run.providerThreadId!,
-              providerTurnId: oldTurnId,
-              providerSessionId: ProviderSessionId.make("session:old"),
+              type: "harness-turn.steer",
+              harnessThreadId: run.harnessThreadId!,
+              harnessTurnId: oldTurnId,
+              harnessSessionId: HarnessSessionId.make("session:old"),
               messageId: MessageId.make(`${threadId}:stale-steer`),
             },
           },
@@ -15926,9 +15925,9 @@ const seedArchiveRecovery = Effect.fn("test.seedArchiveRecovery")(function* (nam
     id: runId,
     threadId,
     ordinal: 1,
-    providerInstanceId: modelSelection.instanceId,
+    harnessInstanceId: modelSelection.instanceId,
     modelSelection,
-    providerThreadId: null,
+    harnessThreadId: null,
     userMessageId: MessageId.make(`archive-message:${name}`),
     rootNodeId: null,
     activeAttemptId: null,
@@ -15947,7 +15946,7 @@ const seedArchiveRecovery = Effect.fn("test.seedArchiveRecovery")(function* (nam
         type: "run.created",
         threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: at,
         payload: run,
       },
@@ -15956,7 +15955,7 @@ const seedArchiveRecovery = Effect.fn("test.seedArchiveRecovery")(function* (nam
         type: "message.updated",
         threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: at,
         payload: {
           id: run.userMessageId,
@@ -15985,7 +15984,7 @@ const seedArchiveRecovery = Effect.fn("test.seedArchiveRecovery")(function* (nam
         type: "run.updated",
         threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: at,
         payload: { ...run, status: "rolled_back" },
       },
@@ -15994,7 +15993,7 @@ const seedArchiveRecovery = Effect.fn("test.seedArchiveRecovery")(function* (nam
         type: "message.updated",
         threadId,
         runId,
-        providerInstanceId: modelSelection.instanceId,
+        harnessInstanceId: modelSelection.instanceId,
         occurredAt: at,
         payload: {
           id: run.userMessageId,
@@ -16074,7 +16073,7 @@ it.layer(Layer.fresh(layerArchiveRecoveryTest))("immutable archive recovery", (i
                   type: "run.updated",
                   threadId,
                   runId: run.id,
-                  providerInstanceId: run.providerInstanceId,
+                  harnessInstanceId: run.harnessInstanceId,
                   occurredAt: at,
                   payload: { ...run, status: "completed", completedAt: at },
                 },

@@ -1,14 +1,14 @@
 import {
   DEFAULT_SERVER_SETTINGS,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
+  HarnessDriverKind,
+  HarnessInstanceId,
   SecretProviderId,
   SecretProviderKind,
   ServerSettings,
   ServerSettingsPatch,
   UsageLimitSourceId,
-  type ServerProvider,
+  type ServerHarness,
 } from "@xcode/contracts";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
@@ -21,7 +21,7 @@ import {
   fallbackTextGenerationModelSelection,
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
-  isModelSelectionProviderEnabled,
+  isModelSelectionHarnessEnabled,
   parsePersistedServerObservabilitySettings,
   resolveReviewGuideModelSelection,
   resolveSourceControlWriterModelSelection,
@@ -39,19 +39,19 @@ describe("fallbackTextGenerationModelSelection", () => {
       fallbackTextGenerationModelSelection({}, (instanceId) => instanceId === "opencode"),
     ).toEqual({ instanceId: "opencode", model: "opencode/big-pickle" });
     const threadDefault = {
-      instanceId: ProviderInstanceId.make("opencode"),
+      instanceId: HarnessInstanceId.make("opencode"),
       model: "opencode-go/glm-5.3",
     };
-    const providerInstances = {
+    const harnessInstances = {
       [threadDefault.instanceId]: {
-        driver: ProviderDriverKind.make("opencode"),
+        driver: HarnessDriverKind.make("opencode"),
         config: { customModels: [threadDefault.model] },
       },
     };
     // An exhausted Go quota leaves the custom model unusable but Big Pickle still works.
     expect(
       fallbackTextGenerationModelSelection(
-        providerInstances,
+        harnessInstances,
         (instanceId, _driver, model) =>
           instanceId === "opencode" && !model.startsWith("opencode-go/"),
         { defaultModelSelection: threadDefault },
@@ -62,7 +62,7 @@ describe("fallbackTextGenerationModelSelection", () => {
   it.each(["fallbackModelSelection", "visionModelSelection", "webSearchModelSelection"] as const)(
     "replaces and clears %s without carrying model options",
     (key) => {
-      const selection = { instanceId: ProviderInstanceId.make("codex"), model: "new" };
+      const selection = { instanceId: HarnessInstanceId.make("codex"), model: "new" };
       const settings = applyServerSettingsPatch(
         {
           ...DEFAULT_SERVER_SETTINGS,
@@ -75,12 +75,12 @@ describe("fallbackTextGenerationModelSelection", () => {
     },
   );
   it.each(["claude_work", "opencode"])("uses the configured driver's text model for %s", (id) => {
-    const configured = ProviderInstanceId.make(id);
-    const providerInstances = {
-      [configured]: { driver: ProviderDriverKind.make("claudeAgent"), config: {} },
+    const configured = HarnessInstanceId.make(id);
+    const harnessInstances = {
+      [configured]: { driver: HarnessDriverKind.make("claudeAgent"), config: {} },
     };
     const fallback = fallbackTextGenerationModelSelection(
-      providerInstances,
+      harnessInstances,
       (instanceId) => instanceId === configured,
     );
     expect(fallback).toEqual({ instanceId: configured, model: "claude-haiku-5-5" });
@@ -299,7 +299,7 @@ describe("serverSettings helpers", () => {
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
       textGenerationModelSelection: createModelSelection(
-        ProviderInstanceId.make("codex"),
+        HarnessInstanceId.make("codex"),
         "gpt-5.4-mini",
         [
           { id: "reasoningEffort", value: "high" },
@@ -328,7 +328,7 @@ describe("serverSettings helpers", () => {
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
       textGenerationModelSelection: createModelSelection(
-        ProviderInstanceId.make("codex"),
+        HarnessInstanceId.make("codex"),
         "gpt-5.4-mini",
         [
           { id: "reasoningEffort", value: "high" },
@@ -340,7 +340,7 @@ describe("serverSettings helpers", () => {
     expect(
       applyServerSettingsPatch(current, {
         textGenerationModelSelection: {
-          instanceId: ProviderInstanceId.make("opencode"),
+          instanceId: HarnessInstanceId.make("opencode"),
           model: "openai/gpt-5",
         },
       }).textGenerationModelSelection,
@@ -351,13 +351,13 @@ describe("serverSettings helpers", () => {
   });
 
   it("falls back from a disabled source control writer provider without clearing its selection", () => {
-    const instanceId = ProviderInstanceId.make("codex_writer");
+    const instanceId = HarnessInstanceId.make("codex_writer");
     const sourceControlWriterModelSelection = createModelSelection(instanceId, "gpt-5.4-mini");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
+      harnessInstances: {
         [instanceId]: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           enabled: false,
           config: {},
         },
@@ -365,9 +365,7 @@ describe("serverSettings helpers", () => {
       sourceControlWriterModelSelection,
     };
 
-    expect(isModelSelectionProviderEnabled(settings, sourceControlWriterModelSelection)).toBe(
-      false,
-    );
+    expect(isModelSelectionHarnessEnabled(settings, sourceControlWriterModelSelection)).toBe(false);
     expect(resolveSourceControlWriterModelSelection(settings, undefined, null)).toBe(
       settings.textGenerationModelSelection,
     );
@@ -377,12 +375,12 @@ describe("serverSettings helpers", () => {
   it("falls back from a removed instance whose id matches an inherited object key", () => {
     for (const id of ["constructor", "toString", "valueOf"]) {
       const speechPostProcessingModelSelection = createModelSelection(
-        ProviderInstanceId.make(id),
+        HarnessInstanceId.make(id),
         "gpt-5.4-mini",
       );
       const settings = { ...DEFAULT_SERVER_SETTINGS, speechPostProcessingModelSelection };
 
-      expect(isModelSelectionProviderEnabled(settings, speechPostProcessingModelSelection)).toBe(
+      expect(isModelSelectionHarnessEnabled(settings, speechPostProcessingModelSelection)).toBe(
         false,
       );
       expect(resolveSpeechPostProcessingModelSelection(settings)).toBe(
@@ -392,22 +390,22 @@ describe("serverSettings helpers", () => {
   });
 
   it("falls back from a writer provider that cannot generate application text", () => {
-    const instanceId = ProviderInstanceId.make("acp_writer");
+    const instanceId = HarnessInstanceId.make("acp_writer");
     const sourceControlWriterModelSelection = createModelSelection(instanceId, "default");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
+      harnessInstances: {
         [instanceId]: {
-          driver: ProviderDriverKind.make("acpRegistry"),
+          driver: HarnessDriverKind.make("acpRegistry"),
           enabled: true,
           config: {},
         },
       },
       sourceControlWriterModelSelection,
     };
-    const incapableProvider = {
+    const incapableHarness = {
       instanceId,
-      driver: ProviderDriverKind.make("acpRegistry"),
+      driver: HarnessDriverKind.make("acpRegistry"),
       supportsTextGeneration: false,
       enabled: true,
       installed: true,
@@ -418,16 +416,16 @@ describe("serverSettings helpers", () => {
       models: [],
       slashCommands: [],
       skills: [],
-    } satisfies ServerProvider;
+    } satisfies ServerHarness;
 
-    expect(resolveSourceControlWriterModelSelection(settings, [incapableProvider], null)).toBe(
+    expect(resolveSourceControlWriterModelSelection(settings, [incapableHarness], null)).toBe(
       settings.textGenerationModelSelection,
     );
     expect(settings.sourceControlWriterModelSelection).toBe(sourceControlWriterModelSelection);
   });
 
   it("routes every text task but review guides to a text generator, until it is turned off", () => {
-    const generatorId = ProviderInstanceId.make("openrouter");
+    const generatorId = HarnessInstanceId.make("openrouter");
     const selection = createModelSelection(generatorId, "openai/gpt-5-mini");
     const settings = (enabled: boolean) => ({
       ...DEFAULT_SERVER_SETTINGS,
@@ -466,22 +464,22 @@ describe("serverSettings helpers", () => {
   });
 
   it("falls back from a writer provider a project turned off, keeping it for other projects", () => {
-    const instanceId = ProviderInstanceId.make("codex_writer");
+    const instanceId = HarnessInstanceId.make("codex_writer");
     const projectId = ProjectId.make("project-a");
     const sourceControlWriterModelSelection = createModelSelection(instanceId, "gpt-5.4-mini");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
-        [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: true, config: {} },
+      harnessInstances: {
+        [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: true, config: {} },
       },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [instanceId]: { enabled: false } } },
+        [projectId]: { harnessInstances: { [instanceId]: { enabled: false } } },
       },
       sourceControlWriterModelSelection,
     };
-    const provider = {
+    const harness = {
       instanceId,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       enabled: true,
       installed: true,
       version: null,
@@ -492,33 +490,33 @@ describe("serverSettings helpers", () => {
       models: [],
       slashCommands: [],
       skills: [],
-    } satisfies ServerProvider;
+    } satisfies ServerHarness;
 
-    expect(resolveSourceControlWriterModelSelection(settings, [provider], projectId)).toBe(
+    expect(resolveSourceControlWriterModelSelection(settings, [harness], projectId)).toBe(
       settings.textGenerationModelSelection,
     );
-    expect(resolveSourceControlWriterModelSelection(settings, [provider], null)).toBe(
+    expect(resolveSourceControlWriterModelSelection(settings, [harness], null)).toBe(
       sourceControlWriterModelSelection,
     );
   });
 
   it("keeps a writer on an instance the project turned on while the machine has it off", () => {
-    const instanceId = ProviderInstanceId.make("codex_writer");
+    const instanceId = HarnessInstanceId.make("codex_writer");
     const projectId = ProjectId.make("project-a");
     const sourceControlWriterModelSelection = createModelSelection(instanceId, "gpt-5.4-mini");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
-        [instanceId]: { driver: ProviderDriverKind.make("codex"), enabled: false, config: {} },
+      harnessInstances: {
+        [instanceId]: { driver: HarnessDriverKind.make("codex"), enabled: false, config: {} },
       },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [instanceId]: { enabled: true } } },
+        [projectId]: { harnessInstances: { [instanceId]: { enabled: true } } },
       },
       sourceControlWriterModelSelection,
     };
-    const provider = {
+    const harness = {
       instanceId,
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       enabled: true,
       installed: true,
       version: null,
@@ -529,23 +527,23 @@ describe("serverSettings helpers", () => {
       models: [],
       slashCommands: [],
       skills: [],
-    } satisfies ServerProvider;
+    } satisfies ServerHarness;
 
-    expect(resolveSourceControlWriterModelSelection(settings, [provider], projectId)).toBe(
+    expect(resolveSourceControlWriterModelSelection(settings, [harness], projectId)).toBe(
       sourceControlWriterModelSelection,
     );
-    expect(resolveSourceControlWriterModelSelection(settings, [provider], null)).toBe(
+    expect(resolveSourceControlWriterModelSelection(settings, [harness], null)).toBe(
       settings.textGenerationModelSelection,
     );
   });
 
-  it("replaces providerInstances maps so omitted instance fields are cleared", () => {
-    const codexId = ProviderInstanceId.make("codex");
+  it("replaces harnessInstances maps so omitted instance fields are cleared", () => {
+    const codexId = HarnessInstanceId.make("codex");
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
-      providerInstances: {
+      harnessInstances: {
         [codexId]: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: HarnessDriverKind.make("codex"),
           displayName: "Codex Work",
           accentColor: "#7c3aed",
           enabled: true,
@@ -556,32 +554,32 @@ describe("serverSettings helpers", () => {
 
     expect(
       applyServerSettingsPatch(current, {
-        providerInstances: {
+        harnessInstances: {
           [codexId]: {
-            driver: ProviderDriverKind.make("codex"),
+            driver: HarnessDriverKind.make("codex"),
             displayName: "Codex Work",
             enabled: true,
             config: { homePath: "~/.codex" },
           },
         },
-      }).providerInstances[codexId],
+      }).harnessInstances[codexId],
     ).toEqual({
-      driver: ProviderDriverKind.make("codex"),
+      driver: HarnessDriverKind.make("codex"),
       displayName: "Codex Work",
       enabled: true,
       config: { homePath: "~/.codex" },
     });
   });
 
-  it("keeps a project's providerInstances override when a patch entry omits the key", () => {
-    const instanceId = ProviderInstanceId.make("codex_work");
+  it("keeps a project's harnessInstances override when a patch entry omits the key", () => {
+    const instanceId = HarnessInstanceId.make("codex_work");
     const projectId = ProjectId.make("project-a");
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
       projectSettingsOverrides: {
         [projectId]: {
           newWorktreesStartFromOrigin: true,
-          providerInstances: { [instanceId]: { enabled: false } },
+          harnessInstances: { [instanceId]: { enabled: false } },
         },
       },
     };
@@ -594,7 +592,7 @@ describe("serverSettings helpers", () => {
 
     expect(patched.projectSettingsOverrides[projectId]).toEqual({
       newWorktreesStartFromOrigin: false,
-      providerInstances: { [instanceId]: { enabled: false } },
+      harnessInstances: { [instanceId]: { enabled: false } },
     });
   });
 
@@ -629,28 +627,28 @@ describe("serverSettings helpers", () => {
     ).toBeUndefined();
   });
 
-  it("clears a project's providerInstances override when a patch entry sends an empty map", () => {
-    const instanceId = ProviderInstanceId.make("codex_work");
+  it("clears a project's harnessInstances override when a patch entry sends an empty map", () => {
+    const instanceId = HarnessInstanceId.make("codex_work");
     const projectId = ProjectId.make("project-a");
     const current = {
       ...DEFAULT_SERVER_SETTINGS,
       projectSettingsOverrides: {
         [projectId]: {
           newWorktreesStartFromOrigin: true,
-          providerInstances: { [instanceId]: { enabled: false } },
+          harnessInstances: { [instanceId]: { enabled: false } },
         },
       },
     };
 
     const patched = applyServerSettingsPatch(current, {
       projectSettingsOverrides: {
-        [projectId]: { newWorktreesStartFromOrigin: true, providerInstances: {} },
+        [projectId]: { newWorktreesStartFromOrigin: true, harnessInstances: {} },
       },
     });
 
     expect(patched.projectSettingsOverrides[projectId]).toEqual({
       newWorktreesStartFromOrigin: true,
-      providerInstances: {},
+      harnessInstances: {},
     });
   });
 
@@ -737,7 +735,7 @@ describe("serverSettings helpers", () => {
     });
     expect(next.backgroundActivityProfile).toBe("battery-saver");
     expect(Duration.toMillis(next.automaticGitFetchInterval)).toBe(0);
-    expect(Duration.toMillis(next.providerHealthRefreshInterval)).toBe(
+    expect(Duration.toMillis(next.harnessHealthRefreshInterval)).toBe(
       Duration.toMillis(Duration.minutes(15)),
     );
   });
@@ -766,12 +764,12 @@ describe("serverSettings helpers", () => {
       ...DEFAULT_SERVER_SETTINGS,
       backgroundActivityProfile: "performance" as const,
       automaticGitFetchInterval: Duration.seconds(7),
-      providerHealthRefreshInterval: Duration.minutes(4),
+      harnessHealthRefreshInterval: Duration.minutes(4),
     };
 
     const next = applyServerSettingsPatch(current, {
       sourceControlWriterModelSelection: createModelSelection(
-        ProviderInstanceId.make("codex"),
+        HarnessInstanceId.make("codex"),
         "gpt-5.4-mini",
       ),
     });
@@ -782,12 +780,12 @@ describe("serverSettings helpers", () => {
       baseProfile: "performance",
       overrides: {
         automaticGitFetchInterval: Duration.seconds(7),
-        providerHealthRefreshInterval: Duration.minutes(4),
+        harnessHealthRefreshInterval: Duration.minutes(4),
       },
     });
     expect(next.backgroundActivityProfile).toBe("performance");
     expect(Duration.toMillis(next.automaticGitFetchInterval)).toBe(7_000);
-    expect(Duration.toMillis(next.providerHealthRefreshInterval)).toBe(240_000);
+    expect(Duration.toMillis(next.harnessHealthRefreshInterval)).toBe(240_000);
   });
 
   it("does not reactivate dormant overrides from a concrete profile", () => {
@@ -797,7 +795,7 @@ describe("serverSettings helpers", () => {
         schemaVersion: 1 as const,
         profile: "battery-saver" as const,
         overrides: {
-          providerHealthRefreshInterval: Duration.seconds(5),
+          harnessHealthRefreshInterval: Duration.seconds(5),
         },
       },
     };
@@ -861,7 +859,7 @@ describe("serverSettings helpers", () => {
         baseProfile: "balanced",
         overrides: {
           automaticGitFetchInterval: Duration.seconds(15),
-          providerHealthRefreshInterval: Duration.minutes(3),
+          harnessHealthRefreshInterval: Duration.minutes(3),
         },
       },
     });
@@ -888,7 +886,7 @@ describe("serverSettings helpers", () => {
     const next = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       backgroundActivityProfile: "performance",
       automaticGitFetchInterval: Duration.seconds(0),
-      providerHealthRefreshInterval: Duration.minutes(4),
+      harnessHealthRefreshInterval: Duration.minutes(4),
     });
 
     expect(next.backgroundActivity).toEqual({
@@ -897,7 +895,7 @@ describe("serverSettings helpers", () => {
       baseProfile: "performance",
       overrides: {
         automaticGitFetchInterval: Duration.seconds(0),
-        providerHealthRefreshInterval: Duration.minutes(4),
+        harnessHealthRefreshInterval: Duration.minutes(4),
       },
     });
   });
@@ -918,60 +916,60 @@ describe("worktreesDirectory", () => {
 
 describe("synchronized model preferences", () => {
   it("supports provider identifiers that match inherited object keys", () => {
-    const provider = ProviderInstanceId.make("toString");
+    const harness = HarnessInstanceId.make("toString");
     const next = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      setModelsHidden: [{ provider, model: "example", hidden: true }],
+      setModelsHidden: [{ harness, model: "example", hidden: true }],
     });
-    expect(next.providerModelPreferences?.[provider]?.hiddenModels).toEqual(["example"]);
+    expect(next.harnessModelPreferences?.[harness]?.hiddenModels).toEqual(["example"]);
   });
-  const provider = ProviderInstanceId.make("codex_work");
+  const harness = HarnessInstanceId.make("codex_work");
   const legacy = {
-    favorites: [{ provider, model: "sol" }],
-    providerModelPreferences: { [provider]: { hiddenModels: ["astra"], modelOrder: ["sol"] } },
+    favorites: [{ harness, model: "sol" }],
+    harnessModelPreferences: { [harness]: { hiddenModels: ["astra"], modelOrder: ["sol"] } },
   };
 
   it("keeps concurrent adds and removes of the same favorite idempotent", () => {
-    const add = { setModelFavorites: [{ provider, model: "sol", favorite: true }] };
+    const add = { setModelFavorites: [{ harness, model: "sol", favorite: true }] };
     const first = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, add);
-    expect(applyServerSettingsPatch(first, add).favorites).toEqual([{ provider, model: "sol" }]);
-    const remove = { setModelFavorites: [{ provider, model: "sol", favorite: false }] };
+    expect(applyServerSettingsPatch(first, add).favorites).toEqual([{ harness, model: "sol" }]);
+    const remove = { setModelFavorites: [{ harness, model: "sol", favorite: false }] };
     const removed = applyServerSettingsPatch(first, remove);
     expect(applyServerSettingsPatch(removed, remove).favorites).toEqual([]);
-    expect(first.favorites).toEqual([{ provider, model: "sol" }]);
+    expect(first.favorites).toEqual([{ harness, model: "sol" }]);
   });
 
   it("preserves unrelated models and providers during bulk visibility and order edits", () => {
-    const otherProvider = ProviderInstanceId.make("claude_work");
+    const otherHarness = HarnessInstanceId.make("claude_work");
     const initial = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      providerModelPreferences: {
-        ...legacy.providerModelPreferences,
-        [otherProvider]: { hiddenModels: ["opus"], modelOrder: ["sonnet", "opus"] },
+      harnessModelPreferences: {
+        ...legacy.harnessModelPreferences,
+        [otherHarness]: { hiddenModels: ["opus"], modelOrder: ["sonnet", "opus"] },
       },
     });
     const mobile = applyServerSettingsPatch(initial, {
-      setModelsHidden: [{ provider, model: "luna", hidden: true }],
+      setModelsHidden: [{ harness, model: "luna", hidden: true }],
     });
     const web = applyServerSettingsPatch(mobile, {
       setModelsHidden: [
-        { provider, model: "astra", hidden: false },
-        { provider, model: "sol", hidden: true },
+        { harness, model: "astra", hidden: false },
+        { harness, model: "sol", hidden: true },
       ],
-      setProviderModelOrder: { provider, modelOrder: ["sol", "luna", "astra"] },
+      setHarnessModelOrder: { harness, modelOrder: ["sol", "luna", "astra"] },
     });
-    expect(initial.providerModelPreferences?.[provider]).toEqual(
-      legacy.providerModelPreferences[provider],
+    expect(initial.harnessModelPreferences?.[harness]).toEqual(
+      legacy.harnessModelPreferences[harness],
     );
-    expect(web.providerModelPreferences?.[provider]).toEqual({
+    expect(web.harnessModelPreferences?.[harness]).toEqual({
       hiddenModels: ["luna", "sol"],
       modelOrder: ["sol", "luna", "astra"],
     });
-    expect(web.providerModelPreferences?.[otherProvider]).toEqual(
-      initial.providerModelPreferences?.[otherProvider],
+    expect(web.harnessModelPreferences?.[otherHarness]).toEqual(
+      initial.harnessModelPreferences?.[otherHarness],
     );
     expect(
       applyServerSettingsPatch(web, {
-        setProviderModelOrder: { provider, modelOrder: [] },
-      }).providerModelPreferences?.[provider],
+        setHarnessModelOrder: { harness, modelOrder: [] },
+      }).harnessModelPreferences?.[harness],
     ).toEqual({ hiddenModels: ["luna", "sol"], modelOrder: [] });
   });
 
@@ -983,7 +981,7 @@ describe("synchronized model preferences", () => {
     expect(modelPreferencesMigrationPatch(migrated, legacy)).toBeNull();
     const favoritesOnly = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { favorites: [] });
     expect(modelPreferencesMigrationPatch(favoritesOnly, legacy)).toEqual({
-      migrateModelPreferences: { providerModelPreferences: legacy.providerModelPreferences },
+      migrateModelPreferences: { harnessModelPreferences: legacy.harnessModelPreferences },
     });
   });
 
@@ -991,13 +989,13 @@ describe("synchronized model preferences", () => {
     const staleMigration = modelPreferencesMigrationPatch(DEFAULT_SERVER_SETTINGS, legacy)!;
     const cleared = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       favorites: [],
-      providerModelPreferences: {},
+      harnessModelPreferences: {},
     });
     expect(
       resolveModelPreferences(applyServerSettingsPatch(cleared, staleMigration), legacy),
     ).toEqual({
       favorites: [],
-      providerModelPreferences: {},
+      harnessModelPreferences: {},
     });
   });
 
@@ -1006,58 +1004,58 @@ describe("synchronized model preferences", () => {
       DEFAULT_SERVER_SETTINGS,
       modelPreferencesMigrationPatch(DEFAULT_SERVER_SETTINGS, legacy)!,
     );
-    const cleared = applyServerSettingsPatch(migrated, { providerModelPreferences: {} });
-    expect(cleared.providerModelPreferences).toEqual({});
+    const cleared = applyServerSettingsPatch(migrated, { harnessModelPreferences: {} });
+    expect(cleared.harnessModelPreferences).toEqual({});
     expect(cleared.favorites).toEqual(legacy.favorites);
   });
 
   it("sets favorites without losing changes from other clients", () => {
     const first = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      setModelFavorites: [{ provider, model: "sol", favorite: true }],
+      setModelFavorites: [{ harness, model: "sol", favorite: true }],
     });
     const second = applyServerSettingsPatch(first, {
-      setModelFavorites: [{ provider, model: "astra", favorite: true }],
+      setModelFavorites: [{ harness, model: "astra", favorite: true }],
       migrateModelPreferences: { favorites: [] },
     });
     expect(second.favorites).toEqual([
-      { provider, model: "sol" },
-      { provider, model: "astra" },
+      { harness, model: "sol" },
+      { harness, model: "astra" },
     ]);
     const removed = applyServerSettingsPatch(second, {
-      setModelFavorites: [{ provider, model: "sol", favorite: false }],
+      setModelFavorites: [{ harness, model: "sol", favorite: false }],
     });
-    expect(removed.favorites).toEqual([{ provider, model: "astra" }]);
+    expect(removed.favorites).toEqual([{ harness, model: "astra" }]);
     expect(
       applyServerSettingsPatch(removed, {
-        setModelFavorites: [{ provider, model: "astra", favorite: false }],
+        setModelFavorites: [{ harness, model: "astra", favorite: false }],
       }).favorites,
     ).toEqual([]);
   });
 
   it("keeps the same model on different provider instances as separate favorites", () => {
-    const otherProvider = ProviderInstanceId.make("codex_personal");
+    const otherHarness = HarnessInstanceId.make("codex_personal");
     const first = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
-      setModelFavorites: [{ provider, model: "sol", favorite: true }],
+      setModelFavorites: [{ harness, model: "sol", favorite: true }],
     });
     const second = applyServerSettingsPatch(first, {
-      setModelFavorites: [{ provider: otherProvider, model: "sol", favorite: true }],
+      setModelFavorites: [{ harness: otherHarness, model: "sol", favorite: true }],
     });
     expect(second.favorites).toEqual([
-      { provider, model: "sol" },
-      { provider: otherProvider, model: "sol" },
+      { harness, model: "sol" },
+      { harness: otherHarness, model: "sol" },
     ]);
     expect(
       applyServerSettingsPatch(second, {
-        setModelFavorites: [{ provider, model: "sol", favorite: false }],
+        setModelFavorites: [{ harness, model: "sol", favorite: false }],
       }).favorites,
-    ).toEqual([{ provider: otherProvider, model: "sol" }]);
+    ).toEqual([{ harness: otherHarness, model: "sol" }]);
   });
 });
 
 describe("resolveSpeechPostProcessingModelSelection", () => {
   it("follows the text generation model until a usable cleanup model is set", () => {
-    const textGeneration = createModelSelection(ProviderInstanceId.make("codex"), "gpt-6-luna");
-    const cleanup = createModelSelection(ProviderInstanceId.make("claudeAgent"), "claude-haiku", [
+    const textGeneration = createModelSelection(HarnessInstanceId.make("codex"), "gpt-6-luna");
+    const cleanup = createModelSelection(HarnessInstanceId.make("claudeAgent"), "claude-haiku", [
       { id: "effort", value: "low" },
     ]);
     const base = { ...DEFAULT_SERVER_SETTINGS, textGenerationModelSelection: textGeneration };
@@ -1067,9 +1065,9 @@ describe("resolveSpeechPostProcessingModelSelection", () => {
     expect(
       resolveSpeechPostProcessingModelSelection({
         ...pinned,
-        providerInstances: {
-          [ProviderInstanceId.make("claudeAgent")]: {
-            driver: ProviderDriverKind.make("claudeAgent"),
+        harnessInstances: {
+          [HarnessInstanceId.make("claudeAgent")]: {
+            driver: HarnessDriverKind.make("claudeAgent"),
             enabled: false,
             config: {},
           },

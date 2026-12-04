@@ -1,4 +1,4 @@
-import * as DocumentText from "../provider/DocumentText.ts";
+import * as DocumentText from "../harness/DocumentText.ts";
 import * as RunAdmission from "../orchestration-v2/RunAdmission.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -10,7 +10,7 @@ import {
   type SourceControlCloneRepositoryInput,
   ProjectId,
   OrchestratorMcpFailure,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ThreadId,
 } from "@xcode/contracts";
@@ -33,10 +33,10 @@ import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as HarnessAdapterRegistry from "../orchestration-v2/HarnessAdapterRegistry.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
-import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as HarnessRegistry from "../harness/HarnessRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -107,7 +107,7 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
     shellOf(threadId).pipe(
       Effect.map(
         (thread) =>
-          ({ thread, runs: [run("running")], runtimeRequests: [], providerTurns: [] }) as never,
+          ({ thread, runs: [run("running")], runtimeRequests: [], harnessTurns: [] }) as never,
       ),
     );
   return Layer.mock(ThreadManagement.ThreadManagementService)({
@@ -145,7 +145,7 @@ const boxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) => {
                 runId: boxRun,
                 payload: {
                   type: "run_interrupt_request",
-                  providerTurnId: "provider-turn:box-auto",
+                  harnessTurnId: "harness-turn:box-auto",
                 },
               },
             },
@@ -263,9 +263,9 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       ),
       Layer.provide(NodeServices.layer),
       Layer.provide(
-        Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({ getHarnesses: Effect.succeed([]) }),
       ),
-      Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
+      Layer.provide(Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
       Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
@@ -352,8 +352,8 @@ const makeLaptop = Effect.gen(function* () {
     ),
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(ProviderRegistry.ProviderRegistry)({}),
-        Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+        Layer.mock(HarnessRegistry.HarnessRegistry)({}),
+        Layer.mock(HarnessAdapterRegistry.HarnessAdapterRegistryV2)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
@@ -379,11 +379,11 @@ const makeLaptop = Effect.gen(function* () {
     capabilities: ReadonlySet<McpInvocationContext.McpCapability> = new Set(["orchestration"]),
   ): McpInvocationContext.McpInvocationScope => ({
     environmentId: laptop.environmentId,
-    requestNamespace: `provider-session:${caller}`,
+    requestNamespace: `harness-session:${caller}`,
     thread: {
       threadId: ThreadId.make(caller),
-      providerSessionId: `provider-session:${caller}`,
-      providerInstanceId: ProviderInstanceId.make("codex"),
+      harnessSessionId: `harness-session:${caller}`,
+      harnessInstanceId: HarnessInstanceId.make("codex"),
     },
     client: undefined,
     capabilities,
@@ -552,7 +552,7 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       const a = yield* makeLaptop;
       yield* linkTo(a.links, b, "full-access");
       yield* Ref.set(linkSession, (yield* b.linkedSessions)[0]!.sessionId);
-      const codex = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
+      const codex = { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" };
       const launch = (caller: string, args: Record<string, unknown> = {}) =>
         a.call(caller, "xcode_thread_launch", {
           environmentId: box.environmentId,
@@ -787,7 +787,7 @@ it.effect("refuses a launch there above the link's access, naming the link", () 
         environmentId: box.environmentId,
         projectId: boxProject,
         title: "Run the suite there",
-        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+        modelSelection: { instanceId: HarnessInstanceId.make("codex"), model: "gpt-5" },
         message: "Run the suite.",
         runtimeMode: "full-access",
       });

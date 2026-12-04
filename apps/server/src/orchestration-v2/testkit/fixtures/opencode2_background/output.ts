@@ -1,10 +1,10 @@
 import { assert } from "@effect/vitest";
-import type { OrchestrationV2ThreadProjection, ProviderReplayTranscript } from "@xcode/contracts";
+import type { OrchestrationV2ThreadProjection, HarnessReplayTranscript } from "@xcode/contracts";
 
 import type { OrchestratorV2ScenarioResult } from "../../OrchestratorScenario.ts";
 import {
   assertBaseProjection,
-  assertProviderNativeSubagentRootTurns,
+  assertHarnessNativeSubagentRootTurns,
   assertSemanticProjectionIntegrity,
   assertUserMessagesInclude,
   backgroundNotifications,
@@ -19,7 +19,7 @@ const runTexts = (projection: OrchestrationV2ThreadProjection, runId: string | u
 
 export function assertOpenCode2BackgroundOutput(
   result: OrchestratorV2ScenarioResult,
-  transcript: ProviderReplayTranscript,
+  transcript: HarnessReplayTranscript,
 ) {
   assertBaseProjection({
     result,
@@ -29,14 +29,14 @@ export function assertOpenCode2BackgroundOutput(
   });
   const projection = projectionFor(result, transcript.scenario);
   assertSemanticProjectionIntegrity(projection);
-  assertProviderNativeSubagentRootTurns(result);
+  assertHarnessNativeSubagentRootTurns(result);
   assertUserMessagesInclude(projection, [OPENCODE2_BACKGROUND_PROMPT]);
   const [rootRun, wakeRun] = projection.runs;
 
   assert.lengthOf(projection.subagents, 1);
   const subagent = projection.subagents[0]!;
   assert.deepInclude(subagent, {
-    origin: "provider_native",
+    origin: "harness_native",
     status: "completed",
     runId: rootRun!.id,
     title: "Sleep and reply",
@@ -81,7 +81,7 @@ export function assertOpenCode2BackgroundOutput(
   );
 
   const wakeMessage = projection.messages.find((message) => message.id === wakeRun?.userMessageId);
-  assert.equal(`${wakeMessage?.createdBy}:${wakeMessage?.creationSource}`, "agent:provider");
+  assert.equal(`${wakeMessage?.createdBy}:${wakeMessage?.creationSource}`, "agent:harness");
   assert.include(wakeMessage?.text ?? "", "CHILD_OK");
   assert.deepEqual(backgroundNotifications(projection), [
     {

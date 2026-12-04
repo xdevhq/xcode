@@ -10,13 +10,13 @@ export const layer = Layer.succeed(
     bindNativeRuntime: () => Effect.void,
     resolveNativeRuntime: () => Effect.undefined,
     onRevoke: () => Effect.succeed(() => {}),
-    issue: ({ threadId, providerInstanceId }) =>
+    issue: ({ threadId, harnessInstanceId }) =>
       Effect.succeed({
         config: {
           environmentId: EnvironmentId.make("environment:mcp-test"),
           threadId,
-          providerSessionId: `mcp-test:${threadId}`,
-          providerInstanceId,
+          harnessSessionId: `mcp-test:${threadId}`,
+          harnessInstanceId,
           endpoint: "http://127.0.0.1/mcp",
           authorizationHeader: `Bearer mcp-test:${threadId}`,
           browserToolsAvailable: true,
@@ -24,7 +24,7 @@ export const layer = Layer.succeed(
       }),
     resolve: () => Effect.undefined,
     touch: () => Effect.void,
-    revokeProviderSession: () => Effect.void,
+    revokeHarnessSession: () => Effect.void,
     revokeThread: () => Effect.void,
     revokeAll: Effect.void,
   }),

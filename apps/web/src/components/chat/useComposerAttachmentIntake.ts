@@ -3,9 +3,9 @@ import { m } from "~/i18n/messages";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
   type ChatFileAttachment,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  HARNESS_SEND_TURN_MAX_ATTACHMENTS,
+  HARNESS_SEND_TURN_MAX_IMAGE_BYTES,
+  HARNESS_SEND_TURN_MAX_INPUT_CHARS,
 } from "@xcode/contracts";
 import {
   type ComposerContextReference,
@@ -192,10 +192,10 @@ export function useComposerAttachmentIntake(input: {
       if (matchingReattachMarker) {
         replacedReattachMarkerIds.add(matchingReattachMarker.id);
       }
-      if (!matchingReattachMarker && reservedCount >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
+      if (!matchingReattachMarker && reservedCount >= HARNESS_SEND_TURN_MAX_ATTACHMENTS) {
         error = m(
           msg("You can attach up to {max} files per message.", {
-            max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            max: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         );
         continue;
@@ -310,10 +310,9 @@ export function useComposerAttachmentIntake(input: {
         continue;
       // A rejection must still reach the cleanup below: a leaked
       // placeholder would block sending from this draft for good.
-      const result = await prepareImageForAttachment(
-        file,
-        PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-      ).catch(() => ({ ok: false, reason: "unreadable" }) as const);
+      const result = await prepareImageForAttachment(file, HARNESS_SEND_TURN_MAX_IMAGE_BYTES).catch(
+        () => ({ ok: false, reason: "unreadable" }) as const,
+      );
       if (!result.ok) {
         compressionErrors.set(
           id,
@@ -400,7 +399,7 @@ export function useComposerAttachmentIntake(input: {
         m(
           msg("{names} could not be restored: the composer is at its {limit}-attachment limit.", {
             names: unrestoredImageNames.join(", "),
-            limit: PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+            limit: HARNESS_SEND_TURN_MAX_ATTACHMENTS,
           }),
         ),
       );
@@ -474,13 +473,13 @@ export function useComposerAttachmentIntake(input: {
       (supportsQuestionAttachments &&
         activePendingProgress?.activeQuestion?.allowCustomAnswer !== false &&
         !activePendingIsResponding);
-    const hasAttachmentSlot = countReservedAttachments() < PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
+    const hasAttachmentSlot = countReservedAttachments() < HARNESS_SEND_TURN_MAX_ATTACHMENTS;
     const selection = selectionOverride ?? composerEditorRef.current?.readSelectionRange();
     const wouldExceedInputLimit = wouldTextPasteExceedLimit({
       valueLength: promptRef.current.length,
       selection: selection ?? { start: 0, end: 0 },
       textLength: plainText.length,
-      maxLength: PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+      maxLength: HARNESS_SEND_TURN_MAX_INPUT_CHARS,
     });
     const shouldFold =
       pastedTextDisposition({

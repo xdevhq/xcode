@@ -3,18 +3,18 @@ import {
   type ModelSelection,
   type ServerSettings,
   type ProjectId,
-  resolveProjectProviderInstanceEnabled,
+  resolveProjectHarnessInstanceEnabled,
   type UsageLimitsReport,
-  type ProviderInstanceId,
-  type ProviderConsumeResetCreditInput,
-  type ServerProviderSlashCommand,
-  isProviderAvailable,
-  isProviderDriverKind,
-  type ProviderDriverKind,
-  PROVIDER_DISPLAY_NAMES,
-  type ServerProvider,
-  type ServerProviderUsageLimits,
-  type ServerProviderUsageWindow,
+  type HarnessInstanceId,
+  type HarnessConsumeResetCreditInput,
+  type ServerHarnessSlashCommand,
+  isHarnessAvailable,
+  isHarnessDriverKind,
+  type HarnessDriverKind,
+  HARNESS_DISPLAY_NAMES,
+  type ServerHarness,
+  type ServerHarnessUsageLimits,
+  type ServerHarnessUsageWindow,
   type UsageLimitSourceAccount,
   type UsageLimitSourceSnapshot,
   type UsageLimitSourceSnapshots,
@@ -27,11 +27,11 @@ import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 const MINUTE = 60_000;
 
 export function exhaustedUsageWindow(
-  provider: ServerProvider | undefined,
+  harness: ServerHarness | undefined,
   now: number,
   model?: string,
 ) {
-  const windows = provider?.usageLimits?.windows ?? [];
+  const windows = harness?.usageLimits?.windows ?? [];
   const exhausted = windows.filter(
     (window) =>
       (window.usedPercent ?? 0) >= 100 &&
@@ -44,7 +44,7 @@ export function exhaustedUsageWindow(
         Date.parse(window.resetsAt) > now),
   );
   if (model === undefined) return exhausted[0];
-  switch (provider?.driver) {
+  switch (harness?.driver) {
     case "cursor": {
       const api = exhausted.find((window) => window.id === "apiPercentUsed");
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");
@@ -70,7 +70,7 @@ export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;
   readonly fallbackSelection: ModelSelection | null;
-  readonly providers: readonly ServerProvider[];
+  readonly harnesses: readonly ServerHarness[];
   readonly now: number;
   readonly settings?: ServerSettings;
   readonly projectId?: ProjectId | null;
@@ -78,21 +78,21 @@ export function resolveNewThreadModelSelection(input: {
   const selection = input.explicitSelection ?? input.defaultSelection;
   const unchanged = { selection, fallback: null };
   if (input.explicitSelection || !selection || !input.fallbackSelection) return unchanged;
-  const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
-  const window = exhaustedUsageWindow(provider, input.now, selection.model);
-  const fallback = input.providers.find(
+  const harness = input.harnesses.find((entry) => entry.instanceId === selection.instanceId);
+  const window = exhaustedUsageWindow(harness, input.now, selection.model);
+  const fallback = input.harnesses.find(
     (entry) => entry.instanceId === input.fallbackSelection?.instanceId,
   );
   if (
-    !provider ||
+    !harness ||
     !window ||
     !fallback?.enabled ||
     !fallback.installed ||
     fallback.auth.status === "unauthenticated" ||
-    !isProviderAvailable(fallback) ||
+    !isHarnessAvailable(fallback) ||
     exhaustedUsageWindow(fallback, input.now, input.fallbackSelection.model) ||
     (input.settings &&
-      !resolveProjectProviderInstanceEnabled(
+      !resolveProjectHarnessInstanceEnabled(
         input.settings,
         input.projectId ?? null,
         fallback.instanceId,
@@ -101,7 +101,7 @@ export function resolveNewThreadModelSelection(input: {
     return unchanged;
   return {
     selection: input.fallbackSelection,
-    fallback: { provider, resetsAt: window.resetsAt ?? null },
+    fallback: { harness, resetsAt: window.resetsAt ?? null },
   };
 }
 
@@ -114,8 +114,8 @@ export const CHATGPT_WORKSPACE_USAGE_LIMIT_CODE =
 export const CHATGPT_WORKSPACE_ADMIN_REQUEST =
   "I've reached the limit for using my ChatGPT plan in X Code. Could you increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com → Workspace → Usage limits. Thank you!";
 
-export function usesChatGptSharing(provider: ServerProvider | null | undefined): boolean {
-  return provider?.auth.status === "authenticated" && provider.auth.subscriptionSharing === true;
+export function usesChatGptSharing(harness: ServerHarness | null | undefined): boolean {
+  return harness?.auth.status === "authenticated" && harness.auth.subscriptionSharing === true;
 }
 
 export const CURSOR_USAGE_WINDOWS = [
@@ -149,15 +149,13 @@ function cursorUsageWindowRank(id: string): number {
   return rank < 0 ? CURSOR_USAGE_WINDOWS.length : rank;
 }
 
-export function providersWithLimits(
-  providers: readonly ServerProvider[],
-): readonly ServerProvider[] {
-  return providers.filter(
-    (provider) =>
-      provider.enabled &&
-      provider.installed &&
-      isProviderAvailable(provider) &&
-      provider.usageLimits !== undefined,
+export function harnessesWithLimits(harnesses: readonly ServerHarness[]): readonly ServerHarness[] {
+  return harnesses.filter(
+    (harness) =>
+      harness.enabled &&
+      harness.installed &&
+      isHarnessAvailable(harness) &&
+      harness.usageLimits !== undefined,
   );
 }
 
@@ -166,7 +164,7 @@ export type LimitPresentations = ReadonlyMap<
   {
     readonly entry: { readonly target: { readonly label: string } };
     readonly serverConfig: {
-      readonly providers: readonly ServerProvider[];
+      readonly harnesses: readonly ServerHarness[];
       readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
     } | null;
   }
@@ -174,7 +172,7 @@ export type LimitPresentations = ReadonlyMap<
 
 export function collectExternalUsageLinks(
   presentations: LimitPresentations,
-  accountLabel = (provider: string, environment: string) => `${provider} on ${environment}`,
+  accountLabel = (harness: string, environment: string) => `${harness} on ${environment}`,
 ) {
   const links = new Map<
     string,
@@ -186,16 +184,16 @@ export function collectExternalUsageLinks(
     }
   >();
   for (const presentation of presentations.values()) {
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      const external = provider.usageLimits?.externalUsage;
-      if (external && provider.auth.status === "authenticated") {
+    for (const harness of harnessesWithLimits(presentation.serverConfig?.harnesses ?? [])) {
+      const external = harness.usageLimits?.externalUsage;
+      if (external && harness.auth.status === "authenticated") {
         const account = accountLabel(
-          provider.displayName ?? provider.instanceId,
+          harness.displayName ?? harness.instanceId,
           presentation.entry.target.label,
         );
         links.set(external.url, {
           ...external,
-          message: provider.usageLimits?.unavailable?.message,
+          message: harness.usageLimits?.unavailable?.message,
           accounts: [...new Set([...(links.get(external.url)?.accounts ?? []), account])],
         });
       }
@@ -205,9 +203,9 @@ export function collectExternalUsageLinks(
 }
 
 function accountKey(
-  driver: ServerProvider["driver"],
+  driver: ServerHarness["driver"],
   email: string | undefined,
-  limits?: ServerProviderUsageLimits,
+  limits?: ServerHarnessUsageLimits,
 ): string | null {
   const normalizedEmail = email?.trim().toLowerCase();
   if (normalizedEmail) return `${driver}:${normalizedEmail}`;
@@ -217,17 +215,17 @@ function accountKey(
 }
 
 interface AccountReport {
-  readonly driver: ServerProvider["driver"];
+  readonly driver: ServerHarness["driver"];
   readonly email?: string | undefined;
   readonly workspaceId?: string | undefined;
-  readonly usageLimits?: ServerProviderUsageLimits | undefined;
+  readonly usageLimits?: ServerHarnessUsageLimits | undefined;
 }
 
-const nativeReport = (provider: ServerProvider): AccountReport => ({
-  driver: provider.driver,
-  email: provider.auth.email,
-  workspaceId: provider.auth.workspaceId,
-  usageLimits: provider.usageLimits,
+const nativeReport = (harness: ServerHarness): AccountReport => ({
+  driver: harness.driver,
+  email: harness.auth.email,
+  workspaceId: harness.auth.workspaceId,
+  usageLimits: harness.usageLimits,
 });
 
 // Include every enabled login, even unreadable workspaces.
@@ -254,8 +252,8 @@ const hubAccountName = (account: { readonly id: string }) => account.id.replace(
 function limitAccountKeyResolver(presentations: LimitPresentations) {
   return accountKeyResolver(
     [...presentations.values()].flatMap((presentation) => [
-      ...(presentation.serverConfig?.providers ?? [])
-        .filter((provider) => provider.enabled)
+      ...(presentation.serverConfig?.harnesses ?? [])
+        .filter((harness) => harness.enabled)
         .map(nativeReport),
       ...(presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) => source.accounts),
     ]),
@@ -265,8 +263,8 @@ function limitAccountKeyResolver(presentations: LimitPresentations) {
 const nativeRowKey = (
   resolveKey: ReturnType<typeof accountKeyResolver>,
   environmentId: EnvironmentId,
-  provider: ServerProvider,
-) => resolveKey(nativeReport(provider)) ?? `${environmentId}:${provider.instanceId}`;
+  harness: ServerHarness,
+) => resolveKey(nativeReport(harness)) ?? `${environmentId}:${harness.instanceId}`;
 
 const hubRowKey = (
   resolveKey: ReturnType<typeof accountKeyResolver>,
@@ -293,7 +291,7 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
 
 export interface LimitAccount {
   readonly key: string;
-  readonly driver: ServerProvider["driver"];
+  readonly driver: ServerHarness["driver"];
   readonly displayName: string | null;
   readonly email: string | undefined;
   readonly plan: string | undefined;
@@ -305,9 +303,9 @@ export interface LimitAccount {
   readonly sourceLabel: string | null;
   readonly redeem: {
     readonly environmentId: EnvironmentId;
-    readonly input: ProviderConsumeResetCreditInput;
+    readonly input: HarnessConsumeResetCreditInput;
   } | null;
-  readonly limits: ServerProviderUsageLimits;
+  readonly limits: ServerHarnessUsageLimits;
 }
 
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
@@ -384,7 +382,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       ...previous,
       displayName:
         hubEmail &&
-        displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
+        displayName?.toLowerCase() === HARNESS_DISPLAY_NAMES[previous.driver]?.toLowerCase()
           ? null
           : displayName,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
@@ -405,19 +403,19 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   const resolveKey = limitAccountKeyResolver(presentations);
   for (const [environmentId, presentation] of presentations) {
     const label = presentation.entry.target.label;
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
-      merge(nativeRowKey(resolveKey, environmentId, provider), {
-        key: `${environmentId}:${provider.instanceId}`,
-        driver: provider.driver,
-        displayName: provider.displayName?.trim() || null,
-        email: provider.auth.email,
-        plan: provider.auth.label,
-        accentColor: provider.accentColor,
+    for (const harness of harnessesWithLimits(presentation.serverConfig?.harnesses ?? [])) {
+      if (!harness.usageLimits || limitsNotice(harness.usageLimits) !== null) continue;
+      merge(nativeRowKey(resolveKey, environmentId, harness), {
+        key: `${environmentId}:${harness.instanceId}`,
+        driver: harness.driver,
+        displayName: harness.displayName?.trim() || null,
+        email: harness.auth.email,
+        plan: harness.auth.label,
+        accentColor: harness.accentColor,
         environments: [{ environmentId, label }],
         sourceLabel: null,
-        redeem: { environmentId, input: { instanceId: provider.instanceId } },
-        limits: provider.usageLimits,
+        redeem: { environmentId, input: { instanceId: harness.instanceId } },
+        limits: harness.usageLimits,
       });
     }
   }
@@ -461,19 +459,19 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
 }
 
 /** False for universal harnesses (Pi, OpenCode, …) that run on another provider's login. */
-export function reportsOwnUsageLimits(provider: ServerProvider): boolean {
+export function reportsOwnUsageLimits(harness: ServerHarness): boolean {
   return (
-    provider.usageLimits !== undefined && provider.usageLimits.unavailable?.reason !== "unsupported"
+    harness.usageLimits !== undefined && harness.usageLimits.unavailable?.reason !== "unsupported"
   );
 }
 
 /** The driver whose plan limits a thread spends: its own, or the one saved for a universal harness. */
 export function resolveUsageLimitDriver(input: {
-  readonly provider: ServerProvider | undefined;
+  readonly harness: ServerHarness | undefined;
   readonly mapping: string | undefined;
-}): ProviderDriverKind | null {
-  if (input.provider && reportsOwnUsageLimits(input.provider)) return input.provider.driver;
-  return input.mapping !== undefined && isProviderDriverKind(input.mapping) ? input.mapping : null;
+}): HarnessDriverKind | null {
+  if (input.harness && reportsOwnUsageLimits(input.harness)) return input.harness.driver;
+  return input.mapping !== undefined && isHarnessDriverKind(input.mapping) ? input.mapping : null;
 }
 
 /** The thread's own instance first, so two logins of one driver show the one in use. */
@@ -481,8 +479,8 @@ export function findThreadLimitAccount(
   accounts: readonly LimitAccount[],
   input: {
     readonly environmentId: EnvironmentId;
-    readonly instanceId: ProviderInstanceId | null;
-    readonly driver: ProviderDriverKind | null;
+    readonly instanceId: HarnessInstanceId | null;
+    readonly driver: HarnessDriverKind | null;
   },
 ): LimitAccount | null {
   if (input.driver === null) return null;
@@ -501,9 +499,9 @@ export function unshownFailedHubAccounts(
   const resolveKey = limitAccountKeyResolver(presentations);
   const shownRows = new Set<string>();
   for (const [environmentId, presentation] of presentations) {
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      if (provider.usageLimits && limitsNotice(provider.usageLimits) === null) {
-        shownRows.add(nativeRowKey(resolveKey, environmentId, provider));
+    for (const harness of harnessesWithLimits(presentation.serverConfig?.harnesses ?? [])) {
+      if (harness.usageLimits && limitsNotice(harness.usageLimits) === null) {
+        shownRows.add(nativeRowKey(resolveKey, environmentId, harness));
       }
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
@@ -529,13 +527,13 @@ export function unshownFailedHubAccounts(
 
 export interface LimitPoolMember {
   readonly account: LimitAccount;
-  readonly window: ServerProviderUsageWindow;
+  readonly window: ServerHarnessUsageWindow;
   readonly refillPercent: number;
 }
 
 export interface LimitPoolWindow {
   readonly id: string;
-  readonly kind: ServerProviderUsageWindow["kind"];
+  readonly kind: ServerHarnessUsageWindow["kind"];
   readonly label: string;
   readonly members: readonly LimitPoolMember[];
   readonly columns: ReadonlyArray<
@@ -553,7 +551,7 @@ export interface LimitPoolWindow {
 }
 
 export interface LimitPool {
-  readonly driver: ServerProvider["driver"];
+  readonly driver: ServerHarness["driver"];
   readonly accounts: readonly LimitAccount[];
   readonly windows: readonly LimitPoolWindow[];
 }
@@ -588,7 +586,7 @@ export function displayLimitWindows(pool: LimitPool) {
     .sort((left, right) => cursorUsageWindowRank(left.id) - cursorUsageWindowRank(right.id));
 }
 
-const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
+const WINDOW_KIND_ORDER: Record<ServerHarnessUsageWindow["kind"], number> = {
   session: 0,
   weekly: 1,
   monthly: 2,
@@ -599,7 +597,7 @@ export function collectLimitPools(
   accounts: readonly LimitAccount[],
   now: number,
 ): readonly LimitPool[] {
-  const byDriver = new Map<ServerProvider["driver"], LimitAccount[]>();
+  const byDriver = new Map<ServerHarness["driver"], LimitAccount[]>();
   for (const account of accounts) {
     const list = byDriver.get(account.driver);
     if (list) list.push(account);
@@ -640,7 +638,7 @@ const CODEX_PLAN_CAPACITY: Record<string, number> = {
 // Claude's published plan multipliers describe the session allowance only.
 const CLAUDE_SESSION_CAPACITY: Record<string, number> = { Pro: 1, Max: 5, Ultra: 20 };
 
-function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["kind"]) {
+function planCapacity(account: LimitAccount, kind: ServerHarnessUsageWindow["kind"]) {
   if (!account.plan) return undefined;
   if (account.driver === "codex" && (kind === "session" || kind === "weekly")) {
     return CODEX_PLAN_CAPACITY[account.plan];
@@ -652,11 +650,11 @@ function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["ki
 }
 
 // Codex ids name slots, so pool by kind; other drivers' ids identify distinct allowances.
-function poolKey(driver: ServerProvider["driver"], window: ServerProviderUsageWindow): string {
+function poolKey(driver: ServerHarness["driver"], window: ServerHarnessUsageWindow): string {
   return driver === "codex" ? window.kind : `${window.kind}:${window.id}`;
 }
 
-function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, now: number) {
+function poolMember(account: LimitAccount, reported: ServerHarnessUsageWindow, now: number) {
   const spentWeekly =
     reported.kind === "session"
       ? account.limits.windows.find(
@@ -790,7 +788,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
   return pools.sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind]);
 }
 
-function limitsNotice(limits: ServerProviderUsageLimits): string | null {
+function limitsNotice(limits: ServerHarnessUsageLimits): string | null {
   if (limits.unavailable?.reason === "unsupported") {
     return limits.unavailable.message ?? "This account has no subscription limits.";
   }
@@ -800,17 +798,17 @@ function limitsNotice(limits: ServerProviderUsageLimits): string | null {
   return limits.windows.length === 0 ? "No limits reported." : null;
 }
 
-export function remainingPercent(window: ServerProviderUsageWindow): number {
+export function remainingPercent(window: ServerHarnessUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
-function resetMillis(window: ServerProviderUsageWindow): number | null {
+function resetMillis(window: ServerHarnessUsageWindow): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);
   return Number.isFinite(at) ? at : null;
 }
 
-export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {
+export function elapsedShare(window: ServerHarnessUsageWindow, now: number): number | null {
   const resetsAt = resetMillis(window);
   if (resetsAt === null || window.windowDurationMins === undefined) return null;
   const length = window.windowDurationMins * MINUTE;
@@ -819,17 +817,14 @@ export function elapsedShare(window: ServerProviderUsageWindow, now: number): nu
 }
 
 // Bars show quota remaining, so even pace tracks time remaining.
-export function paceRemainingPercent(
-  window: ServerProviderUsageWindow,
-  now: number,
-): number | null {
+export function paceRemainingPercent(window: ServerHarnessUsageWindow, now: number): number | null {
   const elapsed = elapsedShare(window, now);
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
 export type LimitPace = "ahead" | "on" | "under";
 
-export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {
+export function paceOf(window: ServerHarnessUsageWindow, now: number): LimitPace | null {
   const elapsed = elapsedShare(window, now);
   return elapsed === null ? null : paceOfShares(window.usedPercent, elapsed);
 }
@@ -848,7 +843,7 @@ export interface ResetCreditChoice {
   readonly actionLabel: string;
   readonly confirmDescription: string;
   readonly availableCount: number;
-  readonly input: ProviderConsumeResetCreditInput;
+  readonly input: HarnessConsumeResetCreditInput;
 }
 
 export type ResetCountdown =
@@ -857,7 +852,7 @@ export type ResetCountdown =
   | { readonly kind: "in"; readonly ms: number };
 
 export function resetCountdown(
-  window: ServerProviderUsageWindow,
+  window: ServerHarnessUsageWindow,
   now: number,
 ): ResetCountdown | null {
   const resetsAt = resetMillis(window);
@@ -870,7 +865,7 @@ export function resetCountdown(
 export const USAGE_LIMITS_COMMAND = {
   name: "usage-limits",
   description: "Show this provider's usage limits",
-} satisfies ServerProviderSlashCommand;
+} satisfies ServerHarnessSlashCommand;
 
 export function isUsageLimitsCommand(prompt: string): boolean {
   return prompt.trim().toLowerCase() === "/usage-limits";
@@ -881,13 +876,13 @@ export function isUsageLimitsCommand(prompt: string): boolean {
 const unreadableHub = (source: UsageLimitSourceSnapshots[number]) =>
   source.kind === "cliproxy" && source.error !== undefined && source.accounts.length === 0;
 
-export function hasProviderUsageLimits(
-  driver: ServerProvider["driver"],
-  providers: readonly ServerProvider[],
+export function hasHarnessUsageLimits(
+  driver: ServerHarness["driver"],
+  harnesses: readonly ServerHarness[],
   sources: UsageLimitSourceSnapshots,
 ): boolean {
   return (
-    providersWithLimits(providers).some((provider) => provider.driver === driver) ||
+    harnessesWithLimits(harnesses).some((harness) => harness.driver === driver) ||
     sources.some(
       (source) =>
         source.accounts.some((account) => account.driver === driver) || unreadableHub(source),
@@ -912,26 +907,26 @@ export function sameUsageLimitCommandCoverage(
 
 /** Advertise on workspace catalogs too, which replace the global command list. */
 export function withUsageLimitsCommands(
-  providers: readonly ServerProvider[],
+  harnesses: readonly ServerHarness[],
   sources: UsageLimitSourceSnapshots,
-): ServerProvider[] {
+): ServerHarness[] {
   const supportedDrivers = new Set([
-    ...providersWithLimits(providers).map((provider) => provider.driver),
+    ...harnessesWithLimits(harnesses).map((harness) => harness.driver),
     ...sources.flatMap((source) => source.accounts.map((account) => account.driver)),
   ]);
   const unreadableSource = sources.some(unreadableHub);
-  return providers.map((provider) => {
-    if (!unreadableSource && !supportedDrivers.has(provider.driver)) return provider;
-    const commands = (items: readonly ServerProviderSlashCommand[]) => [
+  return harnesses.map((harness) => {
+    if (!unreadableSource && !supportedDrivers.has(harness.driver)) return harness;
+    const commands = (items: readonly ServerHarnessSlashCommand[]) => [
       ...items.filter((command) => command.name !== USAGE_LIMITS_COMMAND.name),
       USAGE_LIMITS_COMMAND,
     ];
     return {
-      ...provider,
-      slashCommands: commands(provider.slashCommands),
-      ...(provider.workspaceSnapshots
+      ...harness,
+      slashCommands: commands(harness.slashCommands),
+      ...(harness.workspaceSnapshots
         ? {
-            workspaceSnapshots: provider.workspaceSnapshots.map((snapshot) => ({
+            workspaceSnapshots: harness.workspaceSnapshots.map((snapshot) => ({
               ...snapshot,
               slashCommands: commands(snapshot.slashCommands),
             })),
@@ -943,17 +938,17 @@ export function withUsageLimitsCommands(
 
 /** The hubs an instance sends its requests through: those whose address is its endpoint. */
 export function instanceHubs(
-  provider: ServerProvider,
+  harness: ServerHarness,
   sources: UsageLimitSourceSnapshots,
 ): UsageLimitSourceSnapshots {
-  const endpoint = provider.auth.endpoint;
+  const endpoint = harness.auth.endpoint;
   return endpoint === undefined ? [] : sources.filter((source) => source.origin === endpoint);
 }
 
 /** The hub accounts that serve a model: those that list it, else every account of the driver. */
 export function hubRoutes(
   sources: UsageLimitSourceSnapshots,
-  driver: ServerProvider["driver"],
+  driver: ServerHarness["driver"],
   model: string | null,
 ): (account: UsageLimitSourceAccount) => boolean {
   // Claude Code's 1M-context suffix is not part of the model id a hub routes.
@@ -976,14 +971,14 @@ export function hubRoutes(
     account.models ? listed(account) : serving.has(account.driver) || account.driver === driver;
 }
 
-export function collectProviderUsageLimits(
-  instanceId: ProviderInstanceId,
-  providers: readonly ServerProvider[],
+export function collectHarnessUsageLimits(
+  instanceId: HarnessInstanceId,
+  harnesses: readonly ServerHarness[],
   sources: UsageLimitSourceSnapshots,
   now: number,
   model: string | null = null,
 ): UsageLimitsReport | null {
-  const selected = providers.find((provider) => provider.instanceId === instanceId);
+  const selected = harnesses.find((harness) => harness.instanceId === instanceId);
   if (!selected) return null;
   // Only an instance sent to a hub is known to reach the accounts that hub routes its model to.
   const hubs = instanceHubs(selected, sources);
@@ -996,11 +991,11 @@ export function collectProviderUsageLimits(
     shownHubs.flatMap((source) => source.accounts.filter(routes).map((account) => account.driver)),
   );
   if (drivers.size === 0) drivers.add(selected.driver);
-  if (![...drivers].some((driver) => hasProviderUsageLimits(driver, providers, sources))) {
+  if (![...drivers].some((driver) => hasHarnessUsageLimits(driver, harnesses, sources))) {
     return null;
   }
   const resolveKey = accountKeyResolver([
-    ...providers.filter((provider) => provider.enabled).map(nativeReport),
+    ...harnesses.filter((harness) => harness.enabled).map(nativeReport),
     ...sources.flatMap((source) => source.accounts),
   ]);
   // Behind a hub, a local login counts only when it is one of the accounts the hub routes to.
@@ -1008,21 +1003,21 @@ export function collectProviderUsageLimits(
     hubs.length > 0
       ? new Set(hubs.flatMap((source) => source.accounts.filter(routes).map(resolveKey)))
       : null;
-  type NativeSnapshot = { provider: ServerProvider; limits: ServerProviderUsageLimits };
+  type NativeSnapshot = { harness: ServerHarness; limits: ServerHarnessUsageLimits };
   const nativeByAccount = new Map<
     string,
     { usage: NativeSnapshot; credits: NativeSnapshot | null }
   >();
-  for (const provider of providersWithLimits(providers)) {
-    if (!drivers.has(provider.driver) || !provider.usageLimits) continue;
-    const accountKey = resolveKey(nativeReport(provider));
+  for (const harness of harnessesWithLimits(harnesses)) {
+    if (!drivers.has(harness.driver) || !harness.usageLimits) continue;
+    const accountKey = resolveKey(nativeReport(harness));
     if (routedKeys && (accountKey === null || !routedKeys.has(accountKey))) continue;
-    const snapshot = { provider, limits: provider.usageLimits };
-    const key = accountKey ?? `instance:${provider.instanceId}`;
+    const snapshot = { harness, limits: harness.usageLimits };
+    const key = accountKey ?? `instance:${harness.instanceId}`;
     const previous = nativeByAccount.get(key);
     const previousUsable = previous ? limitsNotice(previous.usage.limits) === null : false;
     const usable = limitsNotice(snapshot.limits) === null;
-    const providerWins =
+    const harnessWins =
       !previous ||
       (usable && !previousUsable) ||
       (usable === previousUsable &&
@@ -1035,24 +1030,24 @@ export function collectProviderUsageLimits(
         ? snapshot
         : (previousCredit ?? null);
     nativeByAccount.set(key, {
-      usage: providerWins ? snapshot : previous.usage,
+      usage: harnessWins ? snapshot : previous.usage,
       credits,
     });
   }
   const native = [...nativeByAccount.values()];
   const nativeAccountKeys = new Set(
-    native.flatMap(({ usage: { provider, limits } }) => {
-      const key = resolveKey(nativeReport(provider));
+    native.flatMap(({ usage: { harness, limits } }) => {
+      const key = resolveKey(nativeReport(harness));
       return key && limits.windows.length && !limits.unavailable ? [key] : [];
     }),
   );
   const accounts: Array<UsageLimitsReport["accounts"][number]> = [];
   const notices: string[] = [];
   for (const {
-    usage: { provider, limits },
+    usage: { harness, limits },
     credits,
   } of native) {
-    const key = resolveKey(nativeReport(provider));
+    const key = resolveKey(nativeReport(harness));
     // Only a hub this instance reaches may redeem a credit for its thread.
     const hubCredits = shownHubs
       .flatMap((source) => source.accounts.map((account) => ({ source, account })))
@@ -1077,11 +1072,11 @@ export function collectProviderUsageLimits(
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
     accounts.push({
-      id: provider.instanceId,
-      driver: provider.driver,
-      label: `${provider.displayName?.trim() || String(provider.driver)} [${provider.instanceId}]`,
-      ...(provider.auth.label ? { plan: provider.auth.label } : {}),
-      instanceId: provider.instanceId,
+      id: harness.instanceId,
+      driver: harness.driver,
+      label: `${harness.displayName?.trim() || String(harness.driver)} [${harness.instanceId}]`,
+      ...(harness.auth.label ? { plan: harness.auth.label } : {}),
+      instanceId: harness.instanceId,
       resetCreditInput:
         hubCreditId && hubCredits
           ? {
@@ -1089,10 +1084,10 @@ export function collectProviderUsageLimits(
               accountId: hubCredits.account.id,
               creditId: hubCreditId,
             }
-          : { instanceId: credits?.provider.instanceId ?? provider.instanceId },
-      ...(provider.displayName ? { displayName: provider.displayName } : {}),
-      ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
-      ...(provider.auth.email ? { email: provider.auth.email } : {}),
+          : { instanceId: credits?.harness.instanceId ?? harness.instanceId },
+      ...(harness.displayName ? { displayName: harness.displayName } : {}),
+      ...(harness.accentColor ? { accentColor: harness.accentColor } : {}),
+      ...(harness.auth.email ? { email: harness.auth.email } : {}),
       limits: shownCredits ? { ...limits, resetCredits: shownCredits } : limits,
     });
   }

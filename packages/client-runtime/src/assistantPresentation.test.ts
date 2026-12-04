@@ -11,7 +11,7 @@ import {
   MessageId,
   PluginId,
   ProjectId,
-  ProviderInstanceId,
+  HarnessInstanceId,
   RunId,
   ScheduledTaskId,
   ThreadId,
@@ -81,7 +81,7 @@ function detail(base: AssistantSummary): AssistantDetail {
       assistantId: base.assistantId,
       revision: base.configurationRevision,
       configuration: defaultAssistantConfiguration("Helper", {
-        instanceId: ProviderInstanceId.make("codex"),
+        instanceId: HarnessInstanceId.make("codex"),
         model: "gpt-5",
       }),
       createdAt: now,
@@ -235,7 +235,7 @@ it("removes the plugins key when no plugin operation stays selected", () => {
   expect(selected.plugins).toEqual([{ pluginId, operations: ["ping", "pong"] }]);
   expect(setAssistantPluginOperations(selected, pluginId, [])).toEqual(empty);
   const configuration = defaultAssistantConfiguration("Helper", {
-    instanceId: ProviderInstanceId.make("codex"),
+    instanceId: HarnessInstanceId.make("codex"),
     model: "gpt-5",
   });
   const operations = (count: number) => Array.from({ length: count }, (_, index) => `op${index}`);
