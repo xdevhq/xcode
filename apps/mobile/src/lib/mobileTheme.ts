@@ -3,7 +3,8 @@ import {
   XCODEAPP_LIGHT_THEME_COLORS,
   XCODEAPP_DARK_THEME_COLORS,
   getThemeColorsForAppearance,
-  MOBILE_DEFAULT_THEME_ID,
+  CLASSIC_THEME_ID,
+  DEFAULT_THEME_ID,
   MOBILE_THEME_IDS as SHARED_MOBILE_THEME_IDS,
   type MobileThemeId as SharedMobileThemeId,
   type ThemeAppearance,
@@ -11,7 +12,8 @@ import {
 } from "@xcode/shared/themePalettes";
 import { STANDARD_THEME_PREVIEW_COLORS, type ThemePreviewColors } from "@xcode/shared/themePreview";
 
-export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
+export const DEFAULT_MOBILE_THEME_ID = DEFAULT_THEME_ID;
+export const CLASSIC_MOBILE_THEME_ID = CLASSIC_THEME_ID;
 export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you"] as const;
 export type MobileThemeId = SharedMobileThemeId | "material-you";
 export type MobileThemeAppearance = ThemeAppearance;
@@ -22,9 +24,10 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   readonly id: MobileThemeId;
   readonly label: string;
 }> = [
-  { id: DEFAULT_MOBILE_THEME_ID, label: "X Code" },
-  { id: "material-you", label: "Material You" },
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
+  // oxlint-disable-next-line xcode/no-untranslated-copy -- ThemeAppearanceSection translates it
+  { id: CLASSIC_MOBILE_THEME_ID, label: "Classic" },
+  { id: "material-you", label: "Material You" },
 ];
 
 export type MobileThemeVariable = keyof ReturnType<typeof createMobileThemeVariables>;
@@ -462,13 +465,13 @@ export function getMobileThemeVariables(
 ): MobileThemeVariables {
   const colors = getMobileThemeColors(themeId, appearance);
   const groupedCard =
-    themeId === DEFAULT_MOBILE_THEME_ID
+    themeId === CLASSIC_MOBILE_THEME_ID
       ? appearance === "light"
         ? colors.toolbarControlHover
         : colors.sidebarRowActive
       : colors.muted;
   const mobileColors =
-    themeId === DEFAULT_MOBILE_THEME_ID
+    themeId === CLASSIC_MOBILE_THEME_ID
       ? {
           ...colors,
           messageSurface: flattenThemeColor(
@@ -484,7 +487,7 @@ export function getMobileThemeVariables(
     mobileColors,
     appearance,
     groupedCard,
-    themeId === DEFAULT_MOBILE_THEME_ID
+    themeId === CLASSIC_MOBILE_THEME_ID
       ? undefined
       : [colors.messageAction, colors.messageActionForeground],
   );

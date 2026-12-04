@@ -52,6 +52,20 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
+          catppuccin: {
+            light: {
+              background: "oklch(0.957761 0.005767 264.532)",
+              foreground: "oklch(0.43547 0.043008 279.325)",
+              accent: "oklch(0.55467 0.250346 297.016)",
+              chrome: "oklch(0.957761 0.005767 264.532)",
+            },
+            dark: {
+              background: "oklch(0.242867 0.030357 283.911)",
+              foreground: "oklch(0.87866 0.042552 272.277)",
+              accent: "oklch(0.787146 0.11867 304.769)",
+              chrome: "oklch(0.242867 0.030357 283.911)",
+            },
+          },
           grove: {
             light: {
               background: "oklch(0.972369 0.005497 157.15)",
@@ -109,6 +123,8 @@
             },
           },
         };
+        // Mirrors DEFAULT_THEME_ID: what shows before anyone picks a theme.
+        const DEFAULT_THEME_ID = "catppuccin";
         const BUILT_IN_THEME_MODES = Object.fromEntries(
           Object.entries(BUILT_IN_THEME_PALETTES).map(([id, palettes]) => [
             id,
@@ -119,6 +135,7 @@
           "system",
           "light",
           "dark",
+          "catppuccin",
           "grove",
           "ocean",
           "ember",
@@ -211,8 +228,16 @@
             "xcode-ember": "ember",
             "xcode-iris": "iris",
           };
-          const themeId =
+          const storedThemeId =
             storedTheme === null ? "" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
+          const isKnownTheme =
+            storedTheme === "light" ||
+            storedTheme === "dark" ||
+            storedTheme === "system" ||
+            BUILT_IN_THEME_MODES[storedThemeId] !== undefined ||
+            findCustomTheme(storedThemeId) !== null;
+          const theme = isKnownTheme ? storedTheme : DEFAULT_THEME_ID;
+          const themeId = isKnownTheme ? storedThemeId : DEFAULT_THEME_ID;
           const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
           const customTheme = builtInModes ? null : findCustomTheme(themeId);
           const themeModes =
@@ -222,13 +247,7 @@
                   (mode) => mode === customTheme.appearance || customTheme.variants?.[mode],
                 )
               : null);
-          const isKnownTheme =
-            storedTheme === "light" ||
-            storedTheme === "dark" ||
-            storedTheme === "system" ||
-            themeModes !== null;
-          const theme = isKnownTheme && storedTheme ? storedTheme : "system";
-          const isThemed = isKnownTheme && themeModes !== null;
+          const isThemed = themeModes !== null;
           const baseAppearance = customTheme ? customTheme.appearance : "light";
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
@@ -242,7 +261,7 @@
               ? "system"
               : storedFollowSystem === "false"
                 ? preferenceMode
-                : theme === "system"
+                : theme === "system" || theme === DEFAULT_THEME_ID
                   ? "system"
                   : preferenceMode;
           // A valid mix half for the wanted appearance takes over: it decides
@@ -332,14 +351,8 @@
           } else {
             delete document.documentElement.dataset.themeId;
           }
-          // A resolved half is a selection even when the base theme is gone
-          // (deleting the base leaves the mix pointing at a real theme).
-          const hasSelection = halfThemeId !== null || (isKnownTheme && storedTheme !== null);
-          if (hasSelection) {
-            document.documentElement.dataset.themeSelected = "true";
-          } else {
-            delete document.documentElement.dataset.themeSelected;
-          }
+          // The default theme counts as a selection, so the splash paints in its colors.
+          document.documentElement.dataset.themeSelected = "true";
           document.documentElement.classList.toggle("dark", isDark);
           const chromeColor = customColors
             ? isThemeColor(customColors.chrome)
@@ -351,11 +364,9 @@
                 ? DARK_BACKGROUND
                 : LIGHT_BACKGROUND;
           document.documentElement.style.backgroundColor = chromeColor;
-          if (hasSelection) {
-            const splashColors = customSplash ?? builtInSplash ?? fallbackSplash;
-            for (const [name, value] of Object.entries(splashColors)) {
-              document.documentElement.style.setProperty(`--boot-${name}`, value);
-            }
+          const splashColors = customSplash ?? builtInSplash ?? fallbackSplash;
+          for (const [name, value] of Object.entries(splashColors)) {
+            document.documentElement.style.setProperty(`--boot-${name}`, value);
           }
           setThemeColor(chromeColor);
         } catch {

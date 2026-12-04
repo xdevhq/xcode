@@ -15,7 +15,7 @@ import {
 import { fromJsonStringPretty } from "@xcode/shared/schemaJson";
 import { themeCssLoadsRemoteFiles } from "@xcode/shared/themeCss";
 import {
-  MOBILE_DEFAULT_THEME_ID,
+  CLASSIC_THEME_ID,
   MOBILE_THEME_IDS,
   UNPUBLISHABLE_THEME_IDS,
 } from "@xcode/shared/themePalettes";
@@ -500,7 +500,7 @@ const make = Effect.gen(function* () {
     // Timestamps make clients apply a set again when its value did not change. Theme and
     // appearance have one each, so setting one does not undo a later local choice of the other.
     // The stock theme is an empty default with a set time, which clients adopt as stock.
-    const defaultTheme = themeId === MOBILE_DEFAULT_THEME_ID ? "" : themeId;
+    const defaultTheme = themeId === CLASSIC_THEME_ID ? "" : themeId;
     const select = Effect.gen(function* () {
       const setAt = DateTime.formatIso(yield* DateTime.now);
       yield* settings

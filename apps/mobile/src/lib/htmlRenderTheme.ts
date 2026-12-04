@@ -1,7 +1,7 @@
 import { HTML_RENDER_DEFAULT_FONTS, htmlRenderTheme } from "@xcode/shared/htmlRender";
 
 import {
-  DEFAULT_MOBILE_THEME_ID,
+  CLASSIC_MOBILE_THEME_ID,
   getMobileThemeColors,
   nativeColors,
   type MobileThemeAppearance,
@@ -19,7 +19,7 @@ export function mobileHtmlRenderTheme(input: {
 }) {
   const { variables: v } = input;
   const palette = getMobileThemeColors(
-    input.themeId === "material-you" ? DEFAULT_MOBILE_THEME_ID : input.themeId,
+    input.themeId === "material-you" ? CLASSIC_MOBILE_THEME_ID : input.themeId,
     input.appearance,
   );
   const colors = nativeColors(

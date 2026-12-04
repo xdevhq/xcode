@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import indexHtml from "../index.html?raw";
 import {
+  CATPPUCCIN_THEME,
   CUSTOM_THEMES_STORAGE_KEY,
+  DEFAULT_THEME_ID,
   ENVIRONMENT_THEMES_STORAGE_KEY,
   getStandardThemeColors,
   getThemeColorsForMode,
@@ -345,14 +347,30 @@ describe("index.html boot script", () => {
   });
 
   it.each(["xcode-chat", "xcode-chat-dark"])(
-    "paints the default splash for removed theme %s",
+    "paints the default theme for removed theme %s",
     (id) => {
       const boot = runBootScript({ storage: { [THEME_STORAGE_KEY]: id }, prefersDark: false });
       expect(boot.isDark).toBe(false);
-      expect(boot.themeId).toBeUndefined();
+      expect(boot.themeId).toBe(DEFAULT_THEME_ID);
       expect(isKnownThemePreference(id)).toBe(false);
     },
   );
+
+  it("paints Catppuccin before any theme is picked and Classic once one is", () => {
+    const fresh = runBootScript({ storage: {}, prefersDark: true });
+    expect(fresh.isDark).toBe(true);
+    expect(fresh.themeId).toBe(CATPPUCCIN_THEME.id);
+    expect(fresh.bootVariables["--boot-background"]).toBe(
+      getThemeColorsForMode(CATPPUCCIN_THEME, "dark")!.canvas,
+    );
+
+    const classic = runBootScript({
+      storage: { [THEME_STORAGE_KEY]: "system" },
+      prefersDark: true,
+    });
+    expect(classic.isDark).toBe(true);
+    expect(classic.themeId).toBeUndefined();
+  });
 
   it("paints the half's splash when the base theme no longer exists", () => {
     const boot = runBootScript({

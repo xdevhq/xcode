@@ -1,5 +1,5 @@
 import {
-  MOBILE_DEFAULT_THEME_ID,
+  DEFAULT_THEME_ID,
   MOBILE_THEME_IDS,
   type MobileThemeId,
 } from "@xcode/shared/themePalettes";
@@ -12,7 +12,7 @@ export type { ShowcaseScene };
 export type ShowcaseAppearance = "light" | "dark";
 
 export const SHOWCASE_THEMES = MOBILE_THEME_IDS;
-const DEFAULT_SHOWCASE_THEME = MOBILE_DEFAULT_THEME_ID;
+const DEFAULT_SHOWCASE_THEME = DEFAULT_THEME_ID;
 export type ShowcaseTheme = MobileThemeId;
 
 export interface ShowcaseStoreAssetSpec {

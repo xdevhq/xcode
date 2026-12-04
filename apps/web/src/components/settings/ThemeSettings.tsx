@@ -23,6 +23,7 @@ import {
   type ThemeDefinition,
   type ThemeHalves,
   EMBER_THEME,
+  CATPPUCCIN_THEME,
   GROVE_THEME,
   IRIS_THEME,
   OCEAN_THEME,
@@ -789,11 +790,34 @@ export function ThemeLibrary({
       .entries(),
   ];
 
+  const renderMaintainerCard = (maintainerTheme: ThemeDefinition) => {
+    const card = getThemeCardDefinition(maintainerTheme);
+    return (
+      <ThemeLibraryCard
+        activeModes={pickedModesFor(maintainerTheme.id)}
+        isActive={false}
+        key={maintainerTheme.id}
+        onDuplicate={() =>
+          openThemeEditor({
+            editingThemeId: null,
+            seedThemeId: maintainerTheme.id,
+            seedName: gt("{label} copy", { label: maintainerTheme.label }),
+            initialAppearance,
+          })
+        }
+        onUse={() => persistTheme(maintainerTheme.id)}
+        onUseMode={handlePairPick(maintainerTheme.id)}
+        theme={card}
+      />
+    );
+  };
+
   const renderPairGrid = () => (
     <div
       className="grid w-full gap-2"
       style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
     >
+      {renderMaintainerCard(CATPPUCCIN_THEME)}
       {STANDARD_THEME_CARDS.map((standardTheme) => (
         <ThemeLibraryCard
           activeModes={pickedModesFor(null)}
@@ -812,27 +836,7 @@ export function ThemeLibrary({
           theme={standardTheme}
         />
       ))}
-      {MAINTAINER_THEMES.map((maintainerTheme) => {
-        const card = getThemeCardDefinition(maintainerTheme);
-        return (
-          <ThemeLibraryCard
-            activeModes={pickedModesFor(maintainerTheme.id)}
-            isActive={false}
-            key={maintainerTheme.id}
-            onDuplicate={() =>
-              openThemeEditor({
-                editingThemeId: null,
-                seedThemeId: maintainerTheme.id,
-                seedName: gt("{label} copy", { label: maintainerTheme.label }),
-                initialAppearance,
-              })
-            }
-            onUse={() => persistTheme(maintainerTheme.id)}
-            onUseMode={handlePairPick(maintainerTheme.id)}
-            theme={card}
-          />
-        );
-      })}
+      {MAINTAINER_THEMES.map(renderMaintainerCard)}
       {environmentThemes
         .filter(
           // Saved themes win id resolution; show only their card to avoid duplicate keys.

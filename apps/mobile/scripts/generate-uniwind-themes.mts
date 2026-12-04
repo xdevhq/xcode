@@ -7,7 +7,7 @@ import { BUILT_IN_THEME_IDS, type BuiltInThemeId } from "@xcode/shared/themePale
 
 import {
   getMobileThemeVariables,
-  DEFAULT_MOBILE_THEME_ID,
+  CLASSIC_MOBILE_THEME_ID,
   type MobileThemeAppearance,
 } from "../src/lib/mobileTheme.ts";
 
@@ -182,7 +182,7 @@ export const renderUniwindThemesCSS = () => {
   const variants = [
     ...APPEARANCES.map((appearance) =>
       renderVariant(appearance, {
-        ...getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, appearance),
+        ...getMobileThemeVariables(CLASSIC_MOBILE_THEME_ID, appearance),
         ...adaptiveVariablesFor(appearance),
       }),
     ),
@@ -208,7 +208,7 @@ export const renderDefaultThemeVariablesJSON = () =>
     Object.fromEntries(
       APPEARANCES.map((appearance) => [
         appearance,
-        getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, appearance),
+        getMobileThemeVariables(CLASSIC_MOBILE_THEME_ID, appearance),
       ]),
     ),
     null,

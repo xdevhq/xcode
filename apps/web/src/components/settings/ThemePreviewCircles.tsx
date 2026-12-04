@@ -59,7 +59,8 @@ const STANDARD_THEME_PREVIEW_COLORS: Record<
 export const STANDARD_THEME_CARDS: ReadonlyArray<ThemeCardDefinition> = [
   {
     id: "default",
-    label: "X Code",
+    // oxlint-disable-next-line xcode/no-untranslated-copy -- theme name, untranslated like Grove and Ocean
+    label: "Classic",
     previews: (["light", "dark"] as const).map((mode) => ({
       mode,
       colors: STANDARD_THEME_PREVIEW_COLORS[mode],

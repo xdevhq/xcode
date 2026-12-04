@@ -16,6 +16,7 @@ import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
 import {
   createMobileThemeSelectionPatch,
   createMobileThemeVariables,
+  CLASSIC_MOBILE_THEME_ID,
   DEFAULT_MOBILE_THEME_ID,
   flattenThemeColor,
   getMobileThemeVariables,
@@ -75,7 +76,7 @@ describe("mobile themes", () => {
           ? XCODEAPP_DARK_THEME_COLORS
           : XCODEAPP_LIGHT_THEME_COLORS;
       const variables =
-        themeId === DEFAULT_MOBILE_THEME_ID
+        themeId === CLASSIC_MOBILE_THEME_ID
           ? readDefaultMobileThemeVariables(appearance)
           : getMobileThemeVariables(themeId, appearance);
       expect(variables["--color-screen"]).toBe(themeColorToNativeColor(colors.canvas));
@@ -95,7 +96,7 @@ describe("mobile themes", () => {
         themeColorToNativeColor(colors.sidebarForeground),
       );
       expect(variables["--color-primary"]).toBe(themeColorToNativeColor(colors.messageAction));
-      if (themeId !== DEFAULT_MOBILE_THEME_ID) {
+      if (themeId !== CLASSIC_MOBILE_THEME_ID) {
         expect(variables["--color-user-bubble"]).toBe(
           themeColorToNativeColor(colors.messageSurface),
         );
@@ -161,7 +162,7 @@ describe("mobile themes", () => {
   it.each(MOBILE_THEME_IDS)("separates %s filled groups from their sheets", (themeId) => {
     for (const appearance of ["light", "dark"] as const) {
       const generated = readGeneratedMobileThemeVariables(
-        themeId === DEFAULT_MOBILE_THEME_ID ? appearance : `${themeId}-${appearance}`,
+        themeId === CLASSIC_MOBILE_THEME_ID ? appearance : `${themeId}-${appearance}`,
       );
       expect(generated).toEqual(getMobileThemeVariables(themeId, appearance));
       for (const platform of ["ios", "android"]) {
@@ -234,6 +235,14 @@ describe("mobile themes", () => {
     expect(resolveMobileThemeIds({ themeId: "grove", lightThemeId: "missing" })).toEqual({
       light: DEFAULT_MOBILE_THEME_ID,
       dark: "grove",
+    });
+  });
+
+  it("starts on Catppuccin and keeps a saved Classic choice", () => {
+    expect(resolveMobileThemeIds({})).toEqual({ light: "catppuccin", dark: "catppuccin" });
+    expect(resolveMobileThemeIds({ themeId: CLASSIC_MOBILE_THEME_ID })).toEqual({
+      light: CLASSIC_MOBILE_THEME_ID,
+      dark: CLASSIC_MOBILE_THEME_ID,
     });
   });
 

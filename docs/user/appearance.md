@@ -4,6 +4,8 @@ Customize X Code's theme, light/dark appearance, math rendering, motion, and cus
 
 ## Switch themes and appearance
 
+Until you pick a theme, X Code uses **Catppuccin**: Latte in light mode and Mocha in dark mode. X Code's original look is the **Classic** theme.
+
 - **Web and desktop**: Open **Settings → Appearance** to choose a theme and light, dark, or system mode. Select the light or dark preview on a theme card to pair different themes with each mode.
   - Open theme picker from anywhere: `Cmd+Option+A` (macOS) or `Ctrl+Alt+A` (Windows/Linux), or **Change theme** in the command palette.
   - Cycle System / Light / Dark: `Cmd+Option+Shift+A` (macOS) or `Ctrl+Alt+Shift+A` (Windows/Linux), or **Change appearance** in the command palette.
