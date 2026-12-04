@@ -254,6 +254,10 @@ export const linkedCallersOnly = (): boolean => {
   return scope?.client?.linked === true;
 };
 
+/** `McpSchema.EnabledWhen` for threads, and for linked environments forwarding a thread's call. */
+export const threadsAndLinkedCallers = (): boolean =>
+  hiddenFromOutsideClients() || linkedCallersOnly();
+
 /** `McpSchema.EnabledWhen` for tools that only serve links, hidden while the beta is off. */
 export const hiddenWhileLinksOff = (): boolean => {
   const fiber = Fiber.getCurrent();

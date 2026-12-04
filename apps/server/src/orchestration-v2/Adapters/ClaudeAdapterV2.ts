@@ -2947,6 +2947,7 @@ export const CLAUDE_READ_ONLY_XCODEAPP_MCP_ALLOWED_TOOLS: ReadonlyArray<string> 
   "mcp__xcode__xcode_environment_links",
   "mcp__xcode__xcode_mcp_servers_read",
   "mcp__xcode__xcode_theme_read",
+  "mcp__xcode__xcode_usage_limits_read",
   "mcp__xcode__html_preview",
   "mcp__xcode__html_render",
   "mcp__xcode__send_to_user",

@@ -57,6 +57,7 @@ export type XcodeMcpToolSummaryAction =
   | "environment-unlink"
   | "environment-update"
   | "theme-read"
+  | "usage-read"
   | "theme-set"
   | "attachment-prepare"
   | "attachment-discard"
@@ -448,6 +449,7 @@ const XCODEAPP_MCP_TOOLS: Readonly<Record<string, XcodeMcpToolDefinition>> = {
   ),
   xcode_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   xcode_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
+  xcode_usage_limits_read: tool(["Read", "Reading", "Read", "remaining usage"], "usage-read"),
   xcode_thread_launch: tool(
     ["Launch", "Launching", "Launched", "a project thread"],
     "thread-create",

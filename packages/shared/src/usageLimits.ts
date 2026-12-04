@@ -324,6 +324,27 @@ const hubRowKey = (
   `${hubIdentity(environmentId, source)}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
 
 /** The harness instance each hub account is the same login as, matched like the Usage page's merged rows. */
+export function hubAccountHarnesses(
+  harnesses: readonly ServerHarness[],
+  sources: UsageLimitSourceSnapshots,
+): ReadonlyMap<UsageLimitSourceAccount, HarnessInstanceId> {
+  const enabled = harnesses.filter((harness) => harness.enabled);
+  const hubAccounts = sources.flatMap((source) => source.accounts);
+  const resolveKey = accountKeyResolver([...enabled.map(nativeReport), ...hubAccounts]);
+  const byKey = new Map<string, HarnessInstanceId>();
+  for (const harness of enabled) {
+    const key = resolveKey(nativeReport(harness));
+    if (key !== null && !byKey.has(key)) byKey.set(key, harness.instanceId);
+  }
+  const matches = new Map<UsageLimitSourceAccount, HarnessInstanceId>();
+  for (const account of hubAccounts) {
+    const key = resolveKey(account);
+    const instanceId = key === null ? undefined : byKey.get(key);
+    if (instanceId !== undefined) matches.set(account, instanceId);
+  }
+  return matches;
+}
+
 // Source ids are environment-local, so only a remote endpoint names the same hub across environments.
 function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.

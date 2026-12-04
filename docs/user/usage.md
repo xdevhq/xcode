@@ -130,3 +130,12 @@ When a service has no usage endpoint, write a small program that prints the same
 - Put an API key in the **Token** field, not the arguments: the program reads it from `XCODE_USAGE_SOURCE_TOKEN`, and the token stays in the server's secret storage. Changing the program or its arguments clears a saved token, so enter it again. Arguments are visible to anyone who can read the environment's settings.
 
 Anyone allowed to manage harnesses on an environment can add a command source, which runs a program on that server. Only give that permission to people you would let run commands there.
+
+## Let agents check remaining usage
+
+Agents in X Code threads can read how much usage is left before they start expensive work, for example to choose which harness gets a large delegation. Ask them directly ("how much Claude usage do I have left?"), and they read it through X Code's MCP server.
+
+- Agents see every harness and usage source on the environment, not only their own: plan windows as percent left, balances, and spend caps. Agents on a linked environment can read the other environment's usage too.
+- Readings are the ones X Code already shows in **Usage → Limits**; asking does not refresh them.
+- Agents do not see account emails, account IDs, source URLs, or tokens. A hub's accounts appear as "Codex account 1" and so on.
+- MCP clients outside X Code, such as a Claude Code session you connect yourself, cannot read usage.

@@ -17,6 +17,7 @@ import {
   cursorUsageWindowDetails,
   collectHarnessUsageLimits,
   hasHarnessUsageLimits,
+  hubAccountHarnesses,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectLimitAccounts,
@@ -2286,5 +2287,46 @@ describe("spend and balance meters", () => {
       ["OpenRouter", balance],
     ]);
     expect(resolveThreadQuotas(null, [source])).toEqual({ windows: [], meters: [] });
+  });
+});
+describe("hubAccountHarnesses", () => {
+  const limits = { checkedAt: "2026-09-03T11:00:00.000Z", windows: [window] };
+  const hubAccount = (id: string, email: string): UsageLimitSourceAccount => ({
+    id,
+    driver: HarnessDriverKind.make("codex"),
+    email,
+    usageLimits: limits,
+  });
+  const source = (accounts: readonly UsageLimitSourceAccount[]): UsageLimitSourceSnapshot => ({
+    id: UsageLimitSourceId.make("cliproxy-hub"),
+    kind: "cliproxy",
+    label: "hub",
+    checkedAt: limits.checkedAt,
+    accounts,
+  });
+
+  it("matches a hub account to the harness signed in to the same login", () => {
+    const same = hubAccount("same.json", "Riley@Example.com");
+    const other = hubAccount("other.json", "morgan@example.com");
+    const matches = hubAccountHarnesses(
+      [
+        harness({
+          auth: { status: "authenticated", email: "riley@example.com" },
+          usageLimits: limits,
+        }),
+      ],
+      [source([same, other])],
+    );
+    expect(matches.get(same)).toBe("codex");
+    expect(matches.has(other)).toBe(false);
+  });
+
+  it("ignores disabled harnesses", () => {
+    const same = hubAccount("same.json", "riley@example.com");
+    const matches = hubAccountHarnesses(
+      [harness({ enabled: false, auth: { status: "authenticated", email: "riley@example.com" } })],
+      [source([same])],
+    );
+    expect(matches.size).toBe(0);
   });
 });
