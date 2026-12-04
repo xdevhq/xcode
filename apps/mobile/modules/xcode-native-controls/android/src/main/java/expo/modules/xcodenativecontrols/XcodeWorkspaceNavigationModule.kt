@@ -88,7 +88,9 @@ class XcodeWorkspaceNavigationModule : Module() {
       }
       Prop("rail") { view: XcodeWorkspaceNavigationView, value: Boolean -> view.rail = value }
       Prop("dark") { view: XcodeWorkspaceNavigationView, value: Boolean -> view.dark = value }
-      Prop("textScale") { view: XcodeWorkspaceNavigationView, value: Float -> view.textScale = value }
+      Prop("textScale") { view: XcodeWorkspaceNavigationView, value: Float ->
+        view.textScale = value
+      }
       Prop("newEnabled") { view: XcodeWorkspaceNavigationView, value: Boolean ->
         view.newEnabled = value
       }

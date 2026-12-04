@@ -34,7 +34,10 @@ class XcodeReviewDiffModule : Module() {
       Prop("selectedRowIdsJson") { view: XcodeReviewDiffView, selectedRowIdsJson: String ->
         view.setSelectedRowIdsJson(selectedRowIdsJson)
       }
-      Prop("collapsedCommentIdsJson") { view: XcodeReviewDiffView, collapsedCommentIdsJson: String ->
+      Prop("collapsedCommentIdsJson") {
+          view: XcodeReviewDiffView,
+          collapsedCommentIdsJson: String
+        ->
         view.setCollapsedCommentIdsJson(collapsedCommentIdsJson)
       }
       Prop("appearanceScheme") { view: XcodeReviewDiffView, appearanceScheme: String ->
@@ -66,13 +69,21 @@ class XcodeReviewDiffModule : Module() {
 
       Events(REVIEW_DIFF_EVENTS)
 
-      AsyncFunction("scrollToFile") { view: XcodeReviewDiffView, fileId: String, animated: Boolean ->
+      AsyncFunction("scrollToFile") {
+          view: XcodeReviewDiffView,
+          fileId: String,
+          animated: Boolean
+        ->
         view.scrollToFile(fileId, animated)
       }
       AsyncFunction("scrollToTop") { view: XcodeReviewDiffView, animated: Boolean ->
         view.scrollToTop(animated)
       }
-      AsyncFunction("setRowsJson") { view: XcodeReviewDiffView, rowsJson: String, resetKey: String ->
+      AsyncFunction("setRowsJson") {
+          view: XcodeReviewDiffView,
+          rowsJson: String,
+          resetKey: String
+        ->
         view.setContentResetKey(resetKey)
         view.setRowsJson(rowsJson)
       }

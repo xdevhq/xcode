@@ -43,7 +43,9 @@ class XcodeSecretInputModule : Module() {
       Prop("fontSize") { view: XcodeSecretInputView, value: Float ->
         view.input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, value)
       }
-      Prop("editable") { view: XcodeSecretInputView, value: Boolean -> view.input.isEnabled = value }
+      Prop("editable") { view: XcodeSecretInputView, value: Boolean ->
+        view.input.isEnabled = value
+      }
       Prop("revealed") { view: XcodeSecretInputView, value: Boolean -> view.setRevealed(value) }
       Prop("returnKey") { view: XcodeSecretInputView, value: String ->
         view.input.imeOptions =
@@ -61,7 +63,10 @@ class XcodeSecretInputModule : Module() {
  * credential autofill, so password managers offer logins above the keyboard; this view owns the
  * EditText so it can.
  */
-class XcodeSecretInputView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class XcodeSecretInputView(
+  context: Context,
+  appContext: AppContext
+) : ExpoView(context, appContext) {
   // Yoga sizes this view; the EditText inside is laid out by Android.
   override val shouldUseAndroidLayout = true
 

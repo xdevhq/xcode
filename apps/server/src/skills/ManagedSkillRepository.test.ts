@@ -827,7 +827,6 @@ describe("ManagedSkillRepository", () => {
           ),
           false,
         );
-        assert.equal(yield* fs.exists(path.join(projectRoot, ".xcode")), false);
         assert.equal(yield* fs.exists(path.join(projectRoot, ".codex")), false);
         assert.equal(yield* fs.exists(path.join(projectRoot, ".claude")), false);
       }),

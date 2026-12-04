@@ -208,11 +208,11 @@ const encodeProjectShell = Schema.encodeEffect(OrchestrationProjectShell);
 
 effectIt.effect("reads monograms stored in the pre-v2 fallback shape", () =>
   Effect.gen(function* () {
-    const monogram = { kind: "monogram", text: "X Code", color: "violet" } as const;
+    const monogram = { kind: "monogram", text: "XC", color: "violet" } as const;
     const fallback = { kind: "lucide", name: "folder-code", color: "violet" } as const;
     for (const legacy of [
-      { ...fallback, monogramText: "X Code" },
-      { ...fallback, monogram: "X Code" },
+      { ...fallback, monogramText: "XC" },
+      { ...fallback, monogram: "XC" },
     ]) {
       assert.deepEqual(yield* decodeStoredIcon(legacy), monogram);
       assert.deepEqual(yield* decodeReceivedIcon(legacy), monogram);

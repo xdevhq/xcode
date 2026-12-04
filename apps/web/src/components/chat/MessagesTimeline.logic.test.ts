@@ -350,7 +350,7 @@ describe("deriveMessagesTimelineRows", () => {
       const toggle = latest.find((row) => row.kind === "work-toggle");
       expect(toggle).toMatchObject({ summary: "3 earlier steps", expanded: false });
       expect(latest.filter((row) => row.kind === "work").map((row) => row.id)).toEqual(
-        ["xcode", "t4", "t5", "t6", "t7", "t8"].map((id) => `step:${id}`),
+        ["t3", "t4", "t5", "t6", "t7", "t8"].map((id) => `step:${id}`),
       );
       expect(latest.find((row) => row.kind === "work-live")).toMatchObject({
         entry: { id: "t9" },

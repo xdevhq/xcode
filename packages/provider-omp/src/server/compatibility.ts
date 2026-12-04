@@ -249,5 +249,5 @@ export function transformNativeModule(name: string, source: string, hooksUrl: st
     default:
       throw new Error(`Undeclared OMP module transformation: ${name}`);
   }
-  return `import * as xcode from ${JSON.stringify(hooksUrl)};\n${out}\nt3.acknowledge(${JSON.stringify(name)});\n`;
+  return `import * as xcode from ${JSON.stringify(hooksUrl)};\n${out}\nxcode.acknowledge(${JSON.stringify(name)});\n`;
 }

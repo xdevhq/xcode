@@ -68,7 +68,7 @@ function useSampleContent() {
     titleClassName: "text-base font-xcode-medium text-foreground",
     project: {
       title: "xcode",
-      projectIcon: { kind: "monogram", text: "X Code", color: "blue" },
+      projectIcon: { kind: "monogram", text: "XC", color: "blue" },
       workspaceRoot: null,
       faviconPath: null,
     },
